@@ -13,8 +13,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { moyasarEnabled, type Payment } from "./moyasar";
 
-export type CheckoutKind = "credits" | "course" | "offer10" | "unlim" | "pay";
-export const CHECKOUT_KINDS: readonly CheckoutKind[] = ["credits", "course", "offer10", "unlim", "pay"];
+export type CheckoutKind = "credits" | "course" | "offer10" | "unlim" | "sub" | "pay";
+export const CHECKOUT_KINDS: readonly CheckoutKind[] = ["credits", "course", "offer10", "unlim", "sub", "pay"];
 
 export interface Ticket {
   k: CheckoutKind;
@@ -82,6 +82,8 @@ export function landing(kind: CheckoutKind | "", paid: boolean, extra: { ref?: s
       return `${extra.offerPath ?? "/jawad-ai/offer"}?${flag}=1`;
     case "unlim":
       return `${extra.unlimitedPath ?? "/jawad-ai/unlimited"}?${flag}=1`;
+    case "sub":
+      return `/jawad-ai/subscriptions?${flag}=1`;
     case "pay":
       return `/jawad-ai/pay/done${extra.paymentId ? `?id=${encodeURIComponent(extra.paymentId)}` : ""}`;
     default:

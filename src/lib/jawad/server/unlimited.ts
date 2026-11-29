@@ -4,6 +4,8 @@
 // ({ pass, fast, units, cycle, holdUntil? }); the fast balance and the waits are counted from those jobs (failed / cancelled
 // ones never count).
 
+import { subFit, subsToday, subTicket } from "./subscriptions";
+import { subPassKeys, subPlan } from "@config/jawad/subscriptions";
 import { UserError } from "@/lib/api";
 import { halalas, moyasarEnabled, type Payment } from "@/lib/credits/moyasar";
 import { checkoutUrl, formEnabled, formPaymentPaid } from "@/lib/credits/checkout";
@@ -47,19 +49,31 @@ async function readBought(userId: string): Promise<Bought[]> {
 }
 
 /** A use made outside the studio's jobs (the film maker, the student, the editor's hook): kept next to the purchases. */
-interface ExtraUse {
+export interface ExtraUse {
   paid: string;
   cycle: number;
   units: number;
   fast: boolean;
   at: string;
   ref: string;
+  /** a weekly / monthly plan's use (lib/jawad/server/subscriptions): its pictures, video seconds, or a robot's reply */
+  lane?: "image" | "video" | "robot";
 }
 
 async function readExtras(userId: string): Promise<ExtraUse[]> {
   const { data } = await db().from("jawad_settings").select("value").eq("key", keyOf(userId)).maybeSingle();
   const list = (data?.value as { extra?: unknown } | null)?.extra;
   return Array.isArray(list) ? (list as ExtraUse[]).filter((x) => x && typeof x.paid === "string") : [];
+}
+
+/** The uses outside the studio's jobs, «لامحدود»'s and the plans' (lib/jawad/server/subscriptions). */
+export const readUnlimitedExtras = (userId: string) => readExtras(userId);
+
+/** Keeps one use outside the studio's jobs (once per ref). */
+export async function addUnlimitedExtra(userId: string, e: ExtraUse) {
+  const [bought, extras] = await Promise.all([readBought(userId), readExtras(userId)]);
+  if (extras.some((x) => x.ref === e.ref)) return;
+  await writeBought(userId, bought, [...extras, { ...e, ref: e.ref.slice(0, 120) }]);
 }
 
 async function writeBought(userId: string, bought: Bought[], extra?: ExtraUse[]) {
@@ -124,7 +138,7 @@ export async function takeUnlimited(userId: string, generatorId: string, setting
     if (!t) return { free: false, holdMs: 0 };
     const [bought, extras] = await Promise.all([readBought(userId), readExtras(userId)]);
     if (extras.some((x) => x.ref === ref)) return { free: true, holdMs: 0 };
-    await writeBought(userId, bought, [...extras, { paid: t.inputs.paid, cycle: t.inputs.cycle, units: t.inputs.units, fast: t.inputs.fast, at: new Date(now).toISOString(), ref: ref.slice(0, 120) }]);
+    await writeBought(userId, bought, [...extras, { paid: t.inputs.paid, cycle: t.inputs.cycle, units: t.inputs.units, fast: t.inputs.fast, at: new Date(now).toISOString(), ref: ref.slice(0, 120), ...(t.inputs.lane ? { lane: t.inputs.lane } : {}) }]);
     return { free: true, holdMs: t.inputs.fast || slow === "free" ? 0 : t.holdMs };
   } catch (e) {
     console.error("unlimited take", userId, e);
@@ -163,11 +177,42 @@ export interface UnlimitedUse {
   fastCap: number;
   /** when the next cycle (a full fast balance) starts, if before the end */
   refill: string | null;
+  /** one generator of a weekly / monthly plan, not a pass of «لامحدود» (the passes' own pages leave it out) */
+  sub?: boolean;
 }
 
 /** What passes this person has running now. */
 export async function unlimitedStatus(userId: string, now = Date.now()): Promise<UnlimitedUse[]> {
   const bought = (await readBought(userId).catch(() => [])).filter((b) => running(b, now));
+  const [passes, plans] = await Promise.all([passesStatus(userId, bought, now), plansStatus(userId, now).catch(() => [] as UnlimitedUse[])]);
+  return [...passes, ...plans];
+}
+
+/**
+ * A weekly / monthly plan as passes (one per generator it covers): only those with something left today, fast or slow, so
+ * every page that shows «مجاني» from the passes shows it exactly when the plan makes it free.
+ */
+async function plansStatus(userId: string, now: number): Promise<UnlimitedUse[]> {
+  const out: UnlimitedUse[] = [];
+  for (const t of (await subsToday(userId, now)).filter((x) => Date.parse(x.start) <= now)) {
+    const plan = subPlan(t.plan);
+    if (!plan) continue;
+    for (const key of subPassKeys(plan)) {
+      const pass = unlimitedPass(key);
+      if (!pass) continue;
+      const lane = pass.kind === "image" ? t.images : t.video;
+      if (!lane) continue;
+      const onFast = pass.kind === "image" || !!plan.video?.fast.includes(pass.generatorId);
+      const onSlow = pass.kind === "image" || !!plan.video?.slow.includes(pass.generatorId);
+      const fastLeft = onFast ? lane.fastLeft : 0;
+      if (!fastLeft && !(onSlow && lane.slowLeft)) continue;
+      out.push({ pass: key, name: plan.name, quality: pass.quality, kind: pass.kind, generatorId: pass.generatorId, hours: 24, until: t.end, fastLeft, fastCap: lane.daily, refill: t.refill, sub: true });
+    }
+  }
+  return out;
+}
+
+async function passesStatus(userId: string, bought: Bought[], now: number): Promise<UnlimitedUse[]> {
   return Promise.all(
     bought.flatMap((b) => {
       const pass = unlimitedPass(b.pass);
@@ -186,8 +231,8 @@ export async function unlimitedStatus(userId: string, now = Date.now()): Promise
 }
 
 export interface UnlimitedTicket {
-  /** stored on the job as `inputs.unlimited` */
-  inputs: { pass: string; paid: string; fast: boolean; units: number; cycle: number; holdUntil?: string };
+  /** stored on the job as `inputs.unlimited` (a plan's ticket also says its lane) */
+  inputs: { pass: string; paid: string; fast: boolean; units: number; cycle: number; holdUntil?: string; lane?: "image" | "video" | "robot" };
   pass: UnlimitedPass;
   /** ms the job waits before it is sent (0 = fast) */
   holdMs: number;
@@ -211,7 +256,8 @@ export async function unlimitedTicket(userId: string, generatorId: string, setti
     const holdMs = holdFor(pass.kind, slow);
     return { inputs: { pass: pass.key, paid: b.paidAt, fast: false, units, cycle, holdUntil: new Date(now + holdMs).toISOString() }, pass, holdMs };
   }
-  return null;
+  // no pass of «لامحدود»: a weekly / monthly plan (its day's share, then its slow lane)
+  return subTicket(userId, generatorId, settings, now);
 }
 
 /**
@@ -229,7 +275,8 @@ export async function passFit(userId: string, generatorId: string, settings: Rec
     const patch = Object.fromEntries(Object.entries(pass.match).map(([k, v]) => [k, v[0]]));
     if (passCovers(pass, generatorId, { ...settings, ...patch })) return patch;
   }
-  return null;
+  // a weekly / monthly plan's settings, the same way
+  return subFit(userId, generatorId, settings, now).catch(() => null);
 }
 
 /** Still waiting before it may be sent? */

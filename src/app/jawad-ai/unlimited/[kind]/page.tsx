@@ -41,7 +41,7 @@ export default async function UnlimitedKindPage({ params, searchParams }: { para
   const kind = KINDS[slug as keyof typeof KINDS];
   if (!kind) notFound();
   const [{ user }, rt] = await Promise.all([jawadSession(), loadRuntime().catch(() => null)]);
-  const mine = user ? (await unlimitedStatus(user.id).catch(() => [])).filter((p) => p.kind === kind) : [];
+  const mine = user ? (await unlimitedStatus(user.id).catch(() => [])).filter((p) => p.kind === kind && !p.sub) : [];
   const phase = unlimitedPhase();
   const here = `${UNLIMITED.path}/${slug}`;
 

@@ -12,6 +12,7 @@ const KIND: Record<CheckoutKind, string> = {
   course: "🎓 دورة",
   offer10: "🎁 عرض الـ٢٥ ريال",
   unlim: "⚡ لامحدود",
+  sub: "📅 اشتراك",
   pay: "💸 دفعة بالمبلغ اللي يبيه",
 };
 
@@ -32,7 +33,7 @@ export async function notifyPaid(kind: CheckoutKind, p: Payment, buyer: { email?
     const { error } = await createAdminClient().from("jawad_settings").insert({ key: `tgpaid:${p.id}`.slice(0, 64), value: { kind, at: new Date().toISOString() }, updated_by: "telegram" });
     if (error) return;
     const ref = p.metadata.ref ?? "";
-    const email = buyer.email || (kind === "unlim" || kind === "offer10" ? await emailOf(ref.split("|")[0]) : "");
+    const email = buyer.email || (kind === "unlim" || kind === "sub" || kind === "offer10" ? await emailOf(ref.split("|")[0]) : "");
     const lines = [
       `🛒 <b>عملية شراء جديدة</b> · ${KIND[kind] ?? esc(kind)}`,
       `💰 <b>${(p.amount / 100).toLocaleString("en", { maximumFractionDigits: 2 })} ريال</b>`,

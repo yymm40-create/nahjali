@@ -1,4 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { recordRobotUse, robotSub } from "@/lib/jawad/server/subscriptions";
+import { currentClaude } from "./claude-model";
 import { refundCoins, reserveCoins, reserveTeamCoins, settleCoins } from "@/lib/coins";
 import { giveBackUnlimitedFast, takeUnlimited } from "@/lib/jawad/server/unlimited";
 import { giveAttempt, teamPayment, teamSeriesOf } from "./team";
@@ -140,7 +142,11 @@ export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; cr
     // «لامحدود»: the payer's running pass, while its fast balance lasts, makes a video or picture free (nothing held; the cost is still logged)
     const pass = !team && input.unlimited ? await takeUnlimited(payer.id, input.unlimited.generatorId, input.unlimited.settings, `film:${input.idempotencyKey}`, input.unlimited.hold ? "hold" : "free") : { free: false, holdMs: 0 };
     holdMs = pass.holdMs;
-    if (pass.free) {
+    // «الاشتراكات»: a robots plan makes the film's Claude work (the screenwriter, the sheets maker, the director, سجاد) free
+    // while today's share lasts (its estimate is counted; a failed job gives it back with «لامحدود»'s uses)
+    const robot = !team && !pass.free && input.service === "anthropic" ? await robotSub(payer.id, currentClaude().key).catch(() => null) : null;
+    if (robot?.mode === "fast") await recordRobotUse(payer.id, robot, input.estimateUsd, `film:${input.idempotencyKey}`);
+    if (pass.free || robot?.mode === "fast") {
       /* nothing to hold */
     } else if (team) await reserveTeamCoins(team.id, input.user, job.id, input.estimateUsd, label, claude);
     else await reserveCoins(payer, job.id, input.estimateUsd, label, claude);

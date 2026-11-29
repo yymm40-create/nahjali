@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 export default async function UnlimitedPage({ searchParams }: { searchParams: Promise<{ paid?: string; unpaid?: string }> }) {
   const sp = await searchParams;
   const { user } = await jawadSession();
-  const mine = user ? await unlimitedStatus(user.id).catch(() => []) : [];
+  const mine = user ? (await unlimitedStatus(user.id).catch(() => [])).filter((p) => !p.sub) : [];
   const phase = unlimitedPhase();
   const minOf = (k: "video" | "image") => Math.min(...UNLIMITED_PASSES.filter((p) => p.kind === k).map((p) => p.price24));
   return (

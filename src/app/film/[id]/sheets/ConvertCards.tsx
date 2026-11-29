@@ -4,6 +4,7 @@
 // with its single images beside it — each photo turned on its own, as it is (3 attempts). The person picks the closest
 // face of each photo («الأقرب لوجهه»), then «اصنع الشيت» makes the sheet from the picked single images only.
 
+import { useGptImageFree } from "@/components/jawad/usePlanFree";
 import Spinner from "@/components/Spinner";
 import { credits } from "@/lib/film/credits";
 import Coined from "@/components/Coined";
@@ -72,6 +73,8 @@ function ConvertCard({ item, assets, styleChosen, busy, send }: { item: MapItem;
 }
 
 function PhotoRow({ n, photo, singles, styleChosen, busy, send, sheetId }: { n: number; photo: CardAsset; singles: CardAsset[]; styleChosen: boolean; busy: boolean; send: Send; sheetId: string }) {
+  // «مجاني» when a running pass or plan covers the picture (the person's GPT Image pick, standard size, medium quality)
+  const planFree = useGptImageFree({ quality: "medium", resolution: "std", count: 1 });
   const state = String(photo.meta.likeness_state ?? "");
   const described = Boolean(photo.meta.likeness);
   const drawing = singles.some((s) => s.status === "generating");
@@ -112,13 +115,13 @@ function PhotoRow({ n, photo, singles, styleChosen, busy, send, sheetId }: { n: 
         <div className="flex flex-wrap gap-1.5">
           {!described && state !== "running" && (
             <button className="btn btn-secondary min-h-9 flex-1 px-2 text-xs" disabled={busy} onClick={() => send({ action: "convert_start", sheetId, uploadIds: [photo.id] })}>
-              <Coined text={state === "failed" ? "🔁 أعد المحاولة" : `🔄 حوّل هذي الصورة · ${credits(PORTRAIT_USD * PER_PHOTO, "image")}`} />
+              <Coined text={state === "failed" ? "🔁 أعد المحاولة" : `🔄 حوّل هذي الصورة · ${planFree ? "مجاني ⚡" : credits(PORTRAIT_USD * PER_PHOTO, "image")}`} />
             </button>
           )}
           {described && (
             <>
               <button className="btn btn-ghost min-h-9 flex-1 px-2 text-xs" disabled={busy || drawing} onClick={() => send({ action: "convert_portraits", uploadId: photo.id, count: PER_PHOTO })}>
-                🔁 {PER_PHOTO} محاولات ثانية · <Coined text={credits(PORTRAIT_USD * PER_PHOTO, "image")} />
+                🔁 {PER_PHOTO} محاولات ثانية · {planFree ? "مجاني ⚡" : <Coined text={credits(PORTRAIT_USD * PER_PHOTO, "image")} />}
               </button>
               <button className="btn btn-ghost min-h-9 flex-1 px-2 text-xs" disabled={busy || drawing} onClick={() => send({ action: "convert_portraits", uploadId: photo.id, count: PER_PHOTO, stylize: true })} title="يزيد على نص الستايل: fully animated, more stylized">
                 🎨 طلعت شبه واقعية؟ أكثر كرتونية
