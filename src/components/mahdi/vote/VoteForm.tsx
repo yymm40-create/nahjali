@@ -3,12 +3,16 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/mahdi/Icon";
-import { VOTE_LIMITS, VOTE_LINE, VOTE_PERFORMERS, VOTE_TITLE, type VotePerformer } from "@config/mahdi-vote";
+import { VOTE_CLIPS, VOTE_LIMITS, VOTE_LINE, VOTE_TITLE, type VoteClip } from "@config/mahdi-vote";
 
 const DONE_KEY = "mahdi-qasida-vote";
 const AR_DIGITS = ["١", "٢", "٣"];
+/** «المقطع ١» → «للمقطع ١» */
+const toClip = (name: string) => name.replace(/^ال/, "لل");
+/** time since the page opened (read when sending, never while drawing) */
+const msSince = (from: number) => Date.now() - from;
 
-/** The form of «تصويت محبوبة الباري»: name (required), one performance (required), «أنا رادود», and «ليش؟» (optional). */
+/** The form of «تصويت محبوبة الباري»: name (required), one of the three clips (required), «أنا رادود», and «ليش؟» (optional). */
 export default function VoteForm() {
   const [name, setName] = useState("");
   const [pick, setPick] = useState<string | null>(null);
@@ -16,7 +20,7 @@ export default function VoteForm() {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ name: string; performer: VotePerformer } | null>(null);
+  const [done, setDone] = useState<{ name: string; clip: VoteClip } | null>(null);
   const opened = useRef(0);
   const nameRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -25,14 +29,21 @@ export default function VoteForm() {
     opened.current = Date.now();
     // voted before on this phone: the thanks again (with the way to vote under another name, a family shares one phone)
     try {
-      const saved = JSON.parse(localStorage.getItem(DONE_KEY) ?? "null") as { name?: string; performer?: string } | null;
-      const performer = VOTE_PERFORMERS.find((p) => p.id === saved?.performer);
+      const saved = JSON.parse(localStorage.getItem(DONE_KEY) ?? "null") as { name?: string; clip?: string } | null;
+      const clip = VOTE_CLIPS.find((c) => c.id === saved?.clip);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the device after the first paint
-      if (saved?.name && performer) setDone({ name: saved.name, performer });
+      if (saved?.name && clip) setDone({ name: saved.name, clip });
     } catch {}
   }, []);
 
-  const chosen = VOTE_PERFORMERS.find((p) => p.id === pick) ?? null;
+  const chosen = VOTE_CLIPS.find((c) => c.id === pick) ?? null;
+
+  // one clip plays at a time
+  function onPlay(e: React.SyntheticEvent<HTMLVideoElement>) {
+    gridRef.current?.querySelectorAll("video").forEach((v) => {
+      if (v !== e.currentTarget) v.pause();
+    });
+  }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -45,7 +56,7 @@ export default function VoteForm() {
       return;
     }
     if (!chosen) {
-      setError("اختر الأداء اللي تصوّت له.");
+      setError("اختر المقطع اللي تصوّت له.");
       gridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
@@ -55,14 +66,14 @@ export default function VoteForm() {
       const res = await fetch("/api/mahdi/vote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: clean, performer: chosen.id, reason: reason.trim(), radood, website, typedMs: Date.now() - opened.current }),
+        body: JSON.stringify({ name: clean, clip: chosen.id, reason: reason.trim(), radood, website, typedMs: msSince(opened.current) }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; already?: boolean };
       if (!res.ok && !data.already) throw new Error(data.error || "ما انحفظ صوتك؛ جرّب مرة ثانية.");
       try {
-        localStorage.setItem(DONE_KEY, JSON.stringify({ name: clean, performer: chosen.id }));
+        localStorage.setItem(DONE_KEY, JSON.stringify({ name: clean, clip: chosen.id }));
       } catch {}
-      setDone({ name: clean, performer: chosen });
+      setDone({ name: clean, clip: chosen });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "ما انحفظ صوتك؛ جرّب مرة ثانية.");
@@ -87,13 +98,6 @@ export default function VoteForm() {
     <div className="mahdi-root qv-page" data-mtheme="sun" dir="rtl" lang="ar">
       <main id="m-main" className="qv-main">
         <header className="qv-hero">
-          <div className="qv-faces" aria-hidden="true">
-            {VOTE_PERFORMERS.map((p, i) => (
-              <span key={p.id} className="qv-face" style={{ zIndex: VOTE_PERFORMERS.length - i }}>
-                <Image src={p.photo} alt="" width={96} height={120} sizes="44px" />
-              </span>
-            ))}
-          </div>
           <p className="qv-eyebrow">فريق نهج علي · مسابقة الأداء الفردي</p>
           <h1 className="m-display qv-title">{VOTE_TITLE}</h1>
           <p className="qv-line">{VOTE_LINE}</p>
@@ -133,29 +137,21 @@ export default function VoteForm() {
             </section>
 
             <section className="qv-step" ref={gridRef}>
-              <StepHead n={1} title="اختر الأداء" sub="اختيار واحد" />
-              <div className="qv-grid" role="radiogroup" aria-label="الأداء اللي تصوّت له">
-                {VOTE_PERFORMERS.map((p, i) => {
-                  const on = pick === p.id;
+              <StepHead n={1} title="اسمع واختر المقطع" sub="اختيار واحد" />
+              <div className="qv-clips" role="radiogroup" aria-label="المقطع اللي تصوّت له">
+                {VOTE_CLIPS.map((c, i) => {
+                  const on = pick === c.id;
                   return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => setPick(p.id)}
-                      className="qv-card"
-                      data-on={on || undefined}
-                      data-dim={(pick && !on) || undefined}
-                      style={{ animationDelay: `${i * 45}ms` }}
-                    >
-                      <Image src={p.photo} alt={p.name} width={480} height={600} sizes="(min-width: 640px) 200px, 46vw" className="qv-photo" priority={i < 4} />
-                      <span className="qv-shade" aria-hidden="true" />
-                      <span className="qv-tick" aria-hidden="true">
-                        <Icon name="check" size={18} strokeWidth={2.6} />
-                      </span>
-                      <span className="qv-name">{p.name}</span>
-                    </button>
+                    <div key={c.id} className="qv-clip" data-on={on || undefined} data-dim={(pick && !on) || undefined} style={{ animationDelay: `${i * 60}ms` }}>
+                      <video className="qv-video" src={c.video} poster={c.poster} controls playsInline preload="none" onPlay={onPlay} aria-label={c.name} />
+                      <button type="button" role="radio" aria-checked={on} onClick={() => setPick(c.id)} className="qv-pick">
+                        <span className="qv-pick-dot" aria-hidden="true">
+                          <Icon name="check" size={16} strokeWidth={2.8} />
+                        </span>
+                        <span className="qv-pick-name">{c.name}</span>
+                        <span className="qv-pick-hint">{on ? "اخترته" : "اختر هذا"}</span>
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -171,7 +167,7 @@ export default function VoteForm() {
                 onChange={(e) => setReason(e.target.value)}
                 maxLength={VOTE_LIMITS.reason}
                 rows={3}
-                placeholder="وش عجبك في أدائه؟"
+                placeholder="وش عجبك في هالمقطع؟"
               />
             </section>
 
@@ -183,7 +179,7 @@ export default function VoteForm() {
                 </p>
               )}
               <button type="submit" className="m-btn m-btn-primary qv-submit" disabled={busy}>
-                {busy ? "يرسل…" : chosen ? `صوّت لـ ${chosen.name}` : "صوّت"}
+                {busy ? "يرسل…" : chosen ? `صوّت ${toClip(chosen.name)}` : "صوّت"}
               </button>
             </div>
           </form>
@@ -203,18 +199,18 @@ function StepHead({ n, title, sub }: { n: number; title: string; sub?: string })
   );
 }
 
-function Thanks({ done, onAgain }: { done: { name: string; performer: VotePerformer }; onAgain: () => void }) {
+function Thanks({ done, onAgain }: { done: { name: string; clip: VoteClip }; onAgain: () => void }) {
   return (
     <section className="qv-thanks" aria-live="polite">
       <div className="qv-thanks-photo">
-        <Image src={done.performer.photo} alt={done.performer.name} width={480} height={600} sizes="160px" />
+        <Image src={done.clip.poster} alt={done.clip.name} width={540} height={676} sizes="150px" />
         <span className="qv-thanks-tick" aria-hidden="true">
           <Icon name="check" size={22} strokeWidth={2.8} />
         </span>
       </div>
       <h2 className="m-display qv-thanks-title">شكرًا يا {done.name}!</h2>
       <p className="qv-thanks-line">
-        وصل صوتك لـ <strong>{done.performer.name}</strong>
+        وصل صوتك <strong>{toClip(done.clip.name)}</strong>
       </p>
       <p className="qv-thanks-small">الله يجزاك خير على تشجيعك لفريق نهج علي.</p>
       <button type="button" className="m-btn m-btn-ghost qv-again" onClick={onAgain}>

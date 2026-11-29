@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { VOTE_PERFORMERS, VOTE_POINTS } from "@config/mahdi-vote";
+import { VOTE_CLIPS, VOTE_POINTS } from "@config/mahdi-vote";
 import { cleanVoterName, nameKey } from "@/lib/mahdi/server/vote";
 import { rulesFor } from "@/lib/rate-limit";
 
 describe("«تصويت محبوبة الباري»", () => {
-  it("has the nine performers, each with a picture on disk and a unique id", () => {
-    expect(VOTE_PERFORMERS).toHaveLength(9);
-    expect(new Set(VOTE_PERFORMERS.map((p) => p.id)).size).toBe(9);
-    for (const p of VOTE_PERFORMERS) expect(existsSync(join(process.cwd(), "public", p.photo)), p.photo).toBe(true);
+  it("votes on the three clips (not the members), each with its video and still on disk and a unique id", () => {
+    expect(VOTE_CLIPS.map((c) => c.name)).toEqual(["المقطع ١", "المقطع ٢", "المقطع ٣"]);
+    expect(new Set(VOTE_CLIPS.map((c) => c.id)).size).toBe(3);
+    for (const c of VOTE_CLIPS) {
+      expect(existsSync(join(process.cwd(), "public", c.video)), c.video).toBe(true);
+      expect(existsSync(join(process.cwd(), "public", c.poster)), c.poster).toBe(true);
+    }
   });
   it("a radood's vote counts two points, the public's one", () => {
     expect(VOTE_POINTS).toEqual({ public: 1, radood: 2 });

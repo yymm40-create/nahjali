@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound, redirect } from "next/navigation";
 import { isAdmin } from "@config/site";
-import { VOTE_PERFORMERS, VOTE_POINTS, VOTE_TITLE } from "@config/mahdi-vote";
+import { VOTE_CLIPS, VOTE_OLD_CHOICES, VOTE_POINTS, VOTE_TITLE } from "@config/mahdi-vote";
 import { getMahdiSession } from "@/lib/mahdi/server/session";
 import { loadVoteResults } from "@/lib/mahdi/server/vote";
 import "../vote.css";
@@ -19,7 +19,8 @@ export default async function QasidaVoteResults() {
   if (!user) redirect("/mahdi/login?next=/mahdi/vote/results");
   if (!isAdmin(user.email)) notFound();
   const res = await loadVoteResults();
-  const names = new Map(VOTE_PERFORMERS.map((p) => [p.id, p.name]));
+  const names = new Map(VOTE_CLIPS.map((p) => [p.id, p.name]));
+  const old = res?.rows.filter((r) => !names.has(r.performer)).length ?? 0;
   const total = res?.rows.length ?? 0;
   const radood = res?.rows.filter((r) => r.radood).length ?? 0;
   const top = Math.max(1, ...(res?.tally.map((t) => t.points) ?? [0]));
@@ -44,10 +45,11 @@ export default async function QasidaVoteResults() {
                 <h2 className="qv-step-title">الترتيب بالنقاط</h2>
                 <span className="qv-step-sub">نقاط · أصوات</span>
               </div>
+              {old > 0 && <p className="m-hint mb-2">{num(old)} صوت وصل قبل تحويل التصويت للمقاطع (كان على الأعضاء): ما تنحسب هنا، وتبين في القائمة تحت.</p>}
               {res.tally.map((t, i) => (
                 <div key={t.id} className="qv-res-row" data-first={(i === 0 && t.points > 0) || undefined}>
                   <span className="qv-res-rank">{num(i + 1)}</span>
-                  <Image src={t.photo} alt="" width={96} height={120} sizes="48px" className="qv-res-photo" />
+                  <Image src={t.poster} alt="" width={108} height={135} sizes="48px" className="qv-res-photo" />
                   <div className="qv-res-body">
                     <p className="font-bold">{t.name}</p>
                     <p className="m-hint">
@@ -76,7 +78,7 @@ export default async function QasidaVoteResults() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold">{r.name}</span>
                     {r.radood && <span className="m-chip m-chip-gold">رادود · ٢</span>}
-                    <span className="m-hint">← {names.get(r.performer) ?? r.performer}</span>
+                    <span className="m-hint">← {names.get(r.performer) ?? `${VOTE_OLD_CHOICES[r.performer] ?? r.performer} (قبل المقاطع)`}</span>
                     <span className="m-hint ms-auto">{when(r.created_at)}</span>
                   </div>
                   {r.reason && <p className="mt-1 whitespace-pre-line">{r.reason}</p>}
