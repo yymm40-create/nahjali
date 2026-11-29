@@ -737,6 +737,220 @@ const CLAUDE_CARPET: CreativeMethod = {
   ],
 };
 
-export const CREATIVE_METHODS: CreativeMethod[] = [CLAUDE_CARPET, GOLDEN_BADGE_2, GOLDEN_BADGE];
+// ───────── «تسبيح الزهراء»: a narration turned into a realistic blockbuster film, Claude working Jawad for the owner ─────────
+const M4 = `${CREATIVE_BASE}/tasbih-zahra-film`;
+const img4 = (f: string) => `${M4}/${f}`;
+/** the exact texts sent (29 November 2026): the sheikh's question, ElevenLabs, GPT Image 2, Seedance and the mixing command */
+const TZ = {
+  sheikh: "أبي رواية عن تسبيح الزهراء عليها السلام، أن النبي صلى الله عليه وآله وهبه لها هدية وعلّمها إياه",
+  voice: "Mature Arab man, around 55, speaking Classical Arabic (fusha) with a clear, gentle Hijazi warmth. Deep-medium pitch, calm and resonant, with a soft warm texture and quiet authority. Measured, unhurried pace with dignified pauses; never shouting, every word deliberate and full of compassion and certainty. Serene, reverent, steady emotion. Clean, close, studio-quality recording with a slight natural open-air warmth.",
+  lines: "[calm, slow, gentle] يَا فَاطِمَةُ، أُعْطِيكِ مَا هُوَ خَيْرٌ لَكِ مِنْ خَادِمٍ.\n[calm, slow, gentle] وَمِنَ الدُّنْيَا بِمَا فِيهَا: تُكَبِّرِينَ اللَّهَ بَعْدَ كُلِّ صَلَاةٍ أَرْبَعًا وَثَلَاثِينَ تَكْبِيرَةً.\n[calm, slow, gentle] وَتَحْمَدِينَ اللَّهَ ثَلَاثًا وَثَلَاثِينَ تَحْمِيدَةً، وَتُسَبِّحِينَ اللَّهَ ثَلَاثًا وَثَلَاثِينَ تَسْبِيحَةً.\n[calm, slow, gentle] ثُمَّ تَخْتِمِينَ ذَلِكَ بِلَا إِلَهَ إِلَّا اللَّهُ، وَذَلِكَ خَيْرٌ لَكِ مِنَ الَّذِي أَرَدْتِ، وَمِنَ الدُّنْيَا وَمَا فِيهَا.",
+  look: "Real live-action film still from a modern Hollywood blockbuster, vertical 9:16, shot on ARRI Alexa 65 with an anamorphic lens, real actors in real costumes on a real outdoor set. An ancient humble mud-brick house courtyard at golden hour: a portico of real palm trunks with a dry frond roof and a weathered plank door, a tall date palm, pink and deep red roses and white jasmine climbing the plaster walls, a woven palm-leaf mat on packed earth. A man in a green turban, ivory robe and deep brown wool aba bends tenderly and rests his head on the top of a woman's white hijab in a loving fatherly greeting, one hand gently on her shoulder. The woman wears a long flowing white abaya and white hijab, fully covered, both hands hidden inside her sleeves, head modestly inclined. ABSOLUTE RULE: for both people the whole face is a soft, edgeless, glowing white-gold light, no face at all, no eyes, no nose, no mouth, no beard. Real fabric weight and folds, warm low sun with long shadows, dust in the light, shallow depth of field, subtle film grain, teal-and-orange cinematic grade. Photograph, not animation, not 3D render, not CGI, not cartoon, not painting. Only these two people. No text.",
+  sheetProphet: "Live-action film character reference sheet, wide 16:9, photographed like a real costume test for a Hollywood blockbuster, real actor, same realism, warm golden light, fabrics and colour grade as @img1. One man only, the same man as in @img1: green turban with its tail hanging down his back, ivory long robe, deep brown wool aba over it, simple leather sandals, plain hands with no rings. Panels on a clean warm beige-grey studio backdrop: full body front view, full body three-quarter view, full body side profile, full body back view, a close-up of the turban and shoulders, a close-up of one hand gently raised from the wide sleeve. ABSOLUTE RULE in every panel: his whole face is a soft, edgeless, glowing white-gold light, no face at all, no eyes, no nose, no mouth, no beard, no skin of the face visible. Real fabric weight and folds, natural skin on the hands, subtle film grain. Photograph, not 3D render, not CGI, not animation, not painting. No text, no labels, no letters.",
+  sheetZahra: "Live-action film character reference sheet, wide 16:9, photographed like a real costume test for a Hollywood blockbuster, real actress in costume, same realism, warm golden light, fabrics and colour grade as @img1. One woman only, the same woman as in @img1: a long flowing white abaya and a white hijab, fully covered from head to feet, modest and dignified, both hands always hidden inside her wide sleeves, feet hidden. Panels on a clean warm beige-grey studio backdrop: full body front view, full body three-quarter view, full body side profile, full body back view, a close-up of the hijab and shoulders from the side, a close-up of the sleeves gathered in front of her waist with the hands hidden inside. ABSOLUTE RULE in every panel: her whole face is a soft, edgeless, glowing white-gold light with a gentle halo, no face at all, no eyes, no nose, no mouth, no skin of the face visible. Real fabric weight and folds, subtle film grain. Photograph, not 3D render, not CGI, not animation, not painting. No text, no labels, no letters.",
+  film: "Create a brand-new live-action, photoreal modern Hollywood blockbuster video, 29 seconds, vertical 9:16, shot on ARRI Alexa 65 with anamorphic lenses: real actors in real costumes on a real outdoor set. @image1 sets the whole look: the real people, their costumes, the real courtyard, the warm golden-hour sunlight, the colour grade and the photographic realism — every frame must look like @image1. Use @video1 ONLY for the shot order, timing, cuts, camera moves, framing and the actions of the two people; ignore its animated, 3D look completely. The man: green turban, ivory robe, deep brown wool aba. The woman: long white abaya and white hijab, fully covered, both hands always hidden inside her sleeves. ABSOLUTE RULE in every frame: for both people the whole face is a soft, edgeless, glowing white-gold light — no face at all, no eyes, no nose, no mouth, no beard — exactly like @image1, same brightness all the time. Real fabric weight and folds, dust in the sunlight, shallow depth of field, subtle film grain. Not animation, not 3D, not CGI, not cartoon. Only these two people, no text, no logos, no subtitles.",
+  dialogue: "Create a brand-new 15-second live-action, photoreal Hollywood blockbuster video, vertical 9:16, that continues right after @video1: the same two people, the same real courtyard, the same warm golden-hour light, the same colour grade and realism as @video1 and @image1. Calm and slow, NO fast cutting: two long, smooth takes only. Take 1 (0–8 s): a high-angle wide shot from far above the courtyard, a slow crane drifting down toward them; the man stands on the woven mat facing the woman and speaks to her calmly, his hand rising gently from his wide sleeve and marking soft counting beats, his head inclining toward her; she listens, head modestly inclined, nodding slowly. Take 2 (8–15 s): a wide shot from far at a low side angle across the courtyard, the date palm and roses in the soft foreground, a very slow dolly; he keeps speaking gently, she listens and nods once. The man: green turban, ivory robe, deep brown wool aba. The woman: long white abaya and white hijab, fully covered, both hands always hidden inside her sleeves. ABSOLUTE RULE in every frame: for both people the whole face is a soft, edgeless, glowing white-gold light — no face at all, no eyes, no nose, no mouth, no beard — exactly as in @video1 and @image1. Real fabric weight, dust in the sunlight, film grain. Not animation, not 3D, not CGI. Only these two people, no text.",
+  mix: "ffmpeg -loglevel error -y -i $D/جملة_1_1.2.wav -i $D/جملة_2_1.2.wav -i $D/جملة_3_1.2.wav -i $D/جملة_4_1.2.wav -t 54 -i \"$SONG\" -filter_complex \"[0]aresample=48000,adelay=21200|21200[a];[1]aresample=48000,adelay=25330|25330[b];[2]aresample=48000,adelay=32470|32470[c];[3]aresample=48000,adelay=40610|40610[d];[4]aresample=48000,volume=0.15,afade=t=in:d=0.5,afade=t=out:st=49.5:d=2.5[m];[a][b][c][d][m]amix=inputs=5:duration=longest:normalize=0,atrim=0:52,loudnorm=I=-14:TP=-1.2:LRA=7,aresample=48000[o]\" -map \"[o]\" -c:a aac -b:a 256k assets/audio.m4a",
+};
+const TZ_LOOK = { tag: "@img1", name: "صورة الشكل الواقعي (t2)", src: img4("look-t2.webp") };
+const TZ_SHEET_USE: PromptUse = { generatorId: "openai-gpt-image-2", settings: { aspect: "16:9", quality: "medium", count: 2 }, refStyle: "references" };
+const TZ_NARRATION =
+  "«روي عن علي عليه السلام أن فاطمة عليها السلام أتت رسول الله صلى الله عليه وآله تسأله خادماً، فقال: يا فاطمة، أعطيكِ ما هو خيرٌ لكِ من خادمٍ ومن الدنيا بما فيها: تكبّرين الله بعد كل صلاة أربعاً وثلاثين تكبيرة، وتحمدين الله ثلاثاً وثلاثين تحميدة، وتسبّحين الله ثلاثاً وثلاثين تسبيحة، ثم تختمين ذلك بلا إله إلا الله، وذلك خيرٌ لكِ من الذي أردتِ ومن الدنيا وما فيها. فلزمت صلوات الله عليها هذا التسبيح بعد كل صلاة، ونُسب إليها.»";
+const TASBIH_FILM: CreativeMethod = {
+  slug: "tasbih-zahra-film",
+  title: "فيلم واقعي من رواية، بستايل البلوكبستر",
+  kicker: "تسبيح الزهراء عليها السلام",
+  summary:
+    "رواية هدية النبي صلى الله عليه وآله للزهراء عليها السلام صارت فيلم واقعي. كلاود (أو شات جي بي تي) يشتغل على الجواد عنك — بالكونكتر أو من المتصفح: يجيب الرواية، ويبني السيناريو والشيتات في صانع الأفلام الذكي، ويولّد الفيديو، ويركّب الحوار بالكود. هنا الطريقة كاملة بالترتيب، وكل برومبت مثل ما انكتب حرفيًا.",
+  cover: img4("cover.webp"),
+  film: { src: img4("film.mp4"), poster: img4("film-poster.webp") },
+  facts: [
+    { k: "المساعد", v: "كلاود (أو شات جي بي تي)" },
+    { k: "الرواية", v: "الشيخ الذكي + بحث برا الثقلين" },
+    { k: "الستايل", v: "البلوكبستر · واقعي" },
+    { k: "الفيديو", v: "Seedance 2.5 · ٢٩ ث + Seedance 2.0 · ١٥ ث" },
+    { k: "الصوت", v: "ElevenLabs · جملة جملة" },
+    { k: "الحوار", v: "مركّب بالكود على الفيديو" },
+  ],
+  steps: [
+    {
+      title: "كلاود يشتغل على الجواد عنك",
+      body: [
+        "افتح كلاود (أو شات جي بي تي) وقل له إنك بتسوي فيلم في «صانع الأفلام الذكي» في منصة الجواد. كلاود (أو شات جي بي تي) يشتغل على الجواد عنك — بالكونكتر أو من المتصفح.",
+        "بالكونكتر: افتح aljawadai.app/jawad-ai/connect واربط حسابك، أو حط الرابط اللي تحت في إعدادات الكونكتر عند كلاود أو شات جي بي تي. ومن المتصفح: تعطيه رابط الموقع، وهو يدخل ويضغط ويولّد وينزّل بنفسه.",
+        "في هذا الفيلم كلاود اشتغل من المتصفح: دخل الشيخ الذكي، وصانع الأفلام، والاستوديو الإبداعي. وإحنا نعتمد كل خطوة قبل اللي بعدها.",
+      ],
+      prompts: [{ label: "رابط الكونكتر", tool: "MCP · Claude / ChatGPT", use: null, text: "https://www.aljawadai.app/api/mcp" }],
+      tip: "لا تخليه يولّد فيديو قبل ما تعتمد السيناريو والشيتات والأصوات بنفسك.",
+    },
+    {
+      title: "الرواية: الشيخ الذكي، وبعدها بحث برا الثقلين",
+      body: [
+        "سألنا «الشيخ الذكي» في «لأجل المهدي» عن رواية تسبيح الزهراء عليها السلام وإنه هدية من النبي صلى الله عليه وآله. جاب رواية، وبعدها طلبنا بحث برا الثقلين، فلقينا رواية «دعائم الإسلام» اللي نقلها المجلسي في «بحار الأنوار» (ج٨٥). اخترناها لأن فيها «أعطيكِ» صريحة، وتشرح ليش انتسب التسبيح لها.",
+        TZ_NARRATION,
+        "صاحب الفيلم راجع المصدر بنفسه قبل ما نكمل.",
+      ],
+      prompts: [{ label: "سؤال الشيخ الذكي", tool: "الشيخ الذكي", use: null, text: TZ.sheikh }],
+      tip: "تأكد من المصدر بنفسك دايمًا. الذكاء الاصطناعي ممكن يخربط في نص الرواية أو في مصدرها، فافتح الكتاب أو الموقع اللي ينقل عنه وقارن النص.",
+    },
+    {
+      title: "صانع الأفلام الذكي: السيناريو والشيتات",
+      body: [
+        "في «صانع الأفلام الذكي» حوّلنا الرواية لمشهد واحد: الزهراء عليها السلام تجي للنبي صلى الله عليه وآله في فناء البيت، والكلام كله له.",
+        "السيناريست كتب الحوار، وقلنا له: «الحوار خله فصيح تماماً». وصانع الشيت رسم الشخصيتين والمكان، وفي المكان طلبنا: «فناء خارجي مع ورد». وما نكمل لين نعتمد كل شيت.",
+        "القاعدة في كل شيت وكل برومبت: وجه النبي صلى الله عليه وآله ووجه الزهراء عليها السلام نور بس. نور ناعم يغطي الوجه كله، بدون حواف ولا أي ملامح.",
+        "أول نسخة من الفيلم طلعت بهذا الستايل (أنيميشن)، ومنها أخذنا ترتيب اللقطات والكاميرا للنسخة الواقعية.",
+      ],
+      table: {
+        head: ["الجملة", "كلام النبي صلى الله عليه وآله"],
+        rows: [
+          ["١", "يا فاطمة، أعطيك ما هو خير لك من خادم."],
+          ["٢", "ومن الدنيا بما فيها: تكبّرين الله بعد كل صلاة أربعاً وثلاثين تكبيرة."],
+          ["٣", "وتحمدين الله ثلاثاً وثلاثين تحميدة، وتسبّحين الله ثلاثاً وثلاثين تسبيحة."],
+          ["٤", "ثم تختمين ذلك بلا إله إلا الله، وذلك خير لك من الذي أردت ومن الدنيا وما فيها."],
+        ],
+      },
+      images: [
+        { src: img4("sheet-zahra.webp"), alt: "شيت الزهراء عليها السلام" },
+        { src: img4("sheet-prophet.webp"), alt: "شيت النبي صلى الله عليه وآله" },
+        { src: img4("sheet-courtyard.webp"), alt: "شيت الفناء: فناء خارجي مع ورد", wide: true },
+        { src: img4("style-master.webp"), alt: "الماستر ستايل للنسخة الأولى", wide: true },
+      ],
+    },
+    {
+      title: "الشكل الواقعي: جرّبه على صورة قبل الفيديو",
+      body: [
+        "اخترنا ستايل «البلوكبستر · واقعي». وقبل ما نصرف على فيديو، جرّبنا الشكل على صورة: GPT Image 2، جودة متوسطة، ٩:١٦. سويناها ببلاش في Artlist، وتقدر تسويها في الاستوديو الإبداعي بنفس البرومبت.",
+        "صورة الشكل الواقعي بدون أي مرجع أبد: لا فيديو، ولا ماستر، ولا شيتات. الكتابة بس. طلعت ثلاث صور، واعتمدنا الوسطى (t2).",
+        "وقاعدة النور مكتوبة في البرومبت صريحة: الوجه كله نور أبيض ذهبي ناعم، بدون عيون ولا أنف ولا فم ولا لحية.",
+      ],
+      images: [{ src: img4("look-t2.webp"), alt: "الشكل الواقعي المعتمد (t2)" }],
+      prompts: [
+        {
+          label: "صورة الشكل الواقعي (t2)",
+          tool: "GPT Image 2 · جودة متوسطة",
+          settings: "9:16 · بدون مراجع",
+          note: "طلّعنا ثلاث صور من نفس البرومبت، واخترنا الوسطى.",
+          use: { generatorId: "openai-gpt-image-2", settings: { aspect: "9:16", quality: "medium" }, refStyle: "none" },
+          text: TZ.look,
+        },
+      ],
+    },
+    {
+      title: "الشيتات الواقعية: t2 هو المرجع الوحيد",
+      body: [
+        "بعد الشكل سوينا شيت واقعي لكل شخصية، ومرجعه الوحيد صورة t2، عشان يطلعون نفس الناس واللبس والإضاءة اللي في الفيلم.",
+        "GPT Image 2، جودة متوسطة، ١٦:٩، وصورتين لكل شيت، واعتمدنا الأولى من كل وحدة. وهذي بعد سويناها ببلاش في Artlist.",
+      ],
+      images: [
+        { src: img4("sheet-prophet-real.webp"), alt: "الشيت الواقعي للنبي صلى الله عليه وآله", wide: true },
+        { src: img4("sheet-zahra-real.webp"), alt: "الشيت الواقعي للزهراء عليها السلام", wide: true },
+      ],
+      prompts: [
+        { label: "الشيت الواقعي للنبي صلى الله عليه وآله", tool: "GPT Image 2 · جودة متوسطة", settings: "16:9 · صورتين", refs: [TZ_LOOK], use: TZ_SHEET_USE, text: TZ.sheetProphet },
+        { label: "الشيت الواقعي للزهراء عليها السلام", tool: "GPT Image 2 · جودة متوسطة", settings: "16:9 · صورتين", refs: [TZ_LOOK], use: TZ_SHEET_USE, text: TZ.sheetZahra },
+      ],
+    },
+    {
+      title: "الأصوات: ElevenLabs جملة جملة",
+      body: [
+        "صممنا صوت النبي صلى الله عليه وآله في ElevenLabs بالوصف (Voice Design): صوت وقور بفصحى واضحة، هادي وبطيء.",
+        "بعدها ولّدنا الكلام جملة جملة بـ Eleven v4: أربع جمل، كل جملة توليدة لحالها، عشان تتحكم في سرعتها وتعيد اللي ما يعجبك بس. وراجعنا النطق بتحويل الصوت لنص.",
+        "صاحب الفيلم سمع الأصوات واعتمدها قبل أي فيديو.",
+        "وإذا ما تبي تصمم صوت: خطوة «الأصوات» في صانع الأفلام فيها أصوات ElevenLabs جاهزة، أو «✨ صوت جديد بالوصف».",
+      ],
+      prompts: [
+        { label: "وصف صوت النبي صلى الله عليه وآله", tool: "ElevenLabs · Voice Design", use: null, text: TZ.voice },
+        {
+          label: "الجمل الأربع",
+          tool: "ElevenLabs · Eleven v4",
+          settings: "الأداء: طبيعي",
+          note: "كل سطر توليدة لحاله، بنفس الصوت المصمَّم.",
+          use: { generatorId: "elevenlabs-eleven-v4", settings: { stability: "0.5" } },
+          text: TZ.lines,
+        },
+      ],
+    },
+    {
+      title: "الفيلم الواقعي: Seedance 2.5 في الاستوديو الإبداعي",
+      body: [
+        "في «الاستوديو الإبداعي» (aljawadai.app/jawad-ai/images) اختار «فيديو» ثم Seedance 2.5 بوضع «مراجع متعددة»، والستايل «البلوكبستر · واقعي»، ٩:١٦، 480p، ٢٩ ثانية.",
+        "المراجع: @image1 صورة الشكل t2، تعطي الشكل الواقعي. و@video1 أول ٢٩ ثانية من النسخة الأنيميشن بدون أي كتابة، تعطي ترتيب اللقطات والكاميرا والحركة بس.",
+        "انتبه للصياغة: ابدأ بـ «Create a brand-new video»، واكتب إن @video1 للّقطات والكاميرا بس (ONLY). إذا انكتب البرومبت كأنه تعديل على الفيديو، يرفضه Seedance بخطأ TaskTypeConstraint.",
+      ],
+      images: [{ src: img4("frame-v2.webp"), alt: "لقطة من الفيلم الواقعي (v2)" }],
+      prompts: [
+        {
+          label: "الفيلم الواقعي (v2)",
+          tool: "Seedance 2.5",
+          settings: "٢٩ ث · 480p · 9:16",
+          refs: [
+            { tag: "@image1", name: "صورة الشكل الواقعي (t2)", src: img4("look-t2.webp") },
+            { tag: "@video1", name: "أول ٢٩ ث من النسخة الأنيميشن" },
+          ],
+          use: { generatorId: "byteplus-seedance-2-5", settings: { ratio: "9:16", resolution: "480p", duration: 29 }, styleId: "blockbuster", refStyle: "references" },
+          text: TZ.film,
+        },
+      ],
+    },
+    {
+      title: "مقطع الحوار: Seedance 2.0، ١٥ ثانية",
+      body: [
+        "كلام النبي صلى الله عليه وآله يبدأ من الثانية ٢١، وآخر ثواني v2 ما تكفيه. فسوينا مقطع ثاني ١٥ ثانية بـ Seedance 2.0 للحوار بس: لقطتين طويلات، من فوق ومن بعيد، بدون تقطيع سريع.",
+        "المراجع: @image1 نفس صورة t2، و@video1 آخر ٥ ثواني من v2 عشان يكمل منها. والصوت المتزامن طفيناه، لأن الحوار بنركّبه بعدين.",
+        "بعدها قصّينا منه لحظة تقبيل الرأس بالكود، وبطّأناه بنعومة عشان يمشي مع طول الكلام.",
+      ],
+      images: [{ src: img4("frame-dialogue.webp"), alt: "لقطة من مقطع الحوار: من فوق ومن بعيد" }],
+      prompts: [
+        {
+          label: "مقطع الحوار",
+          tool: "Seedance 2.0",
+          settings: "١٥ ث · 480p · 9:16 · بدون صوت",
+          refs: [
+            { tag: "@image1", name: "صورة الشكل الواقعي (t2)", src: img4("look-t2.webp") },
+            { tag: "@video1", name: "آخر ٥ ث من v2" },
+          ],
+          use: { generatorId: "byteplus-seedance-2-0", settings: { ratio: "9:16", resolution: "480p", duration: 15, audio: false }, styleId: "blockbuster", refStyle: "references" },
+          text: TZ.dialogue,
+        },
+      ],
+    },
+    {
+      title: "تركيب الحوار بالكود، والموشن فوقه",
+      body: [
+        "الفيلم: v2 كامل (٢٩ ثانية)، وبعده مقطع الحوار بعد القص والتبطيء. الطول كله ٥٢ ثانية.",
+        "الحوار ما ركّبناه من صانع الأفلام. كلاود ركّبه برا بالكود (ffmpeg)، عشان كل جملة تنزل بالضبط في وقتها على اللقطة: سرّع كل جملة شوي (١٫٢ مرة بدون ما تتغير نبرة الصوت)، وحطها في ثانيتها بـ adelay، وجمعها مع قصيدة «نهج علي» بصوت واطي تحت الكلام بـ amix.",
+        "وفوق الفيديو موشن زجاجي: عدّاد التكبير والتحميد والتسبيح، و«لا إله إلا الله»، والشعار في الآخر.",
+      ],
+      prompts: [
+        {
+          label: "أمر تركيب الصوت",
+          tool: "ffmpeg",
+          use: null,
+          note: "$D مجلد الجمل الأربع، و$SONG ملف القصيدة. الرقم بعد adelay هو بداية الجملة بالملّي ثانية، و volume=0.15 يخلي القصيدة واطية تحت الكلام.",
+          text: TZ.mix,
+        },
+      ],
+    },
+  ],
+  fixes: [
+    { problem: "Seedance رفض الطلب بخطأ TaskTypeConstraint", fix: "البرومبت انقرا كأنه تعديل على الفيديو. ابدأه بـ Create a brand-new video، واكتب إن @video1 للّقطات والكاميرا بس (ONLY for shot order/camera)." },
+    { problem: "الفيديو طلع بين الواقعي والثري دي", fix: "أول محاولة كانت بالفيديو المرجعي بس. أضف صورة شكل واقعية @image1، واكتب: every frame must look like @image1، و ignore its animated, 3D look completely." },
+    { problem: "صورة الشكل انسحبت لستايل الأنيميشن", fix: "كان معها الماستر وفريم من الفيديو. سوّ صورة الشكل الواقعي من الكتابة بس، بدون أي مرجع." },
+    { problem: "النور على الوجه طلع محدد مثل الشكل", fix: "اطلب نور ناعم بدون حواف يغطي الوجه كله: a soft, edgeless, glowing white-gold light، وبنفس القوة في كل الفيديو." },
+    { problem: "الكلام أطول من الفيديو", fix: "لا تسرّع الصوت وايد. سوّ مقطع حوار ثاني بلقطات طويلة هادية، وبطّئه بنعومة في المونتاج." },
+    { problem: "فيه لقطة ما تبيها داخل المقطع", fix: "لا تعيد التوليد. قصّها بالكود (trim و concat) وكمّل." },
+  ],
+  faq: [
+    { q: "لازم يكون كلاود؟", a: "لا. شات جي بي تي بعد يشتغل على الجواد عنك، بالكونكتر أو من المتصفح. وتقدر تمشي على نفس الخطوات بنفسك." },
+    { q: "ليش Seedance 2.5 للفيلم وSeedance 2.0 لمقطع الحوار؟", a: "Seedance 2.5 ياخذ لين ٣٠ ثانية في توليدة وحدة، فطلع فيه الفيلم كله بتوليدة وحدة. ومقطع الحوار ١٥ ثانية بس، وهذا أقصى شي في Seedance 2.0." },
+    { q: "ليش ركّبنا الحوار بالكود ومب من صانع الأفلام؟", a: "بالكود تحدد ثانية بداية كل جملة بالضبط، وتضبط سرعتها والوقفات بينها، فيطلع أضبط." },
+    { q: "ليش وجه النبي صلى الله عليه وآله ووجه الزهراء عليها السلام نور؟", a: "ما نرسم وجوه المعصومين عليهم السلام. الوجه كله نور ناعم بدون ملامح، في كل شيت وكل لقطة." },
+    { q: "أقدر أسويها برواية ثانية؟", a: "إيه. نفس الخطوات: رواية تتأكد من مصدرها بنفسك وتكتبها «روي…»، وبعدها صانع الأفلام، وصورة الشكل، والفيديو، وتركيب الصوت." },
+    { q: "وين أسويها؟", a: "كلها تقدر تسويها في منصة الجواد: الرواية من الشيخ الذكي، والسيناريو والشيتات في صانع الأفلام الذكي، والصور والفيديو في الاستوديو الإبداعي." },
+  ],
+};
+
+export const CREATIVE_METHODS: CreativeMethod[] = [TASBIH_FILM, CLAUDE_CARPET, GOLDEN_BADGE_2, GOLDEN_BADGE];
 
 export const creativeMethod = (slug: string) => CREATIVE_METHODS.find((m) => m.slug === slug) ?? null;

@@ -6,10 +6,12 @@ import { refKindOfTag } from "@/lib/jawad/creative-use";
 
 const all = CREATIVE_METHODS.flatMap((m) => m.steps.flatMap((s) => (s.prompts ?? []).map((p) => ({ m: m.slug, p }))));
 
-// «جرّبه في الاستوديو»: every prompt on «طرق إبداعية» opens the studio on a real generator with settings it has.
+// «جرّبه في الاستوديو»: every prompt on «طرق إبداعية» opens the studio on a real generator with settings it has —
+// except one marked `use: null` on purpose (a question to the sheikh, a voice description, a mixing command: copy only).
 describe("creative methods → Creative Studio hand-off", () => {
   it("every prompt has a generator the studio knows, with valid settings and style", () => {
     for (const { m, p } of all) {
+      if (p.use === null) continue;
       const u = promptUse(p);
       expect(u, `${m} · ${p.label}`).not.toBeNull();
       const def = generatorById(u!.generatorId);
@@ -49,5 +51,19 @@ describe("creative methods → Creative Studio hand-off", () => {
     expect(promptUse(video)).toMatchObject({ generatorId: "wan-3-0", settings: { duration: 20, resolution: "480p", ratio: "9:16" }, styleId: "football-drift" });
     expect(video.refs?.map((r) => r.tag)).toEqual(["@image1", "@image2", "@image3"]);
     expect(JSON.parse(video.text)).toHaveLength(2);
+  });
+
+  it("«تسبيح الزهراء» comes first, on the generators it was made with, and keeps the house rules", () => {
+    expect(CREATIVE_METHODS[0].slug).toBe("tasbih-zahra-film");
+    const m = creativeMethod("tasbih-zahra-film")!;
+    const ps = m.steps.flatMap((s) => s.prompts ?? []);
+    expect(ps.map((p) => promptUse(p)?.generatorId ?? null)).toEqual([
+      null, null, "openai-gpt-image-2", "openai-gpt-image-2", "openai-gpt-image-2", null, "elevenlabs-eleven-v4", "byteplus-seedance-2-5", "byteplus-seedance-2-0", null,
+    ]);
+    expect(promptUse(ps[7])).toMatchObject({ settings: { duration: 29, resolution: "480p", ratio: "9:16" }, styleId: "blockbuster" });
+    expect(ps[7].text).toMatch(/^Create a brand-new/);
+    const all = JSON.stringify(m);
+    expect(all).not.toMatch(/ﷺ|\(ص\)|درس/);
+    expect(all).toContain("صلى الله عليه وآله");
   });
 });
