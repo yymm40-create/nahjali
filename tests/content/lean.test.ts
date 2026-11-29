@@ -185,10 +185,9 @@ describe("«حيدرا ماكس» writes a slide once", () => {
     expect(readFileSync("src/components/claude-code/draw.ts", "utf8")).toContain('action: "write", code, fixRound: fix, errors');
     expect(src).toContain('patchFix || overPicture || ((motion || stillFor) && (b.light === true || !!still)) ? "medium" : "high"');
   });
-  it("one look for a realistic woman per picture, by the light model", () => {
-    const verify = readFileSync("src/lib/content/verify.ts", "utf8");
-    expect(verify).toMatch(/withClaude\(SLIDE_CHECK_MODEL, \(\) => callClaudeJson<\{ realistic_adult_woman/);
-    expect(readFileSync("src/lib/content/produce.ts", "utf8")).toContain("(p.refs?.length ?? 0) > 0 ? await showsRealWoman(bytes)");
+  it("no picture is looked at for a woman any more (the owner, 30 Nov 2026)", () => {
+    expect(readFileSync("src/lib/content/verify.ts", "utf8")).not.toMatch(/woman/i);
+    expect(readFileSync("src/lib/content/produce.ts", "utf8")).not.toMatch(/woman/i);
   });
 });
 

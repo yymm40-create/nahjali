@@ -210,7 +210,7 @@ describe("his answer", () => {
     const first = await say("u", null, "أبي كاروسيل", []);
     // the table stands in for the colours and the templates he might still offer
     expect(first.questions).toEqual([{ label: "المنصة؟", kind: "choice", options: ["انستغرام", "لينكدإن"], multi: false }, { label: CAROUSEL_LABEL, kind: "carousels", options: [], multi: false }]);
-    for (const t of ["جدول ستايلات الكاروسيل", "- notebook — 1) الدفتر", "- choose-path — 50) اختر مسارك", "كيف تكتب توجيه GPT Image 2", "لا تسأل العميل عن الألوان ولا الهوامش", "امرأة بالغة واقعية"]) expect(claude.calls[0].system).toContain(t);
+    for (const t of ["جدول ستايلات الكاروسيل", "- notebook — 1) الدفتر", "- choose-path — 50) اختر مسارك", "كيف تكتب توجيه GPT Image 2", "لا تسأل العميل عن الألوان ولا الهوامش"]) expect(claude.calls[0].system).toContain(t);
     // slides without a pick: the table again, not a carousel
     answer({ produce: { on: true, mode: "all", aspect: "1:1", template_id: "", style_id: "", slides: slides() } });
     const second = await say("u", "chat-1", `أنتج\n${answerLine(MAKER_LABEL, [MAKER_GPT])}\n${V2}`, []);
