@@ -1,6 +1,6 @@
 // SERVER ONLY. «تصويت محبوبة الباري» (/mahdi/vote): keeps a visitor's vote and reads the results for the owners.
 import { createHash } from "node:crypto";
-import { VOTE_LIMITS, VOTE_PERFORMERS, VOTE_POINTS } from "@config/mahdi-vote";
+import { VOTE_CLIPS, VOTE_LIMITS, VOTE_POINTS } from "@config/mahdi-vote";
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -55,12 +55,12 @@ const missingTable = (e: unknown) => {
 };
 const NOT_READY = "التصويت يجهز الحين؛ جرّب بعد شوي.";
 
-/** Keeps one vote. Refused: no name, no (or an unknown) choice, a long reason, too many from one address, the same name twice. */
+/** Keeps one vote (the clip id goes in the «performer» column). Refused: no name, no (or an unknown) clip, a long reason, too many from one address, the same name twice. */
 export async function saveVote(b: Record<string, unknown>, ip: string, now = Date.now()): Promise<{ ok: true }> {
   const name = cleanVoterName(b.name);
   if (!name) throw new UserError("اكتب اسمك (٤٠ حرف بالأكثر).", 400);
-  const performer = VOTE_PERFORMERS.find((p) => p.id === b.performer);
-  if (!performer) throw new UserError("اختر الأداء اللي تصوّت له.", 400);
+  const clip = VOTE_CLIPS.find((c) => c.id === (b.clip ?? b.performer));
+  if (!clip) throw new UserError("اختر المقطع اللي تصوّت له.", 400);
   if (typeof b.reason === "string" && b.reason.length > VOTE_LIMITS.reason * 2) throw new UserError("السبب طويل؛ اختصره شوي.", 400);
   const reason = tidy(b.reason, VOTE_LIMITS.reason);
   if (reason.length > VOTE_LIMITS.reason) throw new UserError("السبب طويل؛ اختصره شوي.", 400);
@@ -78,7 +78,7 @@ export async function saveVote(b: Record<string, unknown>, ip: string, now = Dat
   if (same.error) throw same.error;
   if ((same.count ?? 0) > 0) throw new UserError("صوّتت قبل بهذا الاسم. شكرًا لك!", 409, { already: true });
 
-  const { error } = await db.from(TABLE).insert({ name, name_key: key, performer: performer.id, reason, radood: b.radood === true, ip_hash: hash });
+  const { error } = await db.from(TABLE).insert({ name, name_key: key, performer: clip.id, reason, radood: b.radood === true, ip_hash: hash });
   if (error) throw missingTable(error) ? new UserError(NOT_READY, 503) : new UserError("ما انحفظ صوتك؛ جرّب مرة ثانية.", 500);
   return { ok: true };
 }
@@ -95,13 +95,13 @@ export interface VoteRow {
 export interface VoteTally {
   id: string;
   name: string;
-  photo: string;
+  poster: string;
   votes: number;
   radood: number;
   points: number;
 }
 
-/** Every vote (newest first) and the count per performer: raw votes and points (a radood's vote counts 2). Null: not ready. */
+/** Every vote (newest first) and the count per clip (votes for the members, from before the clips, are left out): raw votes and points (a radood's vote counts 2). Null: not ready. */
 export async function loadVoteResults(): Promise<{ rows: VoteRow[]; tally: VoteTally[] } | null> {
   const db = createAdminClient();
   const rows: VoteRow[] = [];
@@ -114,10 +114,10 @@ export async function loadVoteResults(): Promise<{ rows: VoteRow[]; tally: VoteT
     rows.push(...((data ?? []) as VoteRow[]));
     if (!data || data.length < 1000) break;
   }
-  const tally: VoteTally[] = VOTE_PERFORMERS.map((p) => {
+  const tally: VoteTally[] = VOTE_CLIPS.map((p) => {
     const mine = rows.filter((r) => r.performer === p.id);
     const radood = mine.filter((r) => r.radood).length;
-    return { id: p.id, name: p.name, photo: p.photo, votes: mine.length, radood, points: radood * VOTE_POINTS.radood + (mine.length - radood) * VOTE_POINTS.public };
+    return { id: p.id, name: p.name, poster: p.poster, votes: mine.length, radood, points: radood * VOTE_POINTS.radood + (mine.length - radood) * VOTE_POINTS.public };
   }).sort((a, b) => b.points - a.points || b.votes - a.votes);
   return { rows, tally };
 }
