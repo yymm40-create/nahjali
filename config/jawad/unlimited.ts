@@ -5,6 +5,7 @@
 // The person is only told «fast, then slow without a fixed pace»; the exact waits stay here. No refund of any kind on a pass.
 // The offer itself is on sale for 72 hours (`startsAt` + `hours`); a pass bought inside them runs its full time.
 // Usage is counted from the person's own jobs (src/lib/jawad/server/unlimited.ts); a failed or cancelled job never counts.
+import { REALFACE_ID, REALFACE_OFF } from "./realface";
 
 export const UNLIMITED = {
   path: "/jawad-ai/unlimited",
@@ -43,7 +44,7 @@ export interface UnlimitedPass {
 }
 
 /** The owner's prices (25 November 2026): video per generator and quality, pictures 19 riyals each. */
-export const UNLIMITED_PASSES: UnlimitedPass[] = [
+const ALL_PASSES: UnlimitedPass[] = [
   { key: "seedance25-720", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "720p", match: { resolution: ["720p"] }, price24: 249, best: true, line: "أقوى مولّد فيديو سينمائي، بصوت متزامن", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
   { key: "seedance25-480", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "480p", match: { resolution: ["480p"] }, price24: 109, line: "نفس القوة بدقة أخف وسعر أقل", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface25-720", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.5", quality: "720p", match: { version: ["2.5"], resolution: ["720p"] }, price24: 449, line: "وجهك أنت في الفيديو بشكل واقعي", sample: { version: "2.5", resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
@@ -59,7 +60,10 @@ export const UNLIMITED_PASSES: UnlimitedPass[] = [
   { key: "nanopro", kind: "image", generatorId: "google-nano-banana-pro", name: "Nano Banana Pro", match: { resolution: ["1K", "2K"] }, price24: 19, line: "أفضل تعديل للصور وتثبيت الشخصيات (1K و2K)", sample: { resolution: "2K", count: 1 } },
 ];
 
-export const unlimitedPass = (key: string) => UNLIMITED_PASSES.find((p) => p.key === key) ?? null;
+/** The passes on sale (none for a generator the owner turned off). */
+export const UNLIMITED_PASSES: UnlimitedPass[] = ALL_PASSES.filter((p) => !(REALFACE_OFF && p.generatorId === REALFACE_ID));
+/** Any pass by its key (one already bought stays readable); `forSale` only those still sold. */
+export const unlimitedPass = (key: string, forSale = false) => (forSale ? UNLIMITED_PASSES : ALL_PASSES).find((p) => p.key === key) ?? null;
 export const passPrice = (p: UnlimitedPass, hours: UnlimitedHours) => (hours === 24 ? p.price24 : Math.ceil(p.price24 / 2));
 
 export const unlimitedStart = () => Date.parse(UNLIMITED.startsAt);

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { generatorById } from "@config/jawad/generators";
-import { UNLIMITED, UNLIMITED_PASSES, fastUnits, holdFor, passCovers, passPrice, unlimitedPhase, unlimitedStart, unlimitedEnd } from "@config/jawad/unlimited";
+import { UNLIMITED, UNLIMITED_PASSES, fastUnits, holdFor, passCovers, passPrice, unlimitedPass, unlimitedPhase, unlimitedStart, unlimitedEnd } from "@config/jawad/unlimited";
+import { REALFACE_ID, REALFACE_OFF } from "@config/jawad/realface";
+import { realFaceReady } from "@/lib/jawad/server/providers/realface";
 
 describe("«لامحدود» passes", () => {
   it("every pass is a real generator of its kind, and every value it requires is one of that generator's choices", () => {
@@ -35,9 +37,20 @@ describe("«لامحدود» passes", () => {
     expect(passCovers(p, "byteplus-seedance-2-5", { resolution: "480p", duration: 10 })).toBe(false);
     expect(passCovers(p, "byteplus-seedance-2-5", { resolution: "720p", duration: 16 })).toBe(false);
     expect(passCovers(p, "byteplus-seedance-2-0", { resolution: "720p", duration: 5 })).toBe(false);
-    const rf = UNLIMITED_PASSES.find((x) => x.key === "realface20-480")!;
+    // a pass already bought stays readable even with its generator turned off
+    const rf = unlimitedPass("realface20-480")!;
     expect(passCovers(rf, "seedance-real-face", { version: "2.5", resolution: "480p", duration: 5 })).toBe(false);
     expect(passCovers(rf, "seedance-real-face", { version: "2.0", resolution: "480p", duration: 5 })).toBe(true);
+  });
+
+  it("«Seedance وجه واقعي» is off: none of its passes is on sale, and nothing new reaches its provider", () => {
+    expect(REALFACE_OFF).toBe(true);
+    expect(UNLIMITED_PASSES.some((x) => x.generatorId === REALFACE_ID)).toBe(false);
+    expect(unlimitedPass("realface25-720", true)).toBeNull();
+    expect(unlimitedPass("realface25-720")?.generatorId).toBe(REALFACE_ID);
+    process.env.HIGGSFIELD_API = "id:secret";
+    expect(realFaceReady()).toBe(false);
+    delete process.env.HIGGSFIELD_API;
   });
 
   it("the waits grow and then stay, and the fast balance counts seconds or pictures", () => {

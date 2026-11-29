@@ -3,6 +3,7 @@
 // code defaults apply (generators stay off for users, the owner can still try them).
 
 import { REALFACE_KEYS } from "./providers/realface";
+import { REALFACE_ID, REALFACE_OFF } from "@config/jawad/realface";
 import { cache } from "react";
 import { ttlCache } from "@/lib/ttl-cache";
 import { loadPricing } from "@/lib/coins";
@@ -111,7 +112,9 @@ const loadRuntimeFresh = async (): Promise<Runtime> => {
     const section = sections.find((s) => s.id === sectionId);
     const enabled = Boolean(r?.enabled);
     const key = keyConfigured(d);
-    const reason = !migrated
+    const reason = REALFACE_OFF && d.id === REALFACE_ID
+      ? "متوقف من الموقع كله (config/jawad/realface.ts)."
+      : !migrated
       ? "جداول JAWAD AI غير موجودة: شغّل ملف SQL رقم 0017."
       : !key
         ? `مفتاح ${d.provider.label} غير موجود في إعدادات الخادم.`

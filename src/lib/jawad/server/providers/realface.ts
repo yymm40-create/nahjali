@@ -1,18 +1,21 @@
 // JAWAD AI — «Seedance وجه واقعي»: Seedance 2.5 through the partner that accepts a person's own face (Higgsfield's
 // API). Server only. The partner's name is never shown to users or written in a message to them.
 // Docs: docs.higgsfield.ai/docs/models/seedance-2-5/reference-to-video · /docs/concepts/requests (statuses, cancel).
+import { REALFACE_OFF, REALFACE_OFF_MESSAGE } from "@config/jawad/realface";
 import { ProviderError, rejectedMessage } from "./common";
 
 const BASE = "https://api.higgsfield.ai";
 /** The owner's Vercel name for the key; `KEY_ID:KEY_SECRET` (or the one combined key the console gives). */
 export const REALFACE_KEYS = ["HIGGSFIELD_API", "higgsfieldapi", "HIGGSFIELDAPI", "higgsfield_api", "HIGGSFIELD_API_KEY", "HF_KEY", "HF_CREDENTIALS"];
 const key = () => REALFACE_KEYS.map((k) => process.env[k]?.trim()).find(Boolean) ?? "";
-export const realFaceReady = () => Boolean(key());
+/** Whether new generations may start (the owner's switch, then the key); following jobs already sent needs only the key. */
+export const realFaceReady = () => !REALFACE_OFF && Boolean(key());
 
 const headers = () => ({ Authorization: `Key ${key()}`, "Content-Type": "application/json", Accept: "application/json" });
 
 /** Sends one request (`endpoint` like «bytedance/seedance-2.5/image-to-video»); the same idempotency key never runs twice. */
 export async function realFaceSubmit(endpoint: string, input: Record<string, unknown>, idempotencyKey: string): Promise<string> {
+  if (REALFACE_OFF) throw new ProviderError("rejected", REALFACE_OFF_MESSAGE, "realface off by the owner");
   if (!realFaceReady()) throw new ProviderError("rejected", "مفتاح «Seedance وجه واقعي» غير موجود على الخادم.", "HIGGSFIELD_API missing");
   let res: Response;
   try {
