@@ -24,10 +24,6 @@ vi.mock("@/lib/content/jawad", async (orig) => {
     }),
   };
 });
-vi.mock("@/lib/content/verify", async (orig) => {
-  const real = await orig<typeof import("@/lib/content/verify")>();
-  return { ...real, showsRealWoman: vi.fn(async () => ({ woman: false, usd: 0 })) };
-});
 vi.mock("@/lib/content/chats", async (orig) => {
   const real = await orig<typeof import("@/lib/content/chats")>();
   return {
