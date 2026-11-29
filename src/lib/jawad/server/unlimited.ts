@@ -76,7 +76,7 @@ const refOf = (userId: string, pass: string, hours: UnlimitedHours) => `${userId
 
 /** Starts a purchase: our checkout page for this pass's price, tied to this account. */
 export async function startUnlimited(user: { id: string }, origin: string, passKey: unknown, hoursRaw: unknown): Promise<{ url: string }> {
-  const pass = unlimitedPass(String(passKey ?? ""));
+  const pass = unlimitedPass(String(passKey ?? ""), true);
   if (!pass) throw new UserError("اختر المولّد من جديد.", 400);
   const hours: UnlimitedHours = Number(hoursRaw) === 12 ? 12 : 24;
   if (unlimitedPhase() !== "open") throw new UserError(unlimitedPhase() === "before" ? "العرض ما بدأ للحين." : "انتهى وقت العرض.", 410);

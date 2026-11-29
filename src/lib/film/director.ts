@@ -33,6 +33,7 @@ import { storage } from "@/lib/storage";
 import { requireSeedanceRoom } from "@/lib/access-perks";
 import { isAdmin } from "@config/site";
 import { completeHandoff } from "./handoff-guard";
+import { REALFACE_OFF } from "@config/jawad/realface";
 const STAGE = "director";
 const VIDEO_OP = "director_video";
 const ESTIMATE_USD = 1;
@@ -641,7 +642,9 @@ function readyForVideo(v: DirectorVersion, lib: Record<string, FilmAsset>, chose
 
 /** Creates the video asset + paid job, and sends the generation to Seedance in the background. */
 async function startVideo(project: FilmProject, user: User, v: DirectorVersion, lib: Record<string, FilmAsset>, resolution: VideoResolution, ratio?: string, seconds?: number, chosenModel?: VideoModel, useVoices = false, voiceSource: "make" | "upload" = "make", arabicInPrompt = true) {
-  const model: VideoModel = chosenModel || v.data.video_model || project.video_model || "seedance-2.5";
+  const picked: VideoModel = chosenModel || v.data.video_model || project.video_model || "seedance-2.5";
+  // «Seedance وجه واقعي» is off for the whole site: the film goes on with Seedance 2.5
+  const model: VideoModel = picked === "seedance-real-face" && REALFACE_OFF ? "seedance-2.5" : picked;
   // the dialogue from the voices only: the quoted Arabic lines leave the prompt (checked before the language rule)
   const own = !arabicInPrompt && useVoices ? { ...v, data: { ...v.data, prompt: withoutSpokenArabic(videoPrompt(v.data.prompt ?? "")) } } : v;
   const ready = readyForVideo(own, lib, model);
