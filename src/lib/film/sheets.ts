@@ -890,7 +890,32 @@ async function fixLessonStyle(projectId: string): Promise<string> {
     data: { styleId: style.id }, status: "approved", approved_at: new Date().toISOString(), created_by: "user",
   });
   if (error) throw error;
+  await addLessonMaster(projectId);
   return style.text;
+}
+
+/** The lesson's master style picture (the one of «محبوبة الباري», the owner, 29 November 2026): one fixed look for every
+ *  lesson's characters and places. Kept as the style's test picture, so it goes with the master and every sheet and
+ *  governs their look (lib/film/style-test-ref). A failure never blocks the lesson: it simply draws without it. */
+export const LESSON_MASTER_PATH = "/film/lesson-master-style.png";
+async function addLessonMaster(projectId: string) {
+  try {
+    const { data: p } = await db().from("film_projects").select("*").eq("id", projectId).maybeSingle();
+    if (!p) return;
+    const origin = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.aljawadai.app").replace(/\/$/, "");
+    const res = await fetch(`${origin}${LESSON_MASTER_PATH}`);
+    if (!res.ok) return;
+    const png = new Uint8Array(await res.arrayBuffer());
+    const path = `${projectDir(p as FilmProject)}/sheets/lesson-master-style.png`;
+    const up = await storage.from(FILM_BUCKET).upload(path, png, { contentType: "image/png", upsert: true });
+    if (up.error) return;
+    await db().from("film_assets").insert({
+      project_id: projectId, kind: "image", ref_key: STYLE_TEST_KEY, storage_path: path, file_name: "lesson-master-style.png",
+      mime: "image/png", bytes: png.length, status: "approved", meta: { styleId: LESSON_STYLE_ID, lesson_master: true },
+    });
+  } catch {
+    /* drawn without the fixed master picture */
+  }
 }
 
 const FINISH_REQUEST = "كل صور الشيتات صارت معتمدة";
