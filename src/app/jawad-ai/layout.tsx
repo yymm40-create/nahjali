@@ -15,6 +15,7 @@ import SubscribePopup from "@/components/jawad/SubscribePopup";
 import ConnectPopup from "@/components/jawad/ConnectPopup";
 import OfferBar from "@/components/jawad/OfferBar";
 import UnlimitedBar from "@/components/jawad/UnlimitedBar";
+import SubsBar from "@/components/jawad/subscriptions/SubsBar";
 import { UNLIMITED, UNLIMITED_PASSES, unlimitedEnd, unlimitedPhase } from "@config/jawad/unlimited";
 import { loadSettings as loadCourseSettings } from "@/lib/course/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -112,6 +113,8 @@ export default async function JawadLayout({ children }: { children: React.ReactN
       </a>
       {unlimitedOn && <UnlimitedBar href={UNLIMITED.path} endsAt={unlimitedEnd()} serverNow={serverNow} from={Math.min(...UNLIMITED_PASSES.map((p) => p.price24))} />}
       {sale && <OfferBar {...sale} />}
+      {/* «الاشتراكات»: today's share left, and the renewal two days before the end (only for whoever has a plan) */}
+      {user && !path.startsWith(JAWAD.base + "/admin") && <SubsBar />}
       <JawadHeader rt={bar} user={user} owner={owner || (user ? await freeFor(user) : false)} boss={owner} balance={balance} username={username} preview={!allowed} version={(process.env.VERCEL_GIT_COMMIT_SHA ?? "dev").slice(0, 7)} />
       <main id="jw-main">{preview ? <InDevelopment logoUrl={rt.brand.logoUrl} customLogo={rt.brand.customLogo} /> : children}</main>
       {/* the page's robot introduces itself (a movable bubble afterwards) */}

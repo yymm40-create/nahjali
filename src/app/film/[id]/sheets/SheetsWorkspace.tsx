@@ -1,5 +1,6 @@
 "use client";
 
+import { useGptImageFree } from "@/components/jawad/usePlanFree";
 import GptImagePicker from "@/components/jawad/GptImagePicker";
 import { credits, creditsRange } from "@/lib/film/credits";
 import Coined from "@/components/Coined";
@@ -643,6 +644,8 @@ function StyleTest({
   onChoose: (id: string) => void;
   actions?: ReactNode;
 }) {
+  // «مجاني» when a running pass or plan covers the picture (the person's GPT Image pick, standard size, medium quality)
+  const planFree = useGptImageFree({ quality: "medium", resolution: "std", count: 1 });
   const [picked, setPicked] = useState<string[]>([]);
   const nameOf = (id: string) => styles.find((s) => s.id === id)?.name ?? id;
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length < 4 ? [...picked, id] : picked);
@@ -714,7 +717,7 @@ function StyleTest({
           <p className="text-sm font-bold text-muted">💡 خريطة {styles.length} ستايل في ١٤ عائلة، كل واحد تحت شركته أو مدرسته (دوّر بالاسم أو بالشركة). اختر ٢ أو ٣ أشكال رسم، نجرّبها على لقطة من قصتك، وبعدين تختار اللي يعجبك — وبعد الاعتماد ينرسم الماستر وكل الشيتات لحالهم.</p>
           <StyleBrowser skin="film" styles={styles} selected={picked} onPick={toggle} cols="grid-cols-2" />
           <button className="btn btn-primary sticky bottom-3 w-full" disabled={busy || picked.length === 0} onClick={() => { onTest(picked); setPicked([]); }}>
-            ولّد صور الاختبار ({picked.length}) · تقريبًا <Coined text={credits(picked.length * 0.06, "image")} />
+            ولّد صور الاختبار ({picked.length}) · {planFree ? "مجاني ⚡" : <>تقريبًا <Coined text={credits(picked.length * 0.06, "image")} /></>}
           </button>
         </div>
       )}

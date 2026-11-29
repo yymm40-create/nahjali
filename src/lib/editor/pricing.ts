@@ -1,12 +1,13 @@
 // «حيدرة كت»'s prices, set by the owner from /admin/limits (film_limits). Everything is free while
 // the prices are 0 or «النقود الذكية مطلوبة» is off; a price is held before the paid call and given back if it fails.
 
+import { recordRobotUse, robotSub } from "@/lib/jawad/server/subscriptions";
 import { remembering, type Memo } from "@/lib/claude-run";
 import { collectJobs, linkTurnJobs } from "@/lib/prompt-refund";
 import { logFree, dropFree, claudeMeter, coinsRequired, holdCoins, holdTeamCoins, logCostHalalas, refundTeamCoins, releaseCoins } from "@/lib/coins";
 import { getLimit, type LimitKey } from "@/lib/film/limits";
 import { sellKind, type PriceKind } from "@config/coins";
-import { claudeModelOf } from "@config/claude-models";
+import { CLAUDE_MODELS, claudeModelOf } from "@config/claude-models";
 import { withClaude } from "@/lib/film/claude-model";
 import { claudeFor } from "@/lib/access-perks";
 
@@ -63,8 +64,11 @@ export async function charged<T>(who: Who, price: Extract<LimitKey, `editor_pric
  */
 export async function claudeCharged<T>(who: Who, modelId: unknown, label: string, run: () => Promise<T>, usdOf: (r: T) => number, memo?: Memo<T>, kind: "claude" | "max" = "claude"): Promise<T & { model: string; coins: number; worth: number }> {
   // a code may cap the model (the owner's «الأكواد»): a dearer pick is served by the ceiling's model
-  const model = claudeModelOf(await claudeFor(who.email, modelId));
-  const bill = await claudeMeter(who, model, label, kind);
+  let model = claudeModelOf(await claudeFor(who.email, modelId));
+  // «الاشتراكات»: a robots plan makes حيدرا ماكس's reply free — today's share, then «الخفيف» for free
+  const plan = who.team || who.owner ? null : await robotSub(who.id, model.key).catch(() => null);
+  if (plan?.mode === "slow") model = CLAUDE_MODELS.find((m) => m.key === "haiku") ?? model;
+  const bill = await claudeMeter(plan ? { ...who, owner: true } : who, model, label, kind);
   // the person's memory («ذاكرتي») is read by حيدرا ماكس too, and learns from the turn
   // the studio jobs this conversation creates: one that later fails through our account gives the reply back (lib/prompt-refund)
   const jobs: string[] = [];
@@ -77,5 +81,6 @@ export async function claudeCharged<T>(who: Who, modelId: unknown, label: string
     return 0;
   });
   if (coins > 0 && bill.ref && jobs.length) await linkTurnJobs(bill.ref, jobs).catch((e) => console.error("prompt refund link", e));
+  if (plan) await recordRobotUse(who.id, plan, usdOf(out), `max:${crypto.randomUUID()}`);
   return { ...out, model: model.id, coins, worth: bill.worth };
 }

@@ -4,6 +4,7 @@
 import { settleCourseFormPayment } from "@/lib/course/orders";
 import { settleOffer10Payment } from "@/lib/jawad/server/offer10";
 import { settleUnlimitedPayment } from "@/lib/jawad/server/unlimited";
+import { settleSubPayment } from "@/lib/jawad/server/subscriptions";
 import { UNLIMITED } from "@config/jawad/unlimited";
 import { COURSE } from "@config/course";
 import { OFFER10 } from "@config/jawad/offer10";
@@ -48,6 +49,12 @@ export async function settleFormPayment(paymentId: string, hint = ""): Promise<{
       const r = await settleUnlimitedPayment(ref, p);
       if (r.paid) await notifyPaid(kind, p);
       return { kind, paid: r.paid, to: landing(kind, r.paid, { ...paths, unlimitedPath: `${UNLIMITED.path}${r.kind ? `/${r.kind === "video" ? "video" : "images"}` : ""}` }) };
+    }
+    case "sub": {
+      // «الاشتراكات»: a weekly / monthly plan (a renewal starts where the running one ends)
+      const r = await settleSubPayment(ref, p);
+      if (r.paid) await notifyPaid(kind, p);
+      return { kind, paid: r.paid, to: landing(kind, r.paid, paths) };
     }
     case "pay":
       // a plain payment to JAWAD AI: nothing to add; the done page reads the payment again and shows it

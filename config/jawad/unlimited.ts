@@ -5,6 +5,7 @@
 // The person is only told «fast, then slow without a fixed pace»; the exact waits stay here. No refund of any kind on a pass.
 // The offer itself is on sale for 72 hours (`startsAt` + `hours`); a pass bought inside them runs its full time.
 // Usage is counted from the person's own jobs (src/lib/jawad/server/unlimited.ts); a failed or cancelled job never counts.
+import { subPass } from "./subscriptions";
 import { REALFACE_ID, REALFACE_OFF } from "./realface";
 
 export const UNLIMITED = {
@@ -41,6 +42,10 @@ export interface UnlimitedPass {
   line: string;
   /** the settings the page uses to quote the usual price of one generation */
   sample: Record<string, string | number | boolean>;
+  /** the longest video it covers (seconds; UNLIMITED.maxVideoSec when missing) */
+  maxSec?: number;
+  /** one generator of a weekly / monthly plan (config/jawad/subscriptions.ts), not a pass of «لامحدود» */
+  sub?: boolean;
 }
 
 /** The owner's prices (25 November 2026): video per generator and quality, pictures 19 riyals each. */
@@ -63,7 +68,8 @@ const ALL_PASSES: UnlimitedPass[] = [
 /** The passes on sale (none for a generator the owner turned off). */
 export const UNLIMITED_PASSES: UnlimitedPass[] = ALL_PASSES.filter((p) => !(REALFACE_OFF && p.generatorId === REALFACE_ID));
 /** Any pass by its key (one already bought stays readable); `forSale` only those still sold. */
-export const unlimitedPass = (key: string, forSale = false) => (forSale ? UNLIMITED_PASSES : ALL_PASSES).find((p) => p.key === key) ?? null;
+export const unlimitedPass = (key: string, forSale = false): UnlimitedPass | null =>
+  key.startsWith("sub:") ? (forSale ? null : subPass(key)) : ((forSale ? UNLIMITED_PASSES : ALL_PASSES).find((p) => p.key === key) ?? null);
 export const passPrice = (p: UnlimitedPass, hours: UnlimitedHours) => (hours === 24 ? p.price24 : Math.ceil(p.price24 / 2));
 
 export const unlimitedStart = () => Date.parse(UNLIMITED.startsAt);
@@ -76,8 +82,10 @@ export function unlimitedPhase(now = Date.now()): "before" | "open" | "over" {
 export function passCovers(p: UnlimitedPass, generatorId: string, settings: Record<string, unknown>): boolean {
   if (p.generatorId !== generatorId) return false;
   for (const [k, allowed] of Object.entries(p.match)) if (!allowed.includes(String(settings[k] ?? ""))) return false;
-  if (p.kind === "video" && Number(settings.duration ?? 0) > UNLIMITED.maxVideoSec) return false;
+  if (p.kind === "video" && Number(settings.duration ?? 0) > (p.maxSec ?? UNLIMITED.maxVideoSec)) return false;
   if (String(settings.format ?? "") === "gif") return false;
+  // a plan's pictures are pictures (GPT Image 2.6's SVG drawing is priced on its own)
+  if (p.sub && String(settings.format ?? "png") !== "png") return false;
   return true;
 }
 

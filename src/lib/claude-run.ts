@@ -2,12 +2,13 @@
 // must cover a typical reply of that model first, and afterwards the reply's real usage + its profit is taken. Free for the
 // owner and unlimited accounts. The reply carries `model` and `coins` (halalas taken) for the page.
 
+import { recordRobotUse, robotSub } from "@/lib/jawad/server/subscriptions";
 import { after } from "next/server";
 import { claudeMeter } from "@/lib/coins";
 import { withMemory } from "@/lib/memory/context";
 import { learn, memoryFor } from "@/lib/memory/server";
 import { withClaude } from "@/lib/film/claude-model";
-import { claudeModelOf } from "@config/claude-models";
+import { CLAUDE_MODELS, claudeModelOf } from "@config/claude-models";
 import { isAdmin } from "@config/site";
 import { claudeFor } from "@/lib/access-perks";
 import { watchTurn } from "@/lib/platform-fault";
@@ -60,8 +61,12 @@ export async function remembering<T>(userId: string, run: () => Promise<T>, memo
 
 export async function robotTurn<T extends { usd: number }>(user: RobotUser, modelId: unknown, label: string, run: () => Promise<T>, memo?: Memo<T>, options: RobotTurnOptions = {}): Promise<T & { model: string; coins: number; worth: number }> {
   // a code may cap the model (the owner's «الأكواد»): a dearer pick is served by the ceiling's model
-  const model = claudeModelOf(await claudeFor(user.email, modelId));
-  const bill = await claudeMeter({ id: user.id, email: user.email, owner: isAdmin(user.email), team: user.team }, model, label, options.price ?? "claude");
+  let model = claudeModelOf(await claudeFor(user.email, modelId));
+  // «الاشتراكات»: a robots plan makes the reply free — today's share on the plan's minds, then «الخفيف» for free (the person
+  // never stops); a team's wallet and the owners are outside it
+  const plan = user.team || isAdmin(user.email) ? null : await robotSub(user.id, model.key).catch(() => null);
+  if (plan?.mode === "slow") model = CLAUDE_MODELS.find((m) => m.key === "haiku") ?? model;
+  const bill = await claudeMeter({ id: user.id, email: user.email, owner: isAdmin(user.email) || !!plan, team: user.team }, model, label, options.price ?? "claude");
   // the studio jobs this turn creates (its pictures, videos…): a job that later fails through our account gives the turn back
   const jobs: string[] = [];
   const { out, ours, soft, why } = await watchTurn(() => collectJobs(jobs, () => withClaude(model.id, () => (options.memory === "isolated" ? withMemory("", run) : remembering(user.id, run, memo))))).catch(async (e) => {
@@ -87,6 +92,8 @@ export async function robotTurn<T extends { usd: number }>(user: RobotUser, mode
     return 0;
   });
   if (coins > 0 && bill.ref && jobs.length) await linkTurnJobs(bill.ref, jobs).catch((e) => console.error("prompt refund link", e));
+  // the plan's day: this reply's real usage (fast) or one reply (slow)
+  if (plan) await recordRobotUse(user.id, plan, out.usd, `robot:${crypto.randomUUID()}`);
   // `worth`: what was taken, or for a free account what it would have cost — a conversation's running total adds it
   return { ...out, model: model.id, coins, worth: bill.worth };
 }

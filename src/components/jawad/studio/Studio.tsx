@@ -366,7 +366,7 @@ export default function Studio({ section, studioSections, generators: allGenerat
         const cur = { ...(dr.settings[passAutoKey] ?? {}) } as Settings;
         if (passCovers(d, passAutoKey, { ...cur, duration: cur.duration ?? 5 })) return dr;
         const patch: Settings = Object.fromEntries(Object.entries(d.match).map(([k, vals]) => [k, vals[0]]));
-        if (d.kind === "video" && Number(cur.duration ?? 0) > UNLIMITED.maxVideoSec) patch.duration = UNLIMITED.maxVideoSec;
+        if (d.kind === "video" && Number(cur.duration ?? 0) > (d.maxSec ?? UNLIMITED.maxVideoSec)) patch.duration = d.maxSec ?? UNLIMITED.maxVideoSec;
         return { ...dr, settings: { ...dr.settings, [passAutoKey]: { ...cur, ...patch } } };
       });
     });
@@ -667,7 +667,7 @@ export default function Studio({ section, studioSections, generators: allGenerat
   const applyPass = (d: NonNullable<ReturnType<typeof unlimitedPass>>) => {
     if (!def) return;
     const patch: Settings = Object.fromEntries(Object.entries(d.match).map(([k, vals]) => [k, vals[0]]));
-    if (d.kind === "video" && Number(ev?.settings.duration ?? 0) > UNLIMITED.maxVideoSec) patch.duration = UNLIMITED.maxVideoSec;
+    if (d.kind === "video" && Number(ev?.settings.duration ?? 0) > (d.maxSec ?? UNLIMITED.maxVideoSec)) patch.duration = d.maxSec ?? UNLIMITED.maxVideoSec;
     setDraft((dr) => ({ ...dr, settings: { ...dr.settings, [def.id]: { ...settings, ...patch } } }));
   };
   const coinsOfPlan = (x: { ev: typeof ev }) => (x.ev?.price.ok ? (!owner && passFor(x.ev.settings) ? 0 : x.ev.price.coins) : 0);
@@ -1331,7 +1331,7 @@ export default function Studio({ section, studioSections, generators: allGenerat
           <div className="sticky bottom-0 space-y-2 border-t border-jw-line bg-jw-surface/95 p-3 backdrop-blur">
             {passHere && (
               <p className="flex flex-wrap items-center gap-x-2 rounded-xl bg-[#1f3fe0] px-3 py-2 text-xs font-bold text-white" role="status">
-                <span>⚡ لامحدود: هذا التوليد مجاني</span>
+                <span>{unlimitedPass(passHere.pass)?.sub ? "📅 اشتراكك: هذا التوليد مجاني" : "⚡ لامحدود: هذا التوليد مجاني"}</span>
                 <span className="font-medium opacity-85">{passHere.fastLeft > 0 ? `سريع · باقي لك ${passHere.fastLeft} ${def?.output === "video" ? "ثانية" : "صورة"}` : "توليد بطيء: ينتظر شوي قبل ما يبدأ"}</span>
               </p>
             )}
@@ -1341,8 +1341,8 @@ export default function Studio({ section, studioSections, generators: allGenerat
                 className="w-full rounded-xl border border-[#3d5cff] bg-[#3d5cff]/10 px-3 py-2 text-start text-xs font-bold text-jw-ink"
                 onClick={() => applyPass(passMiss)}
               >
-                <span className="block text-jw-danger">⚠️ انتبه: هذا التوليد خارج لامحدودك{passMiss.quality ? ` (لامحدودك بدقة ${passMiss.quality}${passMiss.kind === "video" ? ` ولين ${UNLIMITED.maxVideoSec} ثانية` : ""})` : ""}، فبيخصم من رصيدك.</span>
-                <span className="mt-1 block">⚡ اضغط هنا وتصير الإعدادات على لامحدودك ويطلع مجاني ←</span>
+                <span className="block text-jw-danger">⚠️ انتبه: هذا التوليد خارج {passMiss.sub ? "اشتراكك" : "لامحدودك"}{passMiss.quality ? ` (${passMiss.sub ? "اشتراكك" : "لامحدودك"} بدقة ${passMiss.quality}${passMiss.kind === "video" ? ` ولين ${passMiss.maxSec ?? UNLIMITED.maxVideoSec} ثانية` : ""})` : passMiss.sub ? " (اشتراكك بجودة متوسطة ومقاس عادي)" : ""}، فبيخصم من رصيدك.</span>
+                <span className="mt-1 block">⚡ اضغط هنا وتصير الإعدادات على {passMiss.sub ? "اشتراكك" : "لامحدودك"} ويطلع مجاني ←</span>
               </button>
             )}
             {!user ? (

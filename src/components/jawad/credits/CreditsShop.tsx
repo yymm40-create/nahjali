@@ -308,6 +308,8 @@ export default function CreditsShop({
           <p className="cr-sub cr-reveal" style={{ ["--i" as string]: 2 }}>
             صور وفيديوهات وأصوات وتصاميم بالذكاء الاصطناعي. اختر باقتك وادفع بضغطة وحدة: كل ريال تدفعه يصير ريال رصيد، وما له تاريخ انتهاء.
           </p>
+          {/* «الاشتراكات»: a daily share instead of points (config/jawad/subscriptions.ts) */}
+          <p className="cs-proof"><Link href="/jawad-ai/subscriptions">📅 أو اشترك أسبوعي أو شهري: حصة صور وفيديو وردود تتجدد كل يوم، وما توقف أبدًا ←</Link></p>
           {made != null && <p className="cs-proof">✨ <b dir="ltr">+{made.toLocaleString("en")}</b> صورة وفيديو انصنعت في الجواد آخر ٣٠ يوم</p>}
           {user && (
             <p className="cs-balance">

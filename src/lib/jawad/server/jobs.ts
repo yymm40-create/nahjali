@@ -342,7 +342,7 @@ export async function createJob(user: { id: string; email?: string | null }, own
   // «لامحدود»: a running pass for this generator (and its quality) makes the job free: fast, or held before it is sent
   // (from every place that makes a job here: the studio, Claude/ChatGPT's MCP, the content maker, «حيدرة كت», the cartoon, the library…)
   const unlim = !freeFirst && !signupFreeImage && !offer10 && !owner && e.price.coins > 0 ? await unlimitedTicket(user.id, def.id, e.settings).catch(() => null) : null;
-  const freeLine = signupFreeImage ? { label: "صورة ترحيبية مجانية", centi: 0 } : freeFirst ? { label: "أول تجربة مجانية", centi: 0 } : offer10 ? { label: "مجاني من عرض الـ٢٥ ريال", centi: 0 } : unlim ? { label: unlim.inputs.fast ? "لامحدود · توليد سريع" : "لامحدود · توليد بطيء", centi: 0 } : null;
+  const freeLine = signupFreeImage ? { label: "صورة ترحيبية مجانية", centi: 0 } : freeFirst ? { label: "أول تجربة مجانية", centi: 0 } : offer10 ? { label: "مجاني من عرض الـ٢٥ ريال", centi: 0 } : unlim ? { label: `${unlim.pass.sub ? "اشتراك" : "لامحدود"} · ${unlim.inputs.fast ? "توليد سريع" : "توليد بطيء"}`, centi: 0 } : null;
   // a code's «بسعر التكلفة»: the tool's own cost (the price table's lines, in hundredths of a halala), no profit
   const atCost = !owner && !server.team && !freeLine && e.price.coins > 0 && (await perksOf(user.email)).atCost;
   const payCoins = atCost ? costOfLines(e.price.lines) : e.price.coins;
