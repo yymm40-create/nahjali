@@ -1262,7 +1262,7 @@ export const CAROUSEL_STYLES: CarouselStyle[] = [
     id: "animated-film", n: 102, niche: "3D طفولي", name: "ستايل بيكسار", words: 10, font: "lemonada",
     description: "لقطة كأنها من فيلم أنيميشن عائلي: شخصية كرتونية بعيون كبيرة وتعابير واضحة، وإضاءة سينمائية دافية. الموضوع يصير قصة.",
     bestFor: "القصص والمواقف اليومية والمشاعر وأي فكرة تنشرح بشخصية",
-    look: "Still frame from a modern 3D animated family feature film: stylized cartoon character (a boy, an old man, an animal or a talking object) with big expressive eyes and exaggerated proportions, soft subsurface skin, rich cinematic warm lighting, detailed but simple set, shallow depth of field; never a realistic person and never a woman.",
+    look: "Still frame from a modern 3D animated family feature film: stylized cartoon character (a boy, an old man, an animal or a talking object) with big expressive eyes and exaggerated proportions, soft subsurface skin, rich cinematic warm lighting, detailed but simple set, shallow depth of field; never a realistic person.",
     type: "Bold rounded white Arabic headline with a soft dark shadow, placed on the calm part of the frame like a film title.",
     cover: "The character in a clear emotion facing the topic, with the headline as a title.",
     body: "The same character in a new moment for each idea, with one short line.",
@@ -1299,10 +1299,6 @@ export const findCarouselStyle = (id: string) => CAROUSEL_STYLES.find((s) => s.i
 /** The two samples of a style, drawn once and kept with the site. */
 export const carouselSample = (s: Pick<CarouselStyle, "n">, which: "cover" | "slide") => `/content/carousel-styles/${String(s.n).padStart(2, "0")}-${which}.webp`;
 
-/** Who appears in the carousel: the owner's rule, added to every slide and every painted picture. */
-export const NO_REALISTIC_WOMEN =
-  "PEOPLE RULE: never show a realistic adult woman anywhere in this picture, not as the subject, not in the background, not a realistic woman's face or figure. If a person is needed, show a man, hands, or objects instead. A woman may appear only as a clearly non-realistic cartoon drawing.";
-
 /** How a slide's brief is written for GPT Image 2, as «محمد باقر» reads it (from what the 100 samples taught). */
 export const CAROUSEL_GPT_CRAFT = `كيف تكتب توجيه GPT Image 2 لشريحة كاروسيل (بالإنجليزية، والنص العربي حرفيًا):
 ١) الموقع يضيف وصف الستايل المختار (الألوان والخط وتشريح الشريحة) حرفيًا إلى كل شريحة؛ فلا تنسخه، واكتب في "prompt" ما يخص هذه الشريحة فقط: المشهد أو الشيء المحدد، وأين يقع الكلام، وحجمه.
@@ -1311,12 +1307,12 @@ export const CAROUSEL_GPT_CRAFT = `كيف تكتب توجيه GPT Image 2 لشر
 ٤) حدد الحجم دائمًا: "huge bold text filling the whole width over three lines, easy to read on a phone". بدون هذا يخرج الكلام صغيرًا جدًا لا يُقرأ على الجوال. استثناء: الستايلات التي كلامها صغير عمدًا (الكتالوج، الفوتو دمب).
 ٥) اجعل النص قصيرًا: من ٢ إلى ١٢ كلمة في الشريحة. وتجنب الأرقام التي تبدأ بصفر مثل «٠١» لأن الصفر يخرج خمسة («٥١»)، واكتب «العدد الأول» أو احذفها.
 ٦) إذا ظهرت شاشة أو جريدة أو كتاب فاطلب صراحةً: "interface labels blurred" أو "columns of plain grey bars instead of words" حتى لا يخترع كلامًا مشوهًا.
-٧) لا تطلب شعارات ولا أسماء منصات أو شركات. والأشخاص: رجال أو أيدٍ أو أشياء؛ ولا تصف امرأة واقعية أبدًا.
+٧) لا تطلب شعارات ولا أسماء منصات أو شركات.
 ٨) اجعل الغلاف فكرة واحدة تنقرأ في ثانية، والشريحة الثانية تزيد السؤال ولا تجاوبه كله، والجواب في الربع الأخير.`;
 
 /** What «حيدرا ماكس» always follows when he makes a carousel slide in code. */
 export const CAROUSEL_CODE_CRAFT =
-  "CAROUSEL CRAFT: this slide must stop a thumb on a phone: one idea readable in a second, type large enough to fill the width unless the style says small. NEVER imitate a photograph, a realistic person, food, a place, a realistic object or a 3D render by drawing it in code, because it looks cheap: anything realistic or 3D comes to you as photo1 (fit it to the frame and only grade or mask it). In code you draw what code does beautifully: type, flat colour, grids, charts, paper grain, frames, stickers, tags, arrows, bubbles. Never show a realistic adult woman.";
+  "CAROUSEL CRAFT: this slide must stop a thumb on a phone: one idea readable in a second, type large enough to fill the width unless the style says small. NEVER imitate a photograph, a realistic person, food, a place, a realistic object or a 3D render by drawing it in code, because it looks cheap: anything realistic or 3D comes to you as photo1 (fit it to the frame and only grade or mask it). In code you draw what code does beautifully: type, flat colour, grids, charts, paper grain, frames, stickers, tags, arrows, bubbles.";
 
 /** The look of a style, as it goes into a slide's brief. */
 /**

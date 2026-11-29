@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONTENT_FONTS, findContentFont, FONT_GROUPS, fontBlock, FONT_PIN, pinnedFont } from "@config/content-fonts";
 import { FONT_BY_ID } from "@/lib/editor/fonts";
-import { CAROUSEL_CODE_CRAFT, CAROUSEL_GPT_CRAFT, CAROUSEL_NICHES, CAROUSEL_STYLES, carouselSample, carouselStyleBlock, carouselStyleForCode, findCarouselStyle, NO_REALISTIC_WOMEN } from "@config/content-carousel-styles";
+import { CAROUSEL_CODE_CRAFT, CAROUSEL_GPT_CRAFT, CAROUSEL_NICHES, CAROUSEL_STYLES, carouselSample, carouselStyleBlock, carouselStyleForCode, findCarouselStyle } from "@config/content-carousel-styles";
 import { CONTENT_PLATFORM_RULES, CONTENT_TOOLS } from "@config/content";
 import { JAWAD_KNOWLEDGE } from "@config/jawad/knowledge";
 import { readQuestions, type Turn } from "@/lib/content/chats";
@@ -55,11 +55,11 @@ describe("the 104 carousel styles", () => {
     }
   });
 
-  it("never describe a woman, and every prompt forbids a realistic one", () => {
-    for (const s of CAROUSEL_STYLES) expect(`${s.look} ${s.cover} ${s.body} ${s.closing}`, s.id).not.toMatch(/\bwomen?\b|\bgirl\b|\blady\b/i);
-    expect(NO_REALISTIC_WOMEN).toMatch(/realistic adult woman/);
-    expect(CAROUSEL_CODE_CRAFT).toMatch(/realistic adult woman/);
-    expect(CONTENT_PLATFORM_RULES).toContain("امرأة بالغة واقعية");
+  it("no brief forbids a woman any more (the owner, 30 Nov 2026: «احذف هالقانون تماما»)", () => {
+    for (const s of CAROUSEL_STYLES) expect(`${s.look} ${s.cover} ${s.body} ${s.closing}`, s.id).not.toMatch(/never a woman|no woman/i);
+    expect(CAROUSEL_CODE_CRAFT).not.toMatch(/woman/i);
+    expect(CAROUSEL_GPT_CRAFT).not.toContain("امرأة");
+    expect(CONTENT_PLATFORM_RULES).not.toContain("امرأة بالغة واقعية");
   });
 
   it("their briefs fit where they go", () => {
@@ -75,12 +75,12 @@ describe("the 104 carousel styles", () => {
     }
   });
 
-  it("a slide's brief carries the look and the rule, whoever makes it", () => {
+  it("a slide's brief carries the look, whoever makes it, and no woman rule", () => {
     const p = slidePrompt({ n: 1, total: 5, prompt: 'cover "العنوان"', styleId: "", carouselId: "notebook", withRef: false });
     expect(p).toContain(carouselStyleBlock(findCarouselStyle("notebook")!));
-    expect(p).toContain(NO_REALISTIC_WOMEN);
+    expect(p).not.toMatch(/woman/i);
     expect(p).toContain('cover "العنوان"');
-    expect(slidePrompt({ n: 1, total: 5, prompt: "p", styleId: "", withRef: false })).toContain(NO_REALISTIC_WOMEN);
+    expect(slidePrompt({ n: 1, total: 5, prompt: "p", styleId: "", withRef: false })).not.toMatch(/woman/i);
     // a palette picked after the style replaces only its colours, on every slide; none picked: the style's own
     const pal = slidePrompt({ n: 2, total: 5, prompt: "p", styleId: "", carouselId: "notebook", paletteId: "ch-0107360d1c4222396ffcf1d0", withRef: true });
     expect(pal).toContain("CLIENT COLOURS (these replace the carousel style's colours");
@@ -122,7 +122,7 @@ describe("what محمد باقر knows", () => {
   });
 
   it("the site's knowledge says all of it", () => {
-    for (const t of ["جدول ستايلات الكاروسيل", MAKER_MIX, "a realistic adult woman", "أضيف صوري", "ما أعرف أختار، ساعدني"]) expect(JAWAD_KNOWLEDGE).toContain(t);
+    for (const t of ["جدول ستايلات الكاروسيل", MAKER_MIX, "NO WOMAN RULE ANY MORE", "أضيف صوري", "ما أعرف أختار، ساعدني"]) expect(JAWAD_KNOWLEDGE).toContain(t);
     expect(JAWAD_KNOWLEDGE).not.toContain("two ways only");
   });
 });

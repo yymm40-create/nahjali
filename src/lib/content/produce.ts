@@ -21,7 +21,7 @@ import { UserError } from "@/lib/api";
 import { unlimitedFor } from "@/lib/access";
 import { deskImage, deskReference, DeskError, type DeskOutput, type DeskReceipt, type DeskWho } from "./jawad";
 import { ARABIC_TEXT_RULES } from "@config/content-templates";
-import { carouselStyleBlock, carouselStyleForCode, CLIENT_FIRST, COLOURS_ARE_THE_CLIENTS, findCarouselStyle, NO_REALISTIC_WOMEN, withoutColours } from "@config/content-carousel-styles";
+import { carouselStyleBlock, carouselStyleForCode, CLIENT_FIRST, COLOURS_ARE_THE_CLIENTS, findCarouselStyle, withoutColours } from "@config/content-carousel-styles";
 import { findContentFont, FONT_PIN, fontBlock } from "@config/content-fonts";
 import { findPalette, paletteBlock } from "@config/content-palettes";
 import { NO_TEXT_RULE } from "@config/designer";
@@ -35,7 +35,7 @@ import { storage } from "@/lib/storage";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { addProduced, addProducedFromOutput, addProducedVideo, attachmentsOf, deleteProduced, producedBytes, producedLinks, producedRow, slidePicture, uploadLinks } from "./files";
 import { designAt, EMPTY_STORE, getStore, handOff, picturesAt, storeBrief } from "./project";
-import { checkSlide, fixNote, showsRealWoman, WOMAN_PROBLEM, type SlideCheck } from "./verify";
+import { checkSlide, fixNote, type SlideCheck } from "./verify";
 
 /** GPT Image 2 for the slides: the standard sizes (a 1:1 slide is 1024×1024), high quality for readable Arabic. */
 export const IMAGE_MODEL = "gpt-image-2-2026-04-21";
@@ -170,7 +170,6 @@ export function slidePrompt(o: { n: number; total: number; prompt: string; style
     style ? `ILLUSTRATION STYLE (verbatim; applies to every drawn character, object and scene — not to the lettering layout): ${style.text}` : "",
     o.prompt,
     ARABIC_TEXT_RULES,
-    NO_REALISTIC_WOMEN,
     o.fix ?? "",
   ]
     .filter(Boolean)
@@ -262,8 +261,6 @@ async function makeSlide(c: { userId: string; chatId: string; owner: boolean; t0
     redrawn = true;
   }
 
-  // a realistic adult woman is never handed over, however the rest came out
-  if (bad?.check.problems.includes(WOMAN_PROBLEM)) return { failed: { n: s.n, reason: `${WOMAN_PROBLEM}. غيّر وصف الشريحة ثم أعد المحاولة.`, text: s.text, prompt: s.prompt }, usd };
   if (bad) {
     // still wrong after the tries: a text problem is kept and said plainly
     const flag = bad.check.problems.join("، ").slice(0, 300) || "خطأ في الكتابة";
@@ -757,13 +754,8 @@ async function paintArt(userId: string, chatId: string, messages: Chat["messages
     // the project's store (a two-chat project): its fixed rules, what was removed, the person's recommendations
     const rules = p.split ? storeBrief(await getStore(chatId).catch(() => EMPTY_STORE)) : "";
     try {
-      const paint = (extra: string) => deskImage(who, { key: `c-${randomUUID().replace(/-/g, "")}`, kind: "image", prompt: [brief, rules, element ? ELEMENT_RULE : "", pal ? paletteBlock(pal) : "", car ? `LOOK OF THE CAROUSEL (for the picture only): ${pal ? `${withoutColours(car.look)} ${COLOURS_ARE_THE_CLIENTS}` : car.look}` : "", style ? `ILLUSTRATION STYLE (verbatim): ${style.text}` : "", car && (pal || refs.length) ? CLIENT_FIRST : "", NO_REALISTIC_WOMEN, extra, NO_TEXT_RULE].filter(Boolean).join("\n\n"), aspect: p.aspect, resolution: IMAGE_TIER, quality: IMAGE_QUALITY, ...gptOf(p), refs });
-      let r = await paint("");
-      // a picture that came out with a realistic adult woman is painted once more; a second one stops the slide
-      if ((await showsRealWoman(r.bytes)).woman) {
-        r = await paint("The previous attempt showed a realistic adult woman, which is forbidden: show no woman at all.");
-        if ((await showsRealWoman(r.bytes)).woman) throw new UserError(`${WOMAN_PROBLEM}. غيّر وصف صورة الشريحة ${s.n} وجرّب مرة ثانية.`, 422);
-      }
+      const paint = (extra: string) => deskImage(who, { key: `c-${randomUUID().replace(/-/g, "")}`, kind: "image", prompt: [brief, rules, element ? ELEMENT_RULE : "", pal ? paletteBlock(pal) : "", car ? `LOOK OF THE CAROUSEL (for the picture only): ${pal ? `${withoutColours(car.look)} ${COLOURS_ARE_THE_CLIENTS}` : car.look}` : "", style ? `ILLUSTRATION STYLE (verbatim): ${style.text}` : "", car && (pal || refs.length) ? CLIENT_FIRST : "", extra, NO_TEXT_RULE].filter(Boolean).join("\n\n"), aspect: p.aspect, resolution: IMAGE_TIER, quality: IMAGE_QUALITY, ...gptOf(p), refs });
+      const r = await paint("");
       const file = await addProducedFromOutput({ userId, chatId, out: r.out, name: `picture-${String(s.n).padStart(2, "0")}`, meta: { slide: s.n, picture: brief, aspect: p.aspect, batch: p.id, desk: r.receipt } });
       art = file.id;
       // an element: cut out of its plain background (a transparent PNG he moves over the background he draws)
@@ -1005,16 +997,6 @@ export async function produceFromCode(userId: string, chatId: string, b: { n?: u
   const sharp = (await import("sharp")).default;
   const meta = await sharp(bytes).metadata().catch(() => null);
   if (meta?.format !== "png" || !meta.width || !meta.height) throw new UserError("صورة الشريحة مو صالحة.", 400);
-  // the rule holds for what was placed in the slide too (a person's attached picture). A slide with none of the person's
-  // pictures holds only what «حيدرا ماكس» drew in code and its painted picture, which was looked at when it was painted:
-  // looking at the same picture a second time bought nothing
-  const seen = (p.refs?.length ?? 0) > 0 ? await showsRealWoman(bytes) : { woman: false, usd: 0 };
-  if (seen.woman) {
-    const messages = [...chat.messages];
-    const at = Math.min(p.at, messages.length - 1);
-    const base = new Map((messages[at]?.slides?.items ?? []).map((x) => [x.n, x]));
-    return settle({ userId, chatId, chat, p, messages, at, base }, [{ failed: { n: s.n, reason: `${WOMAN_PROBLEM}. غيّر الصورة أو وصفها ثم أعد المحاولة.`, text: s.text, prompt: s.prompt }, usd: seen.usd }]);
-  }
   // a two-chat project's picture, drawn in code with no writing: kept as the slide's picture, waiting for approval
   if (p.split && b.stage === "picture" && !p.picturesOk) return keepPicture(userId, chatId, chat, p, s, bytes, { width: meta.width, height: meta.height });
   // stage 1 of a motion carousel: the still is kept, and the slide waits for its motion
@@ -1033,7 +1015,7 @@ export async function produceFromCode(userId: string, chatId: string, b: { n?: u
   const messages = [...chat.messages];
   const at = Math.min(p.at, messages.length - 1);
   const base = new Map((messages[at]?.slides?.items ?? []).map((x) => [x.n, x]));
-  return settle({ userId, chatId, chat, p, messages, at, base }, [{ made: { n: s.n, fileId: file.id, name: file.name, text: s.text, ...(video ? { video } : {}) }, usd: seen.usd }]);
+  return settle({ userId, chatId, chat, p, messages, at, base }, [{ made: { n: s.n, fileId: file.id, name: file.name, text: s.text, ...(video ? { video } : {}) }, usd: 0 }]);
 }
 
 /** The MP4 the page rendered of a motion slide (the person's ready video upload), recorded as the conversation's file. */
