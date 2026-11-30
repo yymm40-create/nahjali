@@ -36,11 +36,11 @@ describe("«Seedance وجه واقعي»", () => {
 });
 
 describe("«Seedance وجه واقعي» failures", () => {
-  it("a short balance at the partner is said plainly, without naming it", async () => {
+  it("a short balance at the partner (the platform's own account) is only «خطأ ٧٨٧», never named", async () => {
     const { explainFailure } = await import("@/lib/jawad/server/jobs");
     const m = explainFailure("realface bytedance/seedance-2.0/reference-to-video 402 Not enough credits", "x")!;
-    expect(m).toMatch(/Seedance وجه واقعي/);
+    expect(m).toBe("خطأ ٧٨٧");
     expect(m).not.toMatch(/higgs|البرومبت/i);
-    expect(explainFailure("credit balance is too low", "x")).toMatch(/البرومبت/);
+    expect(explainFailure("credit balance is too low", "x")).toBe("خطأ ٧٨٧");
   });
 });

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { explainFailure } from "@/lib/jawad/server/jobs";
 
 describe("why a generation failed, in plain words", () => {
-  it("says the AI provider's credit ran out, without naming it", () => {
-    expect(explainFailure("smart edit prompt: Claude 400: Your credit balance is too low to access the Anthropic API.", "x")).toMatch(/رصيد مزوّد الذكاء الاصطناعي/);
+  it("the AI provider's credit (the platform's own account) is only «خطأ ٧٨٧» to the person", () => {
+    expect(explainFailure("smart edit prompt: Claude 400: Your credit balance is too low to access the Anthropic API.", "x")).toBe("خطأ ٧٨٧");
   });
   it("says the video looked like copyrighted content, with the provider's code", () => {
     const m = explainFailure("OutputVideoSensitiveContentDetected.PolicyViolation The request failed because the output video may be related to copyright restrictions.", "x")!;
@@ -28,12 +28,11 @@ describe("why a generation failed, in plain words", () => {
     expect(m).toContain("InputVideoSensitiveContentDetected");
     expect(m).toMatch(/ما انخصم/);
   });
-  it("the platform's own overdue account at the provider is never «busy» — and says it is not the person's doing", () => {
+  it("the platform's own overdue account at the provider is never «busy» — and never told: only «خطأ ٧٨٧»", () => {
     for (const d of ["ModelArk 403 AccountOverdueError: the account has an overdue balance (req 429-17)", "AccountOverdueError"]) {
       const m = explainFailure(d, "x")!;
       expect(m).not.toMatch(/مشغول/);
-      expect(m).toMatch(/حساب المنصة/);
-      expect(m).toMatch(/أُعيدت لك نقودك/);
+      expect(m).toBe("خطأ ٧٨٧");
     }
     // a real rate limit still is
     expect(explainFailure("429 rate limit exceeded", "x")).toMatch(/مشغول/);

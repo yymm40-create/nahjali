@@ -1,6 +1,6 @@
 // Claude Opus 5.5 for the film branch's three assistants. Server only: the key never reaches the browser.
 
-import { reportFailure, reportFinalFailure } from "@/lib/platform-fault";
+import { FAULT_787, isPlatformFault, maskPlatformFault, reportFailure, reportFinalFailure } from "@/lib/platform-fault";
 import { isAdmin } from "@config/site";
 import { PLATFORM_BRIEF } from "@config/jawad/brief";
 import { currentMemory, memoryBlock } from "@/lib/memory/context";
@@ -647,6 +647,13 @@ export function claudeWhy(e: unknown, say: string, email?: string | null): strin
 
 /** A Claude failure the person should hear about as it is (the account's credit ran out, the API is overloaded). */
 export function claudeTrouble(e: unknown): string | null {
+  // the platform's own account at Anthropic (no credit, a key): the person is told only «خطأ ٧٨٧»
+  const raw = e instanceof Error ? e.message : String(e);
+  const said = claudeTroubleText(e);
+  return said && isPlatformFault(raw) ? FAULT_787 : maskPlatformFault(said);
+}
+
+function claudeTroubleText(e: unknown): string | null {
   const m = e instanceof Error ? e.message : String(e);
   if (/credit balance is too low/i.test(m)) return "رصيد مزوّد الذكاء الاصطناعي عند المنصة خلص، فما قدر الروبوت يشتغل الحين. صاحب المنصة لازم يشحن الرصيد.";
   if (/Claude (429|529)|overloaded|rate.?limit/i.test(m)) return "الذكاء الاصطناعي مشغول الحين؛ جرّب بعد دقيقة.";

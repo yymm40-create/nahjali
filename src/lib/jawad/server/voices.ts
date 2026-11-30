@@ -7,6 +7,7 @@
 //   delete ─► removed from ElevenLabs (frees the slot) and from the library.
 // Eleven v4 speech and the film maker take a voice as «p:<id>» (ElevenLabs' ready voices) or «v:<uuid>» (the library).
 
+import { maskPlatformFault } from "@/lib/platform-fault";
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { holdCoins, releaseCoins } from "@/lib/coins";
@@ -225,7 +226,7 @@ export async function designVoice(user: { id: string }, owner: boolean, b: { key
   } catch (e) {
     await releaseCoins(user.id, coins, ref, LABEL);
     const msg = e instanceof ProviderError ? e.userMessage : "تعذّر تصميم الصوت الآن. أُعيدت لك نقودك.";
-    await db().from("jawad_voice_drafts").update({ status: "failed", error: (e instanceof ProviderError ? e.detail : String(e)).slice(0, 900) }).eq("id", draft.id);
+    await db().from("jawad_voice_drafts").update({ status: "failed", error: maskPlatformFault((e instanceof ProviderError ? e.detail : String(e)).slice(0, 900)) }).eq("id", draft.id);
     console.error("jawad voice design failed", draft.id, e);
     throw new UserError(msg, 502);
   }

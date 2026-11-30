@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isPlatformFault, maskPlatformFault } from "@/lib/platform-fault";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { actingUser } from "@/lib/mcp/acting";
@@ -55,7 +56,9 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
     try {
       return await fn(...args);
     } catch (err) {
-      if (err instanceof UserError) return NextResponse.json({ ...(err.data ?? {}), error: err.message }, { status: err.status });
+      // the platform's own account at a provider is never told to the person: «خطأ ٧٨٧» (the server log keeps the reason)
+      if (err instanceof UserError && isPlatformFault(err.message)) console.error("platform account error", err.message);
+      if (err instanceof UserError) return NextResponse.json({ ...(err.data ?? {}), error: maskPlatformFault(err.message) }, { status: err.status });
       console.error(err);
       // a file that couldn't be saved or read (storage answers { message } objects, R2 errors start with "R2"):
       // say so, with its reason, instead of a bare «غير متوقع»

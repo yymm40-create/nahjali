@@ -2,6 +2,7 @@
 // their film projects, newest first, page by page. Server only; every link is a short-lived signed URL made after
 // checking the owner, so nobody can open another person's files.
 
+import { maskPlatformFault } from "@/lib/platform-fault";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generatorById } from "@config/jawad/generators";
 import { WORKS_PAGE_SIZE } from "@config/jawad/brand";
@@ -79,7 +80,7 @@ export async function jobViews(jobs: JobRow[], opts: { owner?: boolean } = {}): 
       priceCoins: j.price_coins,
       charged: j.charged,
       chargeState: j.charge_state,
-      error: j.status === "failed" || j.status === "cancelled" ? j.error_message ?? "تعذّر التوليد." : null,
+      error: j.status === "failed" || j.status === "cancelled" ? maskPlatformFault(j.error_message ?? "تعذّر التوليد.") : null,
       cancellable: def?.api.cancel === "queued-only" && j.status === "running" && j.provider_status === "queued",
       outputs: outs,
     };

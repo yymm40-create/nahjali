@@ -8,7 +8,7 @@
 //            stale work, and finds tasks whose creation answer was lost (instead of sending a second one).
 //   end ─► jawad_finish_job: exactly once; success keeps the charge, failure or cancellation refunds it.
 
-import { reportFinalFailure } from "@/lib/platform-fault";
+import { FAULT_787, isPlatformFault, reportFinalFailure } from "@/lib/platform-fault";
 import { noteJob, refundPromptOfStudioJob } from "@/lib/prompt-refund";
 import { findStyle } from "@config/film-styles";
 import { withStyle } from "@config/jawad/style-prompt";
@@ -147,6 +147,8 @@ async function event(jobId: string, type: string, detail: Record<string, unknown
  */
 export function explainFailure(detail: string | undefined, fallback: string | undefined) {
   const d = detail ?? "";
+  // the platform's own account at the provider (balance, overdue, a key): the person is told only «خطأ ٧٨٧»
+  if (isPlatformFault(d) || isPlatformFault(fallback)) return FAULT_787;
   const code = /\b([A-Z][A-Za-z]+(?:\.[A-Z][A-Za-z]+)?)\b/.exec(d.replace(/^smart edit prompt: /, ""))?.[1];
   const tag = (m: string) => (code && /Sensitive|Policy|Limit|Quota/.test(code) ? `${m} (${code})` : m);
   // «Seedance وجه واقعي»: the platform's balance at its video partner (never named to the person) is not enough for this one

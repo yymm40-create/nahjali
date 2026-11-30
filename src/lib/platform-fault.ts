@@ -11,10 +11,19 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * off or overdue, the quota of the account, a key that is wrong, missing or refused.
  */
 const OURS =
-  /credit balance is too low|insufficient_quota|exceeded your current quota|billing_hard_limit|billing_not_active|billing|invalid_api_key|incorrect api key|invalid x-api-key|authentication_error|permission_error|Claude 40[13]\b|ANTHROPIC_API_KEY is not set|_KEY missing|API key (is )?(missing|not set)|exhausted balance|user is locked|AccountOverdue|OverdueBalance|BalanceNotEnough|InsufficientBalance|ArrearsError|quota_exceeded|insufficient (balance|credits?|funds)|payment required|\b402\b|إعدادات الحساب|رصيد حساب|رصيد مزوّد|حساب المنصة عنده/i;
+  /خطأ ٧٨٧|credit balance is too low|insufficient_quota|exceeded your current quota|billing_hard_limit|billing_not_active|billing|invalid_api_key|incorrect api key|invalid x-api-key|authentication_error|permission_error|Claude 40[13]\b|ANTHROPIC_API_KEY is not set|_KEY missing|API key (is )?(missing|not set)|exhausted balance|user is locked|AccountOverdue|OverdueBalance|BalanceNotEnough|InsufficientBalance|ArrearsError|quota_exceeded|insufficient (balance|credits?|funds)|payment required|\b402\b|إعدادات الحساب|رصيد حساب|رصيد مزوّد|حساب المنصة عنده/i;
 
 /** Whether a provider's failure (its detail, or the message shown for it) is the platform's own account. */
 export const isPlatformFault = (text: string | null | undefined) => !!text && OURS.test(text);
+
+/**
+ * What the person is told when the platform's own account at a provider failed (no balance, overdue, a key): only this
+ * (the owner, 30 November 2026: «لا تخلي يطلع للمستخدم اني مادفعت… ييطلع خطأ ٧٨٧ بس»). The real reason stays in the
+ * job's detail, the server log and the owner's dashboard.
+ */
+export const FAULT_787 = "خطأ ٧٨٧";
+/** A message for the person: «خطأ ٧٨٧» when it tells of the platform's own account, else as it is. */
+export const maskPlatformFault = <T extends string | null | undefined>(msg: T): T => (isPlatformFault(msg) ? (FAULT_787 as T) : msg);
 
 /**
  * The provider refused what was asked for its content policy, or was busy / down for a moment (after its own retries):
