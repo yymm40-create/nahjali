@@ -78,3 +78,31 @@ describe("«لامحدود» puts a request on the pass's quality", () => {
     expect(passCovers(p, "wan-3-0", { resolution: "720p", duration: 20, ...patch })).toBe(false);
   });
 });
+
+describe("the owner opens a pass again later (a window)", async () => {
+  const { passTimes } = await import("@/lib/jawad/server/unlimited");
+  const paid = "2026-11-29T09:27:00.000Z"; // 12:27 Riyadh
+  const b = { pass: "seedance25-720", hours: 12 as const, paidAt: paid, paymentId: "p", windows: [{ from: "2026-12-01T11:00:00.000Z", to: "2026-12-01T15:00:00.000Z" }] };
+  const at = (iso: string) => passTimes(b, Date.parse(iso));
+
+  it("runs its own 12 hours, stops, then runs again only inside the window", () => {
+    expect(at("2026-11-29T20:00:00Z").running).toBe(true);
+    expect(at("2026-11-30T07:00:00Z").running).toBe(false);
+    expect(at("2026-12-01T10:59:00Z").running).toBe(false);
+    expect(at("2026-12-01T11:00:00Z").running).toBe(true);
+    expect(at("2026-12-01T14:59:00Z").running).toBe(true);
+    expect(at("2026-12-01T15:00:00Z").running).toBe(false);
+  });
+
+  it("inside the window it ends with the window, and stays on its last cycle (no new fast balance)", () => {
+    expect(new Date(at("2026-12-01T12:00:00Z").until).toISOString()).toBe("2026-12-01T15:00:00.000Z");
+    expect(at("2026-12-01T12:00:00Z").cycle).toBe(at("2026-11-29T20:00:00Z").cycle);
+    expect(at("2026-12-01T12:00:00Z").cycle).toBe(0);
+  });
+
+  it("a purchase without windows is as before", () => {
+    const plain = { ...b, windows: undefined };
+    expect(passTimes(plain, Date.parse("2026-11-29T21:26:00Z")).running).toBe(true);
+    expect(passTimes(plain, Date.parse("2026-11-29T21:27:00Z")).running).toBe(false);
+  });
+});

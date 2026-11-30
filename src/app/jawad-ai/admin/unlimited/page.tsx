@@ -7,7 +7,7 @@ import { generatorById } from "@config/jawad/generators";
 import { unlimitedEnd, unlimitedPhase } from "@config/jawad/unlimited";
 import Riyal from "@/components/Riyal";
 import Refresh from "./Refresh";
-import { AddMinutes, Refund } from "./RoomActions";
+import { AddMinutes, OpenWindow, Refund } from "./RoomActions";
 
 export const metadata = { title: "غرفة متابعة اللامحدود" };
 export const dynamic = "force-dynamic";
@@ -106,6 +106,7 @@ export default async function UnlimitedRoom() {
                     <span className={x.telegram ? "text-jw-ok" : "text-jw-muted"}>{x.telegram ? "✈️ وصلك تليغرام" : "✈️ بدون تليغرام"}</span>
                     <span className="text-jw-faint" dir="ltr">{x.paymentId.slice(0, 8)}…</span>
                     <AddMinutes userId={p.userId} paymentId={x.paymentId} />
+                    <OpenWindow userId={p.userId} paymentId={x.paymentId} windows={x.windows} />
                   </div>
                   {x.jobs.length > 0 && (
                     <ul className="mt-2 divide-y divide-jw-line">

@@ -35,6 +35,16 @@ export interface Bought {
   paymentId: string;
   /** minutes the owner added on top (a goodwill extension); they never start a new fast balance */
   bonusMin?: number;
+  /**
+   * Times the owner opened the pass again after it ended (e.g. hours lost to a provider outage that was ours): inside one
+   * the pass runs on its last cycle — what was left of the fast balance, then slow — never a new fast balance.
+   */
+  windows?: PassWindow[];
+}
+
+export interface PassWindow {
+  from: string;
+  to: string;
 }
 
 async function readBought(userId: string): Promise<Bought[]> {
@@ -82,8 +92,20 @@ async function writeBought(userId: string, bought: Bought[], extra?: ExtraUse[])
   if (error) throw error;
 }
 
-const endOf = (b: Bought) => Date.parse(b.paidAt) + b.hours * H + Math.max(0, Number(b.bonusMin) || 0) * 60_000;
-const running = (b: Bought, now = Date.now()) => now < endOf(b);
+const baseEnd = (b: Bought) => Date.parse(b.paidAt) + b.hours * H + Math.max(0, Number(b.bonusMin) || 0) * 60_000;
+const windowsOf = (b: Bought) => (Array.isArray(b.windows) ? b.windows : []).filter((w) => Number.isFinite(Date.parse(w?.from)) && Number.isFinite(Date.parse(w?.to)));
+const windowAt = (b: Bought, now: number) => windowsOf(b).find((w) => Date.parse(w.from) <= now && now < Date.parse(w.to));
+/** The pass's own time and every window the owner opened after it: [start, end) each. */
+const spansOf = (b: Bought) => [[Date.parse(b.paidAt), baseEnd(b)] as const, ...windowsOf(b).map((w) => [Date.parse(w.from), Date.parse(w.to)] as const)];
+const running = (b: Bought, now = Date.now()) => now < baseEnd(b) || !!windowAt(b, now);
+/** When it stops: the window it is in now, else its own end (or, once that passed, the last window's). */
+const endOf = (b: Bought, now = Date.now()) => {
+  const w = windowAt(b, now);
+  if (w) return Date.parse(w.to);
+  return Math.max(baseEnd(b), ...windowsOf(b).map((x) => Date.parse(x.to)));
+};
+/** For the tests: whether a purchase runs at a moment, until when, and its cycle then. */
+export const passTimes = (b: Bought, now: number) => ({ running: running(b, now), until: endOf(b, now), cycle: cycleOf(b, now) });
 
 /** The ref on the payment: account, pass and hours (checked again when it is settled). */
 const refOf = (userId: string, pass: string, hours: UnlimitedHours) => `${userId}|${pass}|${hours}`;
@@ -223,7 +245,7 @@ async function passesStatus(userId: string, bought: Bought[], now: number): Prom
           const used = (await jobsOf(userId, b).catch(() => [])).filter((j) => j.inputs.unlimited?.fast && j.inputs.unlimited.cycle === cycle).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
           const cap = UNLIMITED.fast[pass.kind];
           const next = Date.parse(b.paidAt) + (cycle + 1) * UNLIMITED.cycleHours * H;
-          return { pass: pass.key, name: pass.name, quality: pass.quality, kind: pass.kind, generatorId: pass.generatorId, hours: b.hours, until: new Date(endOf(b)).toISOString(), fastLeft: Math.max(0, cap - used), fastCap: cap, refill: cycle + 1 < b.hours / UNLIMITED.cycleHours ? new Date(next).toISOString() : null };
+          return { pass: pass.key, name: pass.name, quality: pass.quality, kind: pass.kind, generatorId: pass.generatorId, hours: b.hours, until: new Date(endOf(b, now)).toISOString(), fastLeft: Math.max(0, cap - used), fastCap: cap, refill: cycle + 1 < b.hours / UNLIMITED.cycleHours ? new Date(next).toISOString() : null };
         })(),
       ];
     }),
@@ -323,6 +345,8 @@ export interface RoomPass {
   paymentId: string;
   /** minutes the owner added */
   bonusMin: number;
+  /** times the owner opened it again after it ended */
+  windows: PassWindow[];
   /** the owner's Telegram message about this purchase went */
   telegram: boolean;
 }
@@ -394,8 +418,9 @@ export async function unlimitedRoom(emails: Map<string, string>, now = Date.now(
           hours: b.hours,
           priceSar: passPrice(pass, b.hours),
           paidAt: b.paidAt,
-          until: new Date(endOf(b)).toISOString(),
+          until: new Date(endOf(b, now)).toISOString(),
           active: running(b, now),
+          windows: windowsOf(b),
           jobs: mine.map((j) => ({ id: j.id, status: j.status, generatorId: j.generator_id, fast: !!j.inputs.unlimited?.fast, units: j.inputs.unlimited?.units ?? 0, createdAt: j.created_at, holdUntil: j.inputs.unlimited?.holdUntil ?? null, prompt: (j.prompt ?? "").slice(0, 160) })),
           // with the uses outside the studio (the film maker, the student, the editor's hook)
           made: ok.length + extras.filter((x) => x.paid === b.paidAt).length,
@@ -412,7 +437,7 @@ export async function unlimitedRoom(emails: Map<string, string>, now = Date.now(
     });
     // what they paid for from the wallet while a pass ran, and the owner's grants since the first purchase
     const first = list.map((b) => b.paidAt).sort()[0];
-    const windows = list.map((b) => [Date.parse(b.paidAt), endOf(b)] as const);
+    const windows = list.flatMap(spansOf);
     const [{ data: paidRows }, { data: grantRows }, balance] = await Promise.all([
       db().from("jawad_jobs").select("id, created_at, generator_id, inputs, price_coins, status").eq("user_id", userId).gt("price_coins", 0).gte("created_at", first).order("created_at", { ascending: false }).limit(200),
       db().from("smart_coin_ledger").select("created_at, delta, label").eq("user_id", userId).eq("reason", "grant").gte("created_at", first).order("created_at", { ascending: false }).limit(50),
@@ -464,4 +489,33 @@ export async function addPassMinutes(userId: string, paymentId: string, minutes:
   b.bonusMin = total;
   await writeBought(userId, bought, extras);
   return total;
+}
+
+/**
+ * The owner: opens one purchase of a person's pass again from `from` for `hours` (e.g. the hours lost to a provider outage that
+ * was ours). Inside the window the pass goes on where it stopped — what was left of the fast balance, then slow.
+ */
+export async function addPassWindow(userId: string, paymentId: string, fromIso: string, hours: number): Promise<PassWindow[]> {
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) throw new UserError("الحساب غير صحيح.", 400);
+  const from = Date.parse(fromIso);
+  const h = Number(hours);
+  if (!Number.isFinite(from)) throw new UserError("اكتب وقت البداية.", 400);
+  if (!Number.isFinite(h) || h <= 0 || h > 48) throw new UserError("اكتب عدد الساعات (أكثر من صفر، لين ٤٨).", 400);
+  const [bought, extras] = await Promise.all([readBought(userId), readExtras(userId)]);
+  const b = bought.find((x) => x.paymentId === paymentId);
+  if (!b) throw new UserError("ما لقينا هذا الاشتراك.", 404);
+  const w: PassWindow = { from: new Date(from).toISOString(), to: new Date(from + Math.round(h * 60) * 60_000).toISOString() };
+  b.windows = [...windowsOf(b).filter((x) => x.from !== w.from), w].sort((a, z) => a.from.localeCompare(z.from)).slice(-20);
+  await writeBought(userId, bought, extras);
+  return b.windows;
+}
+
+/** The owner: takes back a window not yet over. */
+export async function removePassWindow(userId: string, paymentId: string, fromIso: string): Promise<PassWindow[]> {
+  const [bought, extras] = await Promise.all([readBought(userId), readExtras(userId)]);
+  const b = bought.find((x) => x.paymentId === paymentId);
+  if (!b) throw new UserError("ما لقينا هذا الاشتراك.", 404);
+  b.windows = windowsOf(b).filter((x) => x.from !== fromIso);
+  await writeBought(userId, bought, extras);
+  return b.windows;
 }
