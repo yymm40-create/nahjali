@@ -295,7 +295,7 @@ export async function createJob(user: { id: string; email?: string | null }, own
   let settings = (b.settings && typeof b.settings === "object" ? b.settings : {}) as Settings;
   // «لامحدود» everywhere: what the person subscribed to is free wherever they make it — a request at another quality goes on the pass's
   if ((server.fitPass ?? true) && !owner) {
-    const fit = await passFit(user.id, def.id, settings).catch(() => null);
+    const fit = await passFit(user.id, def.id, settings, undefined, server.via).catch(() => null);
     if (fit) settings = { ...settings, ...fit };
   }
   // the logo, then the taste's pictures, as STYLE references: only on picture generators that take them, as far as there is room
@@ -343,7 +343,7 @@ export async function createJob(user: { id: string; email?: string | null }, own
   const offer10 = !freeFirst && !signupFreeImage && !owner && !server.team && !server.cartoon && e.price.coins > 0 && (await offer10Covers(user.id, def.id, e.settings).catch(() => false));
   // «لامحدود»: a running pass for this generator (and its quality) makes the job free: fast, or held before it is sent
   // (from every place that makes a job here: the studio, Claude/ChatGPT's MCP, the content maker, «حيدرة كت», the cartoon, the library…)
-  const unlim = !freeFirst && !signupFreeImage && !offer10 && !owner && e.price.coins > 0 ? await unlimitedTicket(user.id, def.id, e.settings).catch(() => null) : null;
+  const unlim = !freeFirst && !signupFreeImage && !offer10 && !owner && e.price.coins > 0 ? await unlimitedTicket(user.id, def.id, e.settings, undefined, server.via).catch(() => null) : null;
   const freeLine = signupFreeImage ? { label: "صورة ترحيبية مجانية", centi: 0 } : freeFirst ? { label: "أول تجربة مجانية", centi: 0 } : offer10 ? { label: "مجاني من عرض الـ٢٥ ريال", centi: 0 } : unlim ? { label: `${unlim.pass.sub ? "اشتراك" : "لامحدود"} · ${unlim.inputs.fast ? "توليد سريع" : "توليد بطيء"}`, centi: 0 } : null;
   // a code's «بسعر التكلفة»: the tool's own cost (the price table's lines, in hundredths of a halala), no profit
   const atCost = !owner && !server.team && !freeLine && e.price.coins > 0 && (await perksOf(user.email)).atCost;

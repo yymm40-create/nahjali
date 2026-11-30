@@ -264,7 +264,7 @@ export interface UnlimitedTicket {
  * Is this job under a running pass, and how does it go? Fast while this cycle's balance covers the whole job, otherwise held:
  * the n-th slow job of the cycle waits holdFor(n). Null when no running pass covers it (then it is paid as usual).
  */
-export async function unlimitedTicket(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now()): Promise<UnlimitedTicket | null> {
+export async function unlimitedTicket(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now(), scope?: string): Promise<UnlimitedTicket | null> {
   const bought = (await readBought(userId)).filter((b) => running(b, now));
   for (const b of bought) {
     const pass = unlimitedPass(b.pass);
@@ -279,7 +279,7 @@ export async function unlimitedTicket(userId: string, generatorId: string, setti
     return { inputs: { pass: pass.key, paid: b.paidAt, fast: false, units, cycle, holdUntil: new Date(now + holdMs).toISOString() }, pass, holdMs };
   }
   // no pass of «لامحدود»: a weekly / monthly plan (its day's share, then its slow lane)
-  return subTicket(userId, generatorId, settings, now);
+  return subTicket(userId, generatorId, settings, now, scope);
 }
 
 /**
@@ -288,7 +288,7 @@ export async function unlimitedTicket(userId: string, generatorId: string, setti
  * what they subscribed to works wherever they make it. Returns the settings to change, or null (no pass, already covered,
  * or it would still not fit, e.g. a video longer than the pass allows).
  */
-export async function passFit(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now()): Promise<Record<string, string> | null> {
+export async function passFit(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now(), scope?: string): Promise<Record<string, string> | null> {
   const bought = (await readBought(userId).catch(() => [] as Bought[])).filter((b) => running(b, now));
   for (const b of bought) {
     const pass = unlimitedPass(b.pass);
@@ -298,7 +298,7 @@ export async function passFit(userId: string, generatorId: string, settings: Rec
     if (passCovers(pass, generatorId, { ...settings, ...patch })) return patch;
   }
   // a weekly / monthly plan's settings, the same way
-  return subFit(userId, generatorId, settings, now).catch(() => null);
+  return subFit(userId, generatorId, settings, now, scope).catch(() => null);
 }
 
 /** Still waiting before it may be sent? */
