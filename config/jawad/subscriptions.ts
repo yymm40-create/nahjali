@@ -34,7 +34,11 @@ export const S25 = "byteplus-seedance-2-5";
 export interface SubPlan {
   key: string;
   name: string;
-  group: "images" | "video" | "all" | "robots";
+  group: "images" | "video" | "all" | "robots" | "carousel";
+  /** the plan works ONLY in this part of the site (the owner: the carousel plan works only in «صانع المحتوى») */
+  only?: "content";
+  /** a clear notice shown on the plan's card */
+  notice?: string;
   /** shown first and larger in its group */
   basic?: boolean;
   line: string;
@@ -57,10 +61,13 @@ export const SUB_PLANS: SubPlan[] = [
   { key: "vid-s20", name: "صانع الفيديو · Seedance 2.0", group: "video", basic: true, line: "٦٠ ثانية فيديو يوميًا (حركة قوية وثابتة)", price: { week: 139, month: 549 }, video: { daily: 60, fast: [S20, WAN], slow: [WAN] } },
   { key: "vid-s25", name: "صانع الفيديو · Seedance 2.5", group: "video", line: "٦٠ ثانية فيديو يوميًا (الأقوى، بصوت متزامن)", price: { week: 209, month: 829 }, video: { daily: 60, fast: [S25, S20, WAN], slow: [S20, WAN] } },
   { key: "all", name: "الشامل", group: "all", basic: true, line: "٣٠ صورة + ٦٠ ثانية فيديو على أي فرع يوميًا", price: { week: 245, month: 959 }, images: { daily: 30, generators: IMAGES }, video: { daily: 60, fast: [S25, S20, WAN], slow: [S20, WAN] } },
+  { key: "bot-lite", name: "الروبوتات · الرشيق الاقتصادي", group: "robots", basic: true, line: "حوالي ٨ ردود مع «الرشيق» يوميًا (أرخص باقة، للطلاب)", price: { week: 19, month: 55 }, robots: { replies: 8, per: "sonnet", models: ["sonnet"] } },
   { key: "bot-sonnet", name: "الروبوتات · الرشيق", group: "robots", basic: true, line: "حوالي ٢٠ رد مع «الرشيق» يوميًا", price: { week: 39, month: 159 }, robots: { replies: 20, per: "sonnet", models: ["sonnet"] } },
   { key: "bot-opus", name: "الروبوتات · الأصيل", group: "robots", basic: true, line: "حوالي ٢٠ رد مع «الأصيل» يوميًا", price: { week: 79, month: 309 }, robots: { replies: 20, per: "opus", models: ["opus", "sonnet", "fable"] } },
   { key: "bot-pro-sonnet", name: "الروبوتات برو · الرشيق", group: "robots", line: "حوالي ٥٠ رد مع «الرشيق» يوميًا", price: { week: 99, month: 389 }, robots: { replies: 50, per: "sonnet", models: ["sonnet"] } },
   { key: "bot-pro-opus", name: "الروبوتات برو · الأصيل", group: "robots", line: "حوالي ٥٠ رد مع «الأصيل» يوميًا", price: { week: 199, month: 779 }, robots: { replies: 50, per: "opus", models: ["opus", "sonnet", "fable"] } },
+
+  { key: "carousel", name: "باقة الكاروسيل", group: "carousel", basic: true, only: "content", notice: "⚠️ هذي الباقة تشتغل في «صانع المحتوى» بس، وما تغطي أي قسم ثاني.", line: "١٠ صور GPT Image + حوالي ٢٠ رد مع «الرشيق» يوميًا، لكاروسيلاتك في صانع المحتوى", price: { week: 59, month: 219 }, images: { daily: 10, generators: IMAGES }, robots: { replies: 20, per: "sonnet", models: ["sonnet"] } },
 ];
 
 export const subPlan = (key: string) => SUB_PLANS.find((p) => p.key === key) ?? null;

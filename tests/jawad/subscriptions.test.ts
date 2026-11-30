@@ -11,6 +11,21 @@ import { CLAUDE_MODELS, typicalReplyUsd } from "@config/claude-models";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
+describe("the carousel plan works only in the content maker", () => {
+  it("is limited to «صانع المحتوى», with a clear notice", () => {
+    const c = subPlan("carousel")!;
+    expect(c.only).toBe("content");
+    expect(c.notice).toContain("صانع المحتوى");
+    expect(SUB_PLANS.filter((p) => p.only).map((p) => p.key)).toEqual(["carousel"]);
+  });
+  it("the server asks for the scope before it covers a use", () => {
+    const src = read("src/lib/jawad/server/subscriptions.ts");
+    expect(src).toContain("inScope(s.plan, scope)");
+    expect(read("src/lib/jawad/server/jobs.ts")).toContain("server.via");
+    expect(read("src/app/api/content/chat/route.ts")).toContain('scope: "content"');
+  });
+});
+
 describe("the plans, as the owner approved them", () => {
   it("prices and daily shares", () => {
     const t = Object.fromEntries(SUB_PLANS.map((p) => [p.key, [p.price.week, p.price.month, p.images?.daily ?? 0, p.video?.daily ?? 0, p.robots?.replies ?? 0]]));
@@ -21,10 +36,12 @@ describe("the plans, as the owner approved them", () => {
       "vid-s20": [139, 549, 0, 60, 0],
       "vid-s25": [209, 829, 0, 60, 0],
       all: [245, 959, 30, 60, 0],
+      "bot-lite": [19, 55, 0, 0, 8],
       "bot-sonnet": [39, 159, 0, 0, 20],
       "bot-opus": [79, 309, 0, 0, 20],
       "bot-pro-sonnet": [99, 389, 0, 0, 50],
       "bot-pro-opus": [199, 779, 0, 0, 50],
+      carousel: [59, 219, 10, 0, 20],
     });
     // the basic ones of pictures and robots are the smaller plans
     expect(SUB_PLANS.filter((p) => p.basic).map((p) => p.key)).toEqual(expect.arrayContaining(["img", "bot-sonnet", "bot-opus"]));
@@ -108,14 +125,14 @@ describe("never a loss on someone who uses the whole daily share every day", () 
 describe("wired wherever a generation or a reply is made", () => {
   it("the engine every place asks («لامحدود»'s) answers for the plans", () => {
     const u = read("src/lib/jawad/server/unlimited.ts");
-    expect(u).toContain("return subTicket(userId, generatorId, settings, now)");
-    expect(u).toContain("return subFit(userId, generatorId, settings, now)");
+    expect(u).toContain("return subTicket(userId, generatorId, settings, now, scope)");
+    expect(u).toContain("return subFit(userId, generatorId, settings, now, scope)");
     expect(u).toContain("plansStatus(userId, now)");
     expect(read("src/lib/jawad/server/jobs.ts")).toContain('unlim.pass.sub ? "اشتراك" : "لامحدود"');
   });
 
   it("the robots: every chat, حيدرة كت's حيدرا ماكس and the film maker's Claude work", () => {
-    expect(read("src/lib/claude-run.ts")).toContain("robotSub(user.id, model.key)");
+    expect(read("src/lib/claude-run.ts")).toContain("robotSub(user.id, model.key, undefined, options.scope)");
     expect(read("src/lib/editor/pricing.ts")).toContain("robotSub(who.id, model.key)");
     expect(read("src/lib/film/usage.ts")).toContain('input.service === "anthropic" ? await robotSub(payer.id, currentClaude().key)');
   });

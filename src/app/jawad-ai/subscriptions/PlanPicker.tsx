@@ -13,6 +13,7 @@ const GROUPS: { key: SubPlan["group"]; title: string; icon: string }[] = [
   { key: "video", title: "صانع الفيديو", icon: "🎬" },
   { key: "all", title: "الشامل", icon: "✨" },
   { key: "robots", title: "الروبوتات", icon: "🤖" },
+  { key: "carousel", title: "باقة الكاروسيل", icon: "🎠" },
 ];
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ar", { timeZone: "Asia/Riyadh", day: "numeric", month: "long" });
@@ -119,6 +120,7 @@ export default function PlanPicker({ plans, mine, login }: { plans: SubPlan[]; m
                       <b>{p.name}</b>
                       {p.basic && <span className="rounded-full bg-[var(--u-accent)] px-2 py-0.5 text-[11px] font-bold text-white">الأساسي</span>}
                     </div>
+                    {p.notice && <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-bold text-amber-900" role="note">{p.notice}</p>}
                     <p className="text-sm">
                       <b>يوميًا:</b> {x.day.join(" + ")}
                     </p>
@@ -144,7 +146,8 @@ export default function PlanPicker({ plans, mine, login }: { plans: SubPlan[]; m
         <b className="text-sm">الشروط</b>
         <p>• الحصة يومية: تتجدد كل يوم الساعة ١٢ بالليل بتوقيت الرياض، واللي ما ينستخدم ما يترحّل.</p>
         <p>• الاشتراك يشمل الصور بجودة متوسطة ومقاس عادي، والفيديو 480p لين ١٠ ثواني للمقطع. غير كذا بالسعر العادي من رصيدك.</p>
-        <p>• يشتغل في كل الأقسام: الاستوديو، صانع المحتوى، صانع الأفلام، الطالب الذكي، حيدرة كت، وكل روبوت يطلب صور أو فيديو. والزر يكتب لك «مجاني».</p>
+        <p>• «باقة الكاروسيل» تشتغل في صانع المحتوى بس.</p>
+        <p>• يشتغل في كل الأقسام (غير باقة الكاروسيل): الاستوديو، صانع المحتوى، صانع الأفلام، الطالب الذكي، حيدرة كت، وكل روبوت يطلب صور أو فيديو. والزر يكتب لك «مجاني».</p>
         <p>• في الروبوتات: الرد الطويل ياخذ من الحصة أكثر من القصير. خيار «الأصيل» يشمل الرشيق (نص رد) والعبقري (حوالي ضعفين ونص). خيار «الرشيق» للرشيق بس.</p>
         <p>• التوليد اللي يفشل ما ينحسب. والتجديد يدوي: ننبهك قبل النهاية بيومين.</p>
         <p>• ما فيه استرجاع بعد الشراء.</p>

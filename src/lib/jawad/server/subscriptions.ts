@@ -63,6 +63,9 @@ export async function runningSubs(userId: string, now = Date.now()): Promise<{ b
     });
 }
 
+/** A plan that works only in one part of the site (the carousel plan: «صانع المحتوى») covers a use only from there. */
+const inScope = (plan: SubPlan, scope?: string) => !plan.only || plan.only === scope;
+
 interface Use {
   lane: SubLane;
   fast: boolean;
@@ -103,8 +106,8 @@ const dailyOf = (plan: SubPlan, lane: "image" | "video") => (lane === "image" ? 
  * with share left first), else the free slow lane (as large as the share; the n-th slow one of the day waits holdFor(n)).
  * Null when no plan covers it, or today's share and slow lane are both used (then it is paid as usual).
  */
-export async function subTicket(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now()): Promise<SubTicket | null> {
-  const subs = await runningSubs(userId, now);
+export async function subTicket(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now(), scope?: string): Promise<SubTicket | null> {
+  const subs = (await runningSubs(userId, now)).filter((s) => inScope(s.plan, scope));
   if (!subs.length) return null;
   const day = subDay(now);
   const fits = subs.flatMap(({ b, plan }) => {
@@ -134,8 +137,8 @@ export async function subTicket(userId: string, generatorId: string, settings: R
  * A plan's settings for a request just outside them (a picture at high quality, a 720p video): the plan's own, so it is
  * free wherever the person makes it — what «لامحدود» does for its passes. Null when none fits.
  */
-export async function subFit(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now()): Promise<Record<string, string> | null> {
-  for (const { plan } of await runningSubs(userId, now)) {
+export async function subFit(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now(), scope?: string): Promise<Record<string, string> | null> {
+  for (const { plan } of (await runningSubs(userId, now)).filter((s) => inScope(s.plan, scope))) {
     const l = laneOf(plan, generatorId);
     const pass = subPass(`sub:${plan.key}:${generatorId}`);
     if (!l || !pass) continue;
@@ -159,8 +162,8 @@ export interface RobotSub {
  * with «الخفيف» (SUBSCRIPTIONS.robotSlowReplies a day) — the caller then answers with «الخفيف». A mind the plan does not take
  * («الأصيل» on a «الرشيق» plan) is paid as usual. Null when no plan covers it.
  */
-export async function robotSub(userId: string, model: ClaudeModelKey, now = Date.now()): Promise<RobotSub | null> {
-  const subs = (await runningSubs(userId, now)).filter((s) => s.plan.robots);
+export async function robotSub(userId: string, model: ClaudeModelKey, now = Date.now(), scope?: string): Promise<RobotSub | null> {
+  const subs = (await runningSubs(userId, now)).filter((s) => s.plan.robots && inScope(s.plan, scope));
   if (!subs.length) return null;
   const day = subDay(now);
   const withUses = await Promise.all(subs.map(async (s) => ({ ...s, uses: await usesToday(userId, s.b, day) })));
