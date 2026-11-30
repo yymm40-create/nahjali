@@ -8,6 +8,7 @@
 // • Work is cut into steps (a few PDF pages, one part of a book…). A run does steps until its time is nearly up and
 //   leaves the job queued; the next poll (or the daily cron) continues it from the saved progress.
 
+import { maskPlatformFault } from "@/lib/platform-fault";
 import { after } from "next/server";
 import { UserError } from "@/lib/api";
 import { chargeAfter, coinsRequired, priceOf, refundCoins, releaseCoins, reserveCoins, settleCoins, type PriceMix } from "@/lib/coins";
@@ -180,7 +181,7 @@ export async function runJob(id: string) {
     const why = (e instanceof Error ? e.message : String(e ?? "")).replace(/\s+/g, " ").replace(/sk-[A-Za-z0-9_-]{8,}/g, "…").trim().slice(0, 180);
     const message = e instanceof UserError ? e.message : `تعذّر إكمال هذه الخطوة${why ? ` (${job.kind}${job.stage ? ` · ${job.stage}` : ""}: ${why})` : ""}. ما انخصم منك شيء، وتقدر تعيد المحاولة.`;
     console.error("student job failed", job.kind, job.id, e);
-    await db.from("student_jobs").update({ status: "failed", error: message, finished_at: new Date().toISOString(), lease_until: null }).eq("id", id);
+    await db.from("student_jobs").update({ status: "failed", error: maskPlatformFault(message), finished_at: new Date().toISOString(), lease_until: null }).eq("id", id);
     await refundCoins(job.id);
     await handler.onFail?.(job, message);
   }

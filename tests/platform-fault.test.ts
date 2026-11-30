@@ -100,3 +100,24 @@ describe("the turn's watch", () => {
     expect(turn).toContain("clearSoftStreak(user.id)");
   });
 });
+
+describe("«خطأ ٧٨٧»: the platform's own account is never told to the person", () => {
+  it("a provider's balance, overdue or key failure shows only «خطأ ٧٨٧»; anything else stays as it is", async () => {
+    const { maskPlatformFault, FAULT_787 } = await import("@/lib/platform-fault");
+    const { explainFailure } = await import("@/lib/jawad/server/jobs");
+    expect(FAULT_787).toBe("خطأ ٧٨٧");
+    expect(explainFailure("AccountOverdueError: The request failed because your account has an overdue balance.", "x")).toBe(FAULT_787);
+    expect(explainFailure("Claude 400: Your credit balance is too low", "x")).toBe(FAULT_787);
+    expect(maskPlatformFault("رصيد حساب ElevenLabs لا يكفي. لم يُخصم منك شيء.")).toBe(FAULT_787);
+    expect(maskPlatformFault("رفض المزوّد الطلب لأنه خالف سياسة المحتوى عنده.")).toBe("رفض المزوّد الطلب لأنه خالف سياسة المحتوى عنده.");
+    expect(new ProviderError("rejected", "تعذّر الاتصال بالمزوّد حاليًا (إعدادات الحساب). أبلغنا بالمشكلة.", "401 invalid_api_key").userMessage).toBe(FAULT_787);
+    expect(new ProviderError("rejected", "رفض المزوّد الطلب.", "400 moderation_blocked").userMessage).toBe("رفض المزوّد الطلب.");
+  });
+
+  it("wired where a message reaches the person: every API answer, the works list, Claude's troubles, the film maker", () => {
+    expect(read("src/lib/api.ts")).toContain("error: maskPlatformFault(err.message)");
+    expect(read("src/lib/jawad/server/works.ts")).toContain("maskPlatformFault(j.error_message");
+    expect(read("src/lib/film/anthropic.ts")).toContain("isPlatformFault(raw) ? FAULT_787 : maskPlatformFault(said)");
+    expect(read("src/lib/film/usage.ts")).toContain("error: maskPlatformFault(message)");
+  });
+});

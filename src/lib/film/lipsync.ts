@@ -4,6 +4,7 @@
 // stay as they are — and the result comes back as a new take of the same shot, cut to the audio's length (no stretch,
 // so nothing drifts in the montage). Paid by the second of video like any film operation. Server only.
 
+import { maskPlatformFault } from "@/lib/platform-fault";
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { falReady, falSubmit, falTask } from "@/lib/jawad/server/providers/fal";
@@ -61,7 +62,7 @@ export async function startLipsync(project: FilmProject, user: { id: string; ema
     const id = await falSubmit(LIPSYNC_ENDPOINT, { video_url: videoUrl, audio_url: audioUrl, model: pro ? "lipsync-2-pro" : "lipsync-2", sync_mode: "cut_off" });
     await db().from("film_jobs").update({ provider_task_id: id }).eq("id", job.id);
   } catch (e) {
-    await db().from("film_assets").update({ status: "failed", error: String(e instanceof Error ? e.message : e).slice(0, 300) }).eq("id", asset.id);
+    await db().from("film_assets").update({ status: "failed", error: maskPlatformFault(String(e instanceof Error ? e.message : e).slice(0, 300)) }).eq("id", asset.id);
     await failJob(job.id, e);
     throw new UserError("ما قدرنا نرسل اللقطة لمطابقة الشفايف الحين. ما انخصم منك شي.", 502);
   }
@@ -104,7 +105,7 @@ export async function checkLipsyncs(project: FilmProject): Promise<number> {
       const m = (a?.meta ?? {}) as { durationSec?: number; lipsync?: { model?: string } };
       await succeedJob(j.id, { costUsd: lipsyncUsd(m.durationSec ?? 10, m.lipsync?.model === "lipsync-2-pro"), units: m.durationSec ?? 10 });
     } catch (e) {
-      await db().from("film_assets").update({ status: "failed", error: String(e instanceof Error ? e.message : e).slice(0, 300) }).eq("id", j.asset_id);
+      await db().from("film_assets").update({ status: "failed", error: maskPlatformFault(String(e instanceof Error ? e.message : e).slice(0, 300)) }).eq("id", j.asset_id);
       await failJob(j.id, e);
     }
   }

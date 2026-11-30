@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { maskPlatformFault } from "@/lib/platform-fault";
 import { recordRobotUse, robotSub } from "@/lib/jawad/server/subscriptions";
 import { currentClaude } from "./claude-model";
 import { refundCoins, reserveCoins, reserveTeamCoins, settleCoins } from "@/lib/coins";
@@ -230,7 +231,9 @@ export async function failJob(jobId: string, error: unknown, providerCostUsd?: n
   const message = String(
     error instanceof Error ? error.message : typeof error === "object" && error && "message" in error ? (error as { message: unknown }).message : error,
   ).slice(0, 1000);
-  await db.from("film_jobs").update({ status: "failed", finished_at: now, error: message }).eq("id", jobId);
+  // the platform's own account at a provider is never told to the person: «خطأ ٧٨٧» (the server log keeps the reason)
+  if (message !== maskPlatformFault(message)) console.error("film job failed (platform account)", jobId, message);
+  await db.from("film_jobs").update({ status: "failed", finished_at: now, error: maskPlatformFault(message) }).eq("id", jobId);
   await db
     .from("film_usage")
     .update({ state: "released", settled_at: now, ...(providerCostUsd ? { actual_cost_usd: providerCostUsd } : {}) })

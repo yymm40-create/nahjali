@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { maskPlatformFault } from "@/lib/platform-fault";
 import { tellSajjad } from "./sajjad";
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -769,7 +770,7 @@ async function submitVideo(
     console.error("film video failed", err);
     // a provider's refusal says why in Arabic, with its own reply after it (so a failure can be told apart)
     const why = err instanceof ProviderError ? `${err.userMessage} (${err.detail.replace(/https?:\/\/\S+/g, "…")})` : String(err instanceof Error ? err.message : err);
-    await client.from("film_assets").update({ status: "failed", error: why.slice(0, 300) }).eq("id", assetId);
+    await client.from("film_assets").update({ status: "failed", error: maskPlatformFault(why.slice(0, 300)) }).eq("id", assetId);
     await failJob(jobId, err);
   }
 }
@@ -800,7 +801,7 @@ async function finishVideo(
     await succeedJob(jobId, { costUsd: cost, units: task.tokens ?? durationSec });
   } catch (err) {
     console.error("film video finish failed", err);
-    await client.from("film_assets").update({ status: "failed", error: String(err instanceof Error ? err.message : err).slice(0, 300) }).eq("id", assetId);
+    await client.from("film_assets").update({ status: "failed", error: maskPlatformFault(String(err instanceof Error ? err.message : err).slice(0, 300)) }).eq("id", assetId);
     await failJob(jobId, err);
   }
 }

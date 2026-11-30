@@ -40,7 +40,7 @@ describe("a request that stumbles is tried again, not handed back", () => {
   });
 
   it("never asks twice when the API said no (a bad request, a key, no credit)", async () => {
-    for (const [status, message, says] of [[400, "images too many", /رفضت صيغة الطلب/], [401, "invalid x-api-key", /مفتاح/], [400, "credit balance is too low", /رصيد/]] as const) {
+    for (const [status, message, says] of [[400, "images too many", /رفضت صيغة الطلب/], [401, "invalid x-api-key", /^خطأ ٧٨٧$/], [400, "credit balance is too low", /^خطأ ٧٨٧$/]] as const) {
       let n = 0;
       vi.stubGlobal("fetch", vi.fn(async () => (n++, bad(status, message))));
       const e = await call().catch((x) => x);

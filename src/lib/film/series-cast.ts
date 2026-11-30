@@ -2,6 +2,7 @@
 // comes first (style, colours and technique only — no characters); every character's and place's picture then follows
 // it. سجاد writes each picture's English prompt from the Arabic description; GPT Image 2 draws it. Server only.
 
+import { maskPlatformFault } from "@/lib/platform-fault";
 import { after } from "next/server";
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -191,7 +192,7 @@ export async function generateCast(series: FilmSeries, who: { id: string; email?
       await settleSeries(charge, usd);
     } catch (e) {
       console.error("series cast picture failed", e);
-      await db().from("film_series_cast").update({ status: "failed", error: String(e instanceof Error ? e.message : e).slice(0, 300) }).eq("id", row.id);
+      await db().from("film_series_cast").update({ status: "failed", error: maskPlatformFault(String(e instanceof Error ? e.message : e).slice(0, 300)) }).eq("id", row.id);
       await refundSeries(charge);
     }
   });

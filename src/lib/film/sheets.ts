@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { maskPlatformFault } from "@/lib/platform-fault";
 import { gptImageGenerator, gptImageModel, type GptImagePick } from "@config/jawad/gpt-image";
 import { gptImagePickOf } from "@/lib/jawad/server/gpt-image-pick";
 import { UserError } from "@/lib/api";
@@ -1098,7 +1099,7 @@ async function runImage(project: FilmProject, jobId: string, assetId: string, o:
   } catch (err) {
     console.error("film image failed", err);
     const msg = String(err instanceof Error ? err.message : err).slice(0, 300);
-    await client.from("film_assets").update({ status: "failed", error: msg }).eq("id", assetId);
+    await client.from("film_assets").update({ status: "failed", error: maskPlatformFault(msg) }).eq("id", assetId);
     await failJob(jobId, err);
   }
 }
