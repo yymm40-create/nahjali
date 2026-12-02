@@ -5,16 +5,8 @@
 
 import { useState } from "react";
 import Riyal from "@/components/Riyal";
-import { PERIOD_DAYS, PERIOD_LABEL, SUBSCRIPTIONS, secondsText, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
+import { PERIOD_DAYS, PERIOD_LABEL, SUBSCRIPTIONS, SUB_GROUPS, secondsText, subPrice, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
 import type { SubToday } from "@/lib/jawad/server/subscriptions";
-
-const GROUPS: { key: SubPlan["group"]; title: string; icon: string }[] = [
-  { key: "images", title: "صانع الصور", icon: "🖼️" },
-  { key: "video", title: "صانع الفيديو", icon: "🎬" },
-  { key: "all", title: "الشامل", icon: "✨" },
-  { key: "robots", title: "الروبوتات", icon: "🤖" },
-  { key: "carousel", title: "باقة الكاروسيل", icon: "🎠" },
-];
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ar", { timeZone: "Asia/Riyadh", day: "numeric", month: "long" });
 
@@ -42,8 +34,8 @@ function gives(p: SubPlan, period: SubPeriod): { day: string[]; all: string[]; s
   return { day, all, slow };
 }
 
-export default function PlanPicker({ plans, mine, login }: { plans: SubPlan[]; mine: SubToday[]; login: string | null }) {
-  const [period, setPeriod] = useState<SubPeriod>("month");
+export default function PlanPicker({ plans, mine, login, initialPeriod = "month", now }: { plans: SubPlan[]; mine: SubToday[]; login: string | null; initialPeriod?: SubPeriod; /** the server's clock: the offer's prices are judged by it */ now: number }) {
+  const [period, setPeriod] = useState<SubPeriod>(initialPeriod);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
 
@@ -105,11 +97,11 @@ export default function PlanPicker({ plans, mine, login }: { plans: SubPlan[]; m
       </div>
       {err && <p className="ul-err">{err}</p>}
 
-      {GROUPS.map((g) => {
+      {SUB_GROUPS.map((g) => {
         const list = plans.filter((p) => p.group === g.key);
         if (!list.length) return null;
         return (
-          <section key={g.key} className="space-y-3" aria-label={g.title}>
+          <section key={g.key} id={`g-${g.key}`} className="scroll-mt-28 space-y-3" aria-label={g.title}>
             <h2 className="ul-h2">{g.icon} {g.title}</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {list.map((p) => {
@@ -129,7 +121,7 @@ export default function PlanPicker({ plans, mine, login }: { plans: SubPlan[]; m
                     </p>
                     <p className="text-xs opacity-70">بعد حصة اليوم تكمل مجانًا بانتظار: {x.slow.join(" + ")}</p>
                     <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-                      <Riyal halalas={p.price[period] * 100} size={18} className="text-lg font-extrabold" />
+                      <Riyal halalas={subPrice(p, period, now).halalas} was={subPrice(p, period, now).was} size={18} className="text-lg font-extrabold" />
                       <button type="button" className="rounded-full bg-[var(--u-accent)] px-4 py-2 text-sm font-bold text-white disabled:opacity-60" disabled={!!busy} onClick={() => buy(p.key, period)}>
                         {busy === `${p.key}:${period}` ? "لحظة…" : `اشترك ${PERIOD_LABEL[period]}`}
                       </button>

@@ -6,12 +6,12 @@
 // replies) are kept with «لامحدود»'s uses. Failed and cancelled jobs never count. Server only.
 
 import { UserError } from "@/lib/api";
-import { halalas, moyasarEnabled, type Payment } from "@/lib/credits/moyasar";
+import { moyasarEnabled, type Payment } from "@/lib/credits/moyasar";
 import { checkoutUrl, formEnabled, formPaymentPaid } from "@/lib/credits/checkout";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addUnlimitedExtra, readUnlimitedExtras } from "./unlimited";
 import { fastUnits, holdFor, passCovers, type UnlimitedPass } from "@config/jawad/unlimited";
-import { isSubPeriod, nextDayAt, PERIOD_DAYS, PERIOD_LABEL, robotDailyUsd, SUBSCRIPTIONS, subDay, subPass, subPlan, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
+import { isSubPeriod, nextDayAt, subOfferEnd, subOfferOn, subOfferPaidOk, subPrice, SUB_OFFER, PERIOD_DAYS, PERIOD_LABEL, robotDailyUsd, SUBSCRIPTIONS, subDay, subPass, subPlan, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
 import type { ClaudeModelKey } from "@config/claude-models";
 
 const db = () => createAdminClient();
@@ -242,7 +242,8 @@ export async function subsToday(userId: string, now = Date.now()): Promise<SubTo
 
 // ───────── buying ─────────
 
-const refOf = (userId: string, plan: string, period: SubPeriod) => `${userId}|${plan}|${period}`;
+/** A 4th part «o» marks a purchase made at the offer's price («مب عرض واحد عرضين!!»): the payment must then be that price, made inside the offer. */
+const refOf = (userId: string, plan: string, period: SubPeriod, offer = false) => `${userId}|${plan}|${period}${offer ? "|o" : ""}`;
 
 /** Starts a purchase: our checkout page for this plan's price, tied to this account. */
 export async function startSubscription(user: { id: string }, origin: string, planKey: unknown, periodRaw: unknown): Promise<{ url: string }> {
@@ -250,9 +251,14 @@ export async function startSubscription(user: { id: string }, origin: string, pl
   if (!plan) throw new UserError("اختر الباقة من جديد.", 400);
   if (!isSubPeriod(periodRaw)) throw new UserError("اختر أسبوعي أو شهري.", 400);
   if (!moyasarEnabled() || !formEnabled()) throw new UserError("الدفع بالبطاقة غير متاح الحين، تواصل معنا.", 503);
-  const price = plan.price[periodRaw];
-  const description = `اشتراك ${PERIOD_LABEL[periodRaw]} · ${plan.name} (${price} SAR)`;
-  return { url: checkoutUrl(origin, { k: "sub", ref: refOf(user.id, plan.key, periodRaw), a: halalas(price), d: description, back: SUBSCRIPTIONS.path }) };
+  const now = Date.now();
+  const offer = subOfferOn(now);
+  const price = subPrice(plan, periodRaw, now);
+  const sar = price.halalas / 100;
+  const description = `اشتراك ${PERIOD_LABEL[periodRaw]} · ${plan.name} (${sar} SAR${offer ? ` · خصم ${SUB_OFFER.percent}٪` : ""})`;
+  // at the offer's price the ticket ends with the offer, so the discount can never be paid after it is over
+  const ttl = offer ? Math.min(24 * 3600_000, subOfferEnd() - now) : undefined;
+  return { url: checkoutUrl(origin, { k: "sub", ref: refOf(user.id, plan.key, periodRaw, offer), a: price.halalas, d: description, back: SUBSCRIPTIONS.path }, ttl) };
 }
 
 /**
@@ -260,10 +266,13 @@ export async function startSubscription(user: { id: string }, origin: string, pl
  * payment). A renewal of a plan still running starts where it ends, so no day is lost.
  */
 export async function settleSubPayment(ref: string, p: Payment): Promise<{ paid: boolean }> {
-  const [userId, planKey, period] = ref.split("|");
+  const [userId, planKey, period, flag] = ref.split("|");
   const plan = subPlan(planKey ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(userId ?? "") || !plan || !isSubPeriod(period)) return { paid: false };
-  if (!formPaymentPaid(p, "sub", ref, halalas(plan.price[period]))) return { paid: false };
+  // the plan's price, or — for a payment made at the offer's price — that price paid inside the offer (Moyasar's own clock)
+  const full = plan.price[period] * 100;
+  const rightAmount = flag === "o" ? subOfferPaidOk(plan, period, p.amount, p.createdMs ?? NaN) : p.amount === full;
+  if (!rightAmount || !formPaymentPaid(p, "sub", ref, p.amount)) return { paid: false };
   const bought = await readSubs(userId);
   if (!bought.some((b) => b.paymentId === p.id)) {
     const now = Date.now();
