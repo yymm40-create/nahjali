@@ -17,6 +17,7 @@ import { COURSE } from "@config/course";
 import { DEFAULT_CREDIT_SETTINGS } from "@config/credits";
 import { LEARN } from "@config/learn";
 import { unifiedStudioNavigation } from "@config/jawad/sections";
+import { subNow } from "@config/jawad/subscriptions";
 import { SECTIONS } from "@config/sections";
 import { thumbOf } from "@/lib/storage/public";
 import { madeLast30Days } from "@/lib/jawad/server/social-proof";
@@ -89,6 +90,7 @@ const TOOL: Record<string, { icon: string; line: string; tint: string }> = {
 
 /** JAWAD AI's home: a visitor gets the front page; a signed-in person gets the same colours: says what to make and starts, their latest works, every section as a card, the packages, the ads. */
 export default async function JawadHome() {
+  const now = subNow();
   const [rt, ads, { user, owner }] = await Promise.all([loadRuntime(), liveAds(), jawadSession()]);
   if (!user) {
     // for a cold visitor from an ad: the packages and the owner's WhatsApp, today's unit prices, and whether an account made today
@@ -117,7 +119,7 @@ export default async function JawadHome() {
         {/* the same text for everyone (no person's data), escaped against «</script>» */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: STRUCTURED }} />
         <ContestWinners />
-        <Landing loginHref={jawadLogin(JAWAD.base)} samples={samples} tools={tools} models={models} packs={credits.packs} featured={credits.featured} whatsapp={credits.whatsapp} units={units} freeImageOn={freeImageOn} made={made} />
+        <Landing loginHref={jawadLogin(JAWAD.base)} samples={samples} tools={tools} models={models} packs={credits.packs} featured={credits.featured} whatsapp={credits.whatsapp} units={units} freeImageOn={freeImageOn} made={made} now={now} />
       </>
     );
   }
@@ -134,6 +136,7 @@ export default async function JawadHome() {
     <>
     <ContestWinners />
     <Home
+      now={now}
       first={first}
       owner={owner}
       userId={user.id}

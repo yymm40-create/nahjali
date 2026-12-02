@@ -11,6 +11,7 @@ import Link from "next/link";
 import Riyal from "@/components/Riyal";
 import AdVideo from "@/components/jawad/AdVideo";
 import LandingWhatsApp from "@/components/jawad/LandingWhatsApp";
+import SubsOffer from "@/components/jawad/SubsOffer";
 import { CREDITS, type Pack, type UnitPrices } from "@config/credits";
 import { waLink } from "@config/course";
 import { giftOpen, SIGNUP_GIFT } from "@config/gift";
@@ -26,7 +27,9 @@ export interface LandingTool {
   tint: string;
 }
 
-export default function Landing({ loginHref, samples, tools, models, packs, featured, freeImageOn = false, units = null, whatsapp = "", made = null }: {
+export default function Landing({ loginHref, samples, tools, models, packs, featured, freeImageOn = false, units = null, whatsapp = "", made = null, now }: {
+  /** the server's clock (ms), for the weekly / monthly offer's prices and count-down */
+  now: number;
   /** pictures and videos really made here in the last 30 days, rounded down (lib/jawad/server/social-proof), or null */
   made?: number | null;
   loginHref: string;
@@ -106,6 +109,9 @@ export default function Landing({ loginHref, samples, tools, models, packs, feat
           </div>
         )}
       </header>
+
+      {/* the weekly and monthly plans, right under the first screen (the owner: always visible on the front page) */}
+      <SubsOffer now={now} />
 
       <section className="ld-sec">
         <div className="ld-in">
@@ -231,6 +237,7 @@ export default function Landing({ loginHref, samples, tools, models, packs, feat
       </section>
 
       <footer className="ld-foot">
+        <Link href="/jawad-ai/subscriptions">الاشتراكات</Link>
         <Link href="/terms">الشروط والأحكام</Link>
         <Link href="/privacy">سياسة الخصوصية</Link>
         <Link href="/refund">الاسترجاع والاستبدال</Link>

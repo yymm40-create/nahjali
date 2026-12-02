@@ -64,7 +64,8 @@ export function readTicket(token: unknown, now = Date.now()): Ticket | null {
 }
 
 /** Our page for this purchase. */
-export const checkoutUrl = (origin: string, t: Omit<Ticket, "exp">) => `${origin}/jawad-ai/checkout?t=${encodeURIComponent(signTicket(t))}`;
+/** `ttlMs` shortens the ticket (a discounted price must not outlive its offer). */
+export const checkoutUrl = (origin: string, t: Omit<Ticket, "exp">, ttlMs?: number) => `${origin}/jawad-ai/checkout?t=${encodeURIComponent(signTicket(t, Date.now(), ttlMs))}`;
 
 /** Is this payment really paid, in riyals, for exactly this many halalas, made on our form for this purchase? */
 export const formPaymentPaid = (p: Payment, kind: CheckoutKind, ref: string, halalas: number) =>
