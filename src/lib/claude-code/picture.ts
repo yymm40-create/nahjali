@@ -140,7 +140,7 @@ export const MOTION_MS = 540_000;
 /** the message a timed-out answer carries: the page reads it to try the slide once more with lighter thinking */
 export const LATE = "خدمة الذكاء الاصطناعي تأخرت. أعد المحاولة.";
 
-async function ask<T>(user: RobotUser, model: unknown, label: string, parts: ClaudePart[], schema: object, maxTokens: number, effort: "medium" | "high" = "high", system = SYSTEM, ms = PICTURE_MS) {
+async function ask<T>(user: RobotUser, model: unknown, label: string, parts: ClaudePart[], schema: object, maxTokens: number, effort: "medium" | "high" = "high", system = SYSTEM, ms = PICTURE_MS, scope?: string) {
   if (!process.env.ANTHROPIC_API_KEY) throw new UserError("حيدرا ماكس غير مفعّل على الخادم.", 503);
   const deadline = AbortSignal.timeout(ms);
   return robotTurn(user, model, label, async () => {
@@ -150,8 +150,11 @@ async function ask<T>(user: RobotUser, model: unknown, label: string, parts: Cla
       throw new UserError(claudeWhy(e, "ما قدر حيدرا ماكس يكمل الصورة الحين. جرّب مرة ثانية.", user.email), 502);
     });
     return { ...r, usd: claudeCost(r.usage) };
-  }, undefined, { price: "max" });
+  }, undefined, { price: "max", scope });
 }
+
+/** The part of the site a call comes from: «صانع المحتوى» draws its slides here, and a plan that works only there (the carousel plan) covers them. */
+const scopeOf = (b: Record<string, unknown>) => (b.from === "content" ? "content" : undefined);
 
 /** The person's photos to PUT IN the picture as they are (the scene has them as photo1…photo4). */
 function photosParts(raw: unknown): ClaudePart[] {
@@ -210,7 +213,7 @@ ${patchFix ? 'Answer with "edits" on THE PROGRAM (exact search/replace) that fix
     ...photosParts(b.photos),
     ...refsParts(b.references),
   ];
-  const r = await ask<{ code: string; edits?: unknown; fonts: { head: string; body: string }; notes: string }>(user, b.model, motion ? (previous ? "حيدرا ماكس · تصليح الشريحة المتحركة" : "حيدرا ماكس · شريحة متحركة") : previous ? "حيدرا ماكس · تصليح الصورة" : "حيدرا ماكس · رسم الصورة", parts, patchFix ? EDIT_SCHEMA : WRITE_SCHEMA, 64_000, patchFix || overPicture || ((motion || stillFor) && (b.light === true || !!still)) ? "medium" : "high", motion ? MOTION_SYSTEM : SYSTEM, motion || stillFor ? MOTION_MS : PICTURE_MS);
+  const r = await ask<{ code: string; edits?: unknown; fonts: { head: string; body: string }; notes: string }>(user, b.model, motion ? (previous ? "حيدرا ماكس · تصليح الشريحة المتحركة" : "حيدرا ماكس · شريحة متحركة") : previous ? "حيدرا ماكس · تصليح الصورة" : "حيدرا ماكس · رسم الصورة", parts, patchFix ? EDIT_SCHEMA : WRITE_SCHEMA, 64_000, patchFix || overPicture || ((motion || stillFor) && (b.light === true || !!still)) ? "medium" : "high", motion ? MOTION_SYSTEM : SYSTEM, motion || stillFor ? MOTION_MS : PICTURE_MS, scopeOf(b));
   const fixed = patchFix ? patchProgram(previous, r.data) : null;
   // a patch that can't be applied: the program is written again whole, in this same call
   if (fixed && "patchFailed" in fixed) {
@@ -253,7 +256,7 @@ Answer with "edits" on THE PROGRAM (exact search/replace) and code = ""; the COM
     ...(changed ? photosParts(b.photos) : []),
   ];
   // medium thought: the change is named and the answer is a patch
-  const r = await ask<{ code: string; edits?: unknown; fonts: { head: string; body: string }; notes: string }>(user, b.model, motion ? "حيدرا ماكس · تعديل الشريحة المتحركة" : "حيدرا ماكس · تعديل الصورة", parts, EDIT_SCHEMA, 64_000, "medium", motion ? MOTION_SYSTEM : SYSTEM, motion ? MOTION_MS : PICTURE_MS);
+  const r = await ask<{ code: string; edits?: unknown; fonts: { head: string; body: string }; notes: string }>(user, b.model, motion ? "حيدرا ماكس · تعديل الشريحة المتحركة" : "حيدرا ماكس · تعديل الصورة", parts, EDIT_SCHEMA, 64_000, "medium", motion ? MOTION_SYSTEM : SYSTEM, motion ? MOTION_MS : PICTURE_MS, scopeOf(b));
   const out = patchProgram(previous, r.data);
   const base = { fonts: { head: font(r.data.fonts?.head, fonts.head), body: font(r.data.fonts?.body, fonts.body) }, notes: text(r.data.notes, 600), size: [w, h], coins: r.coins, model: r.model };
   if ("patchFailed" in out) return { ...base, code: "", problems: [], patchFailed: out.patchFailed };
@@ -289,7 +292,7 @@ ${code}`,
     ...photosParts(b.photos),
     ...refsParts(b.references),
   ];
-  const r = await ask<Record<string, unknown>>(user, b.model, motion ? `حيدرا ماكس · مراجعة الشريحة المتحركة ${round}` : `حيدرا ماكس · مراجعة الصورة ${round}`, parts, motion ? MOTION_REVIEW_SCHEMA : patch ? REVIEW_EDIT_SCHEMA : REVIEW_SCHEMA, 64_000, motion && b.light === true ? "medium" : "high", motion ? MOTION_SYSTEM : SYSTEM, motion ? MOTION_MS : PICTURE_MS);
+  const r = await ask<Record<string, unknown>>(user, b.model, motion ? `حيدرا ماكس · مراجعة الشريحة المتحركة ${round}` : `حيدرا ماكس · مراجعة الصورة ${round}`, parts, motion ? MOTION_REVIEW_SCHEMA : patch ? REVIEW_EDIT_SCHEMA : REVIEW_SCHEMA, 64_000, motion && b.light === true ? "medium" : "high", motion ? MOTION_SYSTEM : SYSTEM, motion ? MOTION_MS : PICTURE_MS, scopeOf(b));
   const s = (r.data.scores ?? {}) as Record<string, unknown>;
   const scores = Object.fromEntries(rubric.map((x) => [x.id, Math.max(1, Math.min(10, Math.round(Number(s[x.id]) || 1)))])) as Record<string, number>;
   const pass = Object.values(scores).every((v) => v >= CODE_PASS);
