@@ -16,7 +16,7 @@ import { isLeader, callClaudeJson, claudeCost, type ClaudePart, type ClaudeTurn 
 import { createEditorProject, requireEditorProject } from "@/lib/editor/server";
 import { appendChat } from "@/lib/editor/chat";
 import { saveLabChat } from "@/lib/editor/lab-chats";
-import { CONTENT, isCarouselAspect, type CarouselAspect } from "@config/content";
+import { ASPECT_CHOICES, aspectLine, CONTENT, isCarouselAspect, type CarouselAspect } from "@config/content";
 import { contentExamplesBrief, nearestContentExamples } from "@config/content-examples";
 import { nearestTemplateExamples, templateExamplesBrief } from "@config/content-template-examples";
 import { findTemplate } from "@config/content-templates";
@@ -238,6 +238,18 @@ const westDigits = (t: string) => t.replace(/[٠-٩]/g, (d) => String(d.charCode
  * يبي يحط اعتمد… إيش دخلك أنت إنه لازم يضغطها؟»). A short message that says approve / start the motion and asks for
  * no change; a message that also asks for a change goes to «محمد باقر» as before.
  */
+/**
+ * The carousel's size as a visible line: said once at the first step before it is made («قل لي الحين»), and again with the
+ * carousel that is being made. The robot's own «📐» line (it writes one with the texts it shows for approval) is never doubled.
+ */
+export function sizeNote(history: Turn[], text: string, aspect: CarouselAspect, making: boolean): string {
+  if (text.includes("📐")) return "";
+  if (!making && history.some((t) => t.role === "assistant" && t.text.includes("📐"))) return "";
+  return making
+    ? `${aspectLine(aspect)} — إذا تبي مقاس ثاني قل لي وأسوي نسخة بالمقاس اللي تبيه.`
+    : `${aspectLine(aspect)} — إذا تبي غيره (${ASPECT_CHOICES}) قل لي الحين قبل ما نبدأ.`;
+}
+
 export function isApproveWords(t: string): boolean {
   const s = t.trim().replace(/[.!؟?،,]+/g, " ").replace(/\s+/g, " ").trim();
   if (!s || s.length > 60) return false;
@@ -735,7 +747,8 @@ export async function say(userId: string, chatId: string | null, message: string
       // the colour step is always the site's own (its first button keeps the style's colours)
       const theirs = (questions ?? []).filter((q) => q.label !== hold.question.label && !(hold.question.kind === "palettes" && q.kind === "palettes"));
       reply.questions = own ? questions : [...theirs, hold.question].slice(-6);
-      const note = hold.note + (await versionPassNote(userId, hold.question));
+      const size = sizeNote(history, reply.text, aspect, false);
+      const note = hold.note + (await versionPassNote(userId, hold.question)) + (size ? `\n\n${size}` : "");
       reply.text = isEmptyReply(reply.text) ? note : `${reply.text}\n\n${note}`;
     } else if (slides.length) {
       const pick = pickedCarousel(history);
@@ -761,6 +774,8 @@ export async function say(userId: string, chatId: string | null, message: string
         }
         if (Object.keys(arts).length) pending.arts = arts;
       }
+      const sized = sizeNote(history, reply.text, aspect, true);
+      if (sized) reply.text += `\n\n${sized}`;
       if (reuse) reply.text += `\n\n🎨 بنفس ستايلك وألوانك وخطك${reuse.motion ? " وحركتك" : ""} من الكاروسيل السابق. تبي تغيّر شي منها؟ قل لي «غيّر الستايل» أو «غيّر الألوان».`;
       reply.slides = { aspect, items: [], todo: slides.map((x) => x.n), failed: [], running: true, total: slides.length, styleId, templateId, ...(carouselId ? { carouselId } : {}), ...(fontId ? { fontId } : {}), ...(paletteId ? { paletteId } : {}), ...code, ...moving };
     }
@@ -776,7 +791,8 @@ export async function say(userId: string, chatId: string | null, message: string
       const own = (hold.question.kind === "carousels" || hold.question.kind === "fonts" || hold.question.kind === "motioncarousels") && questions?.some((q) => q.kind === hold.question.kind);
       const theirs = (questions ?? []).filter((q) => q.label !== hold.question.label && !(hold.question.kind === "palettes" && q.kind === "palettes"));
       reply.questions = own ? questions! : [...theirs, hold.question].slice(-6);
-      const note = hold.note + (await versionPassNote(userId, hold.question));
+      const size = sizeNote(history, reply.text, isCarouselAspect(a.produce?.aspect) ? a.produce.aspect : "1:1", false);
+      const note = hold.note + (await versionPassNote(userId, hold.question)) + (size ? `\n\n${size}` : "");
       reply.text = isEmptyReply(reply.text) ? note : `${reply.text}\n\n${note}`;
     }
   }
