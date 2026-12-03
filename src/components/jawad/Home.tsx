@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import SubsOffer from "./SubsOffer";
 import QuickStart, { type QuickSection } from "./QuickStart";
 import type { LandingTool } from "./Landing";
 import { CREDITS } from "@config/credits";
@@ -16,7 +17,7 @@ export interface RecentWork {
   label: string;
 }
 
-export default function Home({ first, owner, userId, freeImageAvailable, sections, tools, siteTools = [], recent, ads }: { first: string; owner: boolean; userId: string; freeImageAvailable: boolean; sections: QuickSection[]; tools: LandingTool[]; siteTools?: LandingTool[]; recent: RecentWork[]; ads: ReactNode }) {
+export default function Home({ now, first, owner, userId, freeImageAvailable, sections, tools, siteTools = [], recent, ads }: { now: number; first: string; owner: boolean; userId: string; freeImageAvailable: boolean; sections: QuickSection[]; tools: LandingTool[]; siteTools?: LandingTool[]; recent: RecentWork[]; ads: ReactNode }) {
   const works = `/jawad-ai/${sections.find((s) => s.output)?.id ?? "images"}?tab=works`;
   return (
     <div className="ld hm jw-light-ok" dir="rtl">
@@ -31,11 +32,15 @@ export default function Home({ first, owner, userId, freeImageAvailable, section
           <QuickStart hero sections={sections} userId={userId} loginHref={null} freeImageAvailable={freeImageAvailable} />
           <nav className="hm-links" aria-label="روابط سريعة">
             <Link href={CREDITS.base} className="hot">💳 اشحن رصيدك</Link>
+            <Link href="/jawad-ai/subscriptions">📅 الاشتراكات</Link>
             <Link href={works}>🗂️ أعمالي</Link>
             {owner && <Link href="/jawad-ai/admin">⚙️ مركز الإدارة</Link>}
           </nav>
         </div>
       </header>
+
+      {/* the weekly and monthly plans, always on the home (the owner, 2 December 2026) */}
+      <SubsOffer now={now} />
 
       {recent.length > 0 && (
         <section className="hm-sec" aria-labelledby="jw-recent">

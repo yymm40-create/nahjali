@@ -46,6 +46,10 @@ export default function JawadHeader({ rt, user, owner, balance, username, previe
               <span className="hidden md:inline">كلاود وشات جي بي تي</span>
               <span className="jw-connect-new">جديد</span>
             </Link>
+            {/* «العروض»: the offers page (the weekly and monthly plans, and any offer on them), one tap away from every page for everyone (the owner, 2 December 2026) */}
+            <Link href="/jawad-ai/offers" className="jw-subs-pill inline-flex h-9 min-h-9 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-extrabold sm:px-3" title="العروض: الاشتراك الأسبوعي والشهري، حصتك كل يوم">
+              🎁<span className="hidden sm:inline">&nbsp;العروض</span>
+            </Link>
             {/* «الدورات»: the shop of courses, for everyone (buying is a page of its own, apart from «دوراتي») */}
             <Link href="/jawad-ai/course" className="jw-course-pill inline-flex h-9 min-h-9 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-bold sm:px-3" title="الدورات: اشترِ دورة">
               🛒<span className="hidden sm:inline">&nbsp;الدورات</span>

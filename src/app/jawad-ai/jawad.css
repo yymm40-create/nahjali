@@ -532,6 +532,10 @@ html:has(.jw[data-jw-theme="light"] .jw-light-ok) body {
   }
 }
 
+/* «🎁 العروض» in the header: the accent's own colour, always there */
+.jw-subs-pill { background: var(--jw-accent); color: #fff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 16px -8px rgba(var(--jw-accent-rgb), 0.9); transition: transform .15s; }
+.jw-subs-pill:hover { transform: translateY(-1px); }
+
 /* «🛒 الدورات» in the header: the shop of courses, light and warm so it stands apart from the dark pills */
 .jw-course-pill { background: linear-gradient(140deg, #ffe58a, #ffc83d); color: #4a3300; border: 1px solid rgba(200, 140, 0, 0.45); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 6px 16px -8px rgba(200, 140, 0, 0.8); text-decoration: none; transition: transform .15s; }
 .jw-course-pill:hover { transform: translateY(-1px); }

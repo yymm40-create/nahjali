@@ -34,7 +34,11 @@ export const S25 = "byteplus-seedance-2-5";
 export interface SubPlan {
   key: string;
   name: string;
-  group: "images" | "video" | "all" | "robots";
+  group: "images" | "video" | "all" | "robots" | "carousel";
+  /** the plan works ONLY in this part of the site (the owner: the carousel plan works only in «صانع المحتوى») */
+  only?: "content";
+  /** a clear notice shown on the plan's card */
+  notice?: string;
   /** shown first and larger in its group */
   basic?: boolean;
   line: string;
@@ -47,6 +51,15 @@ export interface SubPlan {
   robots?: { replies: number; per: ClaudeModelKey; models: ClaudeModelKey[] };
 }
 
+/** The plan groups in the order the page and the home's offer block show them. */
+export const SUB_GROUPS: { key: SubPlan["group"]; title: string; icon: string }[] = [
+  { key: "images", title: "صانع الصور", icon: "🖼️" },
+  { key: "video", title: "صانع الفيديو", icon: "🎬" },
+  { key: "all", title: "الشامل", icon: "✨" },
+  { key: "robots", title: "الروبوتات", icon: "🤖" },
+  { key: "carousel", title: "باقة الكاروسيل", icon: "🎠" },
+];
+
 const IMAGES = [GPT2, GPT26];
 
 /** The owner's plans (29 November 2026). */
@@ -57,11 +70,44 @@ export const SUB_PLANS: SubPlan[] = [
   { key: "vid-s20", name: "صانع الفيديو · Seedance 2.0", group: "video", basic: true, line: "٦٠ ثانية فيديو يوميًا (حركة قوية وثابتة)", price: { week: 139, month: 549 }, video: { daily: 60, fast: [S20, WAN], slow: [WAN] } },
   { key: "vid-s25", name: "صانع الفيديو · Seedance 2.5", group: "video", line: "٦٠ ثانية فيديو يوميًا (الأقوى، بصوت متزامن)", price: { week: 209, month: 829 }, video: { daily: 60, fast: [S25, S20, WAN], slow: [S20, WAN] } },
   { key: "all", name: "الشامل", group: "all", basic: true, line: "٣٠ صورة + ٦٠ ثانية فيديو على أي فرع يوميًا", price: { week: 245, month: 959 }, images: { daily: 30, generators: IMAGES }, video: { daily: 60, fast: [S25, S20, WAN], slow: [S20, WAN] } },
+  { key: "bot-lite", name: "الروبوتات · الرشيق الاقتصادي", group: "robots", basic: true, line: "حوالي ٨ ردود مع «الرشيق» يوميًا (أرخص باقة، للطلاب)", price: { week: 19, month: 55 }, robots: { replies: 8, per: "sonnet", models: ["sonnet"] } },
   { key: "bot-sonnet", name: "الروبوتات · الرشيق", group: "robots", basic: true, line: "حوالي ٢٠ رد مع «الرشيق» يوميًا", price: { week: 39, month: 159 }, robots: { replies: 20, per: "sonnet", models: ["sonnet"] } },
   { key: "bot-opus", name: "الروبوتات · الأصيل", group: "robots", basic: true, line: "حوالي ٢٠ رد مع «الأصيل» يوميًا", price: { week: 79, month: 309 }, robots: { replies: 20, per: "opus", models: ["opus", "sonnet", "fable"] } },
   { key: "bot-pro-sonnet", name: "الروبوتات برو · الرشيق", group: "robots", line: "حوالي ٥٠ رد مع «الرشيق» يوميًا", price: { week: 99, month: 389 }, robots: { replies: 50, per: "sonnet", models: ["sonnet"] } },
   { key: "bot-pro-opus", name: "الروبوتات برو · الأصيل", group: "robots", line: "حوالي ٥٠ رد مع «الأصيل» يوميًا", price: { week: 199, month: 779 }, robots: { replies: 50, per: "opus", models: ["opus", "sonnet", "fable"] } },
+
+  { key: "carousel", name: "باقة الكاروسيل", group: "carousel", basic: true, only: "content", notice: "⚠️ هذي الباقة تشتغل في «صانع المحتوى» بس، وما تغطي أي قسم ثاني.", line: "١٠ صور GPT Image + حوالي ٢٠ رد مع «الرشيق» يوميًا، لكاروسيلاتك في صانع المحتوى", price: { week: 59, month: 219 }, images: { daily: 10, generators: IMAGES }, robots: { replies: 20, per: "sonnet", models: ["sonnet"] } },
 ];
+
+// ───────── «مب عرض واحد عرضين!!» (the owner, 2 December 2026): 15% off every weekly and monthly plan for 3 days ─────────
+// The price is decided HERE, on the server, from the clock: the checkout's amount, the payment's check and every page that shows
+// a price ask `subPrice`, so the discount ends by itself and what is charged is always what was shown. `startsAt` is the moment
+// the offer went live; change it (and only it) to run the offer again.
+export const SUB_OFFER = {
+  startsAt: "2026-12-02T10:13:00+03:00",
+  hours: 72,
+  percent: 15,
+  headline: "مب عرض واحد عرضين!!",
+  /** the offers page, to put in the ad */
+  path: "/jawad-ai/offers",
+  /** a payment started inside the offer may still land this long after it ends (card confirmation, 3-D Secure) */
+  graceMs: 20 * 60_000,
+} as const;
+
+/** The server's clock for pages (a function outside the component, so rendering stays pure). */
+export const subNow = () => Date.now();
+export const subOfferStart = () => Date.parse(SUB_OFFER.startsAt);
+export const subOfferEnd = () => subOfferStart() + SUB_OFFER.hours * 3600_000;
+export const subOfferOn = (now = Date.now()) => now >= subOfferStart() && now < subOfferEnd();
+
+/** A plan's price in halalas: `now` is the clock the offer is judged by; `was` is the full price while the offer is on. */
+export function subPrice(plan: SubPlan, period: SubPeriod, now = Date.now()): { halalas: number; was: number | null } {
+  const full = plan.price[period] * 100;
+  return subOfferOn(now) ? { halalas: Math.round((full * (100 - SUB_OFFER.percent)) / 100), was: full } : { halalas: full, was: null };
+}
+/** Was this offer price (halalas) really the offer's for this plan, and was it paid inside the offer (plus the grace)? */
+export const subOfferPaidOk = (plan: SubPlan, period: SubPeriod, amount: number, paidAt: number) =>
+  amount === Math.round((plan.price[period] * 100 * (100 - SUB_OFFER.percent)) / 100) && paidAt >= subOfferStart() && paidAt <= subOfferEnd() + SUB_OFFER.graceMs;
 
 export const subPlan = (key: string) => SUB_PLANS.find((p) => p.key === key) ?? null;
 export const isSubPeriod = (v: unknown): v is SubPeriod => v === "week" || v === "month";

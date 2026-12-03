@@ -27,6 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/jawad-ai/student", changeFrequency: "weekly", priority: 0.8 },
     { path: "/jawad-ai/games", changeFrequency: "weekly", priority: 0.7 },
     { path: "/jawad-ai/connect", changeFrequency: "monthly", priority: 0.7 },
+    { path: "/jawad-ai/subscriptions", changeFrequency: "weekly", priority: 0.8 },
     { path: "/jawad-ai/offers", changeFrequency: "weekly", priority: 0.7 },
     { path: "/jawad-ai/gallery", changeFrequency: "daily", priority: 0.7 },
     { path: "/jawad-ai/course", changeFrequency: "weekly", priority: 0.7 },

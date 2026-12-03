@@ -95,11 +95,13 @@ export interface Payment {
   description: string;
   /** what our checkout page put on it (`kind`, `ref`): which order this payment is for — Moyasar.js form payments only */
   metadata: Record<string, string>;
+  /** when Moyasar made it (ms), or NaN when it did not say */
+  createdMs?: number;
 }
 
 /** One payment as Moyasar holds it (what Moyasar appends as `id` when it sends the payer back to an invoice's success_url). */
 export async function getPayment(id: string): Promise<Payment> {
-  const r = await call<{ id?: unknown; amount?: unknown; currency?: unknown; status?: unknown; invoice_id?: unknown; description?: unknown; metadata?: unknown }>(`/payments/${encodeURIComponent(id)}`, "GET");
+  const r = await call<{ id?: unknown; created_at?: unknown; amount?: unknown; currency?: unknown; status?: unknown; invoice_id?: unknown; description?: unknown; metadata?: unknown }>(`/payments/${encodeURIComponent(id)}`, "GET");
   const meta: Record<string, string> = {};
   if (r?.metadata && typeof r.metadata === "object" && !Array.isArray(r.metadata)) for (const [k, v] of Object.entries(r.metadata as Record<string, unknown>)) if (v != null) meta[k] = String(v);
   return {
@@ -110,5 +112,6 @@ export async function getPayment(id: string): Promise<Payment> {
     invoiceId: String(r?.invoice_id ?? ""),
     description: String(r?.description ?? ""),
     metadata: meta,
+    createdMs: typeof r?.created_at === "string" ? Date.parse(r.created_at) : NaN,
   };
 }
