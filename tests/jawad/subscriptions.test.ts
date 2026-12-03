@@ -147,3 +147,25 @@ describe("wired wherever a generation or a reply is made", () => {
     expect(read("src/app/film/[id]/sheets/SheetsWorkspace.tsx")).toContain('planFree ? "مجاني ⚡"');
   });
 });
+
+describe("the robots picker tells what a plan makes free (not only a price)", async () => {
+  const { planStatus } = await import("@/components/robots/useRobotPlan");
+  const carousel = { models: ["sonnet"] as ("sonnet" | "opus" | "haiku" | "fable")[], repliesLeft: 12, slowLeft: 100 };
+
+  it("a covered mind is free, an uncovered one is paid from the wallet, «الخفيف» is free", () => {
+    expect(planStatus(carousel, "sonnet")).toBe("free");
+    expect(planStatus(carousel, "opus")).toBe("paid");
+    expect(planStatus(carousel, "haiku")).toBe("free");
+    expect(planStatus(null, "sonnet")).toBe("paid");
+  });
+
+  it("after the day's share the covered mind answers with «الخفيف» for free, and then it is paid", () => {
+    expect(planStatus({ ...carousel, repliesLeft: 0 }, "sonnet")).toBe("slow");
+    expect(planStatus({ ...carousel, repliesLeft: 0, slowLeft: 0 }, "sonnet")).toBe("paid");
+  });
+
+  it("the page sends the plan's minds and part of the site, and the content maker asks for its scope", () => {
+    expect(read("src/lib/jawad/server/subscriptions.ts")).toContain("per: r.per, models: r.models");
+    expect(read("src/components/jawad/content/ContentChat.tsx")).toContain('scope="content"');
+  });
+});
