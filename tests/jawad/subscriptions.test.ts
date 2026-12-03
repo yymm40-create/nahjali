@@ -183,3 +183,15 @@ describe("«حيدرا ماكس» inside «صانع المحتوى» is under th
     expect(subPlan("carousel")!.only).toBe("content");
   });
 });
+
+describe("the content maker's drawing goes on by itself after the network cut it", () => {
+  it("a «تعذّر الاتصال» stop is taken up again on return (three times at most), and the screen stays awake while drawing", () => {
+    const c = read("src/components/jawad/content/ContentChat.tsx");
+    expect(c).toContain("autoTries.current.set(id, tries + 1)");
+    expect(c).toContain("tries < 3");
+    expect(c).toContain('document.addEventListener("visibilitychange", go)');
+    expect(c).toContain('navigator.wakeLock.request("screen")');
+    // only for the network, never for the person's stop or a wallet that ran out
+    expect(c).toContain('e.name !== "AbortError" && /^تعذّر الاتصال/.test(e.message)');
+  });
+});

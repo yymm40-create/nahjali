@@ -1047,6 +1047,11 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
   // one drawing loop per conversation: opening it again (the address, then the list) must not start a second one,
   // or both draw the same slide and the second is refused («هذي الشريحة مو بانتظار الرسم», 5 Nov 2026)
   const looping = useRef(new Set<string>());
+  // a drawing the network stopped (the phone put the page away, the signal dropped) goes on by itself when the person is back and
+  // online — up to three times a conversation — instead of waiting at «تعذّر الاتصال» for a tap (إيمان, 4 Dec 2026: «اذا طلعت من الصفحة
+  // وارجع يقول قطع الاتصال»)
+  const resumeLater = useRef<string | null>(null);
+  const autoTries = useRef(new Map<string, number>());
   // «💡 وفّر رصيدك»: the ways to spend less, found on a real run (the owner, 17 Nov 2026)
   const [tips, setTips] = useState(false);
 
@@ -1172,16 +1177,59 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
       await Promise.all([one, helpers]);
       if (fatal) throw fatal;
       setCodeStep(null);
+      autoTries.current.delete(id);
     } catch (e) {
       setCodeStep(null);
       putSlides((old) => ({ ...(old ?? { aspect: "", items: [], failed: [], total: 0 }), todo: old?.todo ?? [], running: false } as SlidesView));
-      setMsgs((m) => [...m, { role: "assistant", text: `${e instanceof Error ? e.message : "تعذّر إنتاج الشرائح."}${STOPPED}`, error: true }]);
+      // the network cut it (not the person, not a wallet): it is taken up again by itself, see the effect below
+      const tries = autoTries.current.get(id) ?? 0;
+      const dropped = e instanceof Error && e.name !== "AbortError" && /^تعذّر الاتصال/.test(e.message) && tries < 3;
+      if (dropped) {
+        autoTries.current.set(id, tries + 1);
+        resumeLater.current = id;
+        window.setTimeout(() => window.dispatchEvent(new Event("jw-content-resume")), 5000);
+      }
+      setMsgs((m) => [...m, { role: "assistant", text: dropped ? "انقطع الاتصال (غالبًا طلعت من الصفحة أو الشبكة ضعفت). اللي انرسم محفوظ، ونكمّل الرسم تلقائيًا أول ما ترجع للصفحة والنت شغّال." : `${e instanceof Error ? e.message : "تعذّر إنتاج الشرائح."}${STOPPED}`, error: true }]);
     } finally {
       looping.current.delete(`p:${id}`);
       setBusy("");
       if (reopen) void reopenRef.current(id);
     }
   }, []);
+
+  // goes on with a drawing the network stopped, once the person is back on the page and online (and keeps the screen awake while
+  // slides are being drawn, so a phone does not put the page to sleep half way)
+  useEffect(() => {
+    const go = () => {
+      const id = resumeLater.current;
+      if (!id || id !== chatId || document.visibilityState !== "visible" || !navigator.onLine || looping.current.has(`p:${id}`)) return;
+      resumeLater.current = null;
+      setMsgs((m) => [...m, { role: "assistant", text: "رجع الاتصال — نكمّل الرسم من وين وقف.", error: true }]);
+      void runProduce(id);
+    };
+    document.addEventListener("visibilitychange", go);
+    window.addEventListener("online", go);
+    window.addEventListener("jw-content-resume", go);
+    return () => {
+      document.removeEventListener("visibilitychange", go);
+      window.removeEventListener("online", go);
+      window.removeEventListener("jw-content-resume", go);
+    };
+  }, [chatId, runProduce]);
+  useEffect(() => {
+    if (busy !== "producing" || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let dead = false;
+    const hold = () => void navigator.wakeLock.request("screen").then((l) => (dead ? void l.release().catch(() => {}) : (lock = l))).catch(() => {});
+    const back = () => document.visibilityState === "visible" && (!lock || lock.released) && hold();
+    hold();
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      dead = true;
+      document.removeEventListener("visibilitychange", back);
+      void lock?.release().catch(() => {});
+    };
+  }, [busy]);
 
   /** The media step: جواد takes what «محمد باقر» handed him; this asks again while he works (a video takes minutes). */
   const runMedia = useCallback(async (id: string, retry?: string[] | "failed") => {
