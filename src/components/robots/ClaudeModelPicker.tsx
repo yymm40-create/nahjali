@@ -6,6 +6,7 @@ import { CLAUDE_MARGIN_PCT, capClaudeModel, claudeModelOf, modelsUpTo, typicalRe
 import { claudeHalalas, coinStr, costHalalas } from "@config/coins";
 import { usePerks } from "@/components/usePerks";
 import { useClaudeModel } from "./claude-model";
+import { planStatus, useRobotPlan } from "./useRobotPlan";
 
 /**
  * The mind that answers in this chat (العبقري · الأصيل · الرشيق · الخفيف — our own names, nothing says whose they are): the
@@ -13,7 +14,7 @@ import { useClaudeModel } from "./claude-model";
  * usage is CLAUDE_MARGIN_PCT, said here.
  * Neutral colours (they follow the text colour) so it sits in any robot's page.
  */
-export default function ClaudeModelPicker({ className = "", disabled = false, menu = false, spent = 0, fallback }: { /** this section's own default model (shown as «الافتراضي هنا») while the person has chosen none */ fallback?: string; className?: string; disabled?: boolean; /** a small name in a composer that opens a menu above it (Claude's way) */ menu?: boolean; /** what was really taken in THIS conversation so far (halalas); 0 before the first reply, shown instead of the estimate */ spent?: number }) {
+export default function ClaudeModelPicker({ className = "", disabled = false, menu = false, spent = 0, fallback, scope }: { /** the part of the site this chat is in («content» = صانع المحتوى): a plan that works only there counts here */ scope?: string; /** this section's own default model (shown as «الافتراضي هنا») while the person has chosen none */ fallback?: string; className?: string; disabled?: boolean; /** a small name in a composer that opens a menu above it (a chat composer's way) */ menu?: boolean; /** what was really taken in THIS conversation so far (halalas); 0 before the first reply, shown instead of the estimate */ spent?: number }) {
   const [picked, choose] = useClaudeModel(fallback);
   // where a section has its own default, the word «الافتراضي» sits on that model, not on the site's
   const tagline = (m: { id: string; tagline: string }) => (fallback ? `${m.tagline.replace(" (الافتراضي)", "")}${m.id === fallback ? " (الافتراضي هنا)" : ""}` : m.tagline);
@@ -21,6 +22,14 @@ export default function ClaudeModelPicker({ className = "", disabled = false, me
   // a code («الأكواد») may cap the model and price everything at cost: the list stops at the ceiling, and a pick above it shows as the ceiling
   const perks = usePerks();
   const model = claudeModelOf(capClaudeModel(picked.id, perks.claudeModel));
+  // «الاشتراكات»: what the person's robots plan makes free in this chat
+  const plan = useRobotPlan(scope, spent);
+  const note = (m: typeof model) => {
+    const st = planStatus(plan, m.key);
+    if (st === "free") return m.key === "haiku" || plan!.repliesLeft <= 0 ? "📅 مجاني باشتراكك" : `📅 مجاني باشتراكك (باقي حوالي ${plan!.repliesLeft} رد اليوم)`;
+    if (st === "slow") return "📅 حصة اليوم خلصت، يجاوبك «الخفيف» مجانًا";
+    return plan ? "⚠️ مب مشمول باشتراكك، ينخصم من رصيدك" : "";
+  };
   const reply = (m: typeof model) => (perks.atCost ? costHalalas(typicalReplyUsd(m)) : claudeHalalas(typicalReplyUsd(m)));
   const line = "1px solid color-mix(in srgb, currentColor 22%, transparent)";
   if (menu)
@@ -47,7 +56,8 @@ export default function ClaudeModelPicker({ className = "", disabled = false, me
                     {m.id === model.id ? " ✓" : ""}
                   </b>
                   <span style={{ display: "block", opacity: 0.7, fontSize: 12 }}>
-                    {tagline(m)} · <Coined text={`≈ ${coinStr(reply(m))} للرد`} size={12} />
+                    {tagline(m)} · {planStatus(plan, m.key) === "paid" ? <Coined text={`≈ ${coinStr(reply(m))} للرد`} size={12} /> : null}
+                    {note(m) ? <>{planStatus(plan, m.key) === "paid" ? " · " : ""}<b>{note(m)}</b></> : null}
                   </span>
                 </button>
               ))}
@@ -71,7 +81,7 @@ export default function ClaudeModelPicker({ className = "", disabled = false, me
         disabled={disabled}
         style={{ border: line, borderRadius: 999, padding: "2px 10px", background: "transparent", color: "inherit", cursor: "pointer", fontSize: 12 }}
       >
-        🧠 {model.name} · <Coined text={spent > 0 ? (perks.free ? `قيمة هذي المحادثة ${coinStr(spent)} (مجانية لك)` : `أُخذ منك ${coinStr(spent)} في هذي المحادثة`) : `≈ ${coinStr(reply(model))} للرد`} size={12} /> {open ? "▴" : "▾"}
+        🧠 {model.name} · {planStatus(plan, model.key) !== "paid" ? <b>{note(model)}</b> : <Coined text={spent > 0 ? (perks.free ? `قيمة هذي المحادثة ${coinStr(spent)} (مجانية لك)` : `أُخذ منك ${coinStr(spent)} في هذي المحادثة`) : `≈ ${coinStr(reply(model))} للرد`} size={12} />}{planStatus(plan, model.key) === "paid" && note(model) ? <b> · {note(model)}</b> : null} {open ? "▴" : "▾"}
       </button>
       {open && (
         <div style={{ marginTop: 6, border: line, borderRadius: 12, padding: 10 }}>
@@ -96,6 +106,7 @@ export default function ClaudeModelPicker({ className = "", disabled = false, me
               >
                 {m.name}
                 <span style={{ display: "block", opacity: 0.7, fontSize: 11 }}>{tagline(m)}</span>
+                {note(m) ? <span style={{ display: "block", fontSize: 11, fontWeight: 700 }}>{note(m)}</span> : null}
               </button>
             ))}
           </div>

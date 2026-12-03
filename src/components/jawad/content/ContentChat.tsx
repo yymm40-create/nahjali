@@ -1744,7 +1744,7 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
             </div>
           )}
           <div className="ct-compose-opts">
-            <ClaudeModelPicker className="ct-claude" disabled={!!busy} spent={spent} fallback={CONTENT_CLAUDE_MODEL} />
+            <ClaudeModelPicker className="ct-claude" disabled={!!busy} spent={spent} fallback={CONTENT_CLAUDE_MODEL} scope="content" />
             <button type="button" className={`ct-mini ct-verbose${verbose ? " on" : ""}`} aria-pressed={verbose} onClick={toggleVerbose} title="الافتراضي مختصر لتوفير رصيدك؛ المفصّلة فيها شرح وبدائل وأسئلة أعمق">
               {verbose ? "📝 محادثة مفصّلة ✓" : "📝 خلّها مفصّلة"}
             </button>

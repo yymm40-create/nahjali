@@ -200,7 +200,9 @@ export interface SubToday {
   endsSoon: boolean;
   images?: { fastLeft: number; daily: number; slowLeft: number };
   video?: { fastLeft: number; daily: number; slowLeft: number };
-  robots?: { repliesLeft: number; replies: number; slowLeft: number; per: ClaudeModelKey };
+  robots?: { repliesLeft: number; replies: number; slowLeft: number; per: ClaudeModelKey; /** the minds its replies are free on (and «الخفيف» for free after the share) */ models: ClaudeModelKey[] };
+  /** works only in this part of the site (the carousel plan: «صانع المحتوى») */
+  only?: SubPlan["only"];
   /** the next day's share starts */
   refill: string;
 }
@@ -233,7 +235,8 @@ export async function subsToday(userId: string, now = Date.now()): Promise<SubTo
       endsSoon: live && Date.parse(b.end) - now < SUBSCRIPTIONS.remindMs && !later,
       ...(plan.images ? { images: lane("image") } : {}),
       ...(plan.video ? { video: lane("video") } : {}),
-      ...(r ? { robots: { repliesLeft: Math.floor((shareLeft / (robotDailyUsd(r) * 1e6)) * r.replies), replies: r.replies, slowLeft: Math.max(0, SUBSCRIPTIONS.robotSlowReplies - count(uses, "robot", false)), per: r.per } } : {}),
+      ...(r ? { robots: { repliesLeft: Math.floor((shareLeft / (robotDailyUsd(r) * 1e6)) * r.replies), replies: r.replies, slowLeft: Math.max(0, SUBSCRIPTIONS.robotSlowReplies - count(uses, "robot", false)), per: r.per, models: r.models } } : {}),
+      ...(plan.only ? { only: plan.only } : {}),
       refill: new Date(nextDayAt(now)).toISOString(),
     });
   }
