@@ -35,6 +35,7 @@ import { storage } from "@/lib/storage";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { addProduced, addProducedFromOutput, addProducedVideo, attachmentsOf, deleteProduced, producedBytes, producedLinks, producedRow, slidePicture, uploadLinks } from "./files";
 import { designAt, EMPTY_STORE, getStore, handOff, picturesAt, storeBrief } from "./project";
+import { isNewPicture } from "./picture-ask";
 import { checkSlide, fixNote, type SlideCheck } from "./verify";
 
 /** GPT Image 2 for the slides: the standard sizes (a 1:1 slide is 1024×1024), high quality for readable Arabic. */
@@ -301,7 +302,7 @@ export async function chatEditPatch(userId: string, chatId: string, block: Slide
     const batch = typeof row?.meta.batch === "string" ? row.meta.batch : "";
     const before = typeof row?.meta.picture === "string" ? row.meta.picture.trim() : "";
     // a new picture asked for this slide: it is painted again (not a patch)
-    if (!batch || (s.picture && s.picture.trim() !== before)) return null;
+    if (!batch || isNewPicture(s.picture, before, said)) return null;
     const art = await slidePicture(userId, chatId, s.n, batch);
     if (!art) return null;
     arts[String(s.n)] = art;

@@ -33,6 +33,7 @@ import { askedSlides, attachedPictures, CAROUSEL_QUESTION, carouselHold, pathOf,
 import { chatEditPatch, lastSlidesAt, planPictureRedo, planRetryWords, planSoundTime } from "./produce";
 import { addToStore, getStore, handOff, hasDesign, lookLines, saveStore, storeNote, threadTurns, twoChats, type Thread } from "./project";
 import { slidePicture } from "./files";
+import { isNewPicture } from "./picture-ask";
 import { listenToFiles, listenToLinks } from "@/lib/link-listen";
 import { billYoutube } from "./youtube";
 import { chatSound } from "./sound";
@@ -108,7 +109,7 @@ export const ANSWER_SCHEMA = {
               own_picture: { type: "string", description: "معرّف (id) صورة من صور العميل المرفقة تكون صورة هذه الشريحة كما هي (بدل أن يرسمها GPT Image 2)، فقط إذا طلب العميل أن تكون صوره هو صور الشرائح؛ بترتيبها كما حدده العميل (إذا لم يكن الترتيب واضحًا فاسأله أولًا). وإلا فارغ. الافتراضي: نحن نرسم الصور." },
               text: { type: "string", description: "النص المعتمد الظاهر على الشريحة كما هو" },
               prompt: { type: "string", description: "توجيه الشريحة بالإنجليزية: مع maker=code أو mix لـ «حيدرا ماكس»، ومع maker=gpt لـ GPT Image 2 (يرسمها كاملة بكتابتها): ما يخص هذه الشريحة (مع ستايل من الجدول يضيف الموقع وصفه؛ وبدونه نظام التصميم كاملًا)، والنص العربي حرفيًا بين علامتي اقتباس مزدوجتين" },
-              picture: { type: "string", description: "في الموشن كاروسيل: مع طريقة «حيدرا ماكس + صورة» توجيه صورة الشريحة كاملة، ومع «عناصر مفرّغة» توجيه عنصر واحد منفرد واضح على خلفية سادة، ومع «بالكود فقط» فارغ؛ وفي الكاروسيل الثابت: مع maker=mix إلزامي لكل شريحة، ومع maker=code إذا احتاجت الشريحة صورة (شخص، منتج، مشهد، رسمة) ما يرسمها الكود زين: توجيهها بالإنجليزية لـ GPT Image 2 بدون أي كتابة فيها أبدًا وبنفس ستايل الكاروسيل؛ وإلا فارغ؛ ومع maker=gpt فارغ دائمًا" },
+              picture: { type: "string", description: "في الموشن كاروسيل: مع طريقة «حيدرا ماكس + صورة» توجيه صورة الشريحة كاملة، ومع «عناصر مفرّغة» توجيه عنصر واحد منفرد واضح على خلفية سادة، ومع «بالكود فقط» فارغ؛ وفي الكاروسيل الثابت: مع maker=mix إلزامي لكل شريحة، ومع maker=code إذا احتاجت الشريحة صورة (شخص، منتج، مشهد، رسمة) ما يرسمها الكود زين: توجيهها بالإنجليزية لـ GPT Image 2 بدون أي كتابة فيها أبدًا وبنفس ستايل الكاروسيل؛ وإلا فارغ؛ ومع maker=gpt فارغ دائمًا. وفي mode=fix: اتركه فارغًا ما لم يطلب العميل صراحةً صورة جديدة لهذه الشريحة، والموقع يبقي صورتها المعتمدة؛ ولا تكتب فيه أبدًا «الصورة كما هي» أو «Approved image kept unchanged» أو أي ملء بدل توجيه حقيقي لأنه يُرسم كما هو" },
             },
           },
         },
@@ -429,7 +430,7 @@ export async function say(userId: string, chatId: string | null, message: string
   const stored = store ? storeNote(store, look ? lookLines(look) : []) : "";
   const chatNote = hasDesign(history)
     ? thread === "design"
-      ? "[أنت في المحادثة الثانية للمشروع «✍️ الكتابة والموشن»: الصور معتمدة في المحادثة الأولى. هنا تعديل الكتابة والتصميم والحركة والصوت. إذا طلب العميل تغيير صورة نفسها فقل له في سطر إنه يقدر يغيّرها من محادثة «🖼️ الصور» أو اكتب produce بصورة جديدة للشريحة.]"
+      ? "[أنت في المحادثة الثانية للمشروع «✍️ الكتابة والموشن»: الصور معتمدة في المحادثة الأولى. هنا تعديل الكتابة والتصميم والحركة والصوت. تعديل نص شريحة أو إضافة شعار أو تغيير مكان: اكتب produce (mode=fix) للشرائح المطلوبة وحقل picture فارغ دائمًا: الموقع يبقي صورها المعتمدة كما هي بشخصياتها ولا يعيد رسم شيء (إعادة الرسم تغيّر الشخصية). إذا طلب العميل تغيير صورة نفسها فقل له في سطر إنه يقدر يغيّرها من محادثة «🖼️ الصور» أو اكتب produce بصورة جديدة للشريحة في حقل picture.]"
       : "[أنت في المحادثة الأولى للمشروع «🖼️ الصور»: الصور اعتُمدت وسُلّمت للمحادثة الثانية «✍️ الكتابة والموشن». هنا تغيير الصور فقط: إذا طلب العميل تغيير صورة شريحة فاكتب produce (mode=fix) لتلك الشرائح بوصف الصورة الجديدة في picture، والموقع يرسمها وينتظر اعتمادها ثم يسلّمها للمحادثة الثانية. تعديل الكتابة أو الحركة يكون في المحادثة الثانية.]"
     : "";
   const turnNote = [chatNote, stored, lookNote, gateNote, turnText(parts, before?.record ?? "")].filter(Boolean).join("\n\n");
@@ -556,7 +557,7 @@ export async function say(userId: string, chatId: string | null, message: string
       const sl0 = p.slides.find((y) => y.n === Number(x.n));
       // a change of PLACE only (the picture lower, the words on top…): the picture stays as approved, the slide's
       // request carries the placement for «حيدرا ماكس» — painting it again changed nothing of where it sits (18 Nov 2026)
-      const samePicture = !!sl0 && (typeof x.picture !== "string" || !x.picture.trim() || x.picture.trim().slice(0, 3000) === (sl0.picture ?? "").trim());
+      const samePicture = !!sl0 && !isNewPicture(x.picture, sl0.picture ?? "", said);
       if (samePicture && sl0 && p.arts?.[k]) {
         if (typeof x.prompt === "string" && x.prompt.trim()) sl0.prompt = x.prompt.trim().slice(0, 4000);
         continue;
@@ -672,9 +673,14 @@ export async function say(userId: string, chatId: string | null, message: string
           const row = it ? await producedRow(userId, it.fileId).catch(() => null) : null;
           const batch = typeof row?.meta.batch === "string" ? row.meta.batch : "";
           const before = String(row?.meta.picture ?? "").trim();
-          if (sl.picture && before && sl.picture.trim() !== before) continue;
+          if (before && isNewPicture(sl.picture, before, said)) continue;
           const art = chatId && batch ? await slidePicture(userId, chatId, sl.n, batch).catch(() => null) : null;
-          if (art) arts[String(sl.n)] = art;
+          if (art) {
+            arts[String(sl.n)] = art;
+            // the picture stays as it was painted: a «kept unchanged» line the robot wrote is not its brief
+            if (before) sl.picture = before;
+            else delete sl.picture;
+          }
         }
         if (Object.keys(arts).length) pending = { ...pending, arts: { ...(pending.arts ?? {}), ...arts } };
         if (pending.slides.every((x) => pending!.arts?.[String(x.n)])) pending.picturesOk = true;
@@ -686,9 +692,20 @@ export async function say(userId: string, chatId: string | null, message: string
           const it = block.items.find((x) => x.n === sl.n);
           if (!it || !/^(picture|element)-/.test(it.name)) continue;
           const before = String((await producedRow(userId, it.fileId).catch(() => null))?.meta.picture ?? "").trim();
-          if (!sl.picture || sl.picture.trim() === before) arts[String(sl.n)] = it.fileId;
+          if (!isNewPicture(sl.picture, before, said)) {
+            arts[String(sl.n)] = it.fileId;
+            if (before) sl.picture = before;
+            else delete sl.picture;
+          }
         }
         if (Object.keys(arts).length) pending = { ...pending, arts: { ...(pending.arts ?? {}), ...arts } };
+      }
+      // a fix that repaints nothing (the words, a logo or the place changed, every picture approved stays): the newest
+      // pictures lead and the carousel's own references stay behind them — the latest-only rule is there so an old face never
+      // pulls a NEW painting back, and nothing is painted here (the logo he adds comes with the character he had)
+      if (before.length && pending.slides.length && pending.slides.every((x) => pending!.arts?.[String(x.n)])) {
+        const merged = [...new Set([...(pending.refs ?? []), ...before.filter((r) => allImages.has(r))])].slice(0, 6);
+        if (merged.length) pending = { ...pending, refs: merged };
       }
       // the carousel still being made goes on with it: its slides not made yet are kept in this order, with their pictures,
       // programs and sound times (a change asked half way replaced it, and the slides left were never made, 18 Nov 2026)
