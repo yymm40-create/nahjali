@@ -169,3 +169,17 @@ describe("the robots picker tells what a plan makes free (not only a price)", as
     expect(read("src/components/jawad/content/ContentChat.tsx")).toContain('scope="content"');
   });
 });
+
+describe("«حيدرا ماكس» inside «صانع المحتوى» is under the carousel plan too", () => {
+  it("the slides it draws for the content maker carry the part of the site, so a plan that works only there covers them", () => {
+    const pic = read("src/lib/claude-code/picture.ts");
+    expect(pic).toContain('{ price: "max", scope }');
+    expect(pic).toContain('b.from === "content" ? "content" : undefined');
+    // every call of the picture's program (write, fix, review) passes it
+    expect(pic.match(/scopeOf\(b\)\)/g)?.length).toBe(3);
+    // the content maker draws with «الرشيق», the mind the carousel plan covers
+    expect(read("src/components/jawad/content/ContentChat.tsx")).toContain('const HAIDARA_MODEL = "claude-sonnet-5-5"');
+    expect(subPlan("carousel")!.robots!.models).toContain("sonnet");
+    expect(subPlan("carousel")!.only).toBe("content");
+  });
+});

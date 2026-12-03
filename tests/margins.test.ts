@@ -72,7 +72,7 @@ describe("الربح: ٦٠٪ على كل شي في البرنامج، إلا ر�
   it("is wired where money is taken", () => {
     expect(read("src/lib/jawad/engine.ts")).toContain("priceKindOf(def)");
     // «حيدرا ماكس»'s programs are metered at its own profit
-    for (const f of ["src/lib/claude-code/picture.ts", "src/lib/claude-code/grade.ts", "src/lib/claude-code/layout.ts", "src/lib/claude-code/voice.ts"]) expect(read(f), f).toContain('{ price: "max" }');
+    for (const f of ["src/lib/claude-code/picture.ts", "src/lib/claude-code/grade.ts", "src/lib/claude-code/layout.ts", "src/lib/claude-code/voice.ts"]) expect(read(f), f).toMatch(/\{ price: "max"[ ,}]/);
     for (const f of ["src/lib/editor/claude-code.ts", "src/lib/editor/scene/director.ts", "src/lib/editor/scene/cover.ts"]) expect(read(f), f).toContain('"max",');
     expect(read("src/lib/film/usage.ts")).toContain("serviceKind(input.service)");
     expect(read("src/lib/jawad/server/smart-edit.ts")).toContain('coinsOf(sum(extra.filter((l) => l.claude)), "claude")');
