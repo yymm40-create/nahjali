@@ -4,10 +4,10 @@ import { requireJawadOwnerPage } from "@/lib/jawad/server/access";
 import { unlimitedRoom, type RoomPerson } from "@/lib/jawad/server/unlimited";
 import { stageLabel } from "@/lib/jawad/labels";
 import { generatorById } from "@config/jawad/generators";
-import { unlimitedEnd, unlimitedPhase } from "@config/jawad/unlimited";
+import { UNLIMITED_PASSES, unlimitedEnd, unlimitedPhase } from "@config/jawad/unlimited";
 import Riyal from "@/components/Riyal";
 import Refresh from "./Refresh";
-import { AddMinutes, OpenWindow, Refund } from "./RoomActions";
+import { AddMinutes, GiftPass, OpenWindow, Refund } from "./RoomActions";
 
 export const metadata = { title: "غرفة متابعة اللامحدود" };
 export const dynamic = "force-dynamic";
@@ -42,6 +42,11 @@ export default async function UnlimitedRoom() {
   // the thing to watch: wallet money taken from subscribers on their pass's generator (meant to be free?)
   const leaked = people.reduce((n, p) => n + owed(p), 0);
   const phase = unlimitedPhase(now);
+  // «🎁 افتح لامحدود هدية»: one option per generator, giving all its qualities
+  const giftOptions = [...new Set(UNLIMITED_PASSES.map((x) => x.generatorId))].map((g) => {
+    const list = UNLIMITED_PASSES.filter((x) => x.generatorId === g);
+    return { label: `${list[0].name} (${list.map((x) => x.quality ?? (x.kind === "image" ? "صور" : "")).filter(Boolean).join(" + ")})`, keys: list.map((x) => x.key) };
+  });
 
   return (
     <div className="space-y-5">
@@ -56,6 +61,7 @@ export default async function UnlimitedRoom() {
           </div>
           <Link href="/jawad-ai/unlimited" className="jw-btn text-xs">صفحة العرض ←</Link>
         </div>
+        <GiftPass options={giftOptions} />
         <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-7">
           {[
             ["المشتركين", people.length],
@@ -83,7 +89,7 @@ export default async function UnlimitedRoom() {
               <NowChip p={p} now={now} />
               <b dir="ltr">{p.email}</b>
               <span className="text-xs text-jw-muted">
-                {p.passes.map((x) => `${x.name}${x.quality ? ` ${x.quality}` : ""} · ${x.hours}س${x.active ? "" : " (انتهى)"}`).join(" ، ")}
+                {p.passes.map((x) => `${x.name}${x.quality ? ` ${x.quality}` : ""} · ${x.gift ?? x.hours}س${x.gift ? " 🎁" : ""}${x.active ? "" : " (انتهى)"}`).join(" ، ")}
               </span>
               {owed(p) > 0 ? <span className="jw-chip text-jw-danger">⚠️ انخصم منه على مولّد اشتراكه وما رجع له</span> : p.paid.some((j) => j.onPassGenerator) ? <span className="jw-chip text-jw-ok">✓ انخصم منه ورجعناه</span> : null}
               <span className="ms-auto flex items-center gap-3 text-xs tabular-nums">
@@ -99,7 +105,7 @@ export default async function UnlimitedRoom() {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <b className="text-sm" dir="ltr">{x.name}{x.quality ? ` · ${x.quality}` : ""}</b>
                     <span className={x.active ? "text-jw-ok" : "text-jw-muted"}>{x.active ? `شغّال لين ${when(x.until)}` : `انتهى ${when(x.until)}`}</span>
-                    <span>اشترى {when(x.paidAt)} · {x.hours} ساعة · <Riyal halalas={x.priceSar * 100} size={11} /></span>
+                    {x.gift !== undefined ? <span>🎁 هدية {when(x.paidAt)} · {x.gift} ساعة</span> : <span>اشترى {when(x.paidAt)} · {x.hours} ساعة · <Riyal halalas={x.priceSar * 100} size={11} /></span>}
                     <span>صنع <b>{x.made}</b> مرة · {x.kind === "video" ? `${x.units} ثانية فيديو` : `${x.units} صورة`}{x.failed ? ` · ${x.failed} فشلت` : ""}</span>
                     {x.active && <span>السريع: باقي <b>{x.fastLeft}</b> من {x.fastCap} {x.kind === "video" ? "ث" : "صورة"} · بطيء هالدورة: {x.slowInCycle}</span>}
                     {x.bonusMin > 0 && <span className="text-amber-500">⏱️ مضاف {x.bonusMin} د</span>}

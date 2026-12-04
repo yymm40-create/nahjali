@@ -137,3 +137,48 @@ export function OpenWindow({ userId, paymentId, windows }: { userId: string; pay
     </span>
   );
 }
+
+/** «🎁 افتح لامحدود هدية»: gives an account (by its email) a pass for a few hours from now — no payment, no income. A generator's
+ * option gives every quality of it (the pass covers a job only in its own quality), confirmed by a second tap. */
+export function GiftPass({ options }: { options: { label: string; keys: string[] }[] }) {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [at, setAt] = useState(-1);
+  const [hours, setHours] = useState("2");
+  const [sure, setSure] = useState(false);
+  const [msg, setMsg] = useState("");
+  const h = Number(hours);
+  const ready = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && at >= 0 && h > 0 && h <= 48;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-jw-line p-3 text-xs">
+      <b>🎁 افتح لامحدود هدية</b>
+      <input className="w-56 rounded-md border border-jw-line bg-jw-surface-2 px-2 py-1" dir="ltr" type="email" placeholder="الإيميل" value={email} onChange={(e) => { setEmail(e.target.value); setSure(false); }} aria-label="إيميل الحساب" />
+      <select className="rounded-md border border-jw-line bg-jw-surface-2 px-2 py-1" value={at} onChange={(e) => { setAt(Number(e.target.value)); setSure(false); }} aria-label="المولّد">
+        <option value={-1}>اختر المولّد</option>
+        {options.map((o, i) => <option key={o.label} value={i}>{o.label}</option>)}
+      </select>
+      <input className="w-14 rounded-md border border-jw-line bg-jw-surface-2 px-2 py-1 text-center" dir="ltr" inputMode="decimal" value={hours} onChange={(e) => { setHours(e.target.value.replace(/[^0-9.]/g, "")); setSure(false); }} aria-label="عدد الساعات" />
+      <span className="text-jw-muted">ساعة من الحين</span>
+      <button
+        type="button"
+        className={`rounded-md px-2 py-1 font-bold ${sure ? "bg-amber-500 text-black" : "bg-jw-accent text-white"}`}
+        disabled={!ready}
+        onClick={async () => {
+          if (!sure) return setSure(true);
+          setSure(false);
+          try {
+            const r = (await post({ action: "gift", email: email.trim(), passes: options[at].keys, hours: h })) as { given?: { pass: string; until: string }[] };
+            setMsg(`✓ انفتح (${r.given?.length ?? 0}) لين ${r.given?.[0] ? new Date(r.given[0].until).toLocaleTimeString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit" }) : ""}`);
+            router.refresh();
+          } catch (e) {
+            setMsg(e instanceof Error ? e.message : "خطأ");
+          }
+        }}
+      >
+        {sure ? `أكّد: ${h} ساعة لـ ${email.trim()}` : "افتح"}
+      </button>
+      {msg && <span className="text-jw-muted">{msg}</span>}
+    </div>
+  );
+}
+
