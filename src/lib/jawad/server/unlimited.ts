@@ -40,6 +40,11 @@ export interface Bought {
    * the pass runs on its last cycle — what was left of the fast balance, then slow — never a new fast balance.
    */
   windows?: PassWindow[];
+  /**
+   * A pass the owner GAVE (no payment): its real length in hours. `hours` stays 12 (a gift is on its first cycle: a fast
+   * balance, then slow, like any pass) and `paymentId` starts with «gift:». It is never counted as an income.
+   */
+  gift?: { hours: number };
 }
 
 export interface PassWindow {
@@ -92,7 +97,7 @@ async function writeBought(userId: string, bought: Bought[], extra?: ExtraUse[])
   if (error) throw error;
 }
 
-const baseEnd = (b: Bought) => Date.parse(b.paidAt) + b.hours * H + Math.max(0, Number(b.bonusMin) || 0) * 60_000;
+const baseEnd = (b: Bought) => Date.parse(b.paidAt) + (b.gift ? Math.max(0, Number(b.gift.hours) || 0) : b.hours) * H + Math.max(0, Number(b.bonusMin) || 0) * 60_000;
 const windowsOf = (b: Bought) => (Array.isArray(b.windows) ? b.windows : []).filter((w) => Number.isFinite(Date.parse(w?.from)) && Number.isFinite(Date.parse(w?.to)));
 const windowAt = (b: Bought, now: number) => windowsOf(b).find((w) => Date.parse(w.from) <= now && now < Date.parse(w.to));
 /** The pass's own time and every window the owner opened after it: [start, end) each. */
@@ -328,6 +333,8 @@ export interface RoomPass {
   quality?: string;
   kind: "video" | "image";
   hours: UnlimitedHours;
+  /** a pass the owner gave (no payment): its real length in hours */
+  gift?: number;
   priceSar: number;
   paidAt: string;
   until: string;
@@ -416,7 +423,8 @@ export async function unlimitedRoom(emails: Map<string, string>, now = Date.now(
           quality: pass.quality,
           kind: pass.kind,
           hours: b.hours,
-          priceSar: passPrice(pass, b.hours),
+          ...(b.gift ? { gift: Math.max(0, Number(b.gift.hours) || 0) } : {}),
+          priceSar: b.gift ? 0 : passPrice(pass, b.hours),
           paidAt: b.paidAt,
           until: new Date(endOf(b, now)).toISOString(),
           active: running(b, now),
@@ -508,6 +516,28 @@ export async function addPassWindow(userId: string, paymentId: string, fromIso: 
   b.windows = [...windowsOf(b).filter((x) => x.from !== w.from), w].sort((a, z) => a.from.localeCompare(z.from)).slice(-20);
   await writeBought(userId, bought, extras);
   return b.windows;
+}
+
+/**
+ * The owner GIVES a person a pass for a few hours (no payment, no income): one purchase per pass key, from now, `hours` long.
+ * It works wherever the pass works (the studio, the film maker, the director, «حيدرة كت»…): it is the same pass, with a
+ * fast balance first and then slow. A key the person already has running is refused (add minutes to it instead).
+ */
+export async function giftPass(userId: string, passKeys: string[], hours: number, now = Date.now()): Promise<{ pass: string; until: string }[]> {
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) throw new UserError("الحساب غير صحيح.", 400);
+  const h = Number(hours);
+  if (!Number.isFinite(h) || h <= 0 || h > 48) throw new UserError("اكتب عدد الساعات (أكثر من صفر، لين ٤٨).", 400);
+  const keys = [...new Set(passKeys.map((k) => String(k)))].slice(0, 12);
+  if (!keys.length) throw new UserError("اختر المولّد.", 400);
+  const passes = keys.map((k) => unlimitedPass(k));
+  if (passes.some((p) => !p)) throw new UserError("مولّد غير معروف.", 400);
+  const [bought, extras] = await Promise.all([readBought(userId), readExtras(userId)]);
+  const busy = bought.find((b) => keys.includes(b.pass) && running(b, now));
+  if (busy) throw new UserError(`عنده «${unlimitedPass(busy.pass)?.name ?? busy.pass}» شغّال الحين: زد له دقايق بدل ما نفتح جديد.`, 409);
+  // (a millisecond apart: jobs and uses are counted by a purchase's paidAt, so two passes given together never share one)
+  const given = keys.map((pass, i) => ({ pass, hours: 12 as const, paidAt: new Date(now + i).toISOString(), paymentId: `gift:${crypto.randomUUID()}`, gift: { hours: Math.round(h * 60) / 60 } }));
+  await writeBought(userId, [...bought, ...given], extras);
+  return given.map((b) => ({ pass: b.pass, until: new Date(endOf(b, now)).toISOString() }));
 }
 
 /** The owner: takes back a window not yet over. */
