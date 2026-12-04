@@ -1,3 +1,4 @@
+import { sheetNameFromBody } from "@/lib/film/sheet-name";
 import { after } from "next/server";
 import { maskPlatformFault } from "@/lib/platform-fault";
 import { gptImageGenerator, gptImageModel, type GptImagePick } from "@config/jawad/gpt-image";
@@ -754,6 +755,17 @@ export function backToSheetPlan(choices: Record<string, MapChoice>, assets: Film
   return { choice, uploads };
 }
 
+/**
+ * The map item for a sheet the sheet maker added after the map was approved (it has a prompt, no place on the map):
+ * its kind from its ID, its name from the first line of its description. null: no such sheet.
+ */
+export function mapItemFromPrompt(sheetId: string, versions: Pick<SheetVersion, "kind" | "ref_key" | "body">[]): MapItem | null {
+  if (!/^[A-Z]{3}-\d{2}$/.test(sheetId) || sheetId === MASTER_ID) return null;
+  const v = versions.filter((x) => x.kind === "sheet_prompt" && x.ref_key === sheetId).at(-1);
+  if (!v) return null;
+  return { id: sheetId, kind: sheetId.startsWith("CHR-") ? "character" : "environment", name: sheetNameFromBody(v.body) || sheetId, coverage: "" };
+}
+
 const ownPictureNote = (item: MapItem) => `ملاحظة: ${item.id} (${item.name}) اعتمدت له صورتي كما هي، بدون شيت. لا تكتب له برومبت إلا إذا طلبت شيته من جديد.`;
 
 /**
@@ -763,8 +775,11 @@ const ownPictureNote = (item: MapItem) => `ملاحظة: ${item.id} (${item.name
  */
 async function takeOwnPicture(project: FilmProject, versions: SheetVersion[], assets: FilmAsset[], sheetId: string, assetId?: string) {
   const mapV = versions.filter((v) => v.kind === "sheet_understanding" && v.status === "approved").at(-1);
-  const item = mapV?.data.sheet_map?.find((m) => m.id === sheetId);
+  const inMap = mapV?.data.sheet_map?.find((m) => m.id === sheetId);
+  // a sheet added after the map was approved (its card shows, it is not on the map): it joins the map here
+  const item = inMap ?? mapItemFromPrompt(sheetId, versions);
   if (!mapV || !item) throw new UserError("ما لقيت هذا العنصر في الخريطة المعتمدة.", 404);
+  const sheetMap = inMap ? mapV.data.sheet_map ?? [] : [...(mapV.data.sheet_map ?? []), item];
   if (item.id === MASTER_ID) throw new UserError("الماستر يتصنع دائمًا؛ هو مرجع الستايل لكل الفيلم.", 400);
   const plan = ownPicturePlan(item, mapV.data.choices ?? {}, assets, assetId);
   if (!plan) throw new UserError(`ما عندي صورة منك لـ«${item.name}»؛ ارفعها أول.`, 409);
@@ -778,7 +793,7 @@ async function takeOwnPicture(project: FilmProject, versions: SheetVersion[], as
   }
   const { error: upErr } = await db().from("film_assets").update({ status: "approved", meta: plan.meta }).eq("id", plan.id);
   if (upErr) throw upErr;
-  const { error: mapErr } = await db().from("film_versions").update({ data: { ...mapV.data, choices: { ...(mapV.data.choices ?? {}), [item.id]: "as_is" } } }).eq("id", mapV.id);
+  const { error: mapErr } = await db().from("film_versions").update({ data: { ...mapV.data, sheet_map: sheetMap, choices: { ...(mapV.data.choices ?? {}), [item.id]: "as_is" } } }).eq("id", mapV.id);
   if (mapErr) throw mapErr;
   // «الرجوع الذكي»: a picture replaced after the director planned the shots → the shots drawn with it are listed
   if (plan.reject.length && project.stage !== "sheets") after(() => sheetImpact(project, item.id, plan.name));
