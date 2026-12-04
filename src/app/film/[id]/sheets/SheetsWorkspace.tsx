@@ -15,6 +15,7 @@ import QuestionsForm from "../../QuestionsForm";
 import ActionBar, { EditsLeftContext, type SendMode } from "../../ActionBar";
 import StepCard from "../../StepCard";
 import type { MapChoice, MapItem, SheetVersion } from "@/lib/film/sheets";
+import { sheetNameFromBody } from "@/lib/film/sheet-name";
 import SheetCards, { OwnUpload } from "./SheetCards";
 import ConvertCards from "./ConvertCards";
 import { styleTestCandidate, styleTestPictures, styleTestRef, testRefOn } from "@/lib/film/style-test-ref";
@@ -363,7 +364,7 @@ export default function SheetsWorkspace({ projectId, stage, versions, assets, jo
         projectId={projectId}
         test={testCandidate ? { id: testCandidate.id, url: testCandidate.url } : null}
         testOn={testRefOn(style)}
-        items={orderedSheets.map((sid) => ({ id: sid, title: `${sid} · ${sid === MASTER ? "الماستر" : (map.find((m) => m.id === sid)?.name ?? "")}` }))}
+        items={orderedSheets.map((sid) => ({ id: sid, title: `${sid} · ${sid === MASTER ? "الماستر" : (map.find((m) => m.id === sid)?.name ?? sheetNameFromBody(latestOf("sheet_prompt", sid)?.body ?? ""))}` }))}
         versions={versions}
         assets={assets}
         busy={busy || writing}
