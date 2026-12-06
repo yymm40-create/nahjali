@@ -11,6 +11,8 @@ export interface DesktopBridge {
   keepLocal: (file: File) => Promise<{ id: string; url: string } | null>;
   /** «⬇️ من رابط» (1.2.3 and later): a YouTube / TikTok… video downloaded on the computer (yt-dlp) and kept like its files. */
   fromLink?: (link: string, onProgress?: (m: LinkProgress) => void) => Promise<LinkFile | { error: string }>;
+  /** (1.2.4 and later) free bytes on the computer's disk (the downloads folder's), or null */
+  diskFree?: () => Promise<number | null>;
 }
 
 export interface LinkProgress {

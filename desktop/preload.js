@@ -22,6 +22,14 @@ contextBridge.exposeInMainWorld("haidaraDesktop", {
     const id = await ipcRenderer.invoke("media:keep", where);
     return id ? { id, url: `haidara-media://file/${id}` } : null;
   },
+  /** free bytes on the disk of the downloads folder (shown before an export), or null */
+  async diskFree() {
+    try {
+      return await ipcRenderer.invoke("disk:free");
+    } catch {
+      return null;
+    }
+  },
   /** «⬇️ من رابط»: a YouTube (or TikTok, X…) video downloaded on this computer and kept like its files. `onProgress`
    *  gets { stage, p, note }; resolves to { id, url, name, bytes } or { error }. */
   async fromLink(link, onProgress) {

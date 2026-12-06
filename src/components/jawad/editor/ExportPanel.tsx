@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { duration, flatten, formatTime, ratioOf, type Ratio, type Timeline } from "@/lib/editor/model";
 import { api, postJson } from "@/lib/fetch";
 import DockFrame from "./DockFrame";
@@ -137,8 +137,22 @@ export default function ExportPanel({
     }
   };
   const abort = useRef<AbortController | null>(null);
+  // «مكان الحفظ»: the file the export will be written to, picked before it starts (Chrome, Edge and the desktop program);
+  // elsewhere it just downloads like before
+  const [saveTo, setSaveTo] = useState<SaveHandle | null>(null);
+  const [freeBytes, setFreeBytes] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    if (!open) return;
+    let off = false;
+    const d = desktop();
+    void (d?.diskFree ? d.diskFree() : Promise.resolve(null)).then((b) => !off && setFreeBytes(typeof b === "number" ? b : null)).catch(() => !off && setFreeBytes(null));
+    return () => {
+      off = true;
+    };
+  }, [open]);
   const total = use ? use.to - use.from : total0;
   const plan = exportPlan(tl, { res, quality, fps: fpsFrom }, source, total);
+  const estBytes = what === "audio" ? Math.round((plan.audioBitrate * total) / 8000) : what === "mute" ? Math.round((plan.bitrate * total) / 8000) : plan.bytes;
   const pickPlatform = (id: PlatformId) => {
     const o = platformOpts(id, tl);
     setPlatform(id);
@@ -199,6 +213,15 @@ export default function ExportPanel({
       setPhase({ k: "error", m: "متصفحك ما يدعم التصدير. استخدم Chrome أو Edge (أو Safari حديث)." });
       return;
     }
+    // the room on the disk first: a file bigger than what is left would fail at the very end
+    if (freeBytes != null && estBytes > freeBytes * 0.95 && !window.confirm(`الملف تقريبًا ${fmtBytes(estBytes)} والمساحة الفاضية في جهازك ${fmtBytes(freeBytes)} بس: ممكن ما يكفي. تكمل التصدير؟`)) return;
+    // where it goes: picked now (before the long wait), unless it was picked already
+    let target = saveTo;
+    if (!target && canPickPlace()) {
+      target = await pickPlace(name);
+      if (!target) return;
+      setSaveTo(target);
+    }
     const ac = new AbortController();
     abort.current = ac;
     setPhase({ k: "running", p: 0 });
@@ -243,7 +266,13 @@ export default function ExportPanel({
           throw e2;
         }
       }
-      download(r.blob, name);
+      if (target) {
+        try {
+          await writeTo(target, r.blob);
+        } catch {
+          download(r.blob, name);
+        }
+      } else download(r.blob, name);
       track(`editor.export.${what}`);
       if (shareAfter.current && onShareReview && what === "video" && !use) onShareReview(new File([r.blob], name, { type: "video/mp4" }));
       shareAfter.current = false;
@@ -296,6 +325,7 @@ export default function ExportPanel({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open && (phase.k === "done" || phase.k === "error")) setPhase({ k: "idle" });
+    if (open) setSaveTo(null);
   }
 
   return (
@@ -526,6 +556,39 @@ export default function ExportPanel({
               </span>
               <span className="block text-xs text-jw-faint">المصدر: {sourceLine(source)}</span>
             </p>
+            {picture || what === "audio" ? (
+              <div className="space-y-1.5 rounded-lg border border-jw-line p-2.5 text-xs leading-5">
+                <p>
+                  الحجم المتوقع: <b className="text-jw-ink" dir="ltr">{fmtBytes(estBytes)}</b>
+                  {freeBytes == null ? (
+                    <span className="block text-jw-faint">{freeBytes === undefined ? "أشيك على مساحة جهازك…" : "المتصفح ما يكشف مساحة جهازك؛ في برنامج الجواد على الكمبيوتر (آخر نسخة) تطلع لك هنا."}</span>
+                  ) : (
+                    <span className={`block ${estBytes > freeBytes * 0.95 ? "text-jw-danger" : "text-jw-ok"}`}>
+                      المساحة الفاضية في جهازك: <b dir="ltr">{fmtBytes(freeBytes)}</b> {estBytes > freeBytes * 0.95 ? "⚠️ ما تكفي، فضّ مساحة قبل التصدير" : "✓ تكفي"}
+                    </span>
+                  )}
+                </p>
+                {canPickPlace() ? (
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-jw-muted">
+                      📁 مكان الحفظ: {saveTo ? <b className="text-jw-ink" dir="auto">{saveTo.name}</b> : "تختاره قبل ما يبدأ التصدير"}
+                    </span>
+                    <button
+                      type="button"
+                      className="jw-btn !min-h-7 !px-2.5 text-xs"
+                      onClick={async () => {
+                        const h = await pickPlace(name);
+                        if (h) setSaveTo(h);
+                      }}
+                    >
+                      {saveTo ? "غيّر المكان" : "اختر المكان"}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-jw-faint">📁 متصفحك ما يسمح تختار المكان: الملف ينزل في مجلد التنزيلات.</p>
+                )}
+              </div>
+            ) : null}
             {tl.tracks.some((t) => t.solo || t.off) && (
               <p className="rounded-lg bg-jw-warn/10 p-2 text-xs leading-5 text-jw-warn">
                 فيه مسارات عليها S (سولو) أو H (مطفّية): التصدير يطلع مثل ما تشوفه وتسمعه الحين. شيلها من رؤوس المسارات إذا تبي الكل.
@@ -573,7 +636,7 @@ export default function ExportPanel({
         ) : (
           <div className="space-y-3">
             <p className="text-sm font-semibold text-jw-ok">
-              <Icon name="check" size={16} className="inline" /> خلص! نزل الملف على جهازك.
+              <Icon name="check" size={16} className="inline" /> خلص! {saveTo ? <>انحفظ الملف «<span dir="auto">{saveTo.name}</span>» في المكان اللي اخترته.</> : "نزل الملف على جهازك."}
             </p>
             {phase.r.lostSound && <p className="text-xs text-jw-warn">متصفحك ما يقدر يحفظ الصوت في الملف، فطلع بدون صوت. صدّره من Chrome على الكمبيوتر.</p>}
             <button type="button" className="jw-btn w-full" onClick={() => download(phase.r.blob, phase.file)}>
@@ -592,4 +655,27 @@ export default function ExportPanel({
       </div>
     </DockFrame>
   );
+}
+
+// «مكان الحفظ»: the browser's own «حفظ باسم» window (File System Access), where it exists
+type SaveHandle = { name: string; createWritable: () => Promise<{ write: (b: Blob) => Promise<void>; close: () => Promise<void> }> };
+type SavePicker = (o: { suggestedName: string; types?: { description: string; accept: Record<string, string[]> }[] }) => Promise<SaveHandle>;
+const picker = (): SavePicker | null => (typeof window !== "undefined" && typeof (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker === "function" ? (window as unknown as { showSaveFilePicker: SavePicker }).showSaveFilePicker : null);
+function canPickPlace() {
+  return !!picker();
+}
+async function pickPlace(name: string): Promise<SaveHandle | null> {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "mp4";
+  const mime = ext === "m4a" ? "audio/mp4" : ext === "webm" ? "video/webm" : "video/mp4";
+  try {
+    return await picker()!({ suggestedName: name, types: [{ description: ext.toUpperCase(), accept: { [mime]: [`.${ext}`] } }] });
+  } catch {
+    // closed without choosing
+    return null;
+  }
+}
+async function writeTo(h: SaveHandle, blob: Blob) {
+  const w = await h.createWritable();
+  await w.write(blob);
+  await w.close();
 }
