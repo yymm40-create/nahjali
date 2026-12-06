@@ -16,8 +16,10 @@ import {
   Input,
   Mp4OutputFormat,
   Output,
+  StreamTarget,
   UrlSource,
   WebMOutputFormat,
+  type StreamTargetChunk,
   type WrappedCanvas,
 } from "mediabunny";
 import { wantedEncode } from "./perf-bench";
@@ -62,6 +64,12 @@ export interface ExportOpts {
   mute?: boolean;
   /** a transparent background kept: a WebM (VP9 with an alpha channel, Opus sound) — an MP4 can't be transparent */
   transparent?: boolean;
+  /**
+   * «مكان الحفظ»: the file is written straight into the place picked before the export, piece by piece as it is made,
+   * and never held whole in memory (a long or big video held whole failed at the very end with «Array buffer allocation
+   * failed»). `read` gives the finished file back from the disk (for «نزّله مرة ثانية», the review link, the copy).
+   */
+  toFile?: { writable: WritableStream<StreamTargetChunk>; read: () => Promise<Blob> };
 }
 
 /** Can this browser make the file at all? (WebCodecs: Chrome/Edge 94+, Safari 16.4+/17, recent Firefox.) */
@@ -130,7 +138,12 @@ export async function exportVideo(
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d", { alpha })!;
-  const output = new Output({ format: alpha ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
+  // into the picked file: written as it is made (the MP4's index goes at the end, so nothing waits in memory)
+  const toFile = opts.toFile ?? null;
+  const output = new Output({
+    format: alpha ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: toFile ? false : "in-memory" }),
+    target: toFile ? new StreamTarget(toFile.writable, { chunked: true }) : new BufferTarget(),
+  });
   const video = audioOnly ? null : new CanvasSource(canvas, { codec: videoCodec!, bitrate: plan.bitrate, keyFrameInterval: 2, hardwareAcceleration: hw, alpha: alpha ? "keep" : "discard" });
   if (video) output.addVideoTrack(video, { frameRate: fps });
   const audio = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: sound!.bitrate }) : null;
@@ -264,10 +277,16 @@ export async function exportVideo(
     for (const i of inputs.values()) i.dispose();
     for (const b of images.values()) b.close();
   }
-  const buf = (output.target as BufferTarget).buffer;
-  if (!buf) throw new ExportError("ما انكتب الملف؛ جرّب مرة ثانية.");
+  const type = audioOnly ? "audio/mp4" : alpha ? "video/webm" : "video/mp4";
+  let blob: Blob;
+  if (toFile) blob = await toFile.read();
+  else {
+    const buf = (output.target as BufferTarget).buffer;
+    if (!buf) throw new ExportError("ما انكتب الملف؛ جرّب مرة ثانية.");
+    blob = new Blob([buf], { type });
+  }
   onProgress(1);
-  return { blob: new Blob([buf], { type: audioOnly ? "audio/mp4" : alpha ? "video/webm" : "video/mp4" }), width, height, codec: videoCodec ?? "", audio: audioCodec, lostSound: audible.length > 0 && !audioCodec };
+  return { blob, width, height, codec: videoCodec ?? "", audio: audioCodec, lostSound: audible.length > 0 && !audioCodec };
 
   /**
    * The mixed sound of [from, to) ms: every audible clip's decoded sound placed at its moment, its loudness following

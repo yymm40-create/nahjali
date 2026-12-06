@@ -7,6 +7,7 @@ import DockFrame from "./DockFrame";
 import Icon from "../Icon";
 import { desktop } from "./desktop";
 import { canExport, download, exportVideo, ExportError, type ExportResult } from "./export";
+import type { StreamTargetChunk } from "mediabunny";
 import {
   exportName,
   exportPlan,
@@ -228,7 +229,7 @@ export default function ExportPanel({
     try {
       await flush();
       let last = 0;
-      const run = (list: { id: string; kind: EditorAsset["kind"]; url: string | null; status: string; hasAudio: boolean }[]) =>
+      const run = async (list: { id: string; kind: EditorAsset["kind"]; url: string | null; status: string; hasAudio: boolean }[]) =>
         exportVideo(
           flatten(tl),
           list.map((a) => ({ id: a.id, kind: a.kind, url: a.status === "ready" ? a.url : null, hasAudio: a.hasAudio })),
@@ -240,7 +241,7 @@ export default function ExportPanel({
             }
           },
           ac.signal,
-          { range: use, audioOnly: what === "audio", mute: what === "mute", transparent: what === "alpha" },
+          { range: use, audioOnly: what === "audio", mute: what === "mute", transparent: what === "alpha", toFile: target ? await openFile(target) : undefined },
         );
       // The links to the files live a few hours: a long session (or a file moved between sequences) can leave one dead,
       // and the browser then says only «Failed to fetch». The links are renewed first, and once more if it still fails.
@@ -266,13 +267,8 @@ export default function ExportPanel({
           throw e2;
         }
       }
-      if (target) {
-        try {
-          await writeTo(target, r.blob);
-        } catch {
-          download(r.blob, name);
-        }
-      } else download(r.blob, name);
+      // (with a picked place the file is already written there, as it was made)
+      if (!target) download(r.blob, name);
       track(`editor.export.${what}`);
       if (shareAfter.current && onShareReview && what === "video" && !use) onShareReview(new File([r.blob], name, { type: "video/mp4" }));
       shareAfter.current = false;
@@ -658,7 +654,7 @@ export default function ExportPanel({
 }
 
 // «مكان الحفظ»: the browser's own «حفظ باسم» window (File System Access), where it exists
-type SaveHandle = { name: string; createWritable: () => Promise<{ write: (b: Blob) => Promise<void>; close: () => Promise<void> }> };
+type SaveHandle = { name: string; createWritable: () => Promise<WritableStream<StreamTargetChunk>>; getFile: () => Promise<File> };
 type SavePicker = (o: { suggestedName: string; types?: { description: string; accept: Record<string, string[]> }[] }) => Promise<SaveHandle>;
 const picker = (): SavePicker | null => (typeof window !== "undefined" && typeof (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker === "function" ? (window as unknown as { showSaveFilePicker: SavePicker }).showSaveFilePicker : null);
 function canPickPlace() {
@@ -674,8 +670,7 @@ async function pickPlace(name: string): Promise<SaveHandle | null> {
     return null;
   }
 }
-async function writeTo(h: SaveHandle, blob: Blob) {
-  const w = await h.createWritable();
-  await w.write(blob);
-  await w.close();
+/** the picked file, opened for writing piece by piece (an export run writes it as it is made; each run starts it anew) */
+async function openFile(h: SaveHandle) {
+  return { writable: await h.createWritable(), read: () => h.getFile() };
 }
