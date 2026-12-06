@@ -14,7 +14,14 @@ const youtube = require("./youtube");
 const SITE = new URL(process.env.HAIDARA_URL || "https://www.aljawadai.app");
 // the site's addresses: the domain (with and without www) and the old one, which still opens the same site
 const SITE_ORIGINS = new Set([SITE.origin, "https://www.aljawadai.app", "https://aljawadai.app", "https://nahjali.vercel.app"]);
-const isSite = (origin) => SITE_ORIGINS.has(origin);
+// (a permission check can hand the address with a trailing «/», e.g. «https://aljawadai.app/»: only its origin is compared)
+const isSite = (origin) => {
+  try {
+    return SITE_ORIGINS.has(new URL(origin).origin);
+  } catch {
+    return false;
+  }
+};
 // (it opens on نهج علي's home, with its two branches: «الجواد للذكاء الاصطناعي» and «لأجل المهدي»)
 const START = new URL("/?desktop=1", SITE).toString();
 // the places sign-in passes through (Google, and the login service) stay inside the window

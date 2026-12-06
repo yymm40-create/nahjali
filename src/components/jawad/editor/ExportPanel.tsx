@@ -5,7 +5,7 @@ import { duration, flatten, formatTime, ratioOf, type Ratio, type Timeline } fro
 import { api, postJson } from "@/lib/fetch";
 import DockFrame from "./DockFrame";
 import Icon from "../Icon";
-import { desktop } from "./desktop";
+import { desktop, desktopWritesPicked } from "./desktop";
 import { canExport, download, exportVideo, ExportError, type ExportResult } from "./export";
 import type { StreamTargetChunk } from "mediabunny";
 import {
@@ -144,6 +144,8 @@ export default function ExportPanel({
   const [freeBytes, setFreeBytes] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     if (!open) return;
+    // the last export's file in the browser's storage (already saved from there) stops taking room on the disk
+    void clearTemp().catch(() => {});
     let off = false;
     const d = desktop();
     void (d?.diskFree ? d.diskFree() : Promise.resolve(null)).then((b) => !off && setFreeBytes(typeof b === "number" ? b : null)).catch(() => !off && setFreeBytes(null));
@@ -217,7 +219,7 @@ export default function ExportPanel({
     // the room on the disk first: a file bigger than what is left would fail at the very end
     if (freeBytes != null && estBytes > freeBytes * 0.95 && !window.confirm(`الملف تقريبًا ${fmtBytes(estBytes)} والمساحة الفاضية في جهازك ${fmtBytes(freeBytes)} بس: ممكن ما يكفي. تكمل التصدير؟`)) return;
     // where it goes: picked now (before the long wait), unless it was picked already
-    let target = saveTo;
+    let target = canPickPlace() ? saveTo : null;
     if (!target && canPickPlace()) {
       target = await pickPlace(name);
       if (!target) return;
@@ -229,6 +231,20 @@ export default function ExportPanel({
     try {
       await flush();
       let last = 0;
+      // Where the file is written as it is made, never held whole in memory: the picked place; if that can't be written
+      // (or there is none), a file in the browser's own storage on the disk, saved from there when it is done. Only a
+      // browser with neither (Safari, Firefox) still builds it in memory.
+      let placed = !!target;
+      const sink = async () => {
+        if (placed && target) {
+          try {
+            return await openFile(target);
+          } catch {
+            placed = false;
+          }
+        }
+        return (await tempFile(name).catch(() => null)) ?? undefined;
+      };
       const run = async (list: { id: string; kind: EditorAsset["kind"]; url: string | null; status: string; hasAudio: boolean }[]) =>
         exportVideo(
           flatten(tl),
@@ -241,7 +257,7 @@ export default function ExportPanel({
             }
           },
           ac.signal,
-          { range: use, audioOnly: what === "audio", mute: what === "mute", transparent: what === "alpha", toFile: target ? await openFile(target) : undefined },
+          { range: use, audioOnly: what === "audio", mute: what === "mute", transparent: what === "alpha", toFile: await sink() },
         );
       // The links to the files live a few hours: a long session (or a file moved between sequences) can leave one dead,
       // and the browser then says only «Failed to fetch». The links are renewed first, and once more if it still fails.
@@ -268,7 +284,10 @@ export default function ExportPanel({
         }
       }
       // (with a picked place the file is already written there, as it was made)
-      if (!target) download(r.blob, name);
+      if (!placed) {
+        if (target) setSaveTo(null);
+        download(r.blob, name);
+      }
       track(`editor.export.${what}`);
       if (shareAfter.current && onShareReview && what === "video" && !use) onShareReview(new File([r.blob], name, { type: "video/mp4" }));
       shareAfter.current = false;
@@ -581,7 +600,9 @@ export default function ExportPanel({
                     </button>
                   </div>
                 ) : (
-                  <p className="text-jw-faint">📁 متصفحك ما يسمح تختار المكان: الملف ينزل في مجلد التنزيلات.</p>
+                  <p className="text-jw-faint">
+                    {desktop() ? "📁 يسألك وين تحفظ الملف لما يخلص التصدير. (من نسخة البرنامج 1.2.5 تختار المكان قبل ما يبدأ)" : "📁 متصفحك ما يسمح تختار المكان: الملف ينزل في مجلد التنزيلات."}
+                  </p>
                 )}
               </div>
             ) : null}
@@ -658,7 +679,7 @@ type SaveHandle = { name: string; createWritable: () => Promise<WritableStream<S
 type SavePicker = (o: { suggestedName: string; types?: { description: string; accept: Record<string, string[]> }[] }) => Promise<SaveHandle>;
 const picker = (): SavePicker | null => (typeof window !== "undefined" && typeof (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker === "function" ? (window as unknown as { showSaveFilePicker: SavePicker }).showSaveFilePicker : null);
 function canPickPlace() {
-  return !!picker();
+  return !!picker() && desktopWritesPicked();
 }
 async function pickPlace(name: string): Promise<SaveHandle | null> {
   const ext = name.split(".").pop()?.toLowerCase() ?? "mp4";
@@ -669,6 +690,23 @@ async function pickPlace(name: string): Promise<SaveHandle | null> {
     // closed without choosing
     return null;
   }
+}
+/**
+ * A file in the browser's own storage (on the disk, not in memory) the export is written into when no picked place can
+ * take it; the finished file is then saved from there. The last export's leftover is removed first.
+ */
+async function clearTemp() {
+  const root = await navigator.storage.getDirectory();
+  const old: string[] = [];
+  for await (const n of (root as unknown as { keys: () => AsyncIterable<string> }).keys()) if (n.startsWith("export-")) old.push(n);
+  for (const n of old) await root.removeEntry(n).catch(() => {});
+  return root;
+}
+async function tempFile(name: string) {
+  const root = await clearTemp();
+  const h = await root.getFileHandle(`export-${Date.now()}-${name}`, { create: true });
+  const writable = await (h as unknown as SaveHandle).createWritable();
+  return { writable, read: () => h.getFile() };
 }
 /** the picked file, opened for writing piece by piece (an export run writes it as it is made; each run starts it anew) */
 async function openFile(h: SaveHandle) {
