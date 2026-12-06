@@ -101,7 +101,8 @@ export interface ProjectSummary {
   purgeAt: string | null;
   purged: boolean;
   filmProjectId: string | null;
-  clips: number;
+  /** its clips (null in «مشاريعي»: the list doesn't read the timelines) */
+  clips: number | null;
 }
 
 const summary = (p: EditorProject): ProjectSummary => ({
@@ -113,18 +114,20 @@ const summary = (p: EditorProject): ProjectSummary => ({
   purgeAt: null, // (no project is deleted after an export any more)
   purged: !!p.purged_at,
   filmProjectId: p.film_project_id,
-  clips: (p.timeline?.tracks ?? []).reduce((n, t) => n + (t.clips?.length ?? 0), 0),
+  clips: p.timeline ? (p.timeline.tracks ?? []).reduce((n, t) => n + (t.clips?.length ?? 0), 0) : null,
 });
+/** «مشاريعي» reads only these: the whole timelines of 80+ projects took 4–11 s and crossed the database's time limit. */
+const LIST_COLUMNS = "id,user_id,title,kind,updated_at,exported_at,purged_at,film_project_id";
 
 export async function listEditorProjects(userId: string): Promise<ProjectSummary[]> {
-  const { data, error } = await db().from("editor_projects").select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(100);
+  const { data, error } = await db().from("editor_projects").select(LIST_COLUMNS).eq("user_id", userId).order("updated_at", { ascending: false }).limit(100);
   if (error) {
     // the real reason, said and logged: only a missing table is «ملف 0030» (a slow or broken database said so too and hid it)
     console.error("editor list", error);
     if (/42P01|PGRST205/.test(String(error.code)) || /does not exist|could not find the table/i.test(error.message)) throw new UserError(NOT_READY, 503);
     throw new UserError(`ما قدرت أقرأ مشاريعك من قاعدة البيانات الحين (${[error.code, error.message].filter(Boolean).join(": ").slice(0, 160)}). جرّب بعد دقيقة.`, 503);
   }
-  return ((data ?? []) as EditorProject[]).map(summary);
+  return ((data ?? []) as unknown as EditorProject[]).map(summary);
 }
 
 export async function createEditorProject(userId: string, b: { title?: unknown; kind?: unknown }, filmProjectId: string | null = null, episodeId: string | null = null) {
