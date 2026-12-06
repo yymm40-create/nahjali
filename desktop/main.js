@@ -208,6 +208,15 @@ function setupSession() {
   ipcMain.on("app:version", (e) => {
     e.returnValue = app.getVersion();
   });
+  // before an export the editor shows how much room is left on the disk (the downloads folder's)
+  ipcMain.handle("disk:free", async () => {
+    try {
+      const st = await fs.promises.statfs(app.getPath("downloads"));
+      return Number(st.bavail) * Number(st.bsize);
+    } catch {
+      return null;
+    }
+  });
   ipcMain.handle("media:keep", (e, file) => {
     let origin = "";
     try {
