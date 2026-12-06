@@ -15,6 +15,7 @@ export default async function EditorPage() {
   const section = rt.sections.find((s) => s.implementation === "editor");
   if (!section || (!section.enabled && !owner)) notFound();
   if (user && !(await can(user.email, "editor"))) return <SectionClosed icon="✂️" name={section.name} />;
-  const projects = user ? await listEditorProjects(user.id).catch(() => null) : [];
-  return <EditorHome name={section.name} projects={projects} loginHref={user ? null : jawadLogin("/jawad-ai/editor")} />;
+  let loadError: string | null = null;
+  const projects = user ? await listEditorProjects(user.id).catch((e) => ((loadError = e instanceof Error ? e.message : String(e)), null)) : [];
+  return <EditorHome name={section.name} projects={projects} loadError={loadError} loginHref={user ? null : jawadLogin("/jawad-ai/editor")} />;
 }

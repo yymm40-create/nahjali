@@ -118,7 +118,12 @@ const summary = (p: EditorProject): ProjectSummary => ({
 
 export async function listEditorProjects(userId: string): Promise<ProjectSummary[]> {
   const { data, error } = await db().from("editor_projects").select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(100);
-  if (error) throw new UserError(NOT_READY, 503);
+  if (error) {
+    // the real reason, said and logged: only a missing table is «ملف 0030» (a slow or broken database said so too and hid it)
+    console.error("editor list", error);
+    if (/42P01|PGRST205/.test(String(error.code)) || /does not exist|could not find the table/i.test(error.message)) throw new UserError(NOT_READY, 503);
+    throw new UserError(`ما قدرت أقرأ مشاريعك من قاعدة البيانات الحين (${[error.code, error.message].filter(Boolean).join(": ").slice(0, 160)}). جرّب بعد دقيقة.`, 503);
+  }
   return ((data ?? []) as EditorProject[]).map(summary);
 }
 
