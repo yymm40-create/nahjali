@@ -2,6 +2,8 @@
 import { cache } from "react";
 import { createClient as createSupabaseClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { actingUser } from "@/lib/mcp/acting";
 import { profileFromRow, type ProfileRow } from "./rows";
 import type { Profile } from "../types";
 
@@ -31,6 +33,10 @@ export const getMahdiSession = cache(async (): Promise<MahdiSession> => {
  * (so a future native app can call the same routes).
  */
 export async function getApiSession(req: Request): Promise<MahdiSession> {
+  // a request from the Claude / ChatGPT connector (its token was checked by the MCP route, src/lib/mcp/acting.ts): the
+  // person it acts for, read with the admin client because there is no cookie. Only the connector's sheikh tool gets here.
+  const acting = actingUser();
+  if (acting) return withProfile(createAdminClient(), acting);
   const auth = req.headers.get("authorization");
   if (auth?.startsWith("Bearer ")) {
     const token = auth.slice(7);

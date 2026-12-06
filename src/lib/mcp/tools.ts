@@ -27,7 +27,7 @@ import { downloadPublic } from "./fetch-file";
 import { freeFor } from "@/lib/jawad/server/access";
 import { isAdmin } from "@config/site";
 import type { User } from "@supabase/supabase-js";
-import { callRoute } from "./call-route";
+import { callRoute, RouteError } from "./call-route";
 import * as studioGenerate from "@/app/api/jawad/generate/route";
 import * as studioJobs from "@/app/api/jawad/jobs/route";
 import * as studioVoices from "@/app/api/jawad/voices/route";
@@ -40,6 +40,7 @@ import * as designerChats from "@/app/api/designer/chats/route";
 import * as studentProjects from "@/app/api/jawad/student/projects/route";
 import * as studentProject from "@/app/api/jawad/student/projects/[id]/route";
 import * as editorProjects from "@/app/api/jawad/editor/projects/route";
+import * as mahdiSheikh from "@/app/api/mahdi/sheikh/route";
 
 export interface ToolCtx {
   user: User;
@@ -626,6 +627,36 @@ const haidaraList: ToolDef = {
   },
 };
 
+// ─────────────────────────────── «لأجل المهدي»: الشيخ الذكي ───────────────────────────────
+
+const sheikhAsk: ToolDef = {
+  name: "mahdi_sheikh_ask",
+  title: "اسأل الشيخ الذكي (لأجل المهدي)",
+  description:
+    "Asks «الشيخ الذكي» of the «لأجل المهدي» app. He answers ONLY from the narrations of the Thaqalayn books stored on the site (about 38,700 hadiths, 39 books), with the source of each one; he gives no opinions, advice or fatwas. Free: it uses the person's daily allowance there, not their wallet (quick: 30 questions a day; deep: 5 a day, longer search). The person needs an account in «لأجل المهدي» (opened once on the site). Give the answer to the person as it is, with its sources, without adding to it.",
+  inputSchema: obj(
+    {
+      question: { type: "string", description: "The person's question, in Arabic or English (up to 1000 characters)." },
+      mode: { type: "string", enum: ["quick", "deep"], description: "quick (default): a fast search. deep: a longer, wider search, only 5 a day." },
+    },
+    ["question"],
+  ),
+  annotations: { readOnlyHint: false, openWorldHint: false },
+  run: async (a, c) => {
+    const r = await callRoute<{ messages: { role: string; body: string; sources: { url: string; title: string; source: string }[] }[]; left?: Json; renew?: Json }>(mahdiSheikh.POST, {
+      origin: c.origin,
+      path: "/api/mahdi/sheikh",
+      body: { question: str(a.question, 1000), mode: a.mode === "deep" ? "deep" : "quick" },
+      signal: c.signal,
+    }).catch((e: unknown) => {
+      if (e instanceof RouteError && e.status === 403) throw new Error(`افتح «لأجل المهدي» مرة وحدة وسوّ حسابك: ${c.origin}/mahdi`);
+      throw e;
+    });
+    const answer = [...r.messages].reverse().find((m) => m.role === "sheikh");
+    return { answer: answer?.body ?? "", sources: answer?.sources ?? [], questions_left_today: r.left ?? null, open_on_site: `${c.origin}/mahdi/sheikh` };
+  },
+};
+
 export const TOOLS: ToolDef[] = [
   balance,
   addFile,
@@ -646,4 +677,5 @@ export const TOOLS: ToolDef[] = [
   studentList,
   haidaraNew,
   haidaraList,
+  sheikhAsk,
 ];
