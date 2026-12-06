@@ -54,7 +54,7 @@ import { peaksOf, waveImage } from "./peaks";
 import Library from "./Library";
 import { framesOf, measureVideo, thumbnail } from "./media";
 import { Player } from "./player";
-import { makeProxy, needsProxy, proxyUrl } from "./proxy";
+import { makeProxy, needsProxy, PROXY_EVENT, proxyEnabled, proxyUrl, setProxyEnabled } from "./proxy";
 import { FONTS, setFonts } from "./render";
 import ShortcutsPage from "./ShortcutsPage";
 import KeyStudio from "./KeyStudio";
@@ -1489,7 +1489,15 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
       stop = true;
     };
   }, [assets, previews, readOnly]);
-  const playerAssets = useMemo(() => assets.map((a) => ({ id: a.id, kind: a.kind, url: a.status === "ready" ? a.url : null, preview: a.status === "ready" ? (previews[a.id] ?? null) : null, hasAudio: a.hasAudio, durationMs: a.durationMs, name: a.name, width: a.width, height: a.height })), [assets, previews]);
+  // the person can switch the light copies off (full quality, to judge the colour) and back on (ProxyPick)
+  const [proxyOn, setProxyOn] = useState(true);
+  useEffect(() => {
+    const read = () => setProxyOn(proxyEnabled());
+    read();
+    window.addEventListener(PROXY_EVENT, read);
+    return () => window.removeEventListener(PROXY_EVENT, read);
+  }, []);
+  const playerAssets = useMemo(() => assets.map((a) => ({ id: a.id, kind: a.kind, url: a.status === "ready" ? a.url : null, preview: a.status === "ready" && proxyOn ? (previews[a.id] ?? null) : null, hasAudio: a.hasAudio, durationMs: a.durationMs, name: a.name, width: a.width, height: a.height })), [assets, previews, proxyOn]);
   useEffect(() => {
     // nested timelines («Nest») opened into their clips, so they play like any others
     player?.update(flatten(tl), playerAssets);
@@ -2724,6 +2732,7 @@ function Transport({ player, total, name }: { player: Player | null; total: numb
         <Icon name="camera" size={15} />
       </button>
       <QualityPick player={player} />
+      <ProxyPick />
       <PerfPick />
     </div>
   );
@@ -2820,6 +2829,29 @@ function PerfPick() {
         </div>
       )}
     </span>
+  );
+}
+
+/** «النسخة الخفيفة» on/off: off plays the original files at full quality (to see the colour), on goes back to the light copies. */
+function ProxyPick() {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const read = () => setOn(proxyEnabled());
+    read();
+    window.addEventListener(PROXY_EVENT, read);
+    return () => window.removeEventListener(PROXY_EVENT, read);
+  }, []);
+  return (
+    <button
+      type="button"
+      className={`ms-1 rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-jw-line text-jw-muted hover:text-jw-ink" : "border-amber-400/70 text-amber-300"}`}
+      onClick={() => setProxyEnabled(!on)}
+      aria-pressed={on}
+      title={on ? "النسخة الخفيفة شغّالة: المعاينة أخف. اضغط عشان تشوف الملف الأصلي بالجودة الكاملة (للتلوين)." : "المعاينة الحين بالملف الأصلي بالجودة الكاملة. اضغط ترجع للنسخة الخفيفة."}
+      dir="rtl"
+    >
+      {on ? "🎞️ خفيفة" : "💎 الأصلية"}
+    </button>
   );
 }
 

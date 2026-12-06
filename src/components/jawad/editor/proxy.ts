@@ -10,6 +10,26 @@ import { wantedEncode } from "./perf-bench";
 /** The long side of the light copy (the preview never needs more: the canvas is the project's size). */
 export const PROXY_SIDE = 1920;
 
+/** «النسخة الخفيفة» on or off for the preview (kept on this device). Off = the preview plays the original files at
+ * full quality, to judge the colour; on again = back to the light copies (they stay made, nothing is redone). */
+const PROXY_KEY = "jw-editor-proxy";
+export const PROXY_EVENT = "jw-editor-proxy";
+export function proxyEnabled(): boolean {
+  try {
+    return localStorage.getItem(PROXY_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+export function setProxyEnabled(on: boolean) {
+  try {
+    localStorage.setItem(PROXY_KEY, on ? "1" : "0");
+  } catch {
+    /* not kept */
+  }
+  window.dispatchEvent(new Event(PROXY_EVENT));
+}
+
 /** A video that needs a light copy: bigger than 1080p on either side. */
 export const needsProxy = (a: { kind: string; width?: number | null; height?: number | null }) =>
   a.kind === "video" && Math.max(a.width ?? 0, a.height ?? 0) > PROXY_SIDE + 8 && Math.min(a.width ?? 0, a.height ?? 0) > 1088;
