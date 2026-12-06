@@ -262,9 +262,10 @@ function setupSession() {
     .join(" ");
   ses.setUserAgent(`${ua} JawadAI/${app.getVersion()}`);
 
-  // the microphone and camera (recording), notifications, full screen and the clipboard, for the site itself
+  // the microphone and camera (recording), notifications, full screen, the clipboard, and writing the file picked in
+  // «حفظ باسم» (fileSystem: Haidara Cut's export is written straight into the place chosen before it starts), for the site itself
   ses.setPermissionRequestHandler(async (wc, permission, done, details) => {
-    const allowed = ["media", "notifications", "fullscreen", "clipboard-sanitized-write", "clipboard-read", "display-capture", "window-management"];
+    const allowed = ["media", "notifications", "fullscreen", "clipboard-sanitized-write", "clipboard-read", "display-capture", "window-management", "fileSystem"];
     const origin = details.requestingUrl ? new URL(details.requestingUrl).origin : "";
     if (!(isSite(origin) && allowed.includes(permission))) return done(false);
     // macOS: the system's own microphone/camera permission (TCC) must be asked for, else the page gets a silent
@@ -285,7 +286,7 @@ function setupSession() {
     }
     done(true);
   });
-  ses.setPermissionCheckHandler((_wc, permission, origin) => isSite(origin) && ["media", "notifications", "fullscreen", "clipboard-sanitized-write", "clipboard-read"].includes(permission));
+  ses.setPermissionCheckHandler((_wc, permission, origin) => isSite(origin) && ["media", "notifications", "fullscreen", "clipboard-sanitized-write", "clipboard-read", "fileSystem"].includes(permission));
 
   // a finished video, captions or a sound: saved where the person picks (the Downloads folder first)
   ses.on("will-download", (_e, item) => {
