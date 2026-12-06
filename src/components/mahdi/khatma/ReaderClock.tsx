@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { mahdiFetch } from "@/lib/mahdi/client/fetch";
-import { CLOCK, isTimeHabit, minutesText, pillText, wholeMinutes } from "@/lib/mahdi/khatma/reader";
+import { CLOCK, clockText, isTimeHabit, minutesText, wholeMinutes } from "@/lib/mahdi/khatma/reader";
 import HabitLinkButton from "../HabitLinkButton";
 import Icon from "../Icon";
 import { useMahdi } from "../Provider";
@@ -172,11 +172,17 @@ export function useReadingClock(rs: ReturnType<typeof useReaderState>) {
 }
 
 /**
- * The small pill at the top of the reader: the visit's minutes, never seconds ticking in front of the person. A tap pauses
- * it (and another goes on).
+ * The small pill at the top of the reader: the visit's time with its seconds («04:12», the owner, 6 December 2026). Only the
+ * pill redraws every second (it reads the visit's stopwatch itself); the page of the Quran is never redrawn by it. A tap
+ * pauses it (and another goes on).
  */
 export default function ReaderClock({ clock }: { clock: ReturnType<typeof useReadingClock> }) {
   const { session, today, running, toggle } = clock;
+  const [shown, setShown] = useState(() => visit.seconds);
+  useEffect(() => {
+    const id = setInterval(() => setShown(visit.seconds), 1000);
+    return () => clearInterval(id);
+  }, []);
   return (
     <button
       type="button"
@@ -186,7 +192,7 @@ export default function ReaderClock({ clock }: { clock: ReturnType<typeof useRea
       aria-label={`${running ? "وقت القراءة" : "العدّاد موقوف"}: ${minutesText(wholeMinutes(session))}، واليوم ${minutesText(wholeMinutes(today))}. ${running ? "اضغط توقفه" : "اضغط تكمّله"}`}
     >
       <Icon name={running ? "timer" : "pause"} size={16} />
-      {pillText(session)}
+      {clockText(Math.max(shown, session))}
     </button>
   );
 }

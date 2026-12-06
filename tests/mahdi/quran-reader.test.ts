@@ -121,6 +121,8 @@ describe("the reader's wiring", () => {
     expect(reader).toMatch(/<ReaderClock clock=\{clock\} \/>/);
     expect(reader).toMatch(/useReadingMode\(prefs\.surface\)/);
     expect(reader).toContain("Aa");
+    // a way back to the home from the reader (its tab bar is away)
+    expect(reader).toMatch(/href="\/mahdi" className="m-icon-btn" aria-label="الصفحة الرئيسية"/);
     expect(reader).toContain("قراءة الليل");
     expect(read("src/components/mahdi/khatma/useReaderPrefs.ts")).toMatch(/setAttribute\("data-mreading"/);
     const css = read("src/app/mahdi/mahdi.css");
@@ -137,9 +139,9 @@ describe("the reader's wiring", () => {
     expect(clock).toMatch(/visit\.seconds \+= 1/);
     expect(clock).not.toMatch(/seenPage|setSession\(0\)/);
     expect(clock).toMatch(/initial \+ \(session - from\)/);
-    // a pill with minutes, a tap pauses it; never the ticking seconds
-    expect(clock).toMatch(/pillText\(session\)/);
-    expect(clock).not.toMatch(/clockText\(/);
+    // a pill with the seconds (the owner, 6 December 2026), a tap pauses it; only the pill redraws every second
+    expect(clock).toMatch(/clockText\(Math\.max\(shown, session\)\)/);
+    expect(clock).toMatch(/setShown\(visit\.seconds\)/);
   });
   it("the tables are server-only and the time route credits the habit through the person's own client", () => {
     const sql = read("supabase/migrations/0084_mahdi_quran_reader.sql");
