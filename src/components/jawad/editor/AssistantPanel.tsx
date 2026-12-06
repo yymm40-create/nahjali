@@ -6,7 +6,7 @@ import MotionLab, { type FilmPlacer, type LabSource, type LabView } from "./Moti
 import type { FootageSource } from "./lab-footage";
 import { NEW_TITLE, readTabs, storeOf, tabsKey, type Tab } from "./lab-tabs";
 import { chatParam, conversationList, MAIN, MAIN_TITLE, mainRow, mergeStream, routeOf, saysEnough, timeOf, type ChatRow } from "./haidara-chats";
-import { clipEnd, duration, findClip, mainTrack, ratioOf, timelineTime, type Timeline } from "@/lib/editor/model";
+import { clipEnd, duration, findClip, formatTime, mainTrack, ratioOf, timelineTime, type Timeline } from "@/lib/editor/model";
 import { rampKey } from "@/lib/editor/ramp";
 import { framesOf } from "./media";
 import { watchClip, watchFilm } from "./watch";
@@ -54,6 +54,7 @@ import { codeEdit, codeGrade, type CodeDeps } from "./claude-code";
 import { cleanVoice } from "@/components/claude-code/clean-voice";
 import type { AssetInfo } from "@/lib/editor/model";
 import HaidaraRules from "./HaidaraRules";
+import { withStamp } from "./chat-window";
 import { localRules } from "./haidara-rules";
 import { track as trackUse } from "@/lib/feature-track";
 
@@ -169,6 +170,7 @@ function Conversation({
   run: runEditor,
   onUndo,
   onClose,
+  onBig,
   readOnly,
   diag,
 }: {
@@ -204,6 +206,9 @@ function Conversation({
   /** the conversation over the whole editor (a computer) */
   big?: boolean;
   onBig?: () => void;
+  /** «صغّر»: the window folded to its title bar (the conversation goes on) */
+  min?: boolean;
+  onMin?: () => void;
   /** حيدرا ماكس's place on a computer: beside the preview, the whole side, or half the screen */
   mode?: "dock" | "tall" | "half";
   onMode?: (m: "dock" | "tall" | "half") => void;
@@ -233,6 +238,26 @@ function Conversation({
   // «🎬 اختر بالصورة»: the gallery of every motion kind, talking-reel look and feeling, as pictures
   const [gallery, setGallery] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  // «⏱ الوقت»: where the text cursor was last (the time goes in there; nothing chosen yet → at the end)
+  const caretRef = useRef<{ a: number; b: number } | null>(null);
+  const keepCaret = () => {
+    const el = textRef.current;
+    if (el) caretRef.current = { a: el.selectionStart, b: el.selectionEnd };
+  };
+  const putTime = () => {
+    if (!player) return;
+    const next = withStamp(text, caretRef.current, `⏱ ${formatTime(player.ms)}`);
+    setText(next.text);
+    caretRef.current = { a: next.caret, b: next.caret };
+    requestAnimationFrame(() => {
+      const el = textRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+    });
+  };
   /** the words of a pick written in the box, the cursor at their end (nothing is sent until the person presses) */
   const writeInBox = (words: string, replace = true) => {
     setText((t) => (replace || !t.trim() ? words : `${t.trim()} ${words}`));
@@ -1007,7 +1032,7 @@ function Conversation({
     };
     return (
       <div className="hm flex h-full min-h-0 flex-col bg-jw-surface" dir="rtl" style={shown ? undefined : { display: "none" }}>
-        <header className="relative flex items-center gap-2 px-3 py-2">
+        <header className="relative flex items-center gap-2 px-3 py-2" data-hm-drag="" onDoubleClick={(e) => !(e.target as HTMLElement).closest("button,a,input,textarea,select") && onBig?.()} title={onBig ? "اسحب من هنا لتحريك النافذة · ضغطتين: كبّر / رجّع" : undefined}>
           <span className="jw-orb h-7 w-7 shrink-0" data-busy={!!busy || !!lab?.busy} aria-hidden />
           <b className="min-w-0 flex-1 truncate text-[15px]" title={title}>
             حيدرا ماكس <span className="font-normal text-jw-muted">· {title}</span>
@@ -1177,8 +1202,10 @@ function Conversation({
             value={text}
             disabled={readOnly}
             placeholder={toLab && lab ? lab.placeholder : diag && diagOn ? "🩺 وش صار؟ مثلًا: ليش التصدير وقف؟" : "اكتب لحيدرا ماكس…"}
+            onSelect={keepCaret}
             onChange={(e) => {
               setText(e.target.value);
+              caretRef.current = { a: e.target.selectionStart, b: e.target.selectionEnd };
               const el = e.target;
               el.style.height = "auto";
               el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
@@ -1209,6 +1236,9 @@ function Conversation({
               diag={diag ? { on: diagOn, toggle: () => setDiagOn((v) => !v) } : undefined}
               lab={lab ? { drawer: () => (setFocus(true), lab.toggleDrawer()), attach: () => (setFocus(true), lab.toggleAttach()), search: () => (setFocus(true), lab.toggleSearch()), searchOn: lab.search } : undefined}
             />
+            <button type="button" className="hm-time" disabled={readOnly || !player} onClick={putTime} title="يكتب وقت مؤشر التايملاين في رسالتك، مكان مؤشر الكتابة" aria-label="اكتب وقت مؤشر التايملاين">
+              ⏱ الوقت
+            </button>
             <ClaudeModelPicker menu disabled={!!busy} spent={chat.spent + (lab?.spent ?? 0)} />
             <span className="flex-1" />
             {talkable && (
@@ -1430,6 +1460,16 @@ export default function AssistantPanel({
   });
   const bar = (
     <>
+      {rest.onMin && (
+        <button type="button" className="hm-icon" onClick={rest.onMin} title={rest.min ? "رجّع النافذة" : "صغّر النافذة (المحادثة تكمل)"} aria-label={rest.min ? "رجّع النافذة" : "صغّر النافذة"}>
+          <span aria-hidden className="text-[18px] leading-none">{rest.min ? "▭" : "–"}</span>
+        </button>
+      )}
+      {rest.onBig && !rest.min && (
+        <button type="button" className="hm-icon" onClick={rest.onBig} title={rest.big ? "رجّع حجمها" : "كبّرها على الشاشة كاملة"} aria-label={rest.big ? "رجّع حجم النافذة" : "كبّر النافذة"}>
+          <Icon name={rest.big ? "shrink" : "expand"} size={16} />
+        </button>
+      )}
       {!readOnly && (
         <button type="button" className="hm-icon" onClick={add} title="محادثة جديدة" aria-label="محادثة جديدة">
           <Icon name="plus" size={18} />
