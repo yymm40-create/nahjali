@@ -195,7 +195,7 @@ export default function EditorHome({ name, projects: initial, loginHref, loadErr
                       <span className="space-y-0.5 p-2.5">
                         <span className="block truncate text-sm font-bold">{p.title}</span>
                         <span className="block truncate text-[11px] text-jw-muted">
-                          {p.clips} مقطع{now ? ` · ${ago(p.updatedAt, now)}` : ""}
+                          {p.clips != null ? `${p.clips} مقطع` : ""}{now ? `${p.clips != null ? " · " : ""}${ago(p.updatedAt, now)}` : ""}
                         </span>
                         {p.purged && (
                           <span className="block truncate text-[10px] text-jw-danger">
