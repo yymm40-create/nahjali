@@ -169,6 +169,8 @@ ${GRADING_LESSONS}
 
 TRANSITION IDS (by group): ${TR_LIST.map((t) => t.id).join(", ")}.
 
+- «⏱ m:ss.s» (or «⏱ h:mm:ss.s») in the person's words is a moment of the timeline they picked with the playhead and its «⏱ الوقت» button: minutes:seconds.tenths from the timeline's start (⏱ 1:05.3 = 65300 ms). Use it exactly (two of them = from … to …).
+
 ${KNOW_HOW}`;
 
 /**

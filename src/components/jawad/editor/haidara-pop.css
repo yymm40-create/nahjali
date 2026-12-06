@@ -45,6 +45,26 @@
   animation: none;
   box-shadow: none;
 }
+/* moved and sized by hand (a computer): its own place and size come inline; the title bar moves it */
+.hd-pop.moved { animation: none; }
+.hd-pop [data-hm-drag] { cursor: grab; user-select: none; }
+.hd-pop.dragging [data-hm-drag] { cursor: grabbing; }
+.hd-pop.big [data-hm-drag] { cursor: default; }
+.hd-pop .hd-rs { position: absolute; z-index: 5; touch-action: none; }
+.hd-pop .hd-rs[data-rs="n"], .hd-pop .hd-rs[data-rs="s"] { left: 22px; right: 22px; height: 7px; cursor: ns-resize; }
+.hd-pop .hd-rs[data-rs="e"], .hd-pop .hd-rs[data-rs="w"] { top: 22px; bottom: 22px; width: 7px; cursor: ew-resize; }
+.hd-pop .hd-rs[data-rs="n"] { top: 0; }
+.hd-pop .hd-rs[data-rs="s"] { bottom: 0; }
+.hd-pop .hd-rs[data-rs="e"] { right: 0; }
+.hd-pop .hd-rs[data-rs="w"] { left: 0; }
+.hd-pop .hd-rs[data-rs="ne"], .hd-pop .hd-rs[data-rs="nw"], .hd-pop .hd-rs[data-rs="se"], .hd-pop .hd-rs[data-rs="sw"] { width: 22px; height: 22px; }
+.hd-pop .hd-rs[data-rs="ne"] { top: 0; right: 0; cursor: nesw-resize; }
+.hd-pop .hd-rs[data-rs="sw"] { bottom: 0; left: 0; cursor: nesw-resize; }
+.hd-pop .hd-rs[data-rs="nw"] { top: 0; left: 0; cursor: nwse-resize; }
+.hd-pop .hd-rs[data-rs="se"] { bottom: 0; right: 0; cursor: nwse-resize; }
+/* «صغّر»: only the title bar shows; the conversation goes on underneath */
+.hd-pop.min { height: auto !important; }
+.hd-pop.min .hm > :not(header) { display: none !important; }
 @keyframes hd-pop-in {
   from { opacity: 0; transform: translateY(12px) scale(0.98); }
   to { opacity: 1; transform: none; }
@@ -183,7 +203,26 @@
   line-height: 1.6;
   padding: 0.85rem 1rem 0.35rem;
 }
+/* the text cursor: lime and seen on the dark box (it came black from the white-field rule above and vanished) */
+.hm .hm-input { caret-color: var(--jw-accent); }
 .hm .hm-input::placeholder { color: var(--jw-muted); }
+/* «⏱ الوقت»: the playhead's time written into the message */
+.hm .hm-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  height: 2rem;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--jw-line-strong, var(--jw-line));
+  background: var(--jw-surface-3);
+  color: var(--jw-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hm .hm-time:hover:not(:disabled) { border-color: var(--jw-accent); color: var(--jw-accent); }
+.hm .hm-time:disabled { opacity: 0.4; }
 .hm .hm-send {
   display: grid;
   place-items: center;

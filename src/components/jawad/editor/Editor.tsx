@@ -21,6 +21,7 @@ import { allTracks, flatten, clipEnd, duration, findClip, formatTime, mainTrack,
 import { api, postJson } from "@/lib/fetch";
 import Icon, { type IconName } from "../Icon";
 import AssistantPanel from "./AssistantPanel";
+import { useChatWindow } from "./chat-window";
 import { PAGE_BUILD, UPDATE_EVENT, updateNow, updating } from "@/components/NewVersion";
 import MovableBubble from "@/components/MovableBubble";
 import RobotFace from "@/components/RobotFace";
@@ -347,6 +348,9 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
       /* not kept */
     }
   };
+  // حيدرا ماكس's window on a computer: moved by its title bar and sized by its edges (kept on this device), or folded to
+  // its title bar («صغّر»: the conversation goes on)
+  const chatWin = useChatWindow(chatBig);
   const [chatZoom, setChatZoom] = useState(1);
   const zoomChat = (z: number) => {
     setChatZoom(z);
@@ -2290,9 +2294,10 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
         {/* always there (hidden while closed): a conversation at work — a motion piece rendering — goes on, and its pill
             brings the window back */}
         {(
-          <aside className={`hd-pop ${chatBig ? "big" : ""}`} ref={sizeChat} aria-label="حيدرا ماكس" dir="rtl" style={assisting ? undefined : { display: "none" }}>
+          <aside className={`hd-pop ${chatBig ? "big" : ""} ${chatWin.cls}`} ref={sizeChat} aria-label="حيدرا ماكس" dir="rtl" onPointerDown={chatWin.onPointerDown} style={assisting ? chatWin.style : { display: "none" }}>
+            {chatWin.handles}
             <div className="flex min-h-0 flex-1 flex-col" style={chatZoom !== 1 ? { zoom: chatZoom } : undefined}>
-              <Guard name="حيدرا ماكس"><AssistantPanel big={chatBig} onLog={() => setLogOpen(true)} onBig={() => setChatBig((v) => !v)} onDock={wide ? () => setChatDock(true) : undefined} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => (setChatBig(false), openClaude(false))} readOnly={readOnly} diag={owner ? diagApp : undefined} lab={{ width: tl.width, height: tl.height, assets, footageClips, onUpload: labUpload, onFilm: placeFilm, onUnplace: unplaceFilm }} open={haidaraOpen} hidden={!assisting} onShow={() => openClaude(true)} /></Guard>
+              <Guard name="حيدرا ماكس"><AssistantPanel big={chatBig} onLog={() => setLogOpen(true)} onBig={() => (chatWin.setMin(false), setChatBig((v) => !v))} min={chatWin.min && !chatBig} onMin={() => (setChatBig(false), chatWin.setMin((v) => !v))} onDock={wide ? () => setChatDock(true) : undefined} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => (setChatBig(false), openClaude(false))} readOnly={readOnly} diag={owner ? diagApp : undefined} lab={{ width: tl.width, height: tl.height, assets, footageClips, onUpload: labUpload, onFilm: placeFilm, onUnplace: unplaceFilm }} open={haidaraOpen} hidden={!assisting} onShow={() => openClaude(true)} /></Guard>
             </div>
           </aside>
         )}
@@ -2904,3 +2909,4 @@ function QualityPick({ player }: { player: Player | null }) {
     </label>
   );
 }
+
