@@ -1067,6 +1067,13 @@ html:has(.mahdi-root[data-mtheme="pop"]) body { background: #fff4dc; }
   height: calc(var(--m-nav-h) + var(--m-safe-b) + 8px);
   padding-bottom: calc(var(--m-safe-b) + 8px);
   pointer-events: none;
+  /* its own layer, glued to the screen: on phones a fixed bar holding a blurred (backdrop-filter) glass could be drawn
+     mid-screen for a moment while scrolling down fast (the owner, 6 December 2026) */
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
+  will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 .m-nav-item {
   display: flex;

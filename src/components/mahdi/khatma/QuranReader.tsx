@@ -1,7 +1,7 @@
 "use client";
 
 // «الختمة العلوية» · the one Quran reader. «ختمتي», the free reading and a group's portion all open the same screen: a
-// slim bar (where you are, the time pill, «Aa»), the page of the Quran on a solid reading surface, the reader's own
+// slim bar (where you are, the way home, the time pill with its seconds, «Aa»), the page of the Quran on a solid reading surface, the reader's own
 // actions under it, and the way to the portion before and after. While it is open the tab bar steps away. Its settings
 // (letter size, the reading surface, the reading time's habit) live in one sheet opened by «Aa».
 
@@ -56,6 +56,9 @@ export default function QuranReader({
           <p className="m-eyebrow truncate">{eyebrow}</p>
           <p className="truncate font-semibold">{words?.title ?? " "}</p>
         </div>
+        <Link href="/mahdi" className="m-icon-btn" aria-label="الصفحة الرئيسية">
+          <Icon name="home" size={20} />
+        </Link>
         <ReaderClock clock={clock} />
         <button type="button" className="m-icon-btn m-aa-btn" onClick={() => setSettings(true)} aria-label="إعدادات القراءة: حجم الخط والسطح ووقت القراءة" aria-haspopup="dialog">
           Aa
