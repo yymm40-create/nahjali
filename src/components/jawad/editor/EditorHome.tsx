@@ -27,7 +27,7 @@ const ago = (iso: string, now: number) => {
  * «حيدرة كت» opens like an app: the person's projects to carry on, or «مشروع جديد» (a name, a shape, and the videos
  * to start with: from the device, from their works, or none), then straight into the editor.
  */
-export default function EditorHome({ name, projects: initial, loginHref }: { name: string; projects: ProjectSummary[] | null; loginHref: string | null }) {
+export default function EditorHome({ name, projects: initial, loginHref, loadError = null }: { name: string; projects: ProjectSummary[] | null; loginHref: string | null; loadError?: string | null }) {
   const router = useRouter();
   const [projects, setProjects] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -141,7 +141,7 @@ export default function EditorHome({ name, projects: initial, loginHref }: { nam
         <section aria-labelledby="ed-mine" className="space-y-3">
           <h2 id="ed-mine" className="text-sm font-bold">مشاريعي</h2>
           {projects === null ? (
-            <p className="error-box text-sm">قاعدة بيانات حيدرة كت غير جاهزة بعد (ملف 0030).</p>
+            <p className="error-box text-sm">{loadError ?? "قاعدة بيانات حيدرة كت غير جاهزة بعد (ملف 0030)."}</p>
           ) : (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               <li>
