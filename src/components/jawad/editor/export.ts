@@ -427,5 +427,6 @@ export function download(blob: Blob, name: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  // (a long while: the desktop program asks where to save first, and a big file is read from the link only then)
+  setTimeout(() => URL.revokeObjectURL(url), 15 * 60_000);
 }

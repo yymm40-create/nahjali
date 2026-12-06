@@ -27,6 +27,17 @@ export interface LinkFile {
   bytes: number;
 }
 
+/**
+ * Can this place write into a file picked with «حفظ باسم»? Every browser that has the window can; the desktop program
+ * only from 1.2.5 (before that it refused the permission, and its check read the site's address with a trailing «/»).
+ */
+export const desktopWritesPicked = () => {
+  const d = desktop();
+  if (!d) return true;
+  const [a = 0, b = 0, c = 0] = (d.version || "0").split(".").map((n) => parseInt(n, 10) || 0);
+  return a * 1e6 + b * 1e3 + c >= 1_002_005;
+};
+
 /** The program can download a video from a link (an older one cannot: it is told to update). */
 export const desktopLinks = () => typeof desktop()?.fromLink === "function";
 
