@@ -36,6 +36,7 @@ import { smartEditInEditor } from "@/components/jawad/editor/smart-open";
 import { passCovers, unlimitedPass, UNLIMITED } from "@config/jawad/unlimited";
 import { generatorOfFilmModel } from "@/lib/film/studio-models";
 import { dialoguePace, paceWarning } from "@/lib/film/pace";
+import { putSigned } from "@/lib/r2-relay";
 
 interface Generation {
   /** The director's understanding of the client's video notes, as options to choose from. */
@@ -279,7 +280,7 @@ export default function VideosWorkspace({
       const file = isMp3OrWav(original) ? original : await toWav(original);
       const mime = file.type || (file.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg");
       const { upload } = await postJson<{ upload: { path: string; token: string } }>(`/api/film/projects/${projectId}/director`, { action: "upload_voice_url", genId: g.id, mime });
-      const put = await fetch(upload.token, { method: "PUT", headers: { "content-type": mime }, body: file }).catch(() => null);
+      const put = await putSigned(upload.token, file, mime);
       if (!put?.ok) throw new Error("تعذّر رفع الملف؛ تأكد من الإنترنت وجرّب.");
       await postJson(`/api/film/projects/${projectId}/director`, { action: "upload_voice_confirm", genId: g.id, path: upload.path });
       setVoice(await api<VoiceState>(voicesUrl));
@@ -427,7 +428,7 @@ export default function VideosWorkspace({
     try {
       const mime = file.type || (file.name.toLowerCase().endsWith(".mov") ? "video/quicktime" : "video/mp4");
       const { upload } = await postJson<{ upload: { path: string; token: string } }>(`/api/film/projects/${projectId}/director`, { action: "upload_video_url", genId: g.id, mime });
-      const put = await fetch(upload.token, { method: "PUT", headers: { "content-type": mime }, body: file }).catch(() => null);
+      const put = await putSigned(upload.token, file, mime);
       if (!put?.ok) throw new Error("تعذّر رفع الفيديو؛ تأكد من الإنترنت وجرّب.");
       await postJson(`/api/film/projects/${projectId}/director`, { action: "upload_video_confirm", genId: g.id, path: upload.path });
       setNotice(`✅ اعتمدنا فيديوك المعدّل لـ ${g.id}`);

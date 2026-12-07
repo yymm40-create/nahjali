@@ -13,6 +13,7 @@ import { credits } from "@/lib/film/credits";
 import Coined from "@/components/Coined";
 import type { MapChoice, SheetVersion } from "@/lib/film/sheets";
 import { drawnWithTest } from "@/lib/film/style-test-ref";
+import { putSigned } from "@/lib/r2-relay";
 
 export interface CardAsset {
   id: string;
@@ -285,7 +286,7 @@ export function OwnUpload({ projectId, sheetId, busy, send, label }: { projectId
     try {
       if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 20 * 1024 * 1024) throw new Error("صورة JPG أو PNG أو WEBP أقل من ٢٠ ميجا.");
       const { path, token } = await postJson<{ path: string; token: string }>(`/api/film/projects/${projectId}/sheets`, { action: "upload_url", sheetId, mime: file.type });
-      const put = await fetch(token, { method: "PUT", headers: { "content-type": file.type }, body: file }).catch(() => null);
+      const put = await putSigned(token, file, file.type);
       if (!put?.ok) throw new Error("تعذّر رفع الصورة.");
       await send({ action: "upload_confirm", sheetId, path, use: true });
     } catch (e) {

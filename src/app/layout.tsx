@@ -13,6 +13,7 @@ import NativeAppBridge from "@/components/NativeAppBridge";
 import NewVersion from "@/components/NewVersion";
 import TopUpSheet from "@/components/TopUpSheet";
 import AdminAccessPrompt from "@/components/film/AdminAccessPrompt";
+import R2Fallback from "@/components/r2/R2Fallback";
 import { NAHJ_ALI_HIDDEN, OWN_CHROME_HEADER, SITE_URL } from "@config/site";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeSwitcher";
 import "./globals.css";
@@ -58,6 +59,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <TopUpSheet />
         {/* «اسمح للأدمن بالدخول على مشروعك»: a request waiting for this person's answer, on any page */}
         <AdminAccessPrompt />
+        {/* a file R2's domain cannot reach on this network is loaded through the site's own domain */}
+        <R2Fallback />
         <SiteChrome
           top={
             ownChrome ? null : (
