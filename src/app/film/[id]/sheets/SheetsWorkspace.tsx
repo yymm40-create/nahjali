@@ -26,6 +26,7 @@ import StyleBrowser, { StyleThumb, type StyleCardView } from "@/components/style
 const MAX_REFERENCE_UPLOADS = 4; // same as lib/film/sheets.ts (that file is server-only)
 const SHEET_COST = `تقريبًا ${credits(0.4, "image")}`;
 import { useFilmBase } from "../../FilmBase";
+import { putSigned } from "@/lib/r2-relay";
 
 interface Asset {
   id: string;
@@ -538,7 +539,7 @@ function MapChoices({
       for (const file of files.slice(0, room)) {
         if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 20 * 1024 * 1024) throw new Error("صورة JPG أو PNG أو WEBP أقل من ٢٠ ميجا.");
         const { path, token } = await postJson<{ path: string; token: string }>(`/api/film/projects/${projectId}/sheets`, { action: "upload_url", sheetId, mime: file.type });
-        const put = await fetch(token, { method: "PUT", headers: { "content-type": file.type }, body: file }).catch(() => null);
+        const put = await putSigned(token, file, file.type);
         if (!put?.ok) throw new Error("تعذّر رفع الصورة.");
         await postJson(`/api/film/projects/${projectId}/sheets`, { action: "upload_confirm", sheetId, path, mode });
       }

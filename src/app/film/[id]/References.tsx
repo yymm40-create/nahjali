@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { api, postJson } from "@/lib/fetch";
 import { FILM_LIMITS } from "@config/film";
 import { AD_BRAND_ROLES, adBrandRole, type AdBrandRole } from "@config/film-ad";
+import { putSigned } from "@/lib/r2-relay";
 
 interface Ref {
   id: string;
@@ -45,8 +46,8 @@ export default function References({ projectId, initial, ad = false }: { project
           mime: file.type,
           bytes: file.size,
         });
-        const put = await fetch(token, { method: "PUT", headers: { "content-type": file.type }, body: file });
-        if (!put.ok) throw new Error("تعذّر رفع الصورة. جرّب مرة ثانية.");
+        const put = await putSigned(token, file, file.type);
+        if (!put?.ok) throw new Error("تعذّر رفع الصورة. جرّب مرة ثانية.");
         const { id } = await postJson<{ id: string }>(`/api/film/projects/${projectId}/uploads/confirm`, { path, fileName: file.name, ...(ad ? { brand: role } : {}) });
         setAdded((a) => [...a, { id, name: file.name, url: URL.createObjectURL(file), brand: ad ? role : null }]);
       }
