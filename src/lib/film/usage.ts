@@ -141,11 +141,11 @@ export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; cr
     // replies, سجاد) its real usage + 40٪, a GPT Image 2 picture 30٪, a video 40٪, the rest the general margin
     const claude = serviceKind(input.service);
     // «لامحدود»: the payer's running pass, while its fast balance lasts, makes a video or picture free (nothing held; the cost is still logged)
-    const pass = !team && input.unlimited ? await takeUnlimited(payer.id, input.unlimited.generatorId, input.unlimited.settings, `film:${input.idempotencyKey}`, input.unlimited.hold ? "hold" : "free") : { free: false, holdMs: 0 };
+    const pass = !team && input.unlimited ? await takeUnlimited(payer.id, input.unlimited.generatorId, input.unlimited.settings, `film:${input.idempotencyKey}`, input.unlimited.hold ? "hold" : "free", undefined, "film") : { free: false, holdMs: 0 };
     holdMs = pass.holdMs;
     // «الاشتراكات»: a robots plan makes the film's Claude work (the screenwriter, the sheets maker, the director, سجاد) free
     // while today's share lasts (its estimate is counted; a failed job gives it back with «لامحدود»'s uses)
-    const robot = !team && !pass.free && input.service === "anthropic" ? await robotSub(payer.id, currentClaude().key).catch(() => null) : null;
+    const robot = !team && !pass.free && input.service === "anthropic" ? await robotSub(payer.id, currentClaude().key, undefined, "film").catch(() => null) : null;
     if (robot?.mode === "fast") await recordRobotUse(payer.id, robot, input.estimateUsd, `film:${input.idempotencyKey}`);
     if (pass.free || robot?.mode === "fast") {
       /* nothing to hold */

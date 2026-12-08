@@ -666,7 +666,7 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   // «لامحدود» everywhere: the payer's pass for this video model puts the video on its quality, so it is free
   if (!refVideo) {
     const passPayer = await payerOf(project.id, user).catch(() => user);
-    const fit = await passFit(passPayer.id, generatorOfFilmModel(model), { resolution, duration: durationSec, ...(model === "seedance-real-face" ? { version: "2.5" } : {}) }).catch(() => null);
+    const fit = await passFit(passPayer.id, generatorOfFilmModel(model), { resolution, duration: durationSec, ...(model === "seedance-real-face" ? { version: "2.5" } : {}) }, undefined, "film").catch(() => null);
     if (fit?.resolution) resolution = fit.resolution as VideoResolution;
   }
   // a code that allows only some Seedance 2.0 generations (the owner's «الأكواد»): checked before anything is made

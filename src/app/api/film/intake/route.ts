@@ -14,6 +14,6 @@ export const POST = handle(async (req: Request) => {
   // a new film's journey («اختر رحلتك») gives سجاد's reading its mind; else the person's model (the page sends it; none =
   // the default), not a hard-coded Opus. A code's ceiling is applied by robotTurn either way
   const journey = (body as { journey?: unknown }).journey;
-  const result = await robotTurn(user, isFilmJourney(journey) ? journeyModelId(journey, "intake") : body.model, "سجاد يجهّز رحلة العمل", () => understandJourney(user, body), undefined, { memory: "isolated" });
+  const result = await robotTurn(user, isFilmJourney(journey) ? journeyModelId(journey, "intake") : body.model, "سجاد يجهّز رحلة العمل", () => understandJourney(user, body), undefined, { memory: "isolated", scope: "film" });
   return NextResponse.json(result);
 });

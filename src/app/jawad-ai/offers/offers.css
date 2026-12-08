@@ -21,3 +21,17 @@
 
 .of-promise { margin-top: 28px; text-align: center; color: var(--ld-mute); font-size: 14.5px; text-wrap: balance; }
 .of-sec .ld-more { margin-top: 10px; }
+
+/* «باقات صانع الأفلام»: the number of videos is the big line of each card; the main plan is ringed; the terms under them */
+.of-film { padding: 8px 0 24px; }
+.of-film-h { margin: 10px 0 18px; font-size: clamp(22px, 5vw, 32px); font-weight: 800; line-height: 1.35; text-wrap: balance; }
+.of-card-main { border-color: #a78bfa; box-shadow: 0 18px 40px -18px rgba(167, 139, 250, 0.7); }
+.of-badge { justify-self: start; padding: 4px 10px; border-radius: 999px; background: #a78bfa; color: #160b2e; font-size: 12px; font-weight: 800; }
+.of-card h3 { font-size: 19px; font-weight: 800; }
+.of-big { font-size: 22px; font-weight: 700; }
+.of-big b { font-size: 40px; font-weight: 900; letter-spacing: -0.02em; }
+.of-sub { color: var(--ld-mute); font-size: 14px; }
+.of-prices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.of-prices a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px; padding: 8px; font-size: 14px; }
+.of-terms { margin-top: 18px; padding: 16px 18px; border-radius: 18px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--ld-line); color: #d8cff5; font-size: 13.5px; line-height: 1.8; }
+.of-terms ul { list-style: disc; padding-inline-start: 18px; }

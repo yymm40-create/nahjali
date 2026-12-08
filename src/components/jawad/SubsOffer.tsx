@@ -9,7 +9,7 @@ import SubsClock from "./SubsClock";
 import { PERIOD_LABEL, SUBSCRIPTIONS, SUB_GROUPS, SUB_OFFER, SUB_PLANS, subOfferEnd, subOfferOn, subPrice, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
 
 /** the groups the block shows (the carousel plan only works in one section, so it stays on the plans page) */
-const SHOWN: SubPlan["group"][] = ["images", "video", "all", "robots"];
+const SHOWN: SubPlan["group"][] = ["images", "video", "all", "robots", "film"];
 
 /** the cheapest plan of each shown group */
 function cheapestPerGroup() {

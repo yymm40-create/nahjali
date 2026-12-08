@@ -35,7 +35,7 @@ export const POST = handle(async (req: Request, { params }: { params: Promise<{ 
     const plan = await makeAd(project, {});
     return NextResponse.json({ ad: plan, coins: 0 });
   }
-  const read = await robotTurn(user, body.model, "سجاد يقرا الإعلان المرجعي", () => imitateReference(user.id, story, body.youtube), undefined, { memory: "isolated" });
+  const read = await robotTurn(user, body.model, "سجاد يقرا الإعلان المرجعي", () => imitateReference(user.id, story, body.youtube), undefined, { memory: "isolated", scope: "film" });
   const reference = link ? `رابط يوتيوب: ${link.url}` : `فيديو من جهازه: «${upload?.video?.name ?? ""}»`;
   const sheetId = link ? body.youtube?.sheetId : upload?.video?.sheetId;
   const plan = await makeAd(project, { imitate: read.imitate, reference, frames: { userId: user.id, sheetId } });
