@@ -25,7 +25,7 @@ import { after } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { shortBalance, UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dictionOf, ELEVEN_PRICE, generatorById, GPT_IMAGE_26_ID, gifFrameMs, gifFrames, gptImage26Format, gptImage26Model, KLING4_EDIT_ID, KLING4_FLASH_EDIT_ID, KLING4_FLASH_ID, KLING4_ID, OMNI12_EDIT_ID, OMNI12_ID, SEEDREAM_SIZES, JAWAD_VOICE_PRICE, MUSIC_REF_MS, MUSIC_REF_USE } from "@config/jawad/generators";
+import { dictionOf, ELEVEN_PRICE, generatorById, GPT_IMAGE_26_ID, gifFrameMs, gifFrames, gptImage26Format, gptImage26Model, HAPPY_WAN_EDIT_ID, HAPPY_WAN_ID, KLING4_EDIT_ID, KLING4_FLASH_EDIT_ID, KLING4_FLASH_ID, KLING4_ID, OMNI12_EDIT_ID, OMNI12_ID, SEEDREAM_SIZES, JAWAD_VOICE_PRICE, MUSIC_REF_MS, MUSIC_REF_USE } from "@config/jawad/generators";
 import { MAX_ACTIVE_JOBS } from "@config/jawad/brand";
 import type { GeneratorDef, RefRole, RefStyle, Settings } from "@config/jawad/types";
 import { evaluate, priceVersion } from "../engine";
@@ -40,6 +40,7 @@ import { arkCancelTask, arkCreateTask, arkGetTask, arkImage, arkListTasks, type 
 import { realFaceCancel, realFaceSubmit, realFaceTask } from "./providers/realface";
 import { omni12EditRequest, omni12Request, omniRequest } from "./gemini-omni";
 import { wanRequest } from "./wan";
+import { happyWanEditRequest, happyWanRequest } from "./happy-wan";
 import { kling4EditRequest, kling4Request } from "./kling4";
 import { falImages, falSubmit, falTask } from "./providers/fal";
 import { runImageTool } from "./image-tools";
@@ -767,7 +768,7 @@ async function submitFalVideo(job: JobRow, def: GeneratorDef, refs: UploadRow[])
 }
 
 /** The generators on fal's queue whose requests are built by their own pure function (the endpoint follows the mode). */
-const FAL_REQUESTS: Record<string, typeof wanRequest> = { "wan-3-0": wanRequest, "gemini-omni": (o) => omniRequest(o), [OMNI12_ID]: omni12Request, [OMNI12_EDIT_ID]: omni12EditRequest, [KLING4_ID]: kling4Request, [KLING4_EDIT_ID]: kling4EditRequest, [KLING4_FLASH_ID]: kling4Request, [KLING4_FLASH_EDIT_ID]: kling4EditRequest };
+const FAL_REQUESTS: Record<string, typeof wanRequest> = { "wan-3-0": wanRequest, "gemini-omni": (o) => omniRequest(o), [OMNI12_ID]: omni12Request, [OMNI12_EDIT_ID]: omni12EditRequest, [KLING4_ID]: kling4Request, [KLING4_EDIT_ID]: kling4EditRequest, [KLING4_FLASH_ID]: kling4Request, [KLING4_FLASH_EDIT_ID]: kling4EditRequest, [HAPPY_WAN_ID]: happyWanRequest, [HAPPY_WAN_EDIT_ID]: happyWanEditRequest };
 
 /**
  * Wan 3.0 and Gemini Omni on fal's queue: text, a first frame (and a last), or references (Wan: pictures, videos and

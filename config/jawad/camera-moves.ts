@@ -53,7 +53,7 @@ export const cameraMoveById = (id: string) => CAMERA_MOVES.find((m) => m.id === 
 export function cameraFamily(generatorId: string): CameraFamily {
   if (generatorId.includes("seedance")) return "seedance";
   if (generatorId.startsWith("kling")) return "kling";
-  if (generatorId.startsWith("wan")) return "wan";
+  if (generatorId.startsWith("wan") || generatorId.startsWith("happy-wan")) return "wan";
   if (generatorId.startsWith("gemini-omni")) return "omni";
   return "other";
 }
