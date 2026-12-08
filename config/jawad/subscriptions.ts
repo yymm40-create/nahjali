@@ -47,10 +47,15 @@ export interface SubPlan {
   /** pictures a day (fast), and as many again slow, on these generators; `sheets`: the film maker's big 2K sheet is
    * covered too and takes two pictures of the share (it costs about two standard ones) */
   images?: { daily: number; generators: string[]; sheets?: boolean };
-  /** seconds of video a day (fast) on `fast`, and as many again slow on `slow` (the cheaper ones) */
-  video?: { daily: number; fast: string[]; slow: string[] };
+  /** seconds of video a day (fast) on `fast`, and as many again slow on `slow` (the cheaper ones); `maxSec`: the longest
+   * one video may be (default SUBSCRIPTIONS.video.maxSec) */
+  video?: { daily: number; fast: string[]; slow: string[]; maxSec?: number };
   /** Claude's robots: a day's share of real usage (USD, shown as «about N replies» of `per`), on these minds */
   robots?: { replies: number; per: ClaudeModelKey; models: ClaudeModelKey[] };
+  /** the share is ONE share for the whole time it runs (not a new one every day), with no free slow lane after it */
+  once?: boolean;
+  /** never sold or shown with the plans: it is given (a code) */
+  hidden?: boolean;
 }
 
 /** The plan groups in the order the page and the home's offer block show them. */
@@ -120,7 +125,36 @@ export function subPrice(plan: SubPlan, period: SubPeriod, now = Date.now()): { 
 export const subOfferPaidOk = (plan: SubPlan, period: SubPeriod, amount: number, paidAt: number) =>
   amount === Math.round((plan.price[period] * 100 * (100 - SUB_OFFER.percent)) / 100) && paidAt >= subOfferStart() && paidAt <= subOfferEnd() + SUB_OFFER.graceMs;
 
-export const subPlan = (key: string) => SUB_PLANS.find((p) => p.key === key) ?? null;
+// ───────── «تجربة صانع الأفلام» by a code (the owner, 8 December 2026: «ali14») ─────────
+// One full free attempt in the film maker: the writing with «الرشيق» (a dearer mind is served by «الرشيق» while it runs),
+// the sheets' pictures, and 30 seconds of Wan 3.0 video at 480p the person may split as they like — for one week from the
+// moment the code is entered, once per account. Past the share everything is paid from the wallet as usual.
+export const FILM_TRIAL_PLAN: SubPlan = {
+  key: "film-trial",
+  name: "تجربة صانع الأفلام",
+  group: "film",
+  only: "film",
+  hidden: true,
+  once: true,
+  notice: FILM_NOTICE,
+  line: "محاولة كاملة مجانية: الكتابة مع «الرشيق» + صور الشيتات + ٣٠ ثانية فيديو Wan 3.0 (480p) توزعها مثل ما تبي، لمدة أسبوع",
+  price: { week: 0, month: 0 },
+  images: { daily: 24, generators: IMAGES, sheets: true },
+  video: { daily: 30, fast: [WAN], slow: [], maxSec: 30 },
+  robots: { replies: 40, per: "sonnet", models: ["sonnet", "haiku"] },
+};
+/** The codes that give it (lower case), and how long it runs from the moment it is entered. */
+export const FILM_TRIAL_CODES: Record<string, { days: number }> = { ali14: { days: 7 } };
+export const filmTrialCode = (v: unknown) => {
+  const code = String(v ?? "").trim().toLowerCase();
+  return FILM_TRIAL_CODES[code] ? { code, ...FILM_TRIAL_CODES[code] } : null;
+};
+/** While the trial runs, the film maker's minds are served under this ceiling. */
+export const FILM_TRIAL_MIND: ClaudeModelKey = "sonnet";
+
+/** Every plan the site knows: the ones on sale, and the ones only given. */
+const ALL_PLANS: SubPlan[] = [...SUB_PLANS, FILM_TRIAL_PLAN];
+export const subPlan = (key: string) => ALL_PLANS.find((p) => p.key === key) ?? null;
 export const isSubPeriod = (v: unknown): v is SubPeriod => v === "week" || v === "month";
 
 /** A robots plan's day, in USD of real usage: its replies × one typical reply of the mind it is counted in. */
@@ -150,7 +184,7 @@ export function subPass(key: string): UnlimitedPass | null {
     return { key, kind: "image", generatorId, name: p.name, match: { quality: [...SUBSCRIPTIONS.image.quality], resolution }, price24: 0, line: p.line, sample: {}, sub: true };
   }
   if (p.video && (p.video.fast.includes(generatorId) || p.video.slow.includes(generatorId))) {
-    return { key, kind: "video", generatorId, name: p.name, quality: "480p", match: { resolution: [...SUBSCRIPTIONS.video.resolution] }, price24: 0, line: p.line, sample: {}, maxSec: SUBSCRIPTIONS.video.maxSec, sub: true };
+    return { key, kind: "video", generatorId, name: p.name, quality: "480p", match: { resolution: [...SUBSCRIPTIONS.video.resolution] }, price24: 0, line: p.line, sample: {}, maxSec: p.video.maxSec ?? SUBSCRIPTIONS.video.maxSec, sub: true };
   }
   return null;
 }

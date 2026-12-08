@@ -7,6 +7,9 @@ import { claudeFor } from "@/lib/access-perks";
 import { perksOf } from "@/lib/access";
 import { isFilmJourney, type FilmJourney } from "@config/film-journey";
 import { withClaude, withFilmJourney } from "./claude-model";
+import { filmTrialRunning } from "@/lib/jawad/server/subscriptions";
+import { FILM_TRIAL_MIND } from "@config/jawad/subscriptions";
+import { capClaudeModel, type ClaudeModelKey } from "@config/claude-models";
 
 const db = () => createAdminClient();
 export const JOURNEY_STAGE = "journey";
@@ -33,8 +36,17 @@ export async function setProjectJourney(projectId: string, journey: FilmJourney)
  * Runs a project's Claude work with its journey's minds (each under the ceiling a code sets on this person); a project
  * without a journey answers with the person's own pick, as it always did.
  */
-export async function withProjectClaude<T>(project: { id: string }, email: string | null | undefined, picked: unknown, fn: () => Promise<T>): Promise<T> {
+export async function withProjectClaude<T>(project: { id: string; user_id?: string | null }, email: string | null | undefined, picked: unknown, fn: () => Promise<T>): Promise<T> {
   const journey = await projectJourney(project.id);
-  if (!journey) return withClaude(await claudeFor(email, picked), fn);
-  return withFilmJourney(journey, (await perksOf(email)).claudeModel, fn);
+  // «تجربة صانع الأفلام» (a code): while it runs the film is written with «الرشيق» (a dearer mind is served by it)
+  const trial = project.user_id ? await filmTrialRunning(project.user_id).catch(() => false) : false;
+  if (!journey) return withClaude(trial ? capClaudeModel(await claudeFor(email, picked), FILM_TRIAL_MIND) : await claudeFor(email, picked), fn);
+  const cap = (await perksOf(email)).claudeModel;
+  return withFilmJourney(journey, trial ? lowerCap(cap, FILM_TRIAL_MIND) : cap, fn);
+}
+
+/** The stricter of two ceilings on the mind. */
+function lowerCap(a: ClaudeModelKey | null, b: ClaudeModelKey): ClaudeModelKey {
+  const order: ClaudeModelKey[] = ["haiku", "sonnet", "opus", "fable"];
+  return a && order.indexOf(a) < order.indexOf(b) ? a : b;
 }
