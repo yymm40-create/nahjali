@@ -6,6 +6,7 @@ import { waLink } from "@config/course";
 import { CREDITS } from "@config/credits";
 import { OFFERS } from "@config/jawad/offers";
 import OfferButtons from "./OfferButtons";
+import FilmPlans from "./FilmPlans";
 import { TwoOffers } from "@/components/jawad/SubsOffer";
 import { subNow } from "@config/jawad/subscriptions";
 import "@/components/jawad/landing.css";
@@ -14,7 +15,7 @@ import "./offers.css";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "العروض · مب عرض واحد عرضين!!",
-  description: "الاشتراك الأسبوعي والشهري: حصتك كل يوم، وخصم ١٥٪ لمدة ٣ أيام بس. وثلاث نتائج جاهزة بالريال من الجواد الذكي، بدون اشتراك: إعلان متجرك بوجهك وصوتك، لعبة لطفلك باسمه، وحزمة الاختبار النهائي — تطلبها على واتساب ويرد عليك إنسان.",
+  description: "الاشتراك الأسبوعي والشهري: حصتك كل يوم، وباقات صانع الأفلام: حتى ١٢ فيديو يوميًا مع السيناريو والشيتات. وثلاث نتائج جاهزة بالريال من الجواد الذكي، بدون اشتراك: إعلان متجرك بوجهك وصوتك، لعبة لطفلك باسمه، وحزمة الاختبار النهائي — تطلبها على واتساب ويرد عليك إنسان.",
 };
 
 /** «عروض الإطلاق»: three finished results at a riyal price, in the front page's colours, open to everyone (no sign-in). */
@@ -26,6 +27,8 @@ export default async function OffersPage() {
     <div className="ld of" dir="rtl">
       {/* the weekly and monthly plans first: «مب عرض واحد عرضين!!» while the 3-day offer is on, the usual prices after it */}
       <TwoOffers now={now} />
+      {/* «باقات صانع الأفلام» (the owner, 8 December 2026): the number of videos first, with their terms */}
+      <FilmPlans now={now} />
       <header className="ld-hero of-hero">
         <div className="ld-in">
           <span className="ld-eyebrow"><i aria-hidden />عروض الإطلاق · أول ٣٠ عميل</span>

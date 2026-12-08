@@ -2,7 +2,7 @@
 // at midnight Riyadh time, then a free slow lane — and never a loss on someone who uses the whole share every day.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { GPT2, GPT26, nextDayAt, PERIOD_DAYS, robotDailyUsd, S20, S25, secondsText, SUB_PLANS, subDay, subPass, subPassKeys, subPlan, WAN, type SubPeriod } from "@config/jawad/subscriptions";
+import { filmPlanGives, GPT2, GPT26, nextDayAt, PERIOD_DAYS, robotDailyUsd, S20, S25, secondsText, SUB_PLANS, subDay, subPass, subPassKeys, subPlan, subUnits, WAN, type SubPeriod } from "@config/jawad/subscriptions";
 import { passCovers, unlimitedPass } from "@config/jawad/unlimited";
 import { generatorById } from "@config/jawad/generators";
 import { evaluate, priceTable } from "@/lib/jawad/engine";
@@ -16,13 +16,47 @@ describe("the carousel plan works only in the content maker", () => {
     const c = subPlan("carousel")!;
     expect(c.only).toBe("content");
     expect(c.notice).toContain("صانع المحتوى");
-    expect(SUB_PLANS.filter((p) => p.only).map((p) => p.key)).toEqual(["carousel"]);
+    expect(SUB_PLANS.filter((p) => p.only === "content").map((p) => p.key)).toEqual(["carousel"]);
   });
   it("the server asks for the scope before it covers a use", () => {
     const src = read("src/lib/jawad/server/subscriptions.ts");
     expect(src).toContain("inScope(s.plan, scope)");
     expect(read("src/lib/jawad/server/jobs.ts")).toContain("server.via");
     expect(read("src/app/api/content/chat/route.ts")).toContain('scope: "content"');
+  });
+});
+
+describe("«باقات صانع الأفلام» work only in the film maker", () => {
+  const film = SUB_PLANS.filter((p) => p.group === "film");
+  it("three plans, each limited to «صانع الأفلام» with a clear notice", () => {
+    expect(film.map((p) => p.key)).toEqual(["film-start", "film-director", "film-studio"]);
+    for (const p of film) {
+      expect(p.only).toBe("film");
+      expect(p.notice).toContain("صانع الأفلام");
+    }
+    expect(film.filter((p) => p.basic).map((p) => p.key)).toEqual(["film-director"]);
+  });
+  it("the number of videos leads (10 seconds each, the share and the slow lane together)", () => {
+    const t = Object.fromEntries(film.map((p) => { const f = filmPlanGives(p); return [p.key, [f.videosDay, f.videosWeek, f.videosMonth, f.picturesDay]]; }));
+    expect(t).toEqual({ "film-start": [6, 42, 180, 20], "film-director": [12, 84, 360, 30], "film-studio": [12, 84, 360, 60] });
+    for (const p of film) expect(p.line).toContain(`حتى ${filmPlanGives(p).videosDay}`.replace(/\d+/g, (d) => d.replace(/\d/g, (x) => "٠١٢٣٤٥٦٧٨٩"[+x])));
+  });
+  it("the film's 2K sheet is covered and takes two pictures; a general plan still covers standard size only", () => {
+    const p = subPass(`sub:film-director:${GPT2}`)!;
+    expect(passCovers(p, GPT2, { quality: "medium", resolution: "hi" })).toBe(true);
+    expect(subUnits(subPlan("film-director")!, "image", { resolution: "hi", count: 1 })).toBe(2);
+    expect(subUnits(subPlan("film-director")!, "image", { resolution: "std", count: 1 })).toBe(1);
+    expect(subUnits(subPlan("img")!, "image", { resolution: "hi", count: 1 })).toBe(1);
+    expect(passCovers(subPass(`sub:img:${GPT2}`)!, GPT2, { quality: "medium", resolution: "hi" })).toBe(false);
+  });
+  it("the film maker asks with its scope, and the offers page shows the plans with their terms", () => {
+    expect(read("src/lib/film/usage.ts")).toContain('"hold" : "free", undefined, "film")');
+    expect(read("src/lib/film/director.ts")).toContain('undefined, "film").catch(() => null)');
+    expect(read("src/lib/jawad/server/unlimited.ts")).toContain("unlimitedTicket(userId, generatorId, settings, now, scope)");
+    expect(read("src/app/api/film/intake/route.ts")).toContain('scope: "film"');
+    expect(read("src/app/jawad-ai/offers/page.tsx")).toContain("<FilmPlans now={now} />");
+    expect(read("src/app/jawad-ai/offers/FilmPlans.tsx")).toContain("FILM_TERMS.map");
+    expect(read("src/app/jawad-ai/subscriptions/PlanPicker.tsx")).toContain("FILM_TERMS.map");
   });
 });
 
@@ -42,6 +76,9 @@ describe("the plans, as the owner approved them", () => {
       "bot-pro-sonnet": [99, 389, 0, 0, 50],
       "bot-pro-opus": [199, 779, 0, 0, 50],
       carousel: [59, 219, 10, 0, 20],
+      "film-start": [95, 399, 10, 30, 20],
+      "film-director": [219, 899, 15, 60, 20],
+      "film-studio": [379, 1549, 30, 60, 40],
     });
     // the basic ones of pictures and robots are the smaller plans
     expect(SUB_PLANS.filter((p) => p.basic).map((p) => p.key)).toEqual(expect.arrayContaining(["img", "bot-sonnet", "bot-opus"]));
@@ -134,7 +171,7 @@ describe("wired wherever a generation or a reply is made", () => {
   it("the robots: every chat, حيدرة كت's حيدرا ماكس and the film maker's Claude work", () => {
     expect(read("src/lib/claude-run.ts")).toContain("robotSub(user.id, model.key, undefined, options.scope)");
     expect(read("src/lib/editor/pricing.ts")).toContain("robotSub(who.id, model.key)");
-    expect(read("src/lib/film/usage.ts")).toContain('input.service === "anthropic" ? await robotSub(payer.id, currentClaude().key)');
+    expect(read("src/lib/film/usage.ts")).toContain('input.service === "anthropic" ? await robotSub(payer.id, currentClaude().key, undefined, "film")');
   });
 
   it("buying, the bar, the page, the dashboard and «مجاني» on the buttons", () => {

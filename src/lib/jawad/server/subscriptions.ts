@@ -10,8 +10,8 @@ import { moyasarEnabled, type Payment } from "@/lib/credits/moyasar";
 import { checkoutUrl, formEnabled, formPaymentPaid } from "@/lib/credits/checkout";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addUnlimitedExtra, readUnlimitedExtras } from "./unlimited";
-import { fastUnits, holdFor, passCovers, type UnlimitedPass } from "@config/jawad/unlimited";
-import { isSubPeriod, nextDayAt, subOfferEnd, subOfferOn, subOfferPaidOk, subPrice, SUB_OFFER, PERIOD_DAYS, PERIOD_LABEL, robotDailyUsd, SUBSCRIPTIONS, subDay, subPass, subPlan, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
+import { holdFor, passCovers, type UnlimitedPass } from "@config/jawad/unlimited";
+import { isSubPeriod, nextDayAt, subOfferEnd, subOfferOn, subOfferPaidOk, subPrice, SUB_OFFER, PERIOD_DAYS, PERIOD_LABEL, robotDailyUsd, SUBSCRIPTIONS, subDay, subPass, subPlan, subUnits, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
 import type { ClaudeModelKey } from "@config/claude-models";
 
 const db = () => createAdminClient();
@@ -118,13 +118,13 @@ export async function subTicket(userId: string, generatorId: string, settings: R
   if (!fits.length) return null;
   const withUses = await Promise.all(fits.map(async (f) => ({ ...f, uses: await usesToday(userId, f.b, day) })));
   for (const f of withUses) {
-    const units = fastUnits(f.l.lane, settings);
+    const units = subUnits(f.plan, f.l.lane, settings);
     if (f.l.fast && sum(f.uses, f.l.lane, true) + units <= dailyOf(f.plan, f.l.lane)) {
       return { inputs: { pass: f.pass.key, paid: paidOf(f.b), fast: true, units, cycle: day, lane: f.l.lane }, pass: f.pass, holdMs: 0 };
     }
   }
   for (const f of withUses) {
-    const units = fastUnits(f.l.lane, settings);
+    const units = subUnits(f.plan, f.l.lane, settings);
     if (f.l.slow && sum(f.uses, f.l.lane, false) + units <= dailyOf(f.plan, f.l.lane)) {
       const holdMs = holdFor(f.l.lane, count(f.uses, f.l.lane, false));
       return { inputs: { pass: f.pass.key, paid: paidOf(f.b), fast: false, units, cycle: day, holdUntil: new Date(now + holdMs).toISOString(), lane: f.l.lane }, pass: f.pass, holdMs };

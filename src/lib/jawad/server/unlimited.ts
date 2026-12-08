@@ -159,9 +159,9 @@ async function jobsOf(userId: string, b: Bought): Promise<PassJob[]> {
  * goes at once; after it, `slow: "hold"` (the film maker's videos) gives the wait it must take before it is sent, and `slow: "free"`
  * (cheap pictures that cannot wait) lets it go at once. { free: false } = no pass covers it (paid as usual).
  */
-export async function takeUnlimited(userId: string, generatorId: string, settings: Record<string, unknown>, ref: string, slow: "hold" | "free" = "free", now = Date.now()): Promise<{ free: boolean; holdMs: number }> {
+export async function takeUnlimited(userId: string, generatorId: string, settings: Record<string, unknown>, ref: string, slow: "hold" | "free" = "free", now = Date.now(), scope?: string): Promise<{ free: boolean; holdMs: number }> {
   try {
-    const t = await unlimitedTicket(userId, generatorId, settings, now);
+    const t = await unlimitedTicket(userId, generatorId, settings, now, scope);
     if (!t) return { free: false, holdMs: 0 };
     const [bought, extras] = await Promise.all([readBought(userId), readExtras(userId)]);
     if (extras.some((x) => x.ref === ref)) return { free: true, holdMs: 0 };

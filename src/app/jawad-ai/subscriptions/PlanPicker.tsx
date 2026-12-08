@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import Riyal from "@/components/Riyal";
-import { PERIOD_DAYS, PERIOD_LABEL, SUBSCRIPTIONS, SUB_GROUPS, secondsText, subPrice, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
+import { FILM_TERMS, PERIOD_DAYS, PERIOD_LABEL, SUBSCRIPTIONS, SUB_GROUPS, filmPlanGives, secondsText, subPrice, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
 import type { SubToday } from "@/lib/jawad/server/subscriptions";
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ar", { timeZone: "Asia/Riyadh", day: "numeric", month: "long" });
@@ -13,6 +13,15 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ar", { timeZo
 /** What a plan gives a day, and in the whole period (video past 100 seconds in minutes). */
 function gives(p: SubPlan, period: SubPeriod): { day: string[]; all: string[]; slow: string[] } {
   const n = PERIOD_DAYS[period];
+  // «باقات صانع الأفلام»: the number of videos first, the share and the free slow lane together
+  if (p.group === "film") {
+    const f = filmPlanGives(p);
+    return {
+      day: [`حتى ${f.videosDay} فيديو (${secondsText(f.secondsDay)})`, `${f.picturesDay} صورة`, `حوالي ${f.replies} رد`],
+      all: [`${f.videosDay * n} فيديو`, `${f.picturesDay * n} صورة`, `حوالي ${f.replies * n} رد`],
+      slow: [`نصها فوري (${f.videosFast} فيديو و${f.picturesDay / 2} صورة)، والنص الثاني مجاني بانتظار بسيط`],
+    };
+  }
   const day: string[] = [];
   const all: string[] = [];
   const slow: string[] = [];
@@ -119,7 +128,7 @@ export default function PlanPicker({ plans, mine, login, initialPeriod = "month"
                     <p className="text-sm opacity-80">
                       المجموع في {period === "week" ? "الأسبوع" : "الشهر"}: {x.all.join(" + ")}
                     </p>
-                    <p className="text-xs opacity-70">بعد حصة اليوم تكمل مجانًا بانتظار: {x.slow.join(" + ")}</p>
+                    <p className="text-xs opacity-70">{p.group === "film" ? x.slow.join(" + ") : `بعد حصة اليوم تكمل مجانًا بانتظار: ${x.slow.join(" + ")}`}</p>
                     <div className="mt-auto flex items-center justify-between gap-2 pt-2">
                       <Riyal halalas={subPrice(p, period, now).halalas} was={subPrice(p, period, now).was} size={18} className="text-lg font-extrabold" />
                       <button type="button" className="rounded-full bg-[var(--u-accent)] px-4 py-2 text-sm font-bold text-white disabled:opacity-60" disabled={!!busy} onClick={() => buy(p.key, period)}>
@@ -139,10 +148,14 @@ export default function PlanPicker({ plans, mine, login, initialPeriod = "month"
         <p>• الحصة يومية: تتجدد كل يوم الساعة ١٢ بالليل بتوقيت الرياض، واللي ما ينستخدم ما يترحّل.</p>
         <p>• الاشتراك يشمل الصور بجودة متوسطة ومقاس عادي، والفيديو 480p لين ١٠ ثواني للمقطع. غير كذا بالسعر العادي من رصيدك.</p>
         <p>• «باقة الكاروسيل» تشتغل في صانع المحتوى بس.</p>
-        <p>• يشتغل في كل الأقسام (غير باقة الكاروسيل): الاستوديو، صانع المحتوى، صانع الأفلام، الطالب الذكي، حيدرة كت، وكل روبوت يطلب صور أو فيديو. والزر يكتب لك «مجاني».</p>
+        <p>• يشتغل في كل الأقسام (غير باقة الكاروسيل وباقات صانع الأفلام): الاستوديو، صانع المحتوى، صانع الأفلام، الطالب الذكي، حيدرة كت، وكل روبوت يطلب صور أو فيديو. والزر يكتب لك «مجاني».</p>
         <p>• في الروبوتات: الرد الطويل ياخذ من الحصة أكثر من القصير. خيار «الأصيل» يشمل الرشيق (نص رد) والعبقري (حوالي ضعفين ونص). خيار «الرشيق» للرشيق بس.</p>
         <p>• التوليد اللي يفشل ما ينحسب. والتجديد يدوي: ننبهك قبل النهاية بيومين.</p>
         <p>• ما فيه استرجاع بعد الشراء.</p>
+        <b className="block pt-2 text-sm">شروط باقات صانع الأفلام</b>
+        {FILM_TERMS.map((t) => (
+          <p key={t}>• {t}</p>
+        ))}
       </section>
     </div>
   );

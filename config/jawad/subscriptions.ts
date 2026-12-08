@@ -34,17 +34,19 @@ export const S25 = "byteplus-seedance-2-5";
 export interface SubPlan {
   key: string;
   name: string;
-  group: "images" | "video" | "all" | "robots" | "carousel";
-  /** the plan works ONLY in this part of the site (the owner: the carousel plan works only in «صانع المحتوى») */
-  only?: "content";
+  group: "images" | "video" | "all" | "robots" | "carousel" | "film";
+  /** the plan works ONLY in this part of the site (the owner: the carousel plan works only in «صانع المحتوى», the film plans
+   * only in «صانع الأفلام») */
+  only?: "content" | "film";
   /** a clear notice shown on the plan's card */
   notice?: string;
   /** shown first and larger in its group */
   basic?: boolean;
   line: string;
   price: Record<SubPeriod, number>;
-  /** pictures a day (fast), and as many again slow, on these generators */
-  images?: { daily: number; generators: string[] };
+  /** pictures a day (fast), and as many again slow, on these generators; `sheets`: the film maker's big 2K sheet is
+   * covered too and takes two pictures of the share (it costs about two standard ones) */
+  images?: { daily: number; generators: string[]; sheets?: boolean };
   /** seconds of video a day (fast) on `fast`, and as many again slow on `slow` (the cheaper ones) */
   video?: { daily: number; fast: string[]; slow: string[] };
   /** Claude's robots: a day's share of real usage (USD, shown as «about N replies» of `per`), on these minds */
@@ -58,9 +60,11 @@ export const SUB_GROUPS: { key: SubPlan["group"]; title: string; icon: string }[
   { key: "all", title: "الشامل", icon: "✨" },
   { key: "robots", title: "الروبوتات", icon: "🤖" },
   { key: "carousel", title: "باقة الكاروسيل", icon: "🎠" },
+  { key: "film", title: "باقات صانع الأفلام", icon: "🎬" },
 ];
 
 const IMAGES = [GPT2, GPT26];
+const FILM_NOTICE = "⚠️ هذي الباقة تشتغل في «صانع الأفلام» بس، وما تغطي أي قسم ثاني.";
 
 /** The owner's plans (29 November 2026). */
 export const SUB_PLANS: SubPlan[] = [
@@ -77,6 +81,13 @@ export const SUB_PLANS: SubPlan[] = [
   { key: "bot-pro-opus", name: "الروبوتات برو · الأصيل", group: "robots", line: "حوالي ٥٠ رد مع «الأصيل» يوميًا", price: { week: 199, month: 779 }, robots: { replies: 50, per: "opus", models: ["opus", "sonnet", "fable"] } },
 
   { key: "carousel", name: "باقة الكاروسيل", group: "carousel", basic: true, only: "content", notice: "⚠️ هذي الباقة تشتغل في «صانع المحتوى» بس، وما تغطي أي قسم ثاني.", line: "١٠ صور GPT Image + حوالي ٢٠ رد مع «الرشيق» يوميًا، لكاروسيلاتك في صانع المحتوى", price: { week: 59, month: 219 }, images: { daily: 10, generators: IMAGES }, robots: { replies: 20, per: "sonnet", models: ["sonnet"] } },
+
+  // «باقات صانع الأفلام» (the owner, 8 December 2026): everything a film needs in one plan — the robots' work (the
+  // screenwriter, the sheet maker, the director), the pictures (the 2K sheet takes two) and the videos — ONLY in «صانع الأفلام».
+  // The line leads with the number of videos (10 seconds each, the share and the slow lane together) so it never reads as little.
+  { key: "film-start", name: "صانع الأفلام · المبتدئ", group: "film", only: "film", notice: FILM_NOTICE, line: "حتى ٦ فيديو يوميًا (٤٢ بالأسبوع · ١٨٠ بالشهر) + ٢٠ صورة + حوالي ٢٠ رد مع «الرشيق»، لأفلامك في صانع الأفلام", price: { week: 95, month: 399 }, images: { daily: 10, generators: IMAGES, sheets: true }, video: { daily: 30, fast: [WAN], slow: [WAN] }, robots: { replies: 20, per: "sonnet", models: ["sonnet"] } },
+  { key: "film-director", name: "صانع الأفلام · المخرج", group: "film", basic: true, only: "film", notice: FILM_NOTICE, line: "حتى ١٢ فيديو يوميًا (٨٤ بالأسبوع · ٣٦٠ بالشهر) + ٣٠ صورة + حوالي ٢٠ رد مع «الأصيل»، لأفلامك في صانع الأفلام", price: { week: 219, month: 899 }, images: { daily: 15, generators: IMAGES, sheets: true }, video: { daily: 60, fast: [S20, WAN], slow: [WAN] }, robots: { replies: 20, per: "opus", models: ["opus", "sonnet", "fable"] } },
+  { key: "film-studio", name: "صانع الأفلام · الاستوديو", group: "film", only: "film", notice: FILM_NOTICE, line: "حتى ١٢ فيديو يوميًا (٨٤ بالأسبوع · ٣٦٠ بالشهر) + ٦٠ صورة + حوالي ٤٠ رد مع «الأصيل»، لأفلامك في صانع الأفلام", price: { week: 379, month: 1549 }, images: { daily: 30, generators: IMAGES, sheets: true }, video: { daily: 60, fast: [S25, S20, WAN], slow: [S20, WAN] }, robots: { replies: 40, per: "opus", models: ["opus", "sonnet", "fable"] } },
 ];
 
 // ───────── «مب عرض واحد عرضين!!» (the owner, 2 December 2026): 15% off every weekly and monthly plan for 3 days ─────────
@@ -135,7 +146,8 @@ export function subPass(key: string): UnlimitedPass | null {
   const p = subPlan(planKey);
   if (!p) return null;
   if (p.images?.generators.includes(generatorId)) {
-    return { key, kind: "image", generatorId, name: p.name, match: { quality: [...SUBSCRIPTIONS.image.quality], resolution: [...SUBSCRIPTIONS.image.resolution] }, price24: 0, line: p.line, sample: {}, sub: true };
+    const resolution: string[] = [...SUBSCRIPTIONS.image.resolution, ...(p.images.sheets ? ["hi"] : [])];
+    return { key, kind: "image", generatorId, name: p.name, match: { quality: [...SUBSCRIPTIONS.image.quality], resolution }, price24: 0, line: p.line, sample: {}, sub: true };
   }
   if (p.video && (p.video.fast.includes(generatorId) || p.video.slow.includes(generatorId))) {
     return { key, kind: "video", generatorId, name: p.name, quality: "480p", match: { resolution: [...SUBSCRIPTIONS.video.resolution] }, price24: 0, line: p.line, sample: {}, maxSec: SUBSCRIPTIONS.video.maxSec, sub: true };
@@ -145,3 +157,47 @@ export function subPass(key: string): UnlimitedPass | null {
 
 /** The generators a plan covers (fast or slow), as pass keys. */
 export const subPassKeys = (p: SubPlan) => [...new Set([...(p.images?.generators ?? []), ...(p.video?.fast ?? []), ...(p.video?.slow ?? [])])].map((g) => `sub:${p.key}:${g}`);
+
+/** What one generation takes of a plan's share: seconds of video, or pictures — a film plan's 2K sheet counts as two. */
+// (the units are «لامحدود»'s fastUnits, written here so this file does not import that one at load time)
+export const subUnits = (p: SubPlan, lane: "image" | "video", settings: Record<string, unknown>) =>
+  (lane === "video" ? Math.max(1, Math.round(Number(settings.duration ?? 5) || 5)) : Math.max(1, Math.round(Number(settings.count ?? 1) || 1))) * (lane === "image" && p.images?.sheets && String(settings.resolution ?? "") === "hi" ? 2 : 1);
+
+// ───────── «باقات صانع الأفلام» in words: the number of videos first (the owner: «عشان ما يفكرونه قليل») ─────────
+
+/** A film plan's video is counted at this length: the longest a plan covers, a film's usual shot. */
+export const FILM_SHOT_SEC = SUBSCRIPTIONS.video.maxSec;
+
+/**
+ * What a film plan gives, with the share and the free slow lane together: videos of FILM_SHOT_SEC seconds, pictures and the
+ * robots' replies — a day, a week and a month. Pure (the plans page and the offers page read it).
+ */
+export function filmPlanGives(p: SubPlan) {
+  const videosFast = Math.floor((p.video?.daily ?? 0) / FILM_SHOT_SEC);
+  const videosDay = videosFast * 2;
+  const picturesDay = (p.images?.daily ?? 0) * 2;
+  return {
+    videosFast,
+    videosDay,
+    secondsDay: videosDay * FILM_SHOT_SEC,
+    videosWeek: videosDay * PERIOD_DAYS.week,
+    videosMonth: videosDay * PERIOD_DAYS.month,
+    picturesDay,
+    picturesMonth: picturesDay * PERIOD_DAYS.month,
+    replies: p.robots?.replies ?? 0,
+    /** the generators of the share, and of the slow lane */
+    fast: p.video?.fast ?? [],
+    slow: p.video?.slow ?? [],
+  };
+}
+
+/** The terms every film plan carries (the plans page and the offers page show them word for word). */
+export const FILM_TERMS = [
+  "تشتغل في «صانع الأفلام» بس، وما تغطي أي قسم ثاني (الاستوديو، صانع المحتوى، الطالب…).",
+  "عدد الفيديوهات محسوب على ١٠ ثواني للفيديو، وهو أطول مقطع تغطيه الباقة. الفيديو 480p، والأطول أو الأعلى جودة بالسعر العادي من رصيدك.",
+  "نص الفيديوهات فوري، والنص الثاني مجاني بانتظار بسيط (١٠ دقايق ويزيد لين ٢٥) على الموديل الأرخص اللي في باقتك، تختاره أنت في المخرج.",
+  "الصور بجودة متوسطة؛ الشيت الكبير (2K) ياخذ صورتين من الحصة.",
+  "الردود «حوالي»: الرد الطويل (سيناريو كامل مثلًا) ياخذ من الحصة أكثر من القصير. بعد ما تخلص حصة الردود، شغل الروبوتات بالسعر العادي.",
+  "الحصة يومية: تتجدد كل يوم الساعة ١٢ بالليل بتوقيت الرياض، واللي ما ينستخدم ما يترحّل.",
+  "التوليد اللي يفشل ما ينحسب. التجديد يدوي (ننبهك قبل النهاية بيومين)، وما فيه استرجاع بعد الشراء.",
+] as const;
