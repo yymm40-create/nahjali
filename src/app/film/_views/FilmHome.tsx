@@ -8,6 +8,7 @@ import { FILM_STAGES } from "@config/film";
 import { STEPS } from "../stage/steps";
 import { sharedWithAdmin } from "@/lib/film/admin-access";
 import { isAdmin } from "@config/site";
+import FilmTrialCode from "./FilmTrialCode";
 
 const stageLabel = (key: string) => FILM_STAGES.find((s) => s.key === key)?.label ?? key;
 const stageIcon = (key: string) => FILM_STAGES.find((s) => s.key === key)?.icon ?? "🎞️";
@@ -47,6 +48,9 @@ export default async function FilmHomeView({ base }: { base: string }) {
           <h1>قصتك، من الفكرة إلى الشاشة</h1>
           <p>مشهد قصير أو فيلم كامل أو مسلسل: سجاد يفهمك ويسأل الناقص، ثم يمشي كل مشهد في نفس رحلة الجودة وأنت تعتمد كل خطوة.</p>
         </header>
+
+        {/* «🎁 عندك كود؟»: the free film attempt («ali14») */}
+        <FilmTrialCode />
 
         {/* what to start — kept apart from the person's own projects */}
         <section className="space-y-3" aria-labelledby="fs-start">

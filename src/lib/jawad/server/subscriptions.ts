@@ -11,7 +11,7 @@ import { checkoutUrl, formEnabled, formPaymentPaid } from "@/lib/credits/checkou
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addUnlimitedExtra, readUnlimitedExtras } from "./unlimited";
 import { holdFor, passCovers, type UnlimitedPass } from "@config/jawad/unlimited";
-import { isSubPeriod, nextDayAt, subOfferEnd, subOfferOn, subOfferPaidOk, subPrice, SUB_OFFER, PERIOD_DAYS, PERIOD_LABEL, robotDailyUsd, SUBSCRIPTIONS, subDay, subPass, subPlan, subUnits, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
+import { FILM_TRIAL_PLAN, filmTrialCode, isSubPeriod, nextDayAt, subOfferEnd, subOfferOn, subOfferPaidOk, subPrice, SUB_OFFER, PERIOD_DAYS, PERIOD_LABEL, robotDailyUsd, SUBSCRIPTIONS, subDay, subPass, subPlan, subUnits, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
 import type { ClaudeModelKey } from "@config/claude-models";
 
 const db = () => createAdminClient();
@@ -72,8 +72,8 @@ interface Use {
   units: number;
 }
 
-/** Today's uses of one purchase: its jobs (not failed or cancelled) and its uses outside the jobs. */
-async function usesToday(userId: string, b: SubBought, day: number): Promise<Use[]> {
+/** Today's uses of one purchase (a plan with ONE share, `once`: all its uses): its jobs (not failed or cancelled) and its uses outside the jobs. */
+async function usesToday(userId: string, b: SubBought, day: number, once = false): Promise<Use[]> {
   const paid = paidOf(b);
   const [{ data }, extras] = await Promise.all([
     db().from("jawad_jobs").select("inputs").eq("user_id", userId).eq("inputs->unlimited->>paid", paid).not("status", "in", "(failed,cancelled)"),
@@ -82,7 +82,7 @@ async function usesToday(userId: string, b: SubBought, day: number): Promise<Use
   const jobs = ((data ?? []) as { inputs: { unlimited?: { cycle?: number; fast?: boolean; units?: number; lane?: SubLane } } }[]).map((j) => j.inputs.unlimited ?? {});
   const outside = extras.filter((x) => x.paid === paid);
   return [...jobs, ...outside]
-    .filter((u) => u.cycle === day && (u.lane === "image" || u.lane === "video" || u.lane === "robot"))
+    .filter((u) => (once || u.cycle === day) && (u.lane === "image" || u.lane === "video" || u.lane === "robot"))
     .map((u) => ({ lane: u.lane as SubLane, fast: !!u.fast, units: Number(u.units) || 0 }));
 }
 
@@ -116,7 +116,7 @@ export async function subTicket(userId: string, generatorId: string, settings: R
     return l && pass && passCovers(pass, generatorId, settings) ? [{ b, plan, l, pass }] : [];
   });
   if (!fits.length) return null;
-  const withUses = await Promise.all(fits.map(async (f) => ({ ...f, uses: await usesToday(userId, f.b, day) })));
+  const withUses = await Promise.all(fits.map(async (f) => ({ ...f, uses: await usesToday(userId, f.b, day, f.plan.once) })));
   for (const f of withUses) {
     const units = subUnits(f.plan, f.l.lane, settings);
     if (f.l.fast && sum(f.uses, f.l.lane, true) + units <= dailyOf(f.plan, f.l.lane)) {
@@ -125,7 +125,7 @@ export async function subTicket(userId: string, generatorId: string, settings: R
   }
   for (const f of withUses) {
     const units = subUnits(f.plan, f.l.lane, settings);
-    if (f.l.slow && sum(f.uses, f.l.lane, false) + units <= dailyOf(f.plan, f.l.lane)) {
+    if (f.l.slow && !f.plan.once && sum(f.uses, f.l.lane, false) + units <= dailyOf(f.plan, f.l.lane)) {
       const holdMs = holdFor(f.l.lane, count(f.uses, f.l.lane, false));
       return { inputs: { pass: f.pass.key, paid: paidOf(f.b), fast: false, units, cycle: day, holdUntil: new Date(now + holdMs).toISOString(), lane: f.l.lane }, pass: f.pass, holdMs };
     }
@@ -166,7 +166,7 @@ export async function robotSub(userId: string, model: ClaudeModelKey, now = Date
   const subs = (await runningSubs(userId, now)).filter((s) => s.plan.robots && inScope(s.plan, scope));
   if (!subs.length) return null;
   const day = subDay(now);
-  const withUses = await Promise.all(subs.map(async (s) => ({ ...s, uses: await usesToday(userId, s.b, day) })));
+  const withUses = await Promise.all(subs.map(async (s) => ({ ...s, uses: await usesToday(userId, s.b, day, s.plan.once) })));
   // the share is counted in millionths of a dollar
   for (const s of withUses) {
     const r = s.plan.robots!;
@@ -174,7 +174,7 @@ export async function robotSub(userId: string, model: ClaudeModelKey, now = Date
   }
   for (const s of withUses) {
     const r = s.plan.robots!;
-    if ((r.models.includes(model) || model === "haiku") && count(s.uses, "robot", false) < SUBSCRIPTIONS.robotSlowReplies) return { mode: "slow", paid: paidOf(s.b), day };
+    if (!s.plan.once && (r.models.includes(model) || model === "haiku") && count(s.uses, "robot", false) < SUBSCRIPTIONS.robotSlowReplies) return { mode: "slow", paid: paidOf(s.b), day };
   }
   return null;
 }
@@ -216,11 +216,11 @@ export async function subsToday(userId: string, now = Date.now()): Promise<SubTo
     const plan = subPlan(b.plan);
     if (!plan) continue;
     const live = runningNow(b, now);
-    const uses = live ? await usesToday(userId, b, day) : [];
+    const uses = live ? await usesToday(userId, b, day, plan.once) : [];
     const later = all.some((x) => x !== b && x.plan === b.plan && Date.parse(x.start) >= Date.parse(b.end) - 60_000);
     const lane = (l: "image" | "video") => {
       const daily = dailyOf(plan, l);
-      return { fastLeft: Math.max(0, daily - sum(uses, l, true)), daily, slowLeft: Math.max(0, daily - sum(uses, l, false)) };
+      return { fastLeft: Math.max(0, daily - sum(uses, l, true)), daily, slowLeft: plan.once ? 0 : Math.max(0, daily - sum(uses, l, false)) };
     };
     const r = plan.robots;
     const shareLeft = r ? Math.max(0, robotDailyUsd(r) * 1e6 - sum(uses, "robot", true)) : 0;
@@ -235,7 +235,7 @@ export async function subsToday(userId: string, now = Date.now()): Promise<SubTo
       endsSoon: live && Date.parse(b.end) - now < SUBSCRIPTIONS.remindMs && !later,
       ...(plan.images ? { images: lane("image") } : {}),
       ...(plan.video ? { video: lane("video") } : {}),
-      ...(r ? { robots: { repliesLeft: Math.floor((shareLeft / (robotDailyUsd(r) * 1e6)) * r.replies), replies: r.replies, slowLeft: Math.max(0, SUBSCRIPTIONS.robotSlowReplies - count(uses, "robot", false)), per: r.per, models: r.models } } : {}),
+      ...(r ? { robots: { repliesLeft: Math.floor((shareLeft / (robotDailyUsd(r) * 1e6)) * r.replies), replies: r.replies, slowLeft: plan.once ? 0 : Math.max(0, SUBSCRIPTIONS.robotSlowReplies - count(uses, "robot", false)), per: r.per, models: r.models } } : {}),
       ...(plan.only ? { only: plan.only } : {}),
       refill: new Date(nextDayAt(now)).toISOString(),
     });
@@ -251,7 +251,7 @@ const refOf = (userId: string, plan: string, period: SubPeriod, offer = false) =
 /** Starts a purchase: our checkout page for this plan's price, tied to this account. */
 export async function startSubscription(user: { id: string }, origin: string, planKey: unknown, periodRaw: unknown): Promise<{ url: string }> {
   const plan = subPlan(String(planKey ?? ""));
-  if (!plan) throw new UserError("اختر الباقة من جديد.", 400);
+  if (!plan || plan.hidden) throw new UserError("اختر الباقة من جديد.", 400);
   if (!isSubPeriod(periodRaw)) throw new UserError("اختر أسبوعي أو شهري.", 400);
   if (!moyasarEnabled() || !formEnabled()) throw new UserError("الدفع بالبطاقة غير متاح الحين، تواصل معنا.", 503);
   const now = Date.now();
@@ -271,7 +271,7 @@ export async function startSubscription(user: { id: string }, origin: string, pl
 export async function settleSubPayment(ref: string, p: Payment): Promise<{ paid: boolean }> {
   const [userId, planKey, period, flag] = ref.split("|");
   const plan = subPlan(planKey ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(userId ?? "") || !plan || !isSubPeriod(period)) return { paid: false };
+  if (!/^[0-9a-f-]{36}$/i.test(userId ?? "") || !plan || plan.hidden || !isSubPeriod(period)) return { paid: false };
   // the plan's price, or — for a payment made at the offer's price — that price paid inside the offer (Moyasar's own clock)
   const full = plan.price[period] * 100;
   const rightAmount = flag === "o" ? subOfferPaidOk(plan, period, p.amount, p.createdMs ?? NaN) : p.amount === full;
@@ -297,3 +297,34 @@ export async function subscribersNow(now = Date.now()): Promise<{ userId: string
   }
   return out;
 }
+
+// ───────── «تجربة صانع الأفلام» by a code («ali14») ─────────
+
+/**
+ * Enters a trial code: the hidden one-time film plan starts now for the code's days. Once per account (entering it again,
+ * or another trial code, gives nothing new). Returns what it gives, in plain words.
+ */
+export async function redeemFilmTrial(userId: string, codeRaw: unknown, now = Date.now()): Promise<{ end: string; lines: string[] }> {
+  const code = filmTrialCode(codeRaw);
+  if (!code) throw new UserError("الكود غير صحيح.", 403);
+  const bought = await readSubs(userId);
+  if (bought.some((b) => b.plan === FILM_TRIAL_PLAN.key)) throw new UserError("استخدمت التجربة المجانية من قبل في حسابك.", 409);
+  const end = new Date(now + code.days * 86_400_000).toISOString();
+  await writeSubs(userId, [...bought, { plan: FILM_TRIAL_PLAN.key, period: "week", start: new Date(now).toISOString(), end, paymentId: `code:${code.code}:${userId}` }]);
+  return {
+    end,
+    lines: [
+      "انفتحت لك محاولة كاملة مجانية في صانع الأفلام 🎬",
+      "الكتابة كلها (سجاد، السيناريست، صانع الشيت، المخرج) مع «الرشيق».",
+      "صور الشيتات مجانية.",
+      "٣٠ ثانية فيديو Wan 3.0 بدقة 480p، توزعها على اللقطات مثل ما تبي.",
+      `مدتها ${code.days} أيام من الحين. وبعد ما تخلص، أي شي زيادة ينخصم من محفظتك.`,
+    ],
+  };
+}
+
+/** Whether this person's film trial runs now (the film maker then serves its minds under «الرشيق»). */
+export async function filmTrialRunning(userId: string, now = Date.now()): Promise<boolean> {
+  return (await runningSubs(userId, now)).some((s) => s.plan.key === FILM_TRIAL_PLAN.key);
+}
+
