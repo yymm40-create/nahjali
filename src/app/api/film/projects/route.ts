@@ -3,7 +3,6 @@ import { handle, UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireFilmApiUser } from "@/lib/film/access";
 import { projectFields } from "@/lib/film/validate";
-import { FILM_LIMITS } from "@config/film";
 import { normalizeJourneyIntake } from "@/lib/film/intake";
 import { setProjectJourney } from "@/lib/film/journey";
 import { isFilmJourney } from "@config/film-journey";
@@ -17,12 +16,7 @@ export const POST = handle(async (req: Request) => {
   const fields = projectFields(body, { requireTitle: true });
 
   const db = createAdminClient();
-  // a series' scenes have their own limits (lib/film/series.ts)
-  const { data: mine } = await db.from("film_projects").select("*").eq("user_id", user.id).limit(500);
-  const count = (mine ?? []).filter((p) => !p.series_id).length;
-  if (count >= FILM_LIMITS.maxProjectsPerUser) {
-    throw new UserError(`وصلت للحد الأقصى للمشاريع (${FILM_LIMITS.maxProjectsPerUser}).`, 403);
-  }
+  // no limit on how many films a person makes (owner, 2026-12-08: «شل الحد بشكل كامل عن الجميع»)
 
   // «هل تبيني أبحث لتطوير القصة؟» is kept with the film (without migration 0037 the film is made without it)
   const research = body.research === "yes" || body.research === "no" ? { asked: body.research, items: [] } : null;

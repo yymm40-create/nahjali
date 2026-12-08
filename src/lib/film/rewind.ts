@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { FILM_LIMITS, FILM_STAGES, type FilmStage } from "@config/film";
+import { FILM_STAGES, type FilmStage } from "@config/film";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
 import { nextSceneNumber } from "./series";
 
@@ -103,8 +103,6 @@ export async function resetProject(project: FilmProject, toRaw: unknown) {
 export async function forkProject(project: FilmProject, toRaw: unknown) {
   const to = check(toRaw);
   await assertIdle(project.id);
-  const { count } = await db().from("film_projects").select("id", { count: "exact", head: true }).eq("user_id", project.user_id);
-  if ((count ?? 0) >= FILM_LIMITS.maxProjectsPerUser) throw new UserError(`وصلت للحد الأقصى للمشاريع (${FILM_LIMITS.maxProjectsPerUser}). احذف مشروعًا أو اختر «عدّل على هذا المشروع».`, 403);
   const later = LATER_STAGES[to];
 
   const [{ data: msgs }, { data: vers }, { data: assets }] = await Promise.all([

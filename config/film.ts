@@ -174,5 +174,4 @@ export const FILM_LIMITS = {
   maxUploadBytes: 20 * 1024 * 1024,
   uploadMimes: ["image/png", "image/jpeg", "image/webp"],
   maxUploadsPerProject: 20,
-  maxProjectsPerUser: 20,
 };
