@@ -1353,6 +1353,212 @@ const wan3: GeneratorDef = {
   notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
 };
 
+// ───────────────────────────── Alibaba · Happy Wan (on fal.ai) ─────────────────────────────
+// Checked on 2026-12-08: fal's schemas of alibaba/happy-wan/{text,image,reference}-to-video and {edit,extend}-video (the
+// model Higgsfield launched on 2026-12-07, also called HappyWan / Wan 4.0). Priced like Wan 3.0, per second by resolution
+// ($0.05 · $0.10 · $0.20); every input video's seconds (references, the clip to edit or extend) are billed on top at the
+// same rate. 2–45 s in one pass. Two cards like Kling 4.0: making a video, and «تعديل فيديو» (edit or extend a clip).
+// fal's 50 % launch discount (until 2026-12-14) is not counted: the full price is. The Prime tier is not added.
+// A task on fal's queue, followed like Wan 3.0's. Hidden until the owner enables them.
+
+export const HAPPY_WAN_ID = "happy-wan";
+export const HAPPY_WAN_EDIT_ID = "happy-wan-edit";
+export const HAPPY_WAN_SECOND_USD: Record<string, number> = { "480p": 0.05, "720p": 0.1, "1080p": 0.2 };
+const HAPPY_WAN_CHECKED = "2026-12-08";
+/** The output length sent: 2 to 45 seconds. */
+export const happyWanSec = (d: { settings: Settings }) => Math.max(2, Math.min(45, Math.round(Number(d.settings.duration) || 5)));
+/** Seconds of every input video together (billed in addition to the output). */
+export const happyWanVideoSec = (refs: { kind: string; durationMs?: number | null }[]) =>
+  Math.ceil(refs.filter((r) => r.kind === "video").reduce((s, r) => s + (r.durationMs ?? 0), 0) / 1000 - 1e-9);
+/** Seconds of the clip being edited (the first video): the edit comes back the same length. */
+const happyWanSourceSec = (refs: { kind: string; durationMs?: number | null }[]) => Math.ceil((refs.find((r) => r.kind === "video")?.durationMs ?? 0) / 1000 - 1e-9);
+const happyWanRes = (d: { settings: Settings }) => (HAPPY_WAN_SECOND_USD[String(d.settings.resolution)] != null ? String(d.settings.resolution) : "720p");
+const happyWanPriceKeys: GeneratorDef["priceKeys"] = ["480p", "720p", "1080p"].map((r) => ({
+  key: `sec:${r}`,
+  label: `كل ثانية · ${RES_LABEL[r]}`,
+  defaultCenti: centiFor(HAPPY_WAN_SECOND_USD[r]),
+  basis: `سعر fal المنشور: ${HAPPY_WAN_SECOND_USD[r]} للثانية (${r})، وثواني الفيديو الداخل بنفس السعر`,
+}));
+const happyWanSources = (paths: string[]) =>
+  paths.flatMap((p) => [
+    { label: `fal.ai — alibaba/happy-wan/${p} (schema)`, url: `https://fal.ai/models/alibaba/happy-wan/${p}/api`, checked: HAPPY_WAN_CHECKED },
+    { label: `fal.ai — alibaba/happy-wan/${p} (price)`, url: `https://fal.ai/models/alibaba/happy-wan/${p}`, checked: HAPPY_WAN_CHECKED },
+  ]);
+const happyWanFiles: GeneratorDef["files"] = {
+  image: { mimes: ["image/png", "image/jpeg", "image/webp"], maxBytes: 10 * MB, minSide: 300, maxSide: 8192, minAspect: 0.4, maxAspect: 2.5 },
+  video: { mimes: ["video/mp4", "video/quicktime"], maxBytes: 100 * MB, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5, minMs: 2000, maxMs: 45_000, minFps: 24, maxFps: 60 },
+  audio: { mimes: ["audio/mpeg", "audio/wav"], maxBytes: 15 * MB, minMs: 2000, maxMs: 45_000 },
+};
+const happyWanResOption = { key: "resolution", label: "الدقة", kind: "choice" as const, ltr: true, default: "720p", values: ["480p", "720p", "1080p"].map((r) => ({ value: r, label: RES_LABEL[r] })) };
+const happyWanAudioOption = { key: "audio", label: "صوت متزامن مع الفيديو", kind: "bool" as const, default: true, hint: "مؤثرات وموسيقى وكلام يولّدها النموذج" };
+const happyWanVerifyTail: GeneratorDef["verification"] = [
+  { item: "السعر", status: "verified", note: "$0.05 · $0.10 · $0.20 للثانية (480p · 720p · 1080p)، وثواني كل فيديو داخل تُحسب زيادة بنفس السعر؛ الصور والصوت بلا سعر (صفحة fal). خصم fal ٥٠٪ لين 2026-12-14 غير محسوب." },
+  { item: "الإلغاء", status: "verified", note: "لا نلغي طلبًا أُرسل؛ نتابعه حتى ينتهي." },
+];
+
+const happyWanModes: ModeDef[] = [
+  { id: "text_to_video", label: "من النص", refStyle: "none", refs: {}, promptRequired: true },
+  { id: "first_frame", label: "إطار أول", refStyle: "frames", refs: { image: { min: 1, max: 1 } }, roles: ["first_frame"], promptRequired: true },
+  { id: "first_last_frame", label: "إطار أول وأخير", refStyle: "frames", refs: { image: { min: 2, max: 2 } }, roles: ["first_frame", "last_frame"], promptRequired: true },
+  {
+    id: "omni_reference",
+    label: "مراجع (صور، فيديو، صوت)",
+    refStyle: "references",
+    refs: { image: { min: 0, max: 10 }, video: { min: 0, max: 5, totalMaxMs: 45_000 }, audio: { min: 0, max: 5, totalMaxMs: 45_000 } },
+    needsOneOf: ["image", "video", "audio"],
+    promptRequired: true,
+  },
+];
+
+const happyWan: GeneratorDef = {
+  id: HAPPY_WAN_ID,
+  name: "Happy Wan",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "fal", label: "Alibaba Wan (fal.ai)" },
+  model: { id: "alibaba/happy-wan/text-to-video", family: "Happy Wan (Wan 4.0)", version: "1" },
+  api: { name: "fal.ai queue", endpoint: "POST alibaba/happy-wan/text-to-video · image-to-video · reference-to-video", tracking: "async", progress: "none", cancel: "none" },
+  modes: happyWanModes,
+  options: [
+    { key: "ratio", label: "نسبة الأبعاد", kind: "choice", ltr: true, default: "16:9", values: RATIO_VALUES },
+    happyWanResOption,
+    { key: "duration", label: "المدة", kind: "int", min: 2, max: 45, default: 5, unit: "ثانية" },
+    happyWanAudioOption,
+  ],
+  files: happyWanFiles,
+  prompt: {
+    label: "البرومبت",
+    placeholder: "Describe the scene, the motion and the camera… (with references: «the person in Image 1 walks past Video 1»)",
+    max: 4000,
+    arabic: true,
+  },
+  priceKeys: [...happyWanPriceKeys, DIRECTOR_PRICE_LINE],
+  modeFor(style, refs) {
+    if (!refs.length) return happyWanModes[0];
+    if (style === "references") return happyWanModes[3];
+    return refs.length >= 2 ? happyWanModes[2] : happyWanModes[1];
+  },
+  rules(d, mode) {
+    const notes: string[] = ["حتى ٤٥ ثانية بلقطة وحدة."];
+    const states: Partial<Record<string, Partial<OptionState>>> = {};
+    if (mode.refStyle === "frames") {
+      states.ratio = { fixed: { value: "adaptive", reason: "النسبة تتبع صورة الإطار الأول" } };
+      notes.push("في وضع الإطارات يتبع الفيديو نسبة صورة الإطار الأول.");
+    }
+    if (mode.id === "omni_reference") {
+      notes.push("في المراجع، اكتب في البرومبت «Image 1» و«Video 1» و«Audio 1» بترتيب رفعها لتحدد دور كل مرجع.");
+      if (d.refs.some((r) => r.kind === "video")) notes.push("⚠️ ثواني الفيديوهات المرجعية تُحسب على السعر زيادة عن ثواني الناتج.");
+    }
+    return { options: opt(happyWan.options, states), issues: [], notes };
+  },
+  price(d, mode, table) {
+    const res = happyWanRes(d);
+    const per = table[`sec:${res}`];
+    if (per == null) return { ok: false, reason: "سعر هذه الدقة غير محدد بعد." };
+    const sec = happyWanSec(d);
+    const lines = [{ label: `${sec} ث · ${RES_LABEL[res] ?? res}`, centi: per * sec }];
+    const refSec = mode.id === "omni_reference" ? happyWanVideoSec(d.refs) : 0;
+    if (refSec) lines.push({ label: `فيديو مرجعي ${refSec} ث`, centi: per * refSec });
+    return total(lines, happyWan.costUsd(d, mode));
+  },
+  costUsd(d, mode) {
+    return (happyWanSec(d) + (mode.id === "omni_reference" ? happyWanVideoSec(d.refs) : 0)) * HAPPY_WAN_SECOND_USD[happyWanRes(d)];
+  },
+  refLabel: (kind, n) => `${kind[0].toUpperCase()}${kind.slice(1)} ${n}`,
+  sources: happyWanSources(["text-to-video", "image-to-video", "reference-to-video"]),
+  verification: [
+    { item: "الأوضاع", status: "verified", note: "نص · إطار أول (start_image_url) · أول وأخير (+ end_image_url) · مراجع (reference_image_urls ≤ 50 ونسمح بـ10، reference_video_urls ≤ 10 كل واحد 2–45 ث و24–60 فريم ومجموعها ≤ 45 ث ونسمح بـ5، reference_audio_urls ≤ 10 wav/mp3 كل واحد 2–45 ث ومجموعها ≤ 45 ث ونسمح بـ5)." },
+    { item: "الدقة والمدة", status: "verified", note: "480p · 720p · 1080p؛ من 2 إلى 45 ثانية في مرة واحدة؛ audio يشغّل الصوت أو يطفيه." },
+    { item: "النسب", status: "verified", note: "21:9 · 16:9 · 4:3 · 1:1 · 3:4 · 9:16 (و adaptive في الإطارات)." },
+    { item: "الصوت المرجعي", status: "unverified", note: "التوثيق يذكر الحقل وحدوده فقط، لا يقول هل يطابق الشفاه؛ يُجرَّب أولًا." },
+    ...happyWanVerifyTail,
+  ],
+  notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
+};
+
+const happyWanEditMode: ModeDef = {
+  id: "video_edit",
+  label: "تعديل فيديو",
+  refStyle: "references",
+  refs: { video: { min: 1, max: 4, totalMaxMs: 45_000 }, image: { min: 0, max: 10 }, audio: { min: 0, max: 5, totalMaxMs: 45_000 } },
+  promptRequired: true,
+  prompt: { label: "التعديل", placeholder: "مثال: حوّل المشهد لكرتون بيكسار · كمّل اللقطة والشخص يمشي للباب" },
+};
+/** «عدّل المقطع» returns the clip changed (same length); «كمّل المقطع» returns only the new segment after it. */
+export const happyWanEditTask = (d: { settings: Settings }) => (d.settings.task === "extend" ? "extend" : "edit");
+
+const happyWanEdit: GeneratorDef = {
+  id: HAPPY_WAN_EDIT_ID,
+  name: "Happy Wan · تعديل فيديو",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "fal", label: "Alibaba Wan (fal.ai)" },
+  model: { id: "alibaba/happy-wan/edit-video", family: "Happy Wan (Wan 4.0)", version: "1 edit" },
+  api: { name: "fal.ai queue", endpoint: "POST alibaba/happy-wan/edit-video · extend-video", tracking: "async", progress: "none", cancel: "none" },
+  modes: [happyWanEditMode],
+  options: [
+    {
+      key: "task",
+      label: "وش تبي",
+      kind: "choice",
+      default: "edit",
+      values: [
+        { value: "edit", label: "عدّل المقطع", hint: "يرجع نفس المقطع بنفس طوله بعد التعديل" },
+        { value: "extend", label: "كمّل المقطع", hint: "يرجع الجزء الجديد بعد نهاية المقطع" },
+      ],
+    },
+    happyWanResOption,
+    { key: "duration", label: "طول الجزء الجديد", kind: "int", min: 2, max: 45, default: 5, unit: "ثانية" },
+    happyWanAudioOption,
+  ],
+  files: happyWanFiles,
+  prompt: { label: "التعديل", placeholder: "مثال: غيّر لبس الشخص في Video 1 للي في Image 1 · خلّ الجو مطر", max: 4000, arabic: true },
+  priceKeys: happyWanPriceKeys,
+  modeFor: () => happyWanEditMode,
+  rules(d) {
+    const extend = happyWanEditTask(d) === "extend";
+    const states: Partial<Record<string, Partial<OptionState>>> = extend ? {} : { duration: { hidden: true } };
+    const issues: Issue[] = [];
+    const notes = extend
+      ? ["ارفع المقطع (Video 1) واكتب وش يصير بعده: يرجع لك الجزء الجديد بس، والمقطع الأصلي ما ينضاف له.", "⚠️ ثواني المقطع الأصلي (وأي فيديو مرجعي ثاني) تُحسب على السعر زيادة عن الجزء الجديد."]
+      : [
+          "ارفع المقطع (Video 1) واكتب التعديل: يرجع لك نفس المقطع بنفس طوله بعد التعديل.",
+          "الصور «Image 1» و«Image 2»… والفيديوهات الإضافية «Video 2»… والأصوات «Audio 1»… بترتيب رفعها.",
+          "السعر: ثواني المقطع × ٢ (الداخل + الناتج) بسعر الثانية، وأي فيديو مرجعي ثاني زيادة.",
+        ];
+    if (extend && d.refs.some((r) => r.kind !== "video")) issues.push({ field: "refs", message: "«كمّل المقطع» يقبل فيديوهات بس؛ شيل الصور والأصوات أو اختر «عدّل المقطع»." });
+    return { options: opt(happyWanEdit.options, states), issues, notes };
+  },
+  price(d, mode, table) {
+    if (!d.refs.some((r) => r.kind === "video" && r.durationMs)) return { ok: false, reason: "أضف الفيديو اللي تبي تعدّله أولًا." };
+    const res = happyWanRes(d);
+    const per = table[`sec:${res}`];
+    if (per == null) return { ok: false, reason: "سعر هذه الدقة غير محدد بعد." };
+    const inSec = happyWanVideoSec(d.refs);
+    const outSec = happyWanEditTask(d) === "extend" ? happyWanSec(d) : happyWanSourceSec(d.refs);
+    return total(
+      [
+        { label: `${outSec} ث ناتج · ${RES_LABEL[res] ?? res}`, centi: per * outSec },
+        { label: `${inSec} ث الفيديو الداخل`, centi: per * inSec },
+      ],
+      happyWanEdit.costUsd(d, mode),
+    );
+  },
+  costUsd(d) {
+    const outSec = happyWanEditTask(d) === "extend" ? happyWanSec(d) : happyWanSourceSec(d.refs);
+    return (outSec + happyWanVideoSec(d.refs)) * HAPPY_WAN_SECOND_USD[happyWanRes(d)];
+  },
+  refLabel: (kind, n) => `${kind[0].toUpperCase()}${kind.slice(1)} ${n}`,
+  sources: happyWanSources(["edit-video", "extend-video"]),
+  verification: [
+    { item: "تعديل", status: "verified", note: "edit-video: prompt + video_url (Video 1) + reference_video_urls ≤ 9 (Video 2…، المجموع ≤ 45 ث) + reference_image_urls ≤ 50 + reference_audio_urls ≤ 10؛ الناتج بطول المقطع الأصلي." },
+    { item: "تكملة", status: "verified", note: "extend-video: prompt + video_url + reference_video_urls + duration (2–45 ث للجزء الجديد)؛ بلا صور ولا أصوات؛ الناتج الجزء الجديد بس." },
+    { item: "الدقة", status: "verified", note: "480p · 720p · 1080p؛ audio يشغّل الصوت أو يطفيه." },
+    ...happyWanVerifyTail,
+  ],
+  notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
+};
+
 // ───────────────────────────── Google · Gemini Omni Flash 1.1 (on fal.ai) ─────────────────────────────
 // Checked on 2026-10-25: fal's schemas of google/gemini-omni-flash/v1.1/{text,image,reference}-to-video. Priced per second
 // of output by resolution ($0.03 · $0.10 · $0.15 · $0.30), the same as Google's own API at 720p (~$0.10, 5,792 tokens a
@@ -2696,7 +2902,7 @@ const lipsync: GeneratorDef = {
   notes: ["لا يُحرّك وجه شخص إلا بإذنه، ولا وجوه مشاهير."],
 };
 
-export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, dubbing, voiceChanger, lipsync];
+export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, dubbing, voiceChanger, lipsync];
 export const generatorById = (id: string) => GENERATORS.find((g) => g.id === id);
 
 /** The settings a generator starts with. */
