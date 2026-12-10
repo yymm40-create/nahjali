@@ -1,10 +1,10 @@
 // «الأشهر الثلاثة» · the one push of an occasion night: at the person's Maghrib on the nights that have an occasion
-// (the first night, ليلة الرغائب, 13, 15, 27 and the last night). Pure: which alert at which minute. The dispatcher
+// (the first night, 13, 15, 27 and the last night). Pure: which alert at which minute. The dispatcher
 // (server/months.ts) claims each send in mahdi_push_log (kind "months", day = the local date), so it goes once.
 
 import { addDays, diffDays, type ISODate } from "../engine/dates";
 import { localClock, prayerMinutes, type Clock } from "../engine/day-start";
-import { lastDay, raghaibNight, type Adjust, type Season } from "./season";
+import { lastDay, type Adjust, type Season } from "./season";
 
 export const MONTHS_PUSH_KIND = "months";
 /** The cron may run a little late: the alert stays due this many minutes after Maghrib (the claim keeps it to one). */
@@ -22,15 +22,13 @@ export interface MonthsAlert {
 }
 
 /** The occasion nights of a season and their line (our words: no ruling, no reward). */
-export function occasionNights(s: Season, adjust: Adjust = 0): Map<number, string> {
+export function occasionNights(s: Season, _adjust: Adjust = 0): Map<number, string> {
   const m = new Map<number, string>();
   m.set(1, "الليلة أول ليلة من رجب");
   m.set(13, "الليلة أول الليالي البيض");
   m.set(15, "الليلة ليلة النصف من رجب");
   m.set(27, "الليلة ليلة المبعث");
   m.set(lastDay(s), "الليلة آخر ليلة من رجب");
-  // ليلة الرغائب wins its night (in 1448 under one of the rules it is the first night)
-  m.set(raghaibNight(s, adjust), "الليلة ليلة الرغائب");
   return m;
 }
 

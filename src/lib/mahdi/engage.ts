@@ -8,7 +8,7 @@ import { dailyFor } from "./daily";
 export const ENGAGE_KINDS = ["morning", "review_day", "review_week", "streak", "comeback"] as const;
 export type EngageKind = (typeof ENGAGE_KINDS)[number];
 /** Switches of pushes sent by their own dispatchers (not in ENGAGE's daily hours): «مناسبات الأشهر الثلاثة» (server/months.ts). */
-export const SEASON_SWITCHES = [{ id: "months", ar: "مناسبات الأشهر الثلاثة", hint: "وقت المغرب في ليالي المناسبات: أول ليلة، ليلة الرغائب، الليالي البيض، النصف، المبعث، آخر ليلة" }] as const;
+export const SEASON_SWITCHES = [{ id: "months", ar: "مناسبات الأشهر الثلاثة", hint: "وقت المغرب في ليالي المناسبات: أول ليلة، الليالي البيض، النصف، المبعث، آخر ليلة" }] as const;
 export type SeasonSwitch = (typeof SEASON_SWITCHES)[number]["id"];
 export type EngageSettings = Partial<Record<EngageKind | SeasonSwitch, boolean>>;
 

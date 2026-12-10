@@ -36,7 +36,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": null,
    "title": "فضل شهر رجب وصومه",
@@ -70,7 +69,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": null,
    "title": "الإكثار من الاستغفار في رجب",
@@ -101,7 +99,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": null,
    "title": "صوم آخر الشهر (رواية سالم)",
@@ -127,7 +124,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": null,
    "title": "التسبيح لمن لم يقدر على الصوم",
@@ -158,7 +154,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الأول",
    "title": "دعاء الإمام زين العابدين في غرة رجب",
@@ -193,7 +188,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الثاني",
    "title": "دعاء الإمام الصادق في كل يوم من رجب",
@@ -224,7 +218,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الثالث",
    "title": "دعاء المعلى بن خنيس عن الصادق",
@@ -259,7 +252,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الرابع",
    "title": "دعاء يا ذا المنن السابغة",
@@ -302,7 +294,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الخامس",
    "title": "دعاء التوقيع من الناحية المقدسة (بمعاني جميع ما يدعوك به ولاة أمرك)",
@@ -360,7 +351,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "السادس",
    "title": "دعاء الناحية المقدسة (بالمولودين في رجب)",
@@ -391,7 +381,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "السابع",
    "title": "الزيارة الرجبية",
@@ -459,7 +448,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الثامن",
    "title": "دعاء يا من أرجوه لكل خير",
@@ -502,7 +490,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "التاسع",
    "title": "الاستغفار مائة مرة وختمها بالصدقة",
@@ -540,7 +527,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "العاشر",
    "title": "لا إله إلا الله ألف مرة",
@@ -571,7 +557,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الحادي عشر",
    "title": "الاستغفار سبعين مرة بالغداة وسبعين بالعشي",
@@ -606,7 +591,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الثاني عشر",
    "title": "الاستغفار ألف مرة",
@@ -637,7 +621,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الثالث عشر",
    "title": "قراءة سورة التوحيد (قل هو الله أحد)",
@@ -667,7 +650,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الرابع عشر",
    "title": "صوم يوم وصلاة أربع ركعات",
@@ -693,7 +675,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الخامس عشر",
    "title": "صلاة يوم الجمعة أربع ركعات بين الظهر والعصر",
@@ -724,7 +705,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "السادس عشر",
    "title": "صوم الخميس والجمعة والسبت",
@@ -750,7 +730,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "السابع عشر",
    "title": "صلاة ستين ركعة (كل ليلة ركعتان)",
@@ -781,7 +760,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "الثامن عشر",
    "title": "ركعتان بمائة مرة قل هو الله أحد",
@@ -807,7 +785,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "التاسع عشر",
    "title": "صلاة عشر ركعات في ليلة من ليالي رجب",
@@ -833,7 +810,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": "العشرون",
    "title": "عمل كل يوم وليلة من رجب وشعبان ورمضان (عن زاد المعاد)",
@@ -876,7 +852,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": null,
    "title": "لا إله إلا الله ألف مرة في كل ليلة",
@@ -907,7 +882,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": null,
    "title": "زيارة الإمام الرضا والعمرة في رجب",
@@ -933,7 +907,6 @@
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": null,
    "title": "ذكر الإمام زين العابدين في السجود",
@@ -957,61 +930,13 @@
    "page": "https://books.rafed.net/view/1731/page/204"
   },
   {
-   "id": "raghaib-night-prayer",
-   "order": 28,
-   "scope": "dated",
-   "day": null,
-   "lastDay": false,
-   "time": "night",
-   "days": [],
-   "rule": "first-friday-night",
-   "occasion": "ليلة الرغائب",
-   "number": null,
-   "title": "صلاة ليلة الرغائب (أول ليلة جمعة من رجب)",
-   "kind": "salat",
-   "instruction": "واعلم أنّ أول ليلة من ليالي الجمعة من رجب تسمى ليلة الرغائب وفيها عمل مأثور عن النبي صلى الله عليه وآله ذو فضل كثير، ورواه السيد في الاقبال والعلامة المجلسي في إجازة بني زهرة. ومن فضله ان يُغفر لمن صلاّها ذنوب كثيرة، وأنه إذا كان أول ليلة نزوله إلى قبره بعث الله إليه ثواب هذه الصلاة في أحسن صورة بوجه طلق ولسان ذلق فيقول: (يا حبيبي، أبشر فقد نجوت من كل شدة! فيقول: من أنت، فما رأيت أحسن وجها منك ولا سمعت كلاما أحلى من كلامك ولا شَمَمْتُ رائحة أطيب من رائحتك؟ فيقول: يا حبيبي، أنا ثواب تلك الصلاة التي صليتها ليلة كذا في بلدة كذا في شهر كذا في سنة كذا، جئت الليلة لاقضي حقك وأُؤانس وحدتك وأرفع عنك وحشتك، فإذا نفخ في الصور ظلّلت في عرصة القيامة على رأسك، فافرح فإنك لن تعدم الخير أبداً. وصفة هذه الصلاة: ان يصوم أول خميس من رجب ثم يصلي بين صلاتي المغرب والعشاء اثنتي عشرة ركعة يفصل بين كل ركعتين بتسليمه، يقرأ في كل ركعة فاتحة الكتاب مرة و (إنا أنزلناه) ثلاث مرات و (قل هو الله أحد) اثنتي عشرة مرة، فإذا فرغ من صلاته قال سبعين مرة: اللّهُمَّ صَلِّ عَلى مُحَمَّدٍ النَبِيِّ الاُمِّيِّ وَعَلى آلِهِ، ثم يسجد ويقول في سجوده سبعين مرة: سُبُّوحٌ قُدُّوسٌ رَبُّ المَلائِكَةِ والرُّوح ثم يرفع رأسه ويقول سبعين مرة: رَبِّ اغْفِرْ وَارْحَمْ وَتَجاوَزْ عَمَّا تَعْلَمُ إِنَّكَ أَنْتَ العَلِيُّ الأعْظَمُ، ثم يسجد سجدة أُخرى فيقول فيها سبعين مرة: سُبُّوحٌ قُدُّوسٌ رَبُّ المَلائِكَةِ والرُّوح، ثم يسأل حاجته فإنها تقضى إن شاء الله.",
-   "recite": [
-    {
-     "text": "اللّهُمَّ صَلِّ عَلى مُحَمَّدٍ النَبِيِّ الاُمِّيِّ وَعَلى آلِهِ",
-     "count": 70
-    },
-    {
-     "text": "سُبُّوحٌ قُدُّوسٌ رَبُّ المَلائِكَةِ والرُّوح",
-     "count": 70
-    },
-    {
-     "text": "رَبِّ اغْفِرْ وَارْحَمْ وَتَجاوَزْ عَمَّا تَعْلَمُ إِنَّكَ أَنْتَ العَلِيُّ الأعْظَمُ",
-     "count": 70
-    },
-    {
-     "text": "سُبُّوحٌ قُدُّوسٌ رَبُّ المَلائِكَةِ والرُّوح",
-     "count": 70
-    }
-   ],
-   "note": null,
-   "footnotes": [
-    {
-     "after": "وَعَلى آلِهِ",
-     "note": "اللّهم صلّ على محمّدٍ وآل محمّد - خ -."
-    },
-    {
-     "after": "شاء الله",
-     "note": "الاقبال 3 / 185 فصل 10، والبحار 107 / 126، مع اختلاف في الالفاظ."
-    }
-   ],
-   "variants": [],
-   "refs": [],
-   "page": "https://books.rafed.net/view/1731/page/203"
-  },
-  {
    "id": "part2-heading",
-   "order": 29,
+   "order": 28,
    "scope": "dated",
    "day": null,
    "lastDay": false,
    "time": null,
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": null,
    "title": "عنوان القسم الثاني",
@@ -1026,7 +951,7 @@
   },
   {
    "id": "night1-heading",
-   "order": 30,
+   "order": 29,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1034,7 +959,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": null,
    "title": "الليلة الأولى",
@@ -1049,7 +973,7 @@
   },
   {
    "id": "night1-hilal-dua",
-   "order": 31,
+   "order": 30,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1057,7 +981,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": "الأول",
    "title": "دعاء رؤية هلال رجب",
@@ -1090,7 +1013,7 @@
   },
   {
    "id": "night1-ghusl",
-   "order": 32,
+   "order": 31,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1098,7 +1021,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": "الثاني",
    "title": "الغسل (أول الشهر وأوسطه وآخره)",
@@ -1118,7 +1040,7 @@
   },
   {
    "id": "night1-ziyarat-husayn",
-   "order": 33,
+   "order": 32,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1126,7 +1048,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": "الثالث",
    "title": "زيارة الحسين عليه السلام",
@@ -1148,7 +1069,7 @@
   },
   {
    "id": "night1-salat-20",
-   "order": 34,
+   "order": 33,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1156,7 +1077,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": "الرابع",
    "title": "صلاة عشرين ركعة بعد المغرب",
@@ -1176,7 +1096,7 @@
   },
   {
    "id": "night1-salat-2-after-isha",
-   "order": 35,
+   "order": 34,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1184,7 +1104,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": "الخامس",
    "title": "صلاة ركعتين بعد العشاء",
@@ -1216,7 +1135,7 @@
   },
   {
    "id": "night1-salat-30",
-   "order": 36,
+   "order": 35,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1224,7 +1143,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": "السادس",
    "title": "صلاة ثلاثين ركعة",
@@ -1244,7 +1162,7 @@
   },
   {
    "id": "night1-misbah-ihya",
-   "order": 37,
+   "order": 36,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1252,7 +1170,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": "السابع",
    "title": "ما ذكره الشيخ في المصباح: تفريغ النفس للعبادة",
@@ -1272,7 +1189,7 @@
   },
   {
    "id": "night1-dua-after-isha",
-   "order": 38,
+   "order": 37,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1280,7 +1197,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": null,
    "title": "دعاء أول ليلة من رجب بعد العشاء الآخرة",
@@ -1309,7 +1225,7 @@
   },
   {
    "id": "night1-dua-sajda-after-night-prayer",
-   "order": 39,
+   "order": 38,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1317,7 +1233,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": null,
    "title": "دعاء الإمام موسى بن جعفر في السجود بعد صلاة الليل",
@@ -1349,7 +1264,7 @@
   },
   {
    "id": "night1-dua-after-witr",
-   "order": 40,
+   "order": 39,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1357,7 +1272,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "الليلة الأولى من رجب",
    "number": null,
    "title": "الدعاء بعد صلاة الوتر",
@@ -1390,13 +1304,12 @@
   },
   {
    "id": "every-night-prayer-note",
-   "order": 41,
+   "order": 40,
    "scope": "dated",
    "day": null,
    "lastDay": false,
    "time": "night",
    "days": [],
-   "rule": null,
    "occasion": null,
    "number": null,
    "title": "صلاة كل ليلة من ليالي رجب (لم ينقلها المفاتيح)",
@@ -1411,7 +1324,7 @@
   },
   {
    "id": "day1-heading",
-   "order": 42,
+   "order": 41,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1419,7 +1332,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "اليوم الأول من رجب",
    "number": null,
    "title": "اليوم الأول من رجب",
@@ -1434,7 +1346,7 @@
   },
   {
    "id": "day1-sawm",
-   "order": 43,
+   "order": 42,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1442,7 +1354,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "اليوم الأول من رجب",
    "number": "الأول",
    "title": "صيام اليوم الأول",
@@ -1462,7 +1373,7 @@
   },
   {
    "id": "day1-ghusl",
-   "order": 44,
+   "order": 43,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1470,7 +1381,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "اليوم الأول من رجب",
    "number": "الثاني",
    "title": "الغسل",
@@ -1490,7 +1400,7 @@
   },
   {
    "id": "day1-ziyarat-husayn",
-   "order": 45,
+   "order": 44,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1498,7 +1408,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "اليوم الأول من رجب",
    "number": "الثالث",
    "title": "زيارة الحسين عليه السلام",
@@ -1520,7 +1429,7 @@
   },
   {
    "id": "day1-long-dua-iqbal",
-   "order": 46,
+   "order": 45,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1528,7 +1437,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "اليوم الأول من رجب",
    "number": "الرابع",
    "title": "الدعاء الطويل المروي في الإقبال (إحالة، غير منقول في المفاتيح)",
@@ -1548,7 +1456,7 @@
   },
   {
    "id": "day1-salat-salman",
-   "order": 47,
+   "order": 46,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1558,7 +1466,6 @@
     15,
     30
    ],
-   "rule": null,
    "occasion": "اليوم الأول من رجب",
    "number": "الخامس",
    "title": "صلاة سلمان (ثلاثون ركعة: عشر أول الشهر، عشر في النصف، عشر في آخره)",
@@ -1595,7 +1502,7 @@
   },
   {
    "id": "day1-salat-salman-other",
-   "order": 48,
+   "order": 47,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1603,7 +1510,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "اليوم الأول من رجب",
    "number": null,
    "title": "صلاة أخرى لسلمان (عشر ركعات)",
@@ -1623,7 +1529,7 @@
   },
   {
    "id": "day1-salat-iqbal-ref",
-   "order": 49,
+   "order": 48,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1631,7 +1537,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "اليوم الأول من رجب",
    "number": null,
    "title": "صلاة أخرى في الإقبال (إحالة)",
@@ -1651,7 +1556,7 @@
   },
   {
    "id": "day1-birth-baqir-note",
-   "order": 50,
+   "order": 49,
    "scope": "dated",
    "day": 1,
    "lastDay": false,
@@ -1659,7 +1564,6 @@
    "days": [
     1
    ],
-   "rule": null,
    "occasion": "ولادة الإمام الباقر عليه السلام (على بعض الأقوال)",
    "number": null,
    "title": "ولادة الإمام الباقر عليه السلام",
@@ -1683,7 +1587,7 @@
   },
   {
    "id": "day2-3-imam-hadi",
-   "order": 51,
+   "order": 50,
    "scope": "dated",
    "day": 2,
    "lastDay": false,
@@ -1692,7 +1596,6 @@
     2,
     3
    ],
-   "rule": null,
    "occasion": "ولادة الإمام علي النقي عليه السلام ووفاته",
    "number": null,
    "title": "ولادة الإمام الهادي عليه السلام ووفاته",
@@ -1712,7 +1615,7 @@
   },
   {
    "id": "day10-birth-jawad",
-   "order": 52,
+   "order": 51,
    "scope": "dated",
    "day": 10,
    "lastDay": false,
@@ -1720,7 +1623,6 @@
    "days": [
     10
    ],
-   "rule": null,
    "occasion": "ولادة الإمام محمد التقي عليه السلام",
    "number": null,
    "title": "ولادة الإمام الجواد عليه السلام",
@@ -1740,7 +1642,7 @@
   },
   {
    "id": "white-nights-salat",
-   "order": 53,
+   "order": 52,
    "scope": "dated",
    "day": 13,
    "lastDay": false,
@@ -1750,7 +1652,6 @@
     14,
     15
    ],
-   "rule": null,
    "occasion": "الليالي البيض",
    "number": null,
    "title": "صلاة الليالي البيض (١٣ ركعتان، ١٤ أربع، ١٥ ست)",
@@ -1770,7 +1671,7 @@
   },
   {
    "id": "white-days-sawm",
-   "order": 54,
+   "order": 53,
    "scope": "dated",
    "day": 13,
    "lastDay": false,
@@ -1780,7 +1681,6 @@
     14,
     15
    ],
-   "rule": null,
    "occasion": "الأيام البيض",
    "number": null,
    "title": "صيام الأيام البيض وبدء صيام عمل أم داود",
@@ -1800,7 +1700,7 @@
   },
   {
    "id": "day13-birth-amir-almuminin",
-   "order": 55,
+   "order": 54,
    "scope": "dated",
    "day": 13,
    "lastDay": false,
@@ -1808,7 +1708,6 @@
    "days": [
     13
    ],
-   "rule": null,
    "occasion": "ولادة أمير المؤمنين عليه السلام",
    "number": null,
    "title": "ولادة أمير المؤمنين عليه السلام",
@@ -1828,7 +1727,7 @@
   },
   {
    "id": "night15-heading",
-   "order": 56,
+   "order": 55,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -1836,7 +1735,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "ليلة النصف من رجب",
    "number": null,
    "title": "ليلة النصف من رجب",
@@ -1851,7 +1749,7 @@
   },
   {
    "id": "night15-ghusl",
-   "order": 57,
+   "order": 56,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -1859,7 +1757,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "ليلة النصف من رجب",
    "number": "الأول",
    "title": "الغسل",
@@ -1879,7 +1776,7 @@
   },
   {
    "id": "night15-ihya",
-   "order": 58,
+   "order": 57,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -1887,7 +1784,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "ليلة النصف من رجب",
    "number": "الثاني",
    "title": "إحياؤها بالعبادة",
@@ -1907,7 +1803,7 @@
   },
   {
    "id": "night15-ziyarat-husayn",
-   "order": 59,
+   "order": 58,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -1915,7 +1811,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "ليلة النصف من رجب",
    "number": "الثالث",
    "title": "زيارة الحسين عليه السلام",
@@ -1938,7 +1833,7 @@
   },
   {
    "id": "night15-salat-6",
-   "order": 60,
+   "order": 59,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -1946,7 +1841,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "ليلة النصف من رجب",
    "number": "الرابع",
    "title": "صلاة ست ركعات (صلاة الليالي البيض)",
@@ -1961,7 +1855,7 @@
   },
   {
    "id": "night15-salat-30",
-   "order": 61,
+   "order": 60,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -1969,7 +1863,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "ليلة النصف من رجب",
    "number": "الخامس",
    "title": "صلاة ثلاثين ركعة",
@@ -1989,7 +1882,7 @@
   },
   {
    "id": "night15-salat-12",
-   "order": 62,
+   "order": 61,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -1997,7 +1890,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "ليلة النصف من رجب",
    "number": "السادس",
    "title": "صلاة اثنتي عشرة ركعة (بروايتين)",
@@ -2034,7 +1926,7 @@
   },
   {
    "id": "day15-heading",
-   "order": 63,
+   "order": 62,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -2042,7 +1934,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "يوم النصف من رجب",
    "number": null,
    "title": "يوم النصف من رجب",
@@ -2057,7 +1948,7 @@
   },
   {
    "id": "day15-ghusl",
-   "order": 64,
+   "order": 63,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -2065,7 +1956,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "يوم النصف من رجب",
    "number": "الأول",
    "title": "الغسل",
@@ -2085,7 +1975,7 @@
   },
   {
    "id": "day15-ziyarat-husayn",
-   "order": 65,
+   "order": 64,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -2093,7 +1983,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "يوم النصف من رجب",
    "number": "الثاني",
    "title": "زيارة الحسين عليه السلام",
@@ -2116,7 +2005,7 @@
   },
   {
    "id": "day15-salat-salman",
-   "order": 66,
+   "order": 65,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -2124,7 +2013,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "يوم النصف من رجب",
    "number": "الثالث",
    "title": "صلاة سلمان (العشر الثانية)",
@@ -2139,7 +2027,7 @@
   },
   {
    "id": "day15-salat-4-dua",
-   "order": 67,
+   "order": 66,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -2147,7 +2035,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "يوم النصف من رجب",
    "number": "الرابع",
    "title": "صلاة أربع ركعات ودعاء «يا مذلّ كل جبار»",
@@ -2176,7 +2063,7 @@
   },
   {
    "id": "day15-amal-umm-dawud",
-   "order": 68,
+   "order": 67,
    "scope": "dated",
    "day": 15,
    "lastDay": false,
@@ -2186,7 +2073,6 @@
     14,
     15
    ],
-   "rule": null,
    "occasion": "يوم النصف من رجب",
    "number": "الخامس",
    "title": "عمل أم داود ودعاؤه",
@@ -2280,7 +2166,7 @@
   },
   {
    "id": "day25-shahadat-kazim",
-   "order": 69,
+   "order": 68,
    "scope": "dated",
    "day": 25,
    "lastDay": false,
@@ -2288,7 +2174,6 @@
    "days": [
     25
    ],
-   "rule": null,
    "occasion": "وفاة الإمام موسى بن جعفر عليه السلام",
    "number": null,
    "title": "وفاة الإمام الكاظم عليه السلام",
@@ -2308,7 +2193,7 @@
   },
   {
    "id": "night27-heading",
-   "order": 70,
+   "order": 69,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2316,7 +2201,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "ليلة المبعث",
    "number": null,
    "title": "ليلة المبعث (الليلة السابعة والعشرون)",
@@ -2331,7 +2215,7 @@
   },
   {
    "id": "night27-salat-12",
-   "order": 71,
+   "order": 70,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2339,7 +2223,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "ليلة المبعث",
    "number": "الأول",
    "title": "صلاة اثنتي عشرة ركعة ودعاؤها",
@@ -2359,7 +2242,7 @@
   },
   {
    "id": "night27-ghusl",
-   "order": 72,
+   "order": 71,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2367,7 +2250,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "ليلة المبعث",
    "number": null,
    "title": "الغسل",
@@ -2387,7 +2269,7 @@
   },
   {
    "id": "night27-salat-of-mid-rajab-night",
-   "order": 73,
+   "order": 72,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2395,7 +2277,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "ليلة المبعث",
    "number": null,
    "title": "صلاة ليلة النصف تُصلّى أيضاً ليلة المبعث",
@@ -2410,7 +2291,7 @@
   },
   {
    "id": "night27-ziyarat-amir-almuminin",
-   "order": 74,
+   "order": 73,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2418,7 +2299,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "ليلة المبعث",
    "number": "الثاني",
    "title": "زيارة أمير المؤمنين عليه السلام",
@@ -2435,7 +2315,7 @@
   },
   {
    "id": "night27-ibn-battuta-account",
-   "order": 75,
+   "order": 74,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2443,7 +2323,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "ليلة المبعث",
    "number": null,
    "title": "ما نقله عن ابن بطوطة وتعليق المؤلف (ليس عملاً)",
@@ -2467,7 +2346,7 @@
   },
   {
    "id": "night27-dua-kafami",
-   "order": 76,
+   "order": 75,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2475,7 +2354,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "ليلة المبعث",
    "number": "الثالث",
    "title": "دعاء ليلة المبعث (عن البلد الأمين)",
@@ -2523,7 +2401,7 @@
   },
   {
    "id": "day27-heading",
-   "order": 77,
+   "order": 76,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2531,7 +2409,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": null,
    "title": "يوم المبعث (اليوم السابع والعشرون)",
@@ -2546,7 +2423,7 @@
   },
   {
    "id": "day27-ghusl",
-   "order": 78,
+   "order": 77,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2554,7 +2431,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": "الأول",
    "title": "الغسل",
@@ -2574,7 +2450,7 @@
   },
   {
    "id": "day27-sawm",
-   "order": 79,
+   "order": 78,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2582,7 +2458,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": "الثاني",
    "title": "الصيام",
@@ -2602,7 +2477,7 @@
   },
   {
    "id": "day27-salawat",
-   "order": 80,
+   "order": 79,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2610,7 +2485,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": "الثالث",
    "title": "الإكثار من الصلاة على محمد وآل محمد",
@@ -2630,7 +2504,7 @@
   },
   {
    "id": "day27-ziyarat-nabi-and-amir",
-   "order": 81,
+   "order": 80,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2638,7 +2512,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": "الرابع",
    "title": "زيارة النبي وزيارة أمير المؤمنين",
@@ -2661,7 +2534,7 @@
   },
   {
    "id": "day27-salat-12-rayyan",
-   "order": 82,
+   "order": 81,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2669,7 +2542,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": "الخامس",
    "title": "صلاة اثنتي عشرة ركعة (رواية الريّان بن الصلت)",
@@ -2702,7 +2574,7 @@
   },
   {
    "id": "day27-salat-12-ibn-ruh",
-   "order": 83,
+   "order": 82,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2710,7 +2582,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": "السادس",
    "title": "صلاة اثنتي عشرة ركعة (رواية الحسين بن روح) ودعاؤها",
@@ -2743,7 +2614,7 @@
   },
   {
    "id": "day27-dua-ya-man-amara-bil-afw",
-   "order": 84,
+   "order": 83,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2751,7 +2622,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": "السابع",
    "title": "دعاء «يا من أمر بالعفو والتجاوز»",
@@ -2805,7 +2675,7 @@
   },
   {
    "id": "day27-dua-iqbal-ref",
-   "order": 85,
+   "order": 84,
    "scope": "dated",
    "day": 27,
    "lastDay": false,
@@ -2813,7 +2683,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": "الثامن",
    "title": "دعاء الإقبال (هو دعاء ليلة المبعث المتقدم)",
@@ -2833,7 +2702,7 @@
   },
   {
    "id": "last-day-ghusl",
-   "order": 86,
+   "order": 85,
    "scope": "dated",
    "day": 30,
    "lastDay": true,
@@ -2841,7 +2710,6 @@
    "days": [
     30
    ],
-   "rule": null,
    "occasion": "اليوم الأخير من رجب",
    "number": null,
    "title": "الغسل",
@@ -2861,7 +2729,7 @@
   },
   {
    "id": "last-day-sawm",
-   "order": 87,
+   "order": 86,
    "scope": "dated",
    "day": 30,
    "lastDay": true,
@@ -2869,7 +2737,6 @@
    "days": [
     30
    ],
-   "rule": null,
    "occasion": "اليوم الأخير من رجب",
    "number": null,
    "title": "الصيام",
@@ -2889,7 +2756,7 @@
   },
   {
    "id": "last-day-salat-salman",
-   "order": 88,
+   "order": 87,
    "scope": "dated",
    "day": 30,
    "lastDay": true,
@@ -2897,7 +2764,6 @@
    "days": [
     30
    ],
-   "rule": null,
    "occasion": "اليوم الأخير من رجب",
    "number": null,
    "title": "صلاة سلمان (العشر الأخيرة)",
@@ -2917,7 +2783,7 @@
   },
   {
    "id": "ref-ziyarat-husayn-rajab-first-and-mid",
-   "order": 89,
+   "order": 88,
    "scope": "ref",
    "day": null,
    "lastDay": false,
@@ -2926,7 +2792,6 @@
     1,
     15
    ],
-   "rule": null,
    "occasion": "أول رجب والنصف منه",
    "number": null,
    "title": "زيارة الحسين عليه السلام في أول رجب وفي النصف منه ومن شعبان",
@@ -3050,7 +2915,7 @@
   },
   {
    "id": "ref-ziyarat-husayn-mid-rajab",
-   "order": 90,
+   "order": 89,
    "scope": "ref",
    "day": null,
    "lastDay": false,
@@ -3058,7 +2923,6 @@
    "days": [
     15
    ],
-   "rule": null,
    "occasion": "النصف من رجب",
    "number": null,
    "title": "زيارة الحسين عليه السلام الخاصة بالنصف من رجب",
@@ -3115,7 +2979,7 @@
   },
   {
    "id": "ref-ziyarat-amir-mabath",
-   "order": 91,
+   "order": 90,
    "scope": "ref",
    "day": null,
    "lastDay": false,
@@ -3123,7 +2987,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "ليلة المبعث ويومه",
    "number": null,
    "title": "زيارة أمير المؤمنين عليه السلام ليلة المبعث ويومه",
@@ -3229,7 +3092,7 @@
   },
   {
    "id": "ref-note-ziyarat-nabi-via-amir",
-   "order": 92,
+   "order": 91,
    "scope": "ref",
    "day": null,
    "lastDay": false,
@@ -3237,7 +3100,6 @@
    "days": [
     27
    ],
-   "rule": null,
    "occasion": "يوم المبعث",
    "number": null,
    "title": "قول المؤلف: لماذا لم ترد زيارة مخصوصة للنبي يوم المبعث",

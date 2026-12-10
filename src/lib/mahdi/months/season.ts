@@ -7,15 +7,6 @@ import { addDays, diffDays, weekday, type ISODate } from "../engine/dates";
 import { localClock, prayerMinutes, type Clock } from "../engine/day-start";
 
 export type MonthId = "rajab" | "shaban" | "ramadan";
-/**
- * How ليلة الرغائب is found (THE OWNER STILL HAS TO CONFIRM — one constant in SEASONS):
- *  "first-friday-night"   the first Friday night of the month, whatever its date;
- *  "after-first-thursday" the Friday night that follows the first Thursday of the month — the form of the deed in
- *                         Mafatih starts from it («أن يصوم أول خميس من رجب ثم يصلي بين صلاتي المغرب والعشاء»).
- * In 1448 the month's first night is itself a Friday night, so the two differ: night 1 vs night 8.
- */
-export type RaghaibRule = "first-friday-night" | "after-first-thursday";
-
 export interface Season {
   id: string;
   month: MonthId;
@@ -23,15 +14,14 @@ export interface Season {
   /** the Gregorian date of the month's first DAY (its first night is the evening before) */
   first: ISODate;
   length: 29 | 30;
-  raghaib: RaghaibRule;
 }
 
 /**
  * The owner's date: he wrote on Thu 10 Dec 2026 at 18:27 Riyadh time that Rajab entered that night, so the first NIGHT is
  * Thu 10 Dec and the first DAY is Fri 11 Dec 2026 (Umm al-Qura is one day earlier: not used here). `length` stays 30
- * until the Sha'ban crescent is known — one constant to change. `raghaib` is the owner's choice to confirm (see above).
+ * until the Sha'ban crescent is known — one constant to change.
  */
-export const SEASONS: readonly Season[] = [{ id: "rajab-1448", month: "rajab", hijriYear: 1448, first: "2026-12-11", length: 30, raghaib: "after-first-thursday" }];
+export const SEASONS: readonly Season[] = [{ id: "rajab-1448", month: "rajab", hijriYear: 1448, first: "2026-12-11", length: 30 }];
 
 export const CURRENT: Season = SEASONS[0];
 export const seasonById = (id: unknown): Season | null => SEASONS.find((s) => s.id === id) ?? null;
@@ -63,16 +53,6 @@ export const weekdayOfDay = (s: Season, n: number, adjust: Adjust = 0) => weekda
 export const lastDay = (s: Season) => s.length;
 /** the white days (and their nights): 13, 14, 15 */
 export const isWhiteDay = (n: number) => n >= 13 && n <= 15;
-
-/** The night of ليلة الرغائب, as a day number, by the season's rule. */
-export function raghaibNight(s: Season, adjust: Adjust = 0, rule: RaghaibRule = s.raghaib): number {
-  for (let n = 1; n <= s.length; n++) {
-    const wd = weekdayOfDay(s, n, adjust);
-    if (rule === "first-friday-night" && wd === 5) return n; // the night before a Friday DAY is a Friday night
-    if (rule === "after-first-thursday" && wd === 4) return n + 1;
-  }
-  return 1;
-}
 
 /** The moon's age as a share of its cycle on the night of n: 0 = new, 0.5 = full. For the drawing only. */
 export function moonPhase(n: number): number {

@@ -2,7 +2,7 @@
 // al-Jinan) and what can be worked out from a light index of it. Pure and JSON-free, so client screens can use it with
 // the light index the server page hands them (the whole file never goes into a client bundle).
 
-import { lastDay, raghaibNight, type Adjust, type DayTime, type Season } from "./season";
+import { lastDay, type Adjust, type DayTime, type Season } from "./season";
 
 export type ItemKind = "dua" | "dhikr" | "istighfar" | "salat" | "sawm" | "ziyara" | "ghusl" | "sadaqa" | "info";
 
@@ -19,7 +19,6 @@ export interface Item {
   lastDay: boolean;
   time: "night" | "day" | "both" | null;
   days: number[];
-  rule: "first-friday-night" | null;
   occasion: string | null;
   number: string | null;
   title: string;
@@ -50,7 +49,7 @@ export interface Guide {
 }
 
 /** What a list needs of an item (no long texts). */
-export type IndexItem = Pick<Item, "id" | "order" | "scope" | "day" | "lastDay" | "time" | "days" | "rule" | "occasion" | "number" | "title" | "kind"> & {
+export type IndexItem = Pick<Item, "id" | "order" | "scope" | "day" | "lastDay" | "time" | "days" | "occasion" | "number" | "title" | "kind"> & {
   /** has recited text (the reader opens big type) */
   recites: boolean;
   /** has a prayer guide */
@@ -67,7 +66,6 @@ export const lightIndex = (items: readonly Item[], guides: readonly Guide[] = []
     lastDay: i.lastDay,
     time: i.time,
     days: i.days,
-    rule: i.rule,
     occasion: i.occasion,
     number: i.number,
     title: i.title,
@@ -77,20 +75,19 @@ export const lightIndex = (items: readonly Item[], guides: readonly Guide[] = []
   }));
 };
 
-type Dated = Pick<Item, "scope" | "day" | "lastDay" | "time" | "days" | "rule">;
+type Dated = Pick<Item, "scope" | "day" | "lastDay" | "time" | "days">;
 
 /** The days a dated item falls on, with the month's last day put where it really is (29 or 30). */
-export function daysOf(i: Dated, s: Season, adjust: Adjust = 0): number[] {
+export function daysOf(i: Dated, s: Season, _adjust: Adjust = 0): number[] {
   if (i.scope !== "dated") return [];
-  if (i.rule === "first-friday-night") return [raghaibNight(s, adjust)];
   if (i.lastDay) return [lastDay(s)];
   const days = i.days.length ? i.days : i.day ? [i.day] : [];
   return [...new Set(days.map((d) => (d === 30 ? lastDay(s) : d)).filter((d) => d >= 1 && d <= lastDay(s)))];
 }
 
-const timeMatches = (i: Dated, time: DayTime) => (i.rule ? time === "night" : i.time === time || i.time === "both");
+const timeMatches = (i: Dated, time: DayTime) => i.time === time || i.time === "both";
 
-/** The dated items of the night or the day of `day` (spans, the last day and ليلة الرغائب included), in Mafatih order. */
+/** The dated items of the night or the day of `day` (spans and the last day included), in Mafatih order. */
 export function itemsOnIn<T extends Dated & { order: number }>(list: readonly T[], day: number, time: DayTime, s: Season, adjust: Adjust = 0): T[] {
   return list.filter((i) => i.scope === "dated" && timeMatches(i, time) && daysOf(i, s, adjust).includes(day)).sort((a, b) => a.order - b.order);
 }
@@ -110,7 +107,7 @@ export function occasionsIn(list: readonly (Dated & Pick<Item, "occasion" | "ord
     if (i.scope !== "dated" || !realOccasion(i.occasion)) continue;
     for (const d of daysOf(i, s, adjust)) {
       const o = (out[d] ??= { night: [], day: [] });
-      const times: DayTime[] = i.rule ? ["night"] : i.time === "both" ? ["night", "day"] : i.time === "night" ? ["night"] : ["day"];
+      const times: DayTime[] = i.time === "both" ? ["night", "day"] : i.time === "night" ? ["night"] : ["day"];
       for (const t of times) if (!o[t].includes(i.occasion)) o[t].push(i.occasion);
     }
   }
@@ -156,8 +153,7 @@ export function groupOf(i: Pick<Item, "id" | "scope" | "kind">, counterIds: read
 }
 
 /** «الليلة ١٣» / «اليوم ١٣» / Mafatih's ordinal — when an item is. */
-export function whenOf(i: Pick<Item, "scope" | "day" | "days" | "time" | "rule" | "lastDay" | "number" | "occasion">, arNum: (n: number) => string): string {
-  if (i.rule) return "ليلة الرغائب";
+export function whenOf(i: Pick<Item, "scope" | "day" | "days" | "time" | "lastDay" | "number" | "occasion">, arNum: (n: number) => string): string {
   if (i.lastDay) return "آخر يوم من الشهر";
   if (i.scope === "dated" && i.day) {
     const span = i.days.length > 1 ? `${arNum(i.days[0])}–${arNum(i.days[i.days.length - 1])}` : arNum(i.day);
