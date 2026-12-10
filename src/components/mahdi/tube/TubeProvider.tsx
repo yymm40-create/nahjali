@@ -23,6 +23,8 @@ interface Ctx {
   stale: () => void;
   /** The list calls this when it opens. */
   freshen: () => void;
+  /** A part of this project really played: one view (the server counts it once a day), and the new count on screen. */
+  countView: (projectId: string) => void;
 }
 
 const TubeContext = createContext<Ctx | null>(null);
@@ -115,6 +117,17 @@ export default function TubeProvider({ children }: { children: React.ReactNode }
     if (old.current) void reload();
   }, [reload]);
 
-  const value = useMemo(() => ({ data, error, reload, mark, stale, freshen }), [data, error, reload, mark, stale, freshen]);
+  const countView = useCallback((projectId: string) => {
+    // a view is a bonus: a failed count is not worth a message
+    void mahdiFetch<{ ready: boolean; views: number | null }>(`${API}/view`, { method: "POST", json: { projectId } })
+      .then((r) => {
+        const views = r.views;
+        if (!r.ready || typeof views !== "number") return;
+        setData((d) => (d ? { ...d, projects: d.projects.map((p) => (p.id === projectId ? { ...p, views } : p)) } : d));
+      })
+      .catch(() => null);
+  }, []);
+
+  const value = useMemo(() => ({ data, error, reload, mark, stale, freshen, countView }), [data, error, reload, mark, stale, freshen, countView]);
   return <TubeContext.Provider value={value}>{children}</TubeContext.Provider>;
 }

@@ -1,22 +1,26 @@
 "use client";
 
-// «المهدي تيوب» — the watch screen of a project: the player, its parts (the current one lit, each with its mark), «أهم
-// اللحظات» that jump inside the video, «احفظه», «شارك» and «اربطه بعادة». When a part ends the next one follows by
-// itself. My place is saved every ten seconds, on pause and on leaving; a part is watched from 95% of it.
+// «المهدي تيوب» — the watch screen of a project: the player, its views and who added it, its parts (the current one lit,
+// each with its mark), «أهم اللحظات» that jump inside the video, «احفظه», «شارك», «بلّغ» and «اربطه بعادة». When a part
+// ends the next one follows by itself. My place is saved every ten seconds, on pause and on leaving; a part is watched
+// from 95% of it; a view counts after 3 seconds of playing. Its uploader edits or deletes it; the owner also hides it.
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { mahdiFetch } from "@/lib/mahdi/client/fetch";
-import { partNoOf, TUBE, watchHref } from "@/lib/mahdi/tube/links";
+import { partNoOf, TUBE, uploaderHref, watchHref } from "@/lib/mahdi/tube/links";
 import { nextPart, partAtSec, partByNo, partLength, partName, partRatio, secOf } from "@/lib/mahdi/tube/list";
+import { cleanReason, TUBE_OPEN, viewsLine } from "@/lib/mahdi/tube/open";
 import { fmtClock, partsLabel } from "@/lib/mahdi/tube/split";
 import type { TubeData, TubePart, TubeProject } from "@/lib/mahdi/tube/types";
+import Avatar from "../Avatar";
 import ConfirmSheet from "../ConfirmSheet";
 import HabitLinkButton from "../HabitLinkButton";
 import { useView } from "../health/useView";
 import Icon from "../Icon";
 import { useMahdi } from "../Provider";
+import Sheet from "../Sheet";
 import { Empty, ErrorState, Skeleton } from "../social/States";
 import { TubeThumb } from "./TubeCard";
 import TubeEdit from "./TubeEdit";
@@ -24,6 +28,7 @@ import TubePlayer, { type TubePlayerHandle, type TubePlayerSource } from "./Tube
 import { useTube } from "./TubeProvider";
 import { usePlace } from "./usePlace";
 import { useTubeHabit } from "./useTubeHabit";
+import { useViewCount } from "./useViewCount";
 
 /** The link that plays an uploaded file (it works for a few hours; asked again when it stops). */
 export function useFileLink(project: Pick<TubeProject, "id" | "source">) {
@@ -69,6 +74,12 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
   const [sec, setSec] = useState(part.startSec);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const tick = useViewCount();
+  // its uploader edits and deletes it; the owner anything, and he alone hides it
+  const manage = data.admin || project.mine;
 
   const place = usePlace(part, Boolean(mine?.done));
   const { onTime: placeTime, onPlaying, onEnd, save, open } = place;
@@ -94,8 +105,9 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
     (at: number) => {
       setSec(Math.floor(at));
       placeTime(at);
+      tick(project.id, at);
     },
-    [placeTime],
+    [placeTime, tick, project.id],
   );
   const onEnded = useCallback(() => {
     onEnd();
@@ -109,6 +121,29 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
     if (p.id === part.id) return player.current?.play();
     save();
     go(p);
+  };
+
+  const report = async () => {
+    setBusy(true);
+    try {
+      const r = await mahdiFetch<{ already: boolean }>("/api/mahdi/tube/report", { method: "POST", json: { projectId: project.id, reason: cleanReason(reason) } });
+      toast(r.already ? "بلّغت عن هذا المقطع من قبل" : "وصل بلاغك للمالك، مشكور");
+      setReporting(false);
+      setReason("");
+    } catch (e) {
+      toast((e as Error).message);
+    }
+    setBusy(false);
+  };
+
+  const hide = async (published: boolean) => {
+    try {
+      await mahdiFetch(`/api/mahdi/tube/${project.id}`, { method: "PATCH", json: { published } });
+      await reload();
+      toast(published ? "رجع ظاهر للأعضاء" : "انخفى عن الأعضاء");
+    } catch (e) {
+      toast((e as Error).message);
+    }
   };
 
   const share = async () => {
@@ -157,6 +192,10 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
       <header className="space-y-2">
         <h1 className="m-display text-2xl leading-snug">{project.title}</h1>
         <p className="flex flex-wrap items-center gap-2 text-sm m-muted">
+          <span className="m-num">{viewsLine(project.views)}</span>
+          {project.by && <Uploader by={project.by} />}
+        </p>
+        <p className="flex flex-wrap items-center gap-2 text-sm m-muted">
           {project.speaker && <span className="font-semibold">{project.speaker}</span>}
           {name && <span className="m-chip">{name}</span>}
           {project.topic && <span className="m-chip">{project.topic}</span>}
@@ -190,7 +229,25 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
         <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => void share()}>
           <Icon name="share" size={18} /> شارك
         </button>
+        {!project.mine && (
+          <button type="button" className="m-btn m-btn-quiet m-btn-sm" onClick={() => setReporting(true)}>
+            <Icon name="flag" size={18} /> بلّغ
+          </button>
+        )}
       </div>
+
+      <Sheet open={reporting} onClose={() => setReporting(false)} title="تبلّغ عن هالمقطع؟">
+        <div className="space-y-3">
+          <p className="m-hint">بلاغك يوصل للمالك. إذا وصل المقطع {TUBE_OPEN.hideAt} بلاغات ينخفى عن الكل لين يشوفه المالك.</p>
+          <label className="block">
+            <span className="m-label">وش المشكلة؟ (اختياري)</span>
+            <textarea className="m-field min-h-20" value={reason} maxLength={TUBE_OPEN.reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <button type="button" className="m-btn m-btn-danger w-full" disabled={busy} onClick={() => void report()}>
+            {busy ? "لحظة…" : "أرسل البلاغ"}
+          </button>
+        </div>
+      </Sheet>
 
       {project.about && <p className="whitespace-pre-line leading-relaxed">{project.about}</p>}
 
@@ -257,16 +314,21 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
         />
       </section>
 
-      {data.admin && (
-        <section className="m-card flex flex-wrap items-center gap-2 p-4" aria-label="أدوات المالك">
-          <span className="m-eyebrow flex-1">للمالك</span>
+      {manage && (
+        <section className="m-card flex flex-wrap items-center gap-2 p-4" aria-label={project.mine ? "مقطعك" : "أدوات المالك"}>
+          <span className="m-eyebrow flex-1">{project.mine ? "مقطعك" : "للمالك"}</span>
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setEditing(true)}>
             <Icon name="edit" size={18} /> عدّل
           </button>
+          {data.admin && (
+            <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => void hide(!project.published)}>
+              <Icon name={project.published ? "eyeOff" : "eye"} size={18} /> {project.published ? "أخفه" : "أظهره"}
+            </button>
+          )}
           <button type="button" className="m-btn m-btn-danger m-btn-sm" onClick={() => setDeleting(true)}>
             <Icon name="trash" size={18} /> احذف
           </button>
-          <TubeEdit project={project} open={editing} onClose={() => setEditing(false)} onSaved={reload} now={() => Math.floor(player.current?.time() ?? part.startSec)} />
+          <TubeEdit project={project} admin={data.admin} open={editing} onClose={() => setEditing(false)} onSaved={reload} now={() => Math.floor(player.current?.time() ?? part.startSec)} />
           <ConfirmSheet
             open={deleting}
             onClose={() => setDeleting(false)}
@@ -282,6 +344,24 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
         </section>
       )}
     </div>
+  );
+}
+
+/** «رفعه …»: the uploader's picture and name, linking to their page when they have one. */
+function Uploader({ by }: { by: NonNullable<TubeProject["by"]> }) {
+  const href = uploaderHref(by);
+  const inner = (
+    <>
+      <Avatar profile={by} size={22} />
+      <span>رفعه {by.displayName}</span>
+    </>
+  );
+  return href ? (
+    <Link href={href} className="inline-flex items-center gap-1.5 font-semibold">
+      {inner}
+    </Link>
+  ) : (
+    <span className="inline-flex items-center gap-1.5">{inner}</span>
   );
 }
 

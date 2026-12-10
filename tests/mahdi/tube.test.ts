@@ -5,6 +5,7 @@ import { cleanPoints, cleanTubeInput, cleanTubePatch, pointsByPart, tubeLine, tu
 import { addHref, partNoOf, resolveAddStep, shortsHref, tubeTabOf, watchHref } from "@/lib/mahdi/tube/links";
 import { partAtSec, projectRatio, reachedEnd, resumeList, savedList, secOf, shortsFeed, tagsOf, tubeByTopic } from "@/lib/mahdi/tube/list";
 import { checkParts, fmtClock, fmtLength, parseClock, partsLabel, partsNeeded, partTitle, splitParts } from "@/lib/mahdi/tube/split";
+import { canAddMore, canManage, cleanReason, fmtViews, hiddenByReports, maxBytesFor, sortTube, TUBE_OPEN, tubeSortOf, viewsChip, viewsLine } from "@/lib/mahdi/tube/open";
 import { tubeFileType, type TubeProject } from "@/lib/mahdi/tube/types";
 import { embedUrl, thumbOf, youtubeIdOf, youtubeStartOf } from "@/lib/mahdi/tube/youtube";
 
@@ -181,6 +182,10 @@ describe("«المهدي تيوب»: progress and lists", () => {
     sortOrder: 0,
     createdAt: "2026-12-11",
     parts,
+    views: 0,
+    createdBy: null,
+    mine: false,
+    by: null,
   });
   const long = project("L", "long", [part("a", 1, 0, 3000), part("b", 2, 3000, 6000), part("c", 3, 6000, 9000)], "رجب");
   const short = project("S", "short", [part("s1", 1, 0, 100), part("s2", 2, 100, 200)]);
@@ -257,5 +262,82 @@ describe("«المهدي تيوب» in the app", () => {
     expect(majalis).toContain("/mahdi/tube/p/${");
     expect(read("src/lib/mahdi/server/tube.ts")).toContain("youtubeId: r.youtube_id");
     expect(read("src/components/mahdi/tube/TubeWatch.tsx")).toContain('view.get("t")');
+  });
+});
+
+describe("«المهدي تيوب» open to everyone (11 Dec 2026)", () => {
+  it("writes the view count in Arabic digits, short", () => {
+    expect(fmtViews(0)).toBe("٠");
+    expect(fmtViews(7)).toBe("٧");
+    expect(fmtViews(999)).toBe("٩٩٩");
+    expect(fmtViews(1000)).toBe("١ ألف");
+    expect(fmtViews(1250)).toBe("١٫٢ ألف");
+    expect(fmtViews(999_999)).toBe("٩٩٩٫٩ ألف");
+    expect(fmtViews(3_000_000)).toBe("٣ مليون");
+    expect(fmtViews(4_560_000)).toBe("٤٫٥ مليون");
+    expect(viewsLine(0)).toBe("بدون مشاهدات");
+    expect(viewsLine(123)).toBe("١٢٣ مشاهدة");
+    expect(viewsChip(0)).toBe("");
+    expect(viewsChip(1200)).toBe("١٫٢ ألف مشاهدة");
+  });
+
+  it("limits a member to 10 a day and 500 MB, the owner to neither", () => {
+    expect(canAddMore(0, false)).toBe(true);
+    expect(canAddMore(9, false)).toBe(true);
+    expect(canAddMore(10, false)).toBe(false);
+    expect(canAddMore(500, true)).toBe(true);
+    expect(maxBytesFor(false)).toBe(500 * 1024 ** 2);
+    expect(maxBytesFor(true)).toBe(4 * 1024 ** 3);
+    expect(TUBE_OPEN.perDay).toBe(10);
+  });
+
+  it("lets the uploader and the owner change a project, nobody else", () => {
+    expect(canManage({ createdBy: "me" }, "me", false)).toBe(true);
+    expect(canManage({ createdBy: "other" }, "me", false)).toBe(false);
+    expect(canManage({ createdBy: null }, "me", false)).toBe(false);
+    expect(canManage({ createdBy: "other" }, "me", true)).toBe(true);
+  });
+
+  it("hides a project at five reports and keeps a report short", () => {
+    expect(hiddenByReports(4)).toBe(false);
+    expect(hiddenByReports(5)).toBe(true);
+    expect(cleanReason("  فيه   غناء ")).toBe("فيه غناء");
+    expect(cleanReason("x".repeat(300))).toHaveLength(200);
+    expect(cleanReason(42)).toBe("");
+  });
+
+  it("sorts by «الأكثر مشاهدة», keeping the list's order on ties", () => {
+    const list = [
+      { id: "a", views: 2 },
+      { id: "b", views: 10 },
+      { id: "c", views: 2 },
+    ];
+    expect(sortTube(list, "views").map((x) => x.id)).toEqual(["b", "a", "c"]);
+    expect(sortTube(list, "new").map((x) => x.id)).toEqual(["a", "b", "c"]);
+    expect(tubeSortOf("views")).toBe("views");
+    expect(tubeSortOf("x")).toBe("new");
+  });
+
+  it("is its own item in the computer's side menu, not in the phone's bottom bar", () => {
+    const shell = read("src/components/mahdi/AppShell.tsx");
+    const aside = shell.slice(shell.indexOf('<aside className="m-side'), shell.indexOf("</aside>"));
+    expect(aside).toContain('href="/mahdi/tube"');
+    expect(aside).toContain("المهدي تيوب");
+    expect(aside).toContain("!inExtra");
+    const bottom = shell.slice(shell.indexOf('className="m-bottom-nav'));
+    expect(bottom).not.toContain('href="/mahdi/tube"');
+  });
+
+  it("has its SQL and routes for views and reports, and anyone in the community may add", () => {
+    const sql = read("supabase/migrations/0140_mahdi_tube_open.sql");
+    expect(sql).toContain("add column if not exists views bigint not null default 0");
+    expect(sql).toContain("primary key (project_id, user_id, day)");
+    expect(sql).toContain("mahdi_tube_reports");
+    expect(exists("src/app/api/mahdi/tube/view/route.ts")).toBe(true);
+    expect(exists("src/app/api/mahdi/tube/report/route.ts")).toBe(true);
+    const server = read("src/lib/mahdi/server/tube.ts");
+    expect(server).toContain("requireTubeMember");
+    expect(server).not.toContain("requireTubeOwner");
+    expect(server).toContain('select("community")');
   });
 });

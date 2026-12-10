@@ -8,6 +8,9 @@ export const watchHref = (projectId: string, partNo = 1) => `${TUBE}/p/${project
 /** The swipe viewer, opened on one short part. */
 export const shortsHref = (videoId?: string) => `${TUBE}/shorts${videoId ? `?at=${videoId}` : ""}`;
 
+/** The uploader's own page («رفعه …»), when they have a username. */
+export const uploaderHref = (by: { username: string | null } | null) => (by?.username ? `/mahdi/u/${encodeURIComponent(by.username)}` : null);
+
 export const TUBE_TABS = [
   { key: "short", label: "القصار" },
   { key: "long", label: "الطوال" },

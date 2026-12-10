@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { shortsHref, TUBE, watchHref } from "@/lib/mahdi/tube/links";
 import { partLength, partName, shortsFeed, type TubeItem } from "@/lib/mahdi/tube/list";
+import { viewsChip } from "@/lib/mahdi/tube/open";
 import { fmtClock } from "@/lib/mahdi/tube/split";
 import type { TubeData } from "@/lib/mahdi/tube/types";
 import { useView } from "../health/useView";
@@ -20,13 +21,21 @@ import TubePlayer, { type TubePlayerSource } from "./TubePlayer";
 import { useTube } from "./TubeProvider";
 import { usePlace } from "./usePlace";
 import { useFileLink } from "./TubeWatch";
+import { useViewCount } from "./useViewCount";
 
 /** The part on screen: the only one with a player. It starts by itself and stops at its end. */
-function Playing({ item, data }: { item: TubeItem; data: TubeData }) {
+function Playing({ item, data, tick }: { item: TubeItem; data: TubeData; tick: (projectId: string, sec: number) => void }) {
   const { project, part } = item;
   const mine = data.progress[part.id];
   const file = useFileLink(project);
-  const { onTime, onPlaying, onEnd } = usePlace(part, Boolean(mine?.done));
+  const { onTime: placeTime, onPlaying, onEnd } = usePlace(part, Boolean(mine?.done));
+  const onTime = useCallback(
+    (at: number) => {
+      placeTime(at);
+      tick(project.id, at);
+    },
+    [placeTime, tick, project.id],
+  );
   // where I stopped, read once when the clip comes on screen
   const [startAt] = useState(() => (mine && !mine.done && mine.positionSec > part.startSec && mine.positionSec < part.endSec ? mine.positionSec : part.startSec));
   const source: TubePlayerSource | null =
@@ -68,6 +77,8 @@ function Feed({ feed, data }: { feed: TubeItem[]; data: TubeData }) {
   const view = useView();
   const { mark } = useTube();
   const { toast } = useMahdi();
+  // one counter for the whole feed: each project is counted once while the viewer is open
+  const tick = useViewCount();
   const box = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(() => Math.max(0, feed.findIndex((x) => x.part.id === view.get("at"))));
 
@@ -113,7 +124,7 @@ function Feed({ feed, data }: { feed: TubeItem[]; data: TubeData }) {
         return (
           <article key={part.id} className="tube-short" data-i={i} data-id={part.id} aria-label={project.title}>
             {i === active ? (
-              <Playing item={item} data={data} />
+              <Playing item={item} data={data} tick={tick} />
             ) : (
               <button type="button" className="tube-thumb" onClick={() => move(i)} aria-label={`شغّل: ${project.title}`}>
                 <TubeThumb project={project} />
@@ -123,7 +134,7 @@ function Feed({ feed, data }: { feed: TubeItem[]; data: TubeData }) {
               <div className="min-w-0 flex-1 space-y-1">
                 <h2 className="tube-card-title text-lg">{project.title}</h2>
                 <p className="tube-card-sub m-num">
-                  {[project.speaker, name, fmtClock(partLength(part)), mine?.done ? "شاهدته" : ""].filter(Boolean).join(" · ")}
+                  {[project.by ? `رفعه ${project.by.displayName}` : "", project.speaker, name, fmtClock(partLength(part)), viewsChip(project.views), mine?.done ? "شاهدته" : ""].filter(Boolean).join(" · ")}
                 </p>
                 {project.parts.length > 1 && (
                   <Link href={watchHref(project.id, part.partNo)} className="m-gold inline-flex items-center gap-1 text-sm font-semibold">

@@ -96,6 +96,10 @@ export default function AppShell({ children, familyMember = false }: { children:
   const router = useRouter();
   /** inside «أعمال الأشهر الثلاثة»: its own item is lit, not «عاداتي» */
   const inMonths = !!pathname?.startsWith("/mahdi/months");
+  /** inside «المهدي تيوب»: its side-menu item is lit, not «القراءة» (the phone keeps «القراءة»: Tube has no bottom item) */
+  const inTube = !!pathname?.startsWith("/mahdi/tube");
+  /** inside one of the side menu's extra branches */
+  const inExtra = inMonths || inTube;
   const { state } = useMahdi();
   const contextProject = useAddContext();
   const [menu, setMenu] = useState<null | "habits" | "reading" | "community">(null);
@@ -157,7 +161,7 @@ export default function AppShell({ children, familyMember = false }: { children:
         )}
         <nav aria-label={t.nav.main} className="grid gap-1">
           {TABS.map((n) => (
-            <Link key={n.href} href={n.href} className="m-side-item" aria-current={tab === n && !inMonths ? "page" : undefined}>
+            <Link key={n.href} href={n.href} className="m-side-item" aria-current={tab === n && !inExtra ? "page" : undefined}>
               <Icon name={n.icon} /> {n.label}
             </Link>
           ))}
@@ -166,6 +170,10 @@ export default function AppShell({ children, familyMember = false }: { children:
         <nav aria-label="أعمال الأشهر الثلاثة" className="mt-3 grid gap-1 border-t border-[var(--m-line)] pt-3">
           <Link href="/mahdi/months" className="m-side-item" aria-current={inMonths ? "page" : undefined}>
             <Icon name="moon" /> أعمال الأشهر الثلاثة
+          </Link>
+          {/* «المهدي تيوب» as its own side branch (the owner, 11 Dec 2026: «سو فرع جانبي اسمه المهدي تيوب»); on the phone it stays behind the «القراءة» doors */}
+          <Link href="/mahdi/tube" className="m-side-item" aria-current={inTube ? "page" : undefined}>
+            <Icon name="video" /> المهدي تيوب
           </Link>
         </nav>
         <Link href="/mahdi/more" className="m-soft mt-auto mb-4 flex items-center gap-3 p-3" aria-label={t.nav.account}>
