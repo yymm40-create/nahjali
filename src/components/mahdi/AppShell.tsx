@@ -155,10 +155,16 @@ export default function AppShell({ children, familyMember = false }: { children:
         )}
         <nav aria-label={t.nav.main} className="grid gap-1">
           {TABS.map((n) => (
-            <Link key={n.href} href={n.href} className="m-side-item" aria-current={tab === n ? "page" : undefined}>
+            <Link key={n.href} href={n.href} className="m-side-item" aria-current={tab === n && !pathname?.startsWith("/mahdi/months") ? "page" : undefined}>
               <Icon name={n.icon} /> {n.label}
             </Link>
           ))}
+        </nav>
+        {/* «أعمال الأشهر الثلاثة» in the side menu, under the five (the owner, 11 Dec 2026: «حط الفرع فالقائمة الجانبية») */}
+        <nav aria-label="أعمال الأشهر الثلاثة" className="mt-3 grid gap-1 border-t border-[var(--m-line)] pt-3">
+          <Link href="/mahdi/months" className="m-side-item" aria-current={pathname?.startsWith("/mahdi/months") ? "page" : undefined}>
+            <Icon name="moon" /> أعمال الأشهر الثلاثة
+          </Link>
         </nav>
         <Link href="/mahdi/more" className="m-soft mt-auto mb-4 flex items-center gap-3 p-3" aria-label={t.nav.account}>
           <Avatar profile={profile} size={40} />

@@ -191,3 +191,12 @@ describe("the home section «أعمال الأشهر الثلاثة»", () => {
     expect(readFileSync(new URL("../../src/components/mahdi/HomeBoard.tsx", import.meta.url), "utf8")).toContain("<MonthsHomeStrip />");
   });
 });
+
+describe("the side menu", () => {
+  it("has «أعمال الأشهر الثلاثة» under the five destinations", () => {
+    const src = readFileSync(new URL("../../src/components/mahdi/AppShell.tsx", import.meta.url), "utf8");
+    const side = src.slice(src.indexOf('<aside className="m-side'), src.indexOf("</aside>"));
+    expect(side).toContain('href="/mahdi/months"');
+    expect(side).toContain("أعمال الأشهر الثلاثة");
+  });
+});
