@@ -25,7 +25,7 @@ export const READING: NavItem = {
   href: "/mahdi/reading",
   label: "القراءة",
   icon: "book",
-  match: starts("/mahdi/reading", "/mahdi/khatma", "/mahdi/read-challenge"),
+  match: starts("/mahdi/reading", "/mahdi/khatma", "/mahdi/read-challenge", "/mahdi/tube"),
 };
 export const COMMUNITY: NavItem = {
   href: "/mahdi/community",
@@ -77,6 +77,11 @@ const TITLES: [string, string][] = [
   ["/mahdi/khatma/groups", "ختمات المجموعات"],
   ["/mahdi/khatma/read", "القرآن"],
   ["/mahdi/read-challenge", "تحدي القراءة"],
+  // «المهدي تيوب» (the owner, 10 December 2026): clips and lectures, a part of «القراءة»
+  ["/mahdi/tube", "المهدي تيوب"],
+  ["/mahdi/tube/p", "المقطع"],
+  ["/mahdi/tube/shorts", "القصار"],
+  ["/mahdi/tube/add", "مقطع جديد"],
   ["/mahdi/challenges", "التحديات"],
   ["/mahdi/share", "شارك يومك"],
   ["/mahdi/stories", "القصص"],
@@ -100,7 +105,7 @@ const TITLES: [string, string][] = [
 /** A group's khatma and the reader of one of its portions (/mahdi/khatma/<id>, /mahdi/khatma/<id>/read/<n>). */
 const GROUP_KHATMA = /^\/mahdi\/khatma\/[0-9a-f-]{36}(?=\/|$)/i;
 /** Titles with no screen of their own: «رجوع» skips them. */
-const NO_SCREEN = new Set(["/mahdi/khatma/read", "/mahdi/reading/read", "/mahdi/months/rajab/read", "/mahdi/months/rajab/count", "/mahdi/months/rajab/guide"]);
+const NO_SCREEN = new Set(["/mahdi/khatma/read", "/mahdi/reading/read", "/mahdi/tube/p", "/mahdi/months/rajab/read", "/mahdi/months/rajab/count", "/mahdi/months/rajab/guide"]);
 
 export function titleOf(path: string): string {
   const root = TABS.find((x) => x.href === path);
@@ -142,6 +147,7 @@ export const DOORS = {
     { href: "/mahdi/health", label: "الصحة العلوية", icon: "streak" },
   ],
   reading: [
+    { href: "/mahdi/tube", label: "المهدي تيوب", icon: "video" },
     { href: "/mahdi/khatma", label: "ختمتي", icon: "book" },
     { href: "/mahdi/khatma/free", label: "القراءة الحرة", icon: "book" },
     { href: "/mahdi/khatma/groups", label: "ختمات المجموعات", icon: "users" },
