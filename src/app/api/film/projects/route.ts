@@ -8,6 +8,7 @@ import { setProjectJourney } from "@/lib/film/journey";
 import { isFilmJourney } from "@config/film-journey";
 import { keepAdPictures } from "@/lib/film/ad-brand";
 import type { FilmProject } from "@/lib/film/types";
+import { countUse } from "@/lib/feature-use";
 
 /** Creates a new film project from the user's title and story. */
 export const POST = handle(async (req: Request) => {
@@ -39,5 +40,6 @@ export const POST = handle(async (req: Request) => {
     const project = { id: made.data.id, user_id: user.id } as FilmProject;
     await keepAdPictures(project, user.id, body.brand, body.adReferenceSheetId, body.adReferenceVideoId).catch((e) => console.error("ad pictures not kept", e));
   }
+  await countUse(user.id, "film.project_created");
   return NextResponse.json({ id: made.data.id });
 });

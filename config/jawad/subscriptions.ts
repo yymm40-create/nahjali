@@ -143,8 +143,11 @@ export const FILM_TRIAL_PLAN: SubPlan = {
   video: { daily: 30, fast: [WAN], slow: [], maxSec: 30 },
   robots: { replies: 40, per: "sonnet", models: ["sonnet", "haiku"] },
 };
-/** The codes that give it (lower case), and how long it runs from the moment it is entered. */
-export const FILM_TRIAL_CODES: Record<string, { days: number }> = { ali14: { days: 7 } };
+/**
+ * The codes that give it (lower case), how long it runs from the moment it is entered, and how many accounts may start it
+ * in one day (Riyadh time): past that the code waits for tomorrow, so a code passed around can never run up the bill.
+ */
+export const FILM_TRIAL_CODES: Record<string, { days: number; dailyCap: number }> = { ali14: { days: 7, dailyCap: 30 } };
 export const filmTrialCode = (v: unknown) => {
   const code = String(v ?? "").trim().toLowerCase();
   return FILM_TRIAL_CODES[code] ? { code, ...FILM_TRIAL_CODES[code] } : null;

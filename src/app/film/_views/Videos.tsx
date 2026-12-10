@@ -20,6 +20,8 @@ import VideosWorkspace from "../[id]/videos/VideosWorkspace";
 import { projectKind } from "@config/film";
 import { adReferenceVideo } from "@/lib/film/ad-brand";
 import { unlimitedStatus } from "@/lib/jawad/server/unlimited";
+import { subsToday } from "@/lib/jawad/server/subscriptions";
+import { FILM_TRIAL_PLAN } from "@config/jawad/subscriptions";
 
 
 import { storage } from "@/lib/storage";
@@ -84,13 +86,20 @@ export default async function VideosView({ id, base }: { id: string; base: strin
     links[v.id] = { url: watch[i]?.signedUrl ?? "", download: d.data?.signedUrl ?? "" };
   }
 
+  // «تجربة صانع الأفلام» (code ali14): the seconds of Wan 3.0 left in it, shown above the shots (null: no trial running)
+  const trial = (await subsToday(user.id).catch(() => [])).find((x) => x.plan === FILM_TRIAL_PLAN.key && x.live);
+  const trialSecondsLeft = trial && falReady() ? (trial.video?.fastLeft ?? 0) : null;
+
   return (
     <div className="space-y-5">
       <header className="space-y-1">
         {project.series_id && <Link href={`${base}/${id}`} className="text-sm font-bold text-muted">→ {project.title}</Link>}
         <h1 className={project.series_id ? "display text-4xl" : "display text-2xl"}>🎬 توليد الفيديو</h1>
         <p className="text-sm font-bold text-muted">
-          آخر قرار قبل التوليد: ولّد أصوات كل مقطع أول (تروح مع الفيديو مرجعًا فتتحرك الشفاه عليها)، ثم اختر الجودة وولّد. الفيديو حتى الآن <span><Coined text={credits(cost.byService.seedance ?? 0, "video")} /></span>
+          {trialSecondsLeft !== null
+            ? "آخر خطوة: اختر مدة كل لقطة وولّد. فيديو تجربتك يطلع بصوته، والأصوات المنفصلة اختيارية وتنخصم من محفظتك."
+            : "آخر قرار قبل التوليد: ولّد أصوات كل مقطع أول (تروح مع الفيديو مرجعًا فتتحرك الشفاه عليها)، ثم اختر الجودة وولّد."}{" "}
+          الفيديو حتى الآن <span><Coined text={credits(cost.byService.seedance ?? 0, "video")} /></span>
         </p>
       </header>
       <VideosWorkspace
@@ -120,6 +129,7 @@ export default async function VideosView({ id, base }: { id: string; base: strin
         videosRunning={videosRunning}
         job={job ? { status: job.status, error: job.error } : null}
         trialVideosLeft={null}
+        trialSecondsLeft={trialSecondsLeft}
         editsLeft={null}
         studioPath={studioPath}
         voicesOn={voicesReady()}

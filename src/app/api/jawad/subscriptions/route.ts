@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { handle, requireApiUser } from "@/lib/api";
 import { startSubscription, subsToday } from "@/lib/jawad/server/subscriptions";
+import { subPlan } from "@config/jawad/subscriptions";
+import { countUse } from "@/lib/feature-use";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +10,9 @@ export const dynamic = "force-dynamic";
 export const POST = handle(async (req: Request) => {
   const user = await requireApiUser();
   const b = (await req.json().catch(() => ({}))) as { plan?: unknown; period?: unknown };
-  return NextResponse.json(await startSubscription(user, new URL(req.url).origin, b.plan, b.period));
+  const out = await startSubscription(user, new URL(req.url).origin, b.plan, b.period);
+  if (subPlan(String(b.plan ?? ""))?.group === "film") await countUse(user.id, "film.plan_checkout");
+  return NextResponse.json(out);
 });
 
 export const GET = handle(async () => {

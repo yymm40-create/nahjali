@@ -9,13 +9,17 @@ import { STEPS } from "../stage/steps";
 import { sharedWithAdmin } from "@/lib/film/admin-access";
 import { isAdmin } from "@config/site";
 import FilmTrialCode from "./FilmTrialCode";
+import { after } from "next/server";
+import { countUse } from "@/lib/feature-use";
+import { filmTrialState } from "@/lib/jawad/server/subscriptions";
+import { SUBSCRIPTIONS, secondsText } from "@config/jawad/subscriptions";
 
 const stageLabel = (key: string) => FILM_STAGES.find((s) => s.key === key)?.label ?? key;
 const stageIcon = (key: string) => FILM_STAGES.find((s) => s.key === key)?.icon ?? "🎞️";
 
 /** The screening room's lobby: start a scene, open one of yours, or go to the series. */
-export default async function FilmHomeView({ base }: { base: string }) {
-  const { user, allowed } = await requireFilmUser(base);
+export default async function FilmHomeView({ base, code }: { base: string; code?: string }) {
+  const { user, allowed } = await requireFilmUser(code ? `${base}?code=${encodeURIComponent(code)}` : base);
 
   if (!allowed) {
     return (
@@ -38,6 +42,11 @@ export default async function FilmHomeView({ base }: { base: string }) {
   const projects = ((data ?? []) as FilmProject[]).filter((p) => !p.series_id);
   // «اسمح للأدمن بالدخول»: the projects their owners let this admin into (worked on directly, in their owners' accounts)
   const shared = isAdmin(user.email) ? await sharedWithAdmin(user.id) : [];
+  // «🎁 تجربة صانع الأفلام»: what is left of it while it runs, a way on once it is over, else the code box
+  const trial = base.startsWith("/jawad-ai") ? await filmTrialState(user.id).catch(() => ({ running: null, used: false })) : { running: null, used: false };
+  const t = trial.running;
+  // «استخدام المزايا»: the first step of the film maker's road
+  if (base.startsWith("/jawad-ai")) after(() => countUse(user.id, "film.home_open"));
 
   return (
     <div className="fs">
@@ -49,8 +58,25 @@ export default async function FilmHomeView({ base }: { base: string }) {
           <p>مشهد قصير أو فيلم كامل أو مسلسل: سجاد يفهمك ويسأل الناقص، ثم يمشي كل مشهد في نفس رحلة الجودة وأنت تعتمد كل خطوة.</p>
         </header>
 
-        {/* «🎁 عندك كود؟»: the free film attempt («ali14») */}
-        <FilmTrialCode />
+        {/* «🎁 عندك كود؟»: the free film attempt («ali14») — or, once taken, what is left of it */}
+        {t ? (
+          <section className="card mx-auto max-w-xl space-y-2 p-5 text-center" aria-label="تجربتك المجانية">
+            <p className="text-lg font-extrabold">🎁 تجربتك المجانية شغالة</p>
+            <p className="font-bold text-muted">
+              باقي فيها: {[t.video ? `${secondsText(t.video.fastLeft)} فيديو Wan 3.0` : "", t.images ? `${t.images.fastLeft} صورة` : "", t.robots ? `حوالي ${t.robots.repliesLeft} رد` : ""].filter(Boolean).join(" · ")}
+            </p>
+            <p className="text-sm font-bold text-muted">تنتهي بعد {t.daysLeft} {t.daysLeft === 1 ? "يوم" : "أيام"}.</p>
+            <Link href={projects.length ? `${base}/${projects[0].id}` : `${base}/new`} className="btn btn-primary">{projects.length ? "كمّل فيلمك ←" : "ابدأ فيلمك الحين ←"}</Link>
+          </section>
+        ) : trial.used ? (
+          <section className="card mx-auto max-w-xl space-y-2 p-5 text-center" aria-label="تجربتك المجانية">
+            <p className="text-lg font-extrabold">خلصت تجربتك المجانية 🎬</p>
+            <p className="font-bold text-muted">تقدر تكمل بالمحفظة، أو بباقة صانع الأفلام الأسبوعية أو الشهرية.</p>
+            <Link href={`${SUBSCRIPTIONS.path}#g-film`} className="btn btn-primary">شوف باقات صانع الأفلام ←</Link>
+          </section>
+        ) : (
+          <FilmTrialCode initialCode={code} startHref={`${base}/new`} />
+        )}
 
         {/* what to start — kept apart from the person's own projects */}
         <section className="space-y-3" aria-labelledby="fs-start">

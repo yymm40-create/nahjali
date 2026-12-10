@@ -23,6 +23,8 @@ export interface SubBought {
   start: string;
   end: string;
   paymentId: string;
+  /** the film maker's trial: the name and WhatsApp number the person gave before it opened (kept with it, the owner's list) */
+  contact?: { name: string; phone: string };
 }
 
 export type SubLane = "image" | "video" | "robot";
@@ -203,6 +205,8 @@ export interface SubToday {
   robots?: { repliesLeft: number; replies: number; slowLeft: number; per: ClaudeModelKey; /** the minds its replies are free on (and «الخفيف» for free after the share) */ models: ClaudeModelKey[] };
   /** works only in this part of the site (the carousel plan: «صانع المحتوى») */
   only?: SubPlan["only"];
+  /** a one-time plan given, not sold (the film maker's trial by code): one share for its whole time, no renewal, no slow lane */
+  once?: boolean;
   /** the next day's share starts */
   refill: string;
 }
@@ -237,6 +241,7 @@ export async function subsToday(userId: string, now = Date.now()): Promise<SubTo
       ...(plan.video ? { video: lane("video") } : {}),
       ...(r ? { robots: { repliesLeft: Math.floor((shareLeft / (robotDailyUsd(r) * 1e6)) * r.replies), replies: r.replies, slowLeft: plan.once ? 0 : Math.max(0, SUBSCRIPTIONS.robotSlowReplies - count(uses, "robot", false)), per: r.per, models: r.models } } : {}),
       ...(plan.only ? { only: plan.only } : {}),
+      ...(plan.once ? { once: true } : {}),
       refill: new Date(nextDayAt(now)).toISOString(),
     });
   }
@@ -304,15 +309,21 @@ export async function subscribersNow(now = Date.now()): Promise<{ userId: string
  * Enters a trial code: the hidden one-time film plan starts now for the code's days. Once per account (entering it again,
  * or another trial code, gives nothing new). Returns what it gives, in plain words.
  */
-export async function redeemFilmTrial(userId: string, codeRaw: unknown, now = Date.now()): Promise<{ end: string; lines: string[] }> {
+export async function redeemFilmTrial(userId: string, codeRaw: unknown, contact?: { name: string; phone: string }, now = Date.now()): Promise<{ end: string; lines: string[]; code: string; seat: number; cap: number }> {
   const code = filmTrialCode(codeRaw);
   if (!code) throw new UserError("الكود غير صحيح.", 403);
   const bought = await readSubs(userId);
   if (bought.some((b) => b.plan === FILM_TRIAL_PLAN.key)) throw new UserError("استخدمت التجربة المجانية من قبل في حسابك.", 409);
+  // the code's seats for today: past its cap it waits for tomorrow
+  const seats = await takeTrialSeat(code.code, code.dailyCap, now);
+  if (!seats) throw new UserError("خلصت محاولات اليوم المجانية لهذا الكود. جرّب بكرة إن شاء الله.", 429);
   const end = new Date(now + code.days * 86_400_000).toISOString();
-  await writeSubs(userId, [...bought, { plan: FILM_TRIAL_PLAN.key, period: "week", start: new Date(now).toISOString(), end, paymentId: `code:${code.code}:${userId}` }]);
+  await writeSubs(userId, [...bought, { plan: FILM_TRIAL_PLAN.key, period: "week", start: new Date(now).toISOString(), end, paymentId: `code:${code.code}:${userId}`, ...(contact ? { contact } : {}) }]);
   return {
     end,
+    code: code.code,
+    seat: seats,
+    cap: code.dailyCap,
     lines: [
       "انفتحت لك محاولة كاملة مجانية في صانع الأفلام 🎬",
       "الكتابة كلها (سجاد، السيناريست، صانع الشيت، المخرج) مع «الرشيق».",
@@ -321,6 +332,28 @@ export async function redeemFilmTrial(userId: string, codeRaw: unknown, now = Da
       `مدتها ${code.days} أيام من الحين. وبعد ما تخلص، أي شي زيادة ينخصم من محفظتك.`,
     ],
   };
+}
+
+/**
+ * One of a trial code's seats for today (Riyadh day): the count is kept in jawad_settings («film-trial-day:<code>:<day>»).
+ * Returns the seat's number, or 0 when today's are all taken.
+ */
+async function takeTrialSeat(code: string, cap: number, now = Date.now()): Promise<number> {
+  const key = `film-trial-day:${code}:${new Date(now + 3 * 3600_000).toISOString().slice(0, 10)}`;
+  const { data } = await db().from("jawad_settings").select("value").eq("key", key).maybeSingle();
+  const n = Number((data?.value as { n?: unknown } | null)?.n) || 0;
+  if (n >= cap) return 0;
+  const { error } = await db().from("jawad_settings").upsert({ key, value: { n: n + 1 }, updated_at: new Date(now).toISOString() });
+  if (error) throw error;
+  return n + 1;
+}
+
+/** The film maker's free trial for this person: running now (with what is left), or already used and over, or never taken. */
+export async function filmTrialState(userId: string, now = Date.now()): Promise<{ running: SubToday | null; used: boolean }> {
+  const taken = (await readSubs(userId).catch(() => [] as SubBought[])).some((b) => b.plan === FILM_TRIAL_PLAN.key);
+  if (!taken) return { running: null, used: false };
+  const running = (await subsToday(userId, now).catch(() => [] as SubToday[])).find((x) => x.plan === FILM_TRIAL_PLAN.key && x.live) ?? null;
+  return { running, used: !running };
 }
 
 /** Whether this person's film trial runs now (the film maker then serves its minds under «الرشيق»). */

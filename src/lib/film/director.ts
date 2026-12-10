@@ -35,6 +35,19 @@ import { requireSeedanceRoom } from "@/lib/access-perks";
 import { isAdmin } from "@config/site";
 import { completeHandoff } from "./handoff-guard";
 import { REALFACE_OFF } from "@config/jawad/realface";
+import { filmTrialRunning } from "@/lib/jawad/server/subscriptions";
+import { falReady } from "@/lib/jawad/server/providers/fal";
+import { countUse } from "@/lib/feature-use";
+
+/**
+ * «تجربة صانع الأفلام» (code ali14): its video share is Wan 3.0 only, so while it runs a shot with no model of its own goes
+ * on Wan 3.0 — the free attempt never stops at its last step on a dearer model it does not cover.
+ */
+async function trialOnWan(userId: string | null | undefined): Promise<boolean> {
+  if (!userId || !falReady()) return false;
+  return filmTrialRunning(userId).catch(() => false);
+}
+const TRIAL_WAN_NOTE = "This person is on the free trial (code), whose video share is Wan 3.0 only (480p, 30 seconds in all, split across the shots as they like). Set \"video_model\" to \"wan-3.0\" on every generation and keep each one within Wan 3.0's limits (at most 10 reference images, at most 15 s of reference voice). Keep the shots short so the 30 seconds reach the end of the film.";
 const STAGE = "director";
 const VIDEO_OP = "director_video";
 const ESTIMATE_USD = 1;
@@ -643,7 +656,9 @@ function readyForVideo(v: DirectorVersion, lib: Record<string, FilmAsset>, chose
 
 /** Creates the video asset + paid job, and sends the generation to Seedance in the background. */
 async function startVideo(project: FilmProject, user: User, v: DirectorVersion, lib: Record<string, FilmAsset>, resolution: VideoResolution, ratio?: string, seconds?: number, chosenModel?: VideoModel, useVoices = false, voiceSource: "make" | "upload" = "make", arabicInPrompt = true) {
-  const picked: VideoModel = chosenModel || v.data.video_model || project.video_model || "seedance-2.5";
+  // the free trial covers Wan 3.0 only: a shot the person did not set on another model goes there
+  const trialWan = !chosenModel && (await trialOnWan((await payerOf(project.id, user).catch(() => user)).id));
+  const picked: VideoModel = chosenModel || (trialWan ? "wan-3.0" : v.data.video_model || project.video_model || "seedance-2.5");
   // «Seedance وجه واقعي» is off for the whole site: the film goes on with Seedance 2.5
   const model: VideoModel = picked === "seedance-real-face" && REALFACE_OFF ? "seedance-2.5" : picked;
   // the dialogue from the voices only: the quoted Arabic lines leave the prompt (checked before the language rule)
@@ -696,6 +711,7 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
     await db().from("film_assets").delete().eq("id", asset.id);
     throw e;
   });
+  after(() => countUse(project.user_id, "film.video_started"));
   // «لامحدود» after the fast balance: free, but it waits its turn (sendHeldFilmVideos sends it: the page's polling or the minute cron)
   if (holdMs && holdMs > 0) {
     const until = new Date(Date.now() + holdMs).toISOString();
@@ -799,6 +815,7 @@ async function finishVideo(
     // The real token count when the provider reports it, otherwise the estimate
     const cost = task.tokens ? videoUsd(model, resolution, task.tokens) + videoCostUsd(model, resolution, 0, refVideoSec) : videoCostUsd(model, resolution, durationSec, refVideoSec);
     await succeedJob(jobId, { costUsd: cost, units: task.tokens ?? durationSec });
+    await countUse(project.user_id, "film.video_ok");
   } catch (err) {
     console.error("film video finish failed", err);
     await client.from("film_assets").update({ status: "failed", error: maskPlatformFault(String(err instanceof Error ? err.message : err).slice(0, 300)) }).eq("id", assetId);
@@ -882,7 +899,9 @@ export async function runDirectorReply(projectId: string, jobId: string) {
     // cold vs ≈ $1.02 kept for an hour — the 2× write is paid once, every later reply reads)
     // «اختر رحلتك»: until his understanding is approved the director reads and restates; after it he plans and writes the shots
     const task = versions.some((v) => v.kind === "dir_understanding" && v.status === "approved") ? "director.shots" : "director.understanding";
-    const result = await forTask(task, () => callClaudeJson<Reply>({ system, turns, schema: DIRECTOR_SCHEMA, maxTokens: MAX_TOKENS, cacheTtl: "1h" }));
+    const { data: owner } = await db().from("film_projects").select("user_id").eq("id", projectId).maybeSingle();
+    const trialWan = await trialOnWan(owner?.user_id as string | undefined);
+    const result = await forTask(task, () => callClaudeJson<Reply>({ system, turns, schema: DIRECTOR_SCHEMA, maxTokens: MAX_TOKENS, cacheTtl: "1h", ...(trialWan ? { turnNote: TRIAL_WAN_NOTE } : {}) }));
     logReplyTokens("director", projectId, result.usage);
     const r = result.data;
     const kind = KIND_FOR(r);
@@ -909,7 +928,7 @@ export async function runDirectorReply(projectId: string, jobId: string) {
         prompt: isGen ? r.prompt : undefined,
         references: isGen ? r.references : undefined,
         dialogue_ar: isGen && r.dialogue_ar?.length ? r.dialogue_ar : undefined,
-        video_model: isGen ? r.video_model || "seedance-2.5" : undefined,
+        video_model: isGen ? r.video_model || (trialWan ? "wan-3.0" : "seedance-2.5") : undefined,
         duration_sec: isGen ? r.duration_sec : undefined,
         ratio: isGen ? r.ratio || "16:9" : undefined,
         generate_audio: isGen ? r.generate_audio : undefined,
