@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { prayerMinutes } from "@/lib/mahdi/engine/day-start";
-import { CURRENT, dateOfDay, isWhiteDay, lastDay, momentOf, moonPhase, raghaibNight, type Season } from "@/lib/mahdi/months/season";
+import { CURRENT, dateOfDay, isWhiteDay, lastDay, momentOf, moonPhase, type Season } from "@/lib/mahdi/months/season";
 import { byId, CONTENT, GUIDE_LIST, INDEX, itemsOn, occasionsOfMonth, fastDays, refsOf } from "@/lib/mahdi/months/content";
 import { itemsOnIn } from "@/lib/mahdi/months/catalog";
 import { applyLevel, cleanPlan, COUNTERS, dailyShare, emptyPlan, fastingSummary, HABITS, habitsFor, LEVELS, ONCE, targetOf, toggleDone } from "@/lib/mahdi/months/plan";
@@ -33,13 +33,6 @@ describe("the season's clock (Rajab 1448: first night Thu 10 Dec 2026, first day
     expect(momentOf(CURRENT, riyadh, at(last, "19:00")).phase).toBe("after");
     expect(lastDay(CURRENT)).toBe(30);
   });
-  it("ليلة الرغائب by the two rules (the owner still confirms which one)", () => {
-    expect(raghaibNight(CURRENT, 0, "after-first-thursday")).toBe(8);
-    expect(raghaibNight(CURRENT, 0, "first-friday-night")).toBe(1);
-    expect(raghaibNight(CURRENT)).toBe(CURRENT.raghaib === "after-first-thursday" ? 8 : 1);
-    const sunday: Season = { ...CURRENT, first: "2027-01-10" }; // a Sunday
-    expect(raghaibNight(sunday, 0, "first-friday-night")).toBe(raghaibNight(sunday, 0, "after-first-thursday"));
-  });
   it("white days and the moon", () => {
     expect([12, 13, 15, 16].map(isWhiteDay)).toEqual([false, true, true, false]);
     expect(moonPhase(1)).toBeLessThan(0.05);
@@ -57,7 +50,7 @@ describe("the content file", () => {
     for (const g of GUIDE_LIST) expect(ids.has(g.itemId), g.itemId).toBe(true);
     for (const id of ["intro-fadl-sawm-rajab", "intro-sawm-akhir-rajab"]) expect(ids.has(id), id).toBe(true);
   });
-  it("the white nights' prayer on night 13, the last-day items on the last day, ليلة الرغائب on its night", () => {
+  it("the white nights' prayer on night 13, the last-day items on the last day", () => {
     expect(itemsOn(13, "night").some((i) => /البيض/.test(i.occasion ?? "") && i.kind === "salat")).toBe(true);
     const lastIds = CONTENT.items.filter((i) => i.lastDay).map((i) => i.id);
     expect(lastIds.length).toBeGreaterThan(0);
@@ -65,8 +58,8 @@ describe("the content file", () => {
     for (const id of lastIds) expect(onLast).toContain(id);
     const short: Season = { ...CURRENT, length: 29 };
     expect(itemsOnIn(CONTENT.items, 29, "day", short).map((i) => i.id)).toEqual(expect.arrayContaining(lastIds));
-    expect(itemsOn(raghaibNight(CURRENT), "night").some((i) => i.rule === "first-friday-night")).toBe(true);
-    expect(itemsOn(raghaibNight(CURRENT), "day").some((i) => i.rule === "first-friday-night")).toBe(false);
+    // the owner (11 Dec 2026): «لاتحط ليلة الرغائب خير شر» — it is nowhere in the branch
+    expect(JSON.stringify(CONTENT).includes("الرغائب")).toBe(false);
   });
   it("occasions and the named fasting days", () => {
     const occ = occasionsOfMonth();
@@ -149,7 +142,7 @@ describe("the occasion-night push", () => {
     expect(new Set(all.map((x) => x!.day)).size).toBe(1);
     const plain = dateOfDay(CURRENT, 4);
     expect(monthsAlertFor(CURRENT, riyadh, at(plain, hm(prayerMinutes("Asia/Riyadh", plain).maghrib!)))).toBeNull();
-    expect([...occasionNights(CURRENT).keys()].sort((x, y) => x - y)).toEqual([1, 8, 13, 15, 27, 30]);
+    expect([...occasionNights(CURRENT).keys()].sort((x, y) => x - y)).toEqual([1, 13, 15, 27, 30]);
   });
 });
 
@@ -181,7 +174,7 @@ describe("«الأشهر الثلاثة» in the five destinations", () => {
     expect(titleOf("/mahdi/months/rajab/calendar")).toBe("شهر رجب");
     expect(titleOf("/mahdi/months/rajab/read/dua-ya-man-arjuhu")).toBe("العمل");
     expect(titleOf("/mahdi/months/rajab/count/tahlil-1000")).toBe("العدّاد");
-    expect(titleOf("/mahdi/months/rajab/guide/raghaib-night-prayer")).toBe("مرشد الصلاة");
+    expect(titleOf("/mahdi/months/rajab/guide/night27-salat-12")).toBe("مرشد الصلاة");
     expect(parentOf("/mahdi/months/rajab/read/dua-ya-man-arjuhu")).toBe("/mahdi/months/rajab");
     expect(parentOf("/mahdi/months/rajab/deeds")).toBe("/mahdi/months/rajab");
     expect(parentOf("/mahdi/months/rajab")).toBe("/mahdi/months");

@@ -1,5 +1,5 @@
-// SERVER ONLY. «الأشهر الثلاثة»: the one push of an occasion night, at each person's Maghrib (the first night, ليلة
-// الرغائب, 13, 15, 27 and the last night). Runs in the per-minute tick (and in the 15-minute one before SQL 0127). Only
+// SERVER ONLY. «الأشهر الثلاثة»: the one push of an occasion night, at each person's Maghrib (the first night,
+// 13, 15, 27 and the last night). Runs in the per-minute tick (and in the 15-minute one before SQL 0127). Only
 // people with a device, with «مناسبات الأشهر الثلاثة» on, and not in their quiet hours; every send is CLAIMED first in
 // `mahdi_push_log` (kind "months", day = their local date), so a second tick or server sends nothing.
 import type { SupabaseClient } from "@supabase/supabase-js";

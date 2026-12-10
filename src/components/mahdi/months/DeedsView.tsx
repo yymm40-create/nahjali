@@ -34,8 +34,8 @@ export default function DeedsView({ index }: { index: IndexItem[] }) {
     const out: { key: string; title: string; items: IndexItem[] }[] = [];
     for (const i of list) {
       const grp = groupOf(i, COUNTER_IDS);
-      const key = grp === "dated" ? `day-${i.rule ? "raghaib" : i.lastDay ? "last" : (i.day ?? 0)}` : grp;
-      const title = grp === "dated" ? (i.rule ? "ليلة الرغائب" : i.lastDay ? "آخر الشهر" : i.day ? `${arNum(i.day)} رجب` : "الليالي والأيام") : GROUPS.find((x) => x.id === grp)!.label;
+      const key = grp === "dated" ? `day-${i.lastDay ? "last" : (i.day ?? 0)}` : grp;
+      const title = grp === "dated" ? (i.lastDay ? "آخر الشهر" : i.day ? `${arNum(i.day)} رجب` : "الليالي والأيام") : GROUPS.find((x) => x.id === grp)!.label;
       const last = out[out.length - 1];
       if (last?.key === key) last.items.push(i);
       else {
