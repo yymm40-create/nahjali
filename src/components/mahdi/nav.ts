@@ -60,7 +60,7 @@ const TITLES: [string, string][] = [
   ["/mahdi/health/research", "البحث والمصادر"],
   ["/mahdi/grow", "أهدافي"],
   // «الأشهر الثلاثة»: the hub, the month (its five views keep the month's name), and its inner screens
-  ["/mahdi/months", "الأشهر الثلاثة"],
+  ["/mahdi/months", "أعمال الأشهر الثلاثة"],
   ["/mahdi/months/rajab", "شهر رجب"],
   ["/mahdi/months/rajab/read", "العمل"],
   ["/mahdi/months/rajab/count", "العدّاد"],
@@ -136,7 +136,7 @@ export interface Door {
 }
 export const DOORS = {
   habits: [
-    { href: "/mahdi/months", label: "الأشهر الثلاثة", icon: "moon" },
+    { href: "/mahdi/months", label: "أعمال الأشهر الثلاثة", icon: "moon" },
     { href: "/mahdi/progress", label: "تقدّمي", icon: "progress" },
     { href: "/mahdi/grow", label: "أهدافي", icon: "target" },
     { href: "/mahdi/health", label: "الصحة العلوية", icon: "streak" },

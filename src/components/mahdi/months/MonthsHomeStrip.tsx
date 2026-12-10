@@ -1,9 +1,11 @@
 "use client";
 
-// The slim seasonal line on the home screen, under the date: «ليلة ١٣ رجب · …» and what is left today of the plan.
-// From three days before the season it counts down; otherwise it is not there.
+// «أعمال الأشهر الثلاثة»: its own section on the home screen, always there (the owner, 11 Dec 2026: «سو قسم … فالقائمة
+// الرئيسية: اعمال الاشهر الثلاثة، بعدين يدخل على رجب»). The section opens the three months; inside it, its live line
+// («ليلة ١٣ رجب · …» and what is left today of the plan) goes straight to Rajab.
 
 import Link from "next/link";
+import Icon from "@/components/mahdi/Icon";
 import { useEffect, useState } from "react";
 import { useMahdi } from "@/components/mahdi/Provider";
 import { generalKey, HABITS } from "@/lib/mahdi/months/plan";
@@ -32,42 +34,59 @@ export default function MonthsHomeStrip() {
       .catch(() => {});
   }, [adjust]);
   const m = momentOf(CURRENT, profile, now, adjust);
-  if (m.phase === "after" || (m.phase === "before" && (m.toStart ?? 99) > 3)) return null;
 
+  // the live line: a countdown before the season, the night/day and the plan during it, nothing after it
+  let line: React.ReactNode = null;
   if (m.phase === "before") {
     const n = m.toStart ?? 0;
-    return (
-      <Link href="/mahdi/months" className="mo-strip">
+    line = (
+      <Link href="/mahdi/months/rajab" className="mo-strip">
         <Moon phase={0.03} size={22} />
         <span className="flex-1 font-semibold">{n <= 1 ? "رجب يبدأ الليلة" : n === 2 ? "باقي يومين على رجب" : `باقي ${arNum(n)} أيام على رجب`}</span>
       </Link>
     );
+  } else if (m.phase === "in") {
+    const named = occ?.[m.day]?.[m.time]?.[0] ?? (m.time === "night" ? occasionNights(CURRENT, adjust).get(m.day)?.replace(/^الليلة /, "") : null);
+    // what is left today of the person's daily plan
+    let left = 0;
+    if (plan) {
+      const wd = weekdayOfDay(CURRENT, m.day, adjust);
+      for (const k of plan.picks) {
+        const h = HABITS[k];
+        if (!h || (h.days.length && !h.days.includes(wd))) continue;
+        const habit = plan.links[k] ? state.snap.habits.find((x) => x.id === plan.links[k]) : null;
+        if (habit) {
+          const v = versionAt({ id: habit.id, projectId: habit.projectId, versions: habit.versions, logs: {} }, state.today);
+          if (!v || v.state !== "active") continue;
+          if ((state.logs[habit.id]?.[state.today] ?? 0) < (v.measure === "check" ? 1 : v.target)) left++;
+        } else if (!(plan.done[generalKey(state.today)] ?? []).includes(h.itemId)) left++;
+      }
+    }
+    line = (
+      <Link href="/mahdi/months/rajab" className="mo-strip">
+        <Moon phase={moonPhase(m.day)} size={22} />
+        <span className="min-w-0 flex-1 truncate font-semibold">
+          {momentTitle(CURRENT, m.day, m.time)}
+          {named ? ` · ${named}` : ""}
+        </span>
+        <span className="shrink-0 text-xs m-muted">{plan?.picks.length ? (left ? `باقي ${arNum(left)} من وردك` : "خلّصت وردك") : "ابنِ خطتك"}</span>
+      </Link>
+    );
   }
 
-  const named = occ?.[m.day]?.[m.time]?.[0] ?? (m.time === "night" ? occasionNights(CURRENT, adjust).get(m.day)?.replace(/^الليلة /, "") : null);
-  // what is left today of the person's daily plan
-  let left = 0;
-  if (plan) {
-    const wd = weekdayOfDay(CURRENT, m.day, adjust);
-    for (const k of plan.picks) {
-      const h = HABITS[k];
-      if (!h || (h.days.length && !h.days.includes(wd))) continue;
-      const habit = plan.links[k] ? state.snap.habits.find((x) => x.id === plan.links[k]) : null;
-      if (habit) {
-        const v = versionAt({ id: habit.id, projectId: habit.projectId, versions: habit.versions, logs: {} }, state.today);
-        if (!v || v.state !== "active") continue;
-        if ((state.logs[habit.id]?.[state.today] ?? 0) < (v.measure === "check" ? 1 : v.target)) left++;
-      } else if (!(plan.done[generalKey(state.today)] ?? []).includes(h.itemId)) left++;
-    }
-  }
   return (
-    <Link href="/mahdi/months/rajab" className="mo-strip">
-      <Moon phase={moonPhase(m.day)} size={22} />
-      <span className="min-w-0 flex-1 truncate font-semibold">
-        {momentTitle(CURRENT, m.day, m.time)}
-        {named ? ` · ${named}` : ""}
-      </span>
-      <span className="shrink-0 text-xs m-muted">{plan?.picks.length ? (left ? `باقي ${arNum(left)} من وردك` : "خلّصت وردك") : "ابنِ خطتك"}</span>
-    </Link>
+    <section className="m-card mo-home space-y-3 p-4" aria-label="أعمال الأشهر الثلاثة">
+      <Link href="/mahdi/months" className="mo-home-head">
+        <span className="mo-home-ic" aria-hidden="true">
+          <Icon name="moon" size={22} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">أعمال الأشهر الثلاثة</span>
+          <span className="m-hint block font-normal">رجب · شعبان · شهر رمضان</span>
+        </span>
+        <Icon name="chevronLeft" size={18} />
+      </Link>
+      {line}
+    </section>
   );
 }
