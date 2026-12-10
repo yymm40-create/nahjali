@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dispatchContests } from "@/lib/mahdi/server/contests";
 import { dispatchEngagement } from "@/lib/mahdi/server/engage";
+import { dispatchMonths } from "@/lib/mahdi/server/months";
 import { dispatchHabitAlerts, dispatchPlanAlerts, dispatchReminders, dispatchTaskReminders, pushConfigured } from "@/lib/mahdi/server/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cronAuthorized } from "@/lib/mahdi/server/cron-auth";
@@ -25,7 +26,9 @@ export async function POST(req: Request) {
       const plan = await dispatchPlanAlerts(db).catch((e) => (console.error("[mahdi minute plan]", e), null));
       const habitAlerts = await dispatchHabitAlerts(db, new Date(), { needSentColumn: true }).catch((e) => (console.error("[mahdi minute habit alerts]", e), null));
       const habits = await dispatchReminders(db).catch((e) => (console.error("[mahdi minute habits]", e), null));
-      return NextResponse.json({ tasks, plan, habitAlerts, habits });
+      // «الأشهر الثلاثة»: the occasion night's push at the person's Maghrib (claimed once in mahdi_push_log)
+      const months = await dispatchMonths(db).catch((e) => (console.error("[mahdi minute months]", e), null));
+      return NextResponse.json({ tasks, plan, habitAlerts, habits, months });
     }
     // once SQL 0127 is in, everything at a chosen time goes every minute (above): not here too (both start on :00, :15…)
     const minuteJob = !(await db.rpc("mahdi_cron_ok", { p_token: "" })).error;
@@ -39,12 +42,14 @@ export async function POST(req: Request) {
     const engage = await dispatchEngagement(db).catch((e) => (console.error("[mahdi dispatch engage]", e), null));
     // «مسابقة الثبات»: the organiser's weekly summary and the end of a contest (SQL 0137; nothing before it)
     const contests = await dispatchContests(db).catch((e) => (console.error("[mahdi dispatch contests]", e), null));
+    // «الأشهر الثلاثة» here only before the minute job exists (then within the quarter after Maghrib)
+    const months = minuteJob ? null : await dispatchMonths(db, new Date(), 15).catch((e) => (console.error("[mahdi dispatch months]", e), null));
     // the heartbeat (migration 0102): the app can say when the dispatcher last ran
     await db.from("mahdi_dispatch_runs").insert({ checked: habits.checked, sent: habits.sent, engage_sent: engage?.sent ?? 0 }).then(
       () => db.from("mahdi_dispatch_runs").delete().lt("ran_at", new Date(Date.now() - 7 * 86_400_000).toISOString()),
       () => undefined,
     );
-    return NextResponse.json({ ...habits, tasks, habitAlerts, plan, engage, contests });
+    return NextResponse.json({ ...habits, tasks, habitAlerts, plan, engage, contests, months });
   } catch (err) {
     console.error("[mahdi dispatch]", err);
     return NextResponse.json({ error: "dispatch failed" }, { status: 500 });

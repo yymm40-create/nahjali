@@ -109,6 +109,10 @@ const PATHS = {
   bookmark: "M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z",
   share: "M12 15V4M8 8l4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7",
   upload: "M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19h14",
+  // «الأشهر الثلاثة»: the raised hands of a dua, a prayer mat, the crescent of a fast
+  hands: "M8 20.5v-5L5 9.8a1.4 1.4 0 0 1 2.4-1.5l3.1 4.2V5a1.5 1.5 0 0 1 3 0v7.5l3.1-4.2A1.4 1.4 0 0 1 19 9.8l-3 5.7v5",
+  mat: "M6 3.5h12v17H6zM9.5 20.5V11a2.5 2.5 0 0 1 5 0v9.5M6 7h12",
+  crescent: "M14.5 4a8 8 0 1 0 5.5 13.6A6.5 6.5 0 0 1 14.5 4zM18.5 4.5v3M17 6h3",
 } as const;
 
 export type IconName = keyof typeof PATHS;

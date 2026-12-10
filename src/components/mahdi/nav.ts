@@ -19,7 +19,7 @@ export const HABITS: NavItem = {
   href: "/mahdi/projects",
   label: "عاداتي",
   icon: "projects",
-  match: starts("/mahdi/projects", "/mahdi/habits", "/mahdi/progress", "/mahdi/health", "/mahdi/grow"),
+  match: starts("/mahdi/projects", "/mahdi/habits", "/mahdi/progress", "/mahdi/health", "/mahdi/grow", "/mahdi/months"),
 };
 export const READING: NavItem = {
   href: "/mahdi/reading",
@@ -59,6 +59,12 @@ const TITLES: [string, string][] = [
   ["/mahdi/health/habits", "أدخلها في عاداتي"],
   ["/mahdi/health/research", "البحث والمصادر"],
   ["/mahdi/grow", "أهدافي"],
+  // «الأشهر الثلاثة»: the hub, the month (its five views keep the month's name), and its inner screens
+  ["/mahdi/months", "الأشهر الثلاثة"],
+  ["/mahdi/months/rajab", "شهر رجب"],
+  ["/mahdi/months/rajab/read", "العمل"],
+  ["/mahdi/months/rajab/count", "العدّاد"],
+  ["/mahdi/months/rajab/guide", "مرشد الصلاة"],
   ["/mahdi/reading/add", "كتاب جديد"],
   ["/mahdi/reading/goals", "هدف القراءة"],
   ["/mahdi/reading/guide", "مسبار القارئ"],
@@ -99,7 +105,7 @@ const TITLES: [string, string][] = [
 /** A group's khatma and the reader of one of its portions (/mahdi/khatma/<id>, /mahdi/khatma/<id>/read/<n>). */
 const GROUP_KHATMA = /^\/mahdi\/khatma\/[0-9a-f-]{36}(?=\/|$)/i;
 /** Titles with no screen of their own: «رجوع» skips them. */
-const NO_SCREEN = new Set(["/mahdi/khatma/read", "/mahdi/reading/read", "/mahdi/tube/p"]);
+const NO_SCREEN = new Set(["/mahdi/khatma/read", "/mahdi/reading/read", "/mahdi/tube/p", "/mahdi/months/rajab/read", "/mahdi/months/rajab/count", "/mahdi/months/rajab/guide"]);
 
 export function titleOf(path: string): string {
   const root = TABS.find((x) => x.href === path);
@@ -135,6 +141,7 @@ export interface Door {
 }
 export const DOORS = {
   habits: [
+    { href: "/mahdi/months", label: "الأشهر الثلاثة", icon: "moon" },
     { href: "/mahdi/progress", label: "تقدّمي", icon: "progress" },
     { href: "/mahdi/grow", label: "أهدافي", icon: "target" },
     { href: "/mahdi/health", label: "الصحة العلوية", icon: "streak" },

@@ -7,7 +7,10 @@ import { dailyFor } from "./daily";
 
 export const ENGAGE_KINDS = ["morning", "review_day", "review_week", "streak", "comeback"] as const;
 export type EngageKind = (typeof ENGAGE_KINDS)[number];
-export type EngageSettings = Partial<Record<EngageKind, boolean>>;
+/** Switches of pushes sent by their own dispatchers (not in ENGAGE's daily hours): «مناسبات الأشهر الثلاثة» (server/months.ts). */
+export const SEASON_SWITCHES = [{ id: "months", ar: "مناسبات الأشهر الثلاثة", hint: "وقت المغرب في ليالي المناسبات: أول ليلة، الليالي البيض، النصف، المبعث، آخر ليلة" }] as const;
+export type SeasonSwitch = (typeof SEASON_SWITCHES)[number]["id"];
+export type EngageSettings = Partial<Record<EngageKind | SeasonSwitch, boolean>>;
 
 export interface EngageDef {
   id: EngageKind;
@@ -40,13 +43,14 @@ export const STREAK_MIN_DAYS = 3;
 export const engageDef = (id: EngageKind) => ENGAGE.find((e) => e.id === id)!;
 
 /** Is this kind on? Every kind is on until the person turns it off. */
-export const engageOn = (s: EngageSettings | null | undefined, id: EngageKind) => s?.[id] !== false;
+export const engageOn = (s: EngageSettings | null | undefined, id: EngageKind | SeasonSwitch) => s?.[id] !== false;
 
 /** What the person saved, checked: only known kinds, only booleans, and only the ones switched OFF are kept. */
 export function parseEngage(v: unknown): EngageSettings {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const out: EngageSettings = {};
   for (const id of ENGAGE_KINDS) if (o[id] === false) out[id] = false;
+  for (const { id } of SEASON_SWITCHES) if (o[id] === false) out[id] = false;
   return out;
 }
 

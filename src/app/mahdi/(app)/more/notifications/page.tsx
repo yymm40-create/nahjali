@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { t } from "@/lib/mahdi/i18n";
 import { mahdiFetch } from "@/lib/mahdi/client/fetch";
-import { ENGAGE, ENGAGE_DAILY_MAX, engageOn } from "@/lib/mahdi/engage";
+import { ENGAGE, ENGAGE_DAILY_MAX, SEASON_SWITCHES, engageOn } from "@/lib/mahdi/engage";
 import { readHints, writeHints, type HintPrefs } from "@/lib/mahdi/client/review-hints";
 import { prayerMinutes } from "@/lib/mahdi/engine";
 import { clock12, prayerSlots } from "@/lib/mahdi/remind-offer";
@@ -281,11 +281,11 @@ export default function NotificationsPage() {
         <fieldset className="space-y-3 border-t pt-4" style={{ borderColor: "var(--m-line)" }}>
           <legend className="m-label">تنبيهات تجيبك للتطبيق</legend>
           <p className="text-sm m-muted">تجيك على جهازك (إذا فعّلته فوق) بحد أقصى {ENGAGE_DAILY_MAX} في اليوم، وتحترم وقت الهدوء. شيل اللي ما تبيه.</p>
-          {ENGAGE.map((e) => (
+          {[...ENGAGE, ...SEASON_SWITCHES].map((e) => (
             <label key={e.id} className="flex min-h-12 items-start justify-between gap-4">
               <span>
                 <span className="block font-semibold">{e.ar}</span>
-                <span className="block text-sm m-muted">{e.hint} · <span className="m-num" dir="ltr">{e.at}</span></span>
+                <span className="block text-sm m-muted">{e.hint}{"at" in e && <> · <span className="m-num" dir="ltr">{e.at}</span></>}</span>
               </span>
               <input
                 type="checkbox"
