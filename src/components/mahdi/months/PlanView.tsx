@@ -11,7 +11,7 @@ import { addDays, isDueOn, minDate, maxDate, versionAt, type ISODate } from "@/l
 import { fmtNum } from "@/lib/mahdi/i18n";
 import { projectHref } from "@/lib/mahdi/client/derive";
 import type { IndexItem } from "@/lib/mahdi/months/catalog";
-import { applyLevel, COUNTERS, COUNTER_IDS, dailyShare, HABITS, HABIT_KEYS, habitsFor, itemOfPick, LEVELS, ONCE, ONCE_HINT, targetOf, type Level } from "@/lib/mahdi/months/plan";
+import { applyLevel, COUNTERS, COUNTER_IDS, dailyShare, HABITS, HABIT_KEYS, habitsFor, itemOfPick, LEVELS, ONCE, ONCE_HINT, targetOf, type Level, liveLinks } from "@/lib/mahdi/months/plan";
 import { countHref, readHref } from "@/lib/mahdi/months/route";
 import { arNum, dateOfDay } from "@/lib/mahdi/months/season";
 import { useView } from "@/components/mahdi/health/useView";
@@ -150,7 +150,10 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
     );
   }
 
-  const specs = habitsFor(plan);
+  // a link to a habit the person deleted or archived no longer counts: that deed can be added again
+  const links = liveLinks(plan.links, state.snap.habits);
+  const specs = habitsFor({ ...plan, links });
+  const dailyPicked = plan.picks.some((k) => HABITS[k]);
   if (step === "apply") {
     const run = async () => {
       setBusy(true);
@@ -159,12 +162,12 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
           season: season.id,
           picks: plan.picks,
           targets: plan.targets,
-          links: plan.links,
+          links,
           where,
           projectId: where === "existing" ? projectId : undefined,
         });
         setMade(specs.map((s) => s.name));
-        save((p) => ({ ...p, links: { ...p.links, ...r.links }, projectId: r.projectId }));
+        save((p) => ({ ...p, links: { ...liveLinks(p.links, state.snap.habits), ...r.links }, projectId: r.projectId }));
         view.set({ step: "done" });
       } catch (e) {
         toast((e as Error).message);
@@ -208,11 +211,20 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
             </button>
           </>
         ) : (
-          <p className="m-card p-4 text-sm">ما فيه أعمال يومية جديدة تدخل في عاداتك؛ خطتك محفوظة هنا.</p>
+          <div className="m-card space-y-2 p-4 text-sm">
+            {dailyPicked ? (
+              <p>الأعمال اليومية اللي اخترتها موجودة في «عاداتي» من قبل. خطتك محفوظة هنا.</p>
+            ) : (
+              <>
+                <p className="font-semibold">ما اخترت ولا عمل من «كل يوم».</p>
+                <p className="m-muted">عدّادات الشهر والأعمال اللي مرة بالشهر تبقى هنا في «خطتي» وما تصير عادات. إذا تبي عادات يومية ارجع واختر من «كل يوم».</p>
+              </>
+            )}
+          </div>
         )}
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className="m-btn m-btn-ghost" onClick={() => view.set({ step: "items" })}>رجوع</button>
-          <button type="button" className="m-btn m-btn-quiet" onClick={() => view.set({ step: null, edit: null })}>خلّها بدون عادات</button>
+          <button type="button" className="m-btn m-btn-ghost" onClick={() => view.set({ step: "items" })}>{specs.length || dailyPicked ? "رجوع" : "اختر من «كل يوم»"}</button>
+          <button type="button" className={`m-btn ${specs.length ? "m-btn-quiet" : "m-btn-primary"}`} onClick={() => view.set({ step: null, edit: null })}>{specs.length ? "خلّها بدون عادات" : "احفظ خطتي"}</button>
         </div>
       </div>
     );

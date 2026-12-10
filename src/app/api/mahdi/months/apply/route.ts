@@ -24,8 +24,14 @@ export const POST = mahdiRoute(async (req: Request) => {
   const linkIds = Object.values(rawLinks).filter((v): v is string => typeof v === "string");
   const alive = new Set<string>();
   if (linkIds.length) {
-    const { data } = await supabase.from("mahdi_habits").select("id").in("id", linkIds.slice(0, 50));
-    for (const h of data ?? []) alive.add(h.id as string);
+    // alive = still there and its latest version is not archived (a habit taken out of «عاداتي» frees its deed)
+    const { data } = await supabase.from("mahdi_habit_versions").select("habit_id, effective_from, state").in("habit_id", linkIds.slice(0, 50));
+    const last = new Map<string, { from: string; state: string }>();
+    for (const v of (data ?? []) as { habit_id: string; effective_from: string; state: string }[]) {
+      const cur = last.get(v.habit_id);
+      if (!cur || v.effective_from >= cur.from) last.set(v.habit_id, { from: v.effective_from, state: v.state });
+    }
+    for (const [id, v] of last) if (v.state !== "archived") alive.add(id);
   }
   const plan = cleanPlan({ season: season.id, picks: body.picks, targets: body.targets, links: Object.fromEntries(Object.entries(rawLinks).filter(([, v]) => alive.has(v as string))) });
   if (!plan) throw new UserError(t.errors.invalid, 400);
