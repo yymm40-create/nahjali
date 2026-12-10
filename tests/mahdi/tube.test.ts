@@ -318,14 +318,15 @@ describe("«المهدي تيوب» open to everyone (11 Dec 2026)", () => {
     expect(tubeSortOf("x")).toBe("new");
   });
 
-  it("is its own item in the computer's side menu, not in the phone's bottom bar", () => {
+  it("is its own item in the computer's side menu and in the phone's bottom bar (the owner, 11 Dec 2026)", () => {
     const shell = read("src/components/mahdi/AppShell.tsx");
     const aside = shell.slice(shell.indexOf('<aside className="m-side'), shell.indexOf("</aside>"));
     expect(aside).toContain('href="/mahdi/tube"');
     expect(aside).toContain("المهدي تيوب");
     expect(aside).toContain("!inExtra");
     const bottom = shell.slice(shell.indexOf('className="m-bottom-nav'));
-    expect(bottom).not.toContain('href="/mahdi/tube"');
+    expect(bottom).toContain('href="/mahdi/tube"');
+    expect(bottom).toContain('aria-label="المهدي تيوب"');
   });
 
   it("has its SQL and routes for views and reports, and anyone in the community may add", () => {

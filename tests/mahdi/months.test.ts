@@ -207,7 +207,7 @@ describe("the phone bar", () => {
     const bar = src.slice(src.indexOf('className="m-bottom-nav'), src.indexOf("</nav>", src.indexOf('className="m-bottom-nav')));
     expect(bar).toContain('href="/mahdi/months"');
     expect(bar).toContain('aria-label="أعمال الأشهر الثلاثة"');
-    expect(readFileSync(new URL("../../src/app/mahdi/mahdi.css", import.meta.url), "utf8")).toContain("grid-template-columns: repeat(6, minmax(0, 1fr));");
+    expect(readFileSync(new URL("../../src/app/mahdi/mahdi.css", import.meta.url), "utf8")).toContain("grid-template-columns: repeat(7, minmax(0, 1fr));");
   });
 });
 
