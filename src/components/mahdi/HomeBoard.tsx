@@ -125,7 +125,7 @@ export default function HomeBoard() {
           </button>
         </div>
       </header>
-      {/* «الأشهر الثلاثة»: a slim line while the season is on (and three days before it); nothing otherwise */}
+      {/* «أعمال الأشهر الثلاثة»: its own section, always there; its live line goes straight to the current month */}
       <MonthsHomeStrip />
       <FirstSteps />
       {where === "horizon" && <ShrineArt shrineId={look.shrine?.id ?? profile.shrineId} style={design.art} className="m-shrine-horizon" label={shrineName ? `رسمة ${shrineName}` : undefined} />}

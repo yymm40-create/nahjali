@@ -192,6 +192,10 @@
 .mo-stage[data-live="0"] { opacity: 0.7; }
 .mo-stage-moon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: var(--m-surface-solid); z-index: 1; }
 
+/* the home section «أعمال الأشهر الثلاثة» */
+.mo-home-head { display: flex; align-items: center; gap: 12px; color: var(--m-ink); text-decoration: none; }
+.mo-home-ic { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 14px; color: var(--m-accent-text); background: color-mix(in srgb, var(--m-accent) 16%, var(--m-surface-solid)); }
+
 /* the home strip */
 .mo-strip {
   display: flex;

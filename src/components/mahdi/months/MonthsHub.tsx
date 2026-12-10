@@ -25,7 +25,7 @@ export default function MonthsHub({ about }: { about: string | null }) {
   return (
     <div className="space-y-5">
       <header className="space-y-1">
-        <h1 className="m-display text-3xl">الأشهر الثلاثة</h1>
+        <h1 className="m-display text-3xl">أعمال الأشهر الثلاثة</h1>
         <p className="m-muted">رجب، ثم شعبان، ثم شهر رمضان: طريق واحد.</p>
       </header>
       <FinishCard />
