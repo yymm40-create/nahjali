@@ -1,6 +1,6 @@
 "use client";
 
-// The owner's edit of a saved project, from its watch screen: its words, whether members see it, its parts' names and
+// The edit of a saved project by its uploader or the owner, from its watch screen: its words, whether members see it (the owner), its parts' names and
 // «أهم اللحظات». The source and the cuts never change after saving (delete and add again for that).
 
 import { useState } from "react";
@@ -12,7 +12,7 @@ import { useMahdi } from "../Provider";
 import Sheet from "../Sheet";
 import PointsEditor, { draftsOf, pointsOf } from "./PointsEditor";
 
-function Form({ project, onSaved, now }: { project: TubeProject; onSaved: () => Promise<void>; now?: () => number }) {
+function Form({ project, admin, onSaved, now }: { project: TubeProject; admin: boolean; onSaved: () => Promise<void>; now?: () => number }) {
   const { toast } = useMahdi();
   const [title, setTitle] = useState(project.title);
   const [speaker, setSpeaker] = useState(project.speaker);
@@ -34,7 +34,7 @@ function Form({ project, onSaved, now }: { project: TubeProject; onSaved: () => 
     try {
       await mahdiFetch(`/api/mahdi/tube/${project.id}`, {
         method: "PATCH",
-        json: { title, speaker, topic, about, published, parts: project.parts.map((p, i) => ({ id: p.id, title: names[i] ?? "", points: spread.byPart[i] })) },
+        json: { title, speaker, topic, about, ...(admin ? { published } : {}), parts: project.parts.map((p, i) => ({ id: p.id, title: names[i] ?? "", points: spread.byPart[i] })) },
       });
       await onSaved();
       toast("انحفظ التعديل");
@@ -64,10 +64,12 @@ function Form({ project, onSaved, now }: { project: TubeProject; onSaved: () => 
         <span className="m-label">عن المقطع</span>
         <textarea className="m-field min-h-24" value={about} maxLength={TUBE_LIMITS.about} onChange={(e) => setAbout(e.target.value)} />
       </label>
-      <label className="flex items-center gap-3 font-semibold">
-        <input type="checkbox" className="size-5" checked={published} onChange={(e) => setPublished(e.target.checked)} />
-        ظاهر للأعضاء
-      </label>
+      {admin && (
+        <label className="flex items-center gap-3 font-semibold">
+          <input type="checkbox" className="size-5" checked={published} onChange={(e) => setPublished(e.target.checked)} />
+          ظاهر للأعضاء
+        </label>
+      )}
       {project.parts.length > 1 && (
         <fieldset className="space-y-2">
           <legend className="m-label">أسماء الأجزاء (اختياري)</legend>
@@ -97,13 +99,14 @@ function Form({ project, onSaved, now }: { project: TubeProject; onSaved: () => 
   );
 }
 
-export default function TubeEdit({ project, open, onClose, onSaved, now }: { project: TubeProject; open: boolean; onClose: () => void; onSaved: () => Promise<void>; now?: () => number }) {
+export default function TubeEdit({ project, admin, open, onClose, onSaved, now }: { project: TubeProject; admin: boolean; open: boolean; onClose: () => void; onSaved: () => Promise<void>; now?: () => number }) {
   return (
     <Sheet open={open} onClose={onClose} title="عدّل المقطع" wide>
       {/* a fresh form each time it opens, from the project as it is now */}
       {open && (
         <Form
           project={project}
+          admin={admin}
           now={now}
           onSaved={async () => {
             await onSaved();

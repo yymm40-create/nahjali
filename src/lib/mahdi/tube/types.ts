@@ -44,6 +44,20 @@ export interface TubeProject {
   sortOrder: number;
   createdAt: string;
   parts: TubePart[];
+  /** views, once per person per day (0 before SQL 0140) */
+  views: number;
+  /** who added it (null: an account that is gone) */
+  createdBy: string | null;
+  /** added by me: I may edit or delete it */
+  mine: boolean;
+  /** «رفعه …»: the uploader's public name and picture (null when they are not in the community) */
+  by: TubeUploader | null;
+}
+
+export interface TubeUploader {
+  displayName: string;
+  username: string | null;
+  avatarUrl: string | null;
 }
 
 /** Where I stopped in one part (seconds of the source), and whether I finished or kept it. */
@@ -58,6 +72,8 @@ export interface TubeProgress {
 export interface TubeData {
   ready: boolean;
   admin: boolean;
+  /** I joined the community, so I may add clips (the owner always may) */
+  canAdd: boolean;
   projects: TubeProject[];
   progress: Record<string, TubeProgress>;
 }

@@ -1,12 +1,13 @@
 "use client";
 
-// «مقطع جديد» — the owner adds a clip or a lecture, in four steps kept in the link (?step=…):
+// «مقطع جديد» — any member of the community (and the owner) adds a clip or a lecture, in four steps kept in the link (?step=…):
 //   1. the source: a YouTube link (its title and channel from YouTube's oEmbed, through our server; its length from the
-//      player itself, in the owner's browser) or a video file (its length from the file; it starts going up at once)
+//      player itself, in the person's browser) or a video file (its length from the file; it starts going up at once)
 //   2. short or long, and an optional stretch (from … to …)
 //   3. the parts: the automatic split (each part inside the kind's limit), with the cuts the owner may move
 //   4. the words: title, speaker, topic, about, «أهم اللحظات» — then «انشر»
-// The server checks everything again. A file that is never published is stopped and deleted on leaving.
+// The server checks everything again (a member: 10 a day, a file up to 500 MB; the owner: no limit, 4 GB). A file that
+// is never published is stopped and deleted on leaving. Only the owner may add a clip hidden.
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,6 +17,7 @@ import { dropTubeUpload, readVideoFile, uploadTubeCover, uploadTubeFile, type Tu
 import { pointsByPart } from "@/lib/mahdi/tube/clean";
 import { ADD_STEPS, addHref, resolveAddStep, TUBE, watchHref, type AddStep } from "@/lib/mahdi/tube/links";
 import { checkParts, fmtClock, parseClock, partsNeeded, partsLabel, partTitle, splitParts, TUBE_MAX } from "@/lib/mahdi/tube/split";
+import { maxBytesFor, maxBytesLabel, TUBE_OPEN } from "@/lib/mahdi/tube/open";
 import { TUBE_LIMITS, tubeFileType, type TubeKind } from "@/lib/mahdi/tube/types";
 import { thumbOf } from "@/lib/mahdi/tube/youtube";
 import Icon from "../Icon";
@@ -56,7 +58,7 @@ function Steps({ step }: { step: AddStep }) {
   );
 }
 
-function Add() {
+function Add({ admin }: { admin: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const { reload } = useTube();
@@ -140,7 +142,7 @@ function Add() {
     if (!file) return;
     setError("");
     if (!tubeFileType(file.type, file.name)) return setError("نوع الملف غير مقبول: MP4 أو MOV أو WebM.");
-    if (file.size > TUBE_LIMITS.maxBytes) return setError("الملف أكبر من 4 جيجا.");
+    if (file.size > maxBytesFor(admin)) return setError(`الملف أكبر من ${maxBytesLabel(admin)}.`);
     drop();
     done.current = false;
     setReading(true);
@@ -236,7 +238,7 @@ function Add() {
           filePath,
           coverPath: source.kind === "file" ? cover.current : null,
           durationSec: duration,
-          published,
+          published: admin ? published : true,
           parts: spans.map((s, i) => ({ ...s, title: "", points: spread.byPart[i] })),
         },
       });
@@ -269,7 +271,10 @@ function Add() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 pb-10">
-      <PageHead title="مقطع جديد" sub="يظهر لكل الأعضاء في «المهدي تيوب»." />
+      <PageHead
+        title="مقطع جديد"
+        sub={admin ? "يظهر لكل الأعضاء في «المهدي تيوب»." : `يظهر لكل الأعضاء باسمك. تقدر تضيف ${TUBE_OPEN.perDay} مقاطع باليوم، والملف حتى ${maxBytesLabel(false)}.`}
+      />
       <Steps step={step} />
 
       {step === "source" && (
@@ -303,7 +308,7 @@ function Add() {
             <label className="tube-drop">
               <Icon name="upload" size={30} />
               <span className="font-semibold">{reading ? "نقرأ الملف…" : "اختر ملف فيديو"}</span>
-              <span className="m-hint">MP4 أو MOV أو WebM، حتى 4 جيجا</span>
+              <span className="m-hint">MP4 أو MOV أو WebM، حتى {maxBytesLabel(admin)}</span>
               <input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" className="sr-only" onChange={(e) => void pickFile(e.target.files?.[0])} />
             </label>
           )}
@@ -476,10 +481,12 @@ function Add() {
             <p className="m-hint">الوقت من بداية المقطع الأصلي، مثل 1:30.</p>
             <PointsEditor drafts={points} onChange={setPoints} />
           </div>
-          <label className="flex items-center gap-3 font-semibold">
-            <input type="checkbox" className="size-5" checked={published} onChange={(e) => setPublished(e.target.checked)} />
-            ظاهر للأعضاء الحين
-          </label>
+          {admin && (
+            <label className="flex items-center gap-3 font-semibold">
+              <input type="checkbox" className="size-5" checked={published} onChange={(e) => setPublished(e.target.checked)} />
+              ظاهر للأعضاء الحين
+            </label>
+          )}
           <p className="m-hint m-num">
             {kind === "short" ? "قصير" : "طويل"} · {cuts.length > 1 ? partsLabel(cuts.length) : "جزء واحد"} · {fmtClock(spans.reduce((sum, s) => sum + Math.max(0, s.endSec - s.startSec), 0))}
           </p>
@@ -507,21 +514,24 @@ export default function TubeAdd() {
   const { data, error, reload } = useTube();
   if (error && !data) return <ErrorState message={error} onRetry={() => void reload()} />;
   if (!data) return <Skeleton kind="rows" count={3} />;
-  if (!data.admin)
+  if (!data.canAdd)
     return (
-      <Empty icon="video" title="للمالك فقط" body="إضافة المقاطع لصاحب التطبيق، وكل اللي يضيفه يظهر لك هنا.">
-        <Link href={TUBE} className="m-btn m-btn-primary">
+      <Empty icon="video" title="انضم للمجتمع أول" body="أي عضو في المجتمع يقدر يضيف مقاطع، وتظهر للكل باسمه. فعّل الانضمام من «الخصوصية» وارجع هنا.">
+        <Link href="/mahdi/more/privacy" className="m-btn m-btn-primary">
+          الخصوصية
+        </Link>
+        <Link href={TUBE} className="m-btn m-btn-ghost">
           المهدي تيوب
         </Link>
       </Empty>
     );
   if (!data.ready)
     return (
-      <Empty icon="video" title="القسم مو جاهز" body="شغّل ملف SQL رقم 0138 (mahdi_tube) في Supabase، وبعدها تقدر تضيف.">
+      <Empty icon="video" title="القسم مو جاهز" body={data.admin ? "شغّل ملف SQL رقم 0138 (mahdi_tube) في Supabase، وبعدها تقدر تضيف." : "«المهدي تيوب» يجهّز، ارجع بعد شوي."}>
         <Link href={TUBE} className="m-btn m-btn-ghost">
           رجوع
         </Link>
       </Empty>
     );
-  return <Add />;
+  return <Add admin={data.admin} />;
 }

@@ -2,12 +2,14 @@
 
 // «المهدي تيوب» — the list. On top «كمّل من وين وقفت» (when something is unfinished), then three tabs: «القصار» (parts
 // up to 3 minutes), «الطوال» (parts up to an hour) and «محفوظاتي»; chips filter by topic and by speaker when there is
-// more than one. The tab and the filters live in the link. The owner alone sees «أضف».
+// more than one, and «الأحدث / الأكثر مشاهدة» orders them. The tab, the filters and the order live in the link. Every
+// member of the community sees «أضف» (the owner, 11 December 2026: «الكل يحق له يرفع مقاطع»).
 
 import Link from "next/link";
 import { useEffect, useMemo } from "react";
 import { addHref, TUBE_TABS, tubeTabOf, type TubeTab } from "@/lib/mahdi/tube/links";
 import { resumeList, savedList, tagsOf, tubeBySpeaker, tubeByTopic } from "@/lib/mahdi/tube/list";
+import { sortTube, tubeSortOf } from "@/lib/mahdi/tube/open";
 import { useView } from "../health/useView";
 import Icon from "../Icon";
 import PageHead from "../social/PageHead";
@@ -16,8 +18,8 @@ import { PartCard, ProjectCard } from "./TubeCard";
 import { useTube } from "./TubeProvider";
 
 const EMPTY: Record<TubeTab, { title: string; body: string }> = {
-  short: { title: "ما في مقاطع قصيرة للحين", body: "المقاطع القصيرة (حتى 3 دقايق) تنزل هنا أول ما تنضاف." },
-  long: { title: "ما في محاضرات للحين", body: "المحاضرات الطويلة تنزل هنا، واللي أطول من ساعة تتقسّم أجزاء." },
+  short: { title: "ما في مقاطع قصيرة للحين", body: "المقاطع القصيرة (حتى 3 دقايق) تنزل هنا أول ما تنضاف، وتقدر أنت بعد تضيف." },
+  long: { title: "ما في محاضرات للحين", body: "المحاضرات الطويلة تنزل هنا، واللي أطول من ساعة تتقسّم أجزاء. وتقدر أنت بعد تضيف." },
   saved: { title: "ما حفظت شي للحين", body: "اضغط «احفظه» على أي مقطع يعجبك وتلقاه هنا." },
 };
 
@@ -46,6 +48,7 @@ export default function TubeHome() {
   const tab = tubeTabOf(view.get("tab"));
   const topic = view.get("topic") ?? "";
   const speaker = view.get("speaker") ?? "";
+  const sort = tubeSortOf(view.get("sort"));
   const k = TUBE_TABS.findIndex((x) => x.key === tab);
 
   const projects = data?.projects;
@@ -56,14 +59,14 @@ export default function TubeHome() {
     let list = ofKind;
     if (topic) list = tubeByTopic(list, topic);
     if (speaker) list = tubeBySpeaker(list, speaker);
-    return list;
-  }, [ofKind, topic, speaker]);
+    return sortTube(list, sort);
+  }, [ofKind, topic, speaker, sort]);
   const saved = useMemo(() => (projects && progress ? savedList(projects, progress) : []), [projects, progress]);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 pb-10">
       <PageHead title="المهدي تيوب" sub="مقاطع قصيرة ومحاضرات، تشاهدها وتكمّل من وين وقفت.">
-        {data?.admin && data.ready && (
+        {data?.canAdd && data.ready && (
           <Link href={addHref()} className="m-btn m-btn-primary m-btn-sm">
             <Icon name="plus" size={18} /> أضف
           </Link>
@@ -98,7 +101,7 @@ export default function TubeHome() {
               <span className="m-slider-knob" aria-hidden="true" />
               {TUBE_TABS.map((x) => (
                 // a tab keeps its own filters out of the next one
-                <button key={x.key} type="button" role="tab" aria-selected={x.key === tab} onClick={() => view.set({ tab: x.key === "short" ? null : x.key, topic: null, speaker: null })}>
+                <button key={x.key} type="button" role="tab" aria-selected={x.key === tab} onClick={() => view.set({ tab: x.key === "short" ? null : x.key, topic: null, speaker: null, sort: null })}>
                   {x.label}
                 </button>
               ))}
@@ -119,6 +122,17 @@ export default function TubeHome() {
             <div className="space-y-4" role="tabpanel">
               <Chips label="الموضوع" values={tagsOf(ofKind, "topic")} picked={topic} onPick={(v) => view.set({ topic: v })} />
               <Chips label="المتحدث" values={tagsOf(ofKind, "speaker")} picked={speaker} onPick={(v) => view.set({ speaker: v })} />
+              {ofKind.length > 1 && (
+                <div className="flex items-center gap-2" role="group" aria-label="الترتيب">
+                  <span className="m-eyebrow">الترتيب</span>
+                  <button type="button" className="m-chip tube-filter" aria-pressed={sort === "new"} onClick={() => view.set({ sort: null })}>
+                    الأحدث
+                  </button>
+                  <button type="button" className="m-chip tube-filter" aria-pressed={sort === "views"} onClick={() => view.set({ sort: "views" })}>
+                    الأكثر مشاهدة
+                  </button>
+                </div>
+              )}
               {shown.length ? (
                 <div className="tube-grid" data-kind={tab}>
                   {shown.map((p) => (
@@ -133,7 +147,7 @@ export default function TubeHome() {
                 </Empty>
               ) : (
                 <Empty icon="video" {...EMPTY[tab]}>
-                  {data.admin && (
+                  {data.canAdd && (
                     <Link href={addHref()} className="m-btn m-btn-primary">
                       <Icon name="plus" size={18} /> أضف أول مقطع
                     </Link>

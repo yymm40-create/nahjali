@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { partName, partRatio, projectLength, projectRatio, partLength, partToOpen, type ProgressMap, type TubeItem } from "@/lib/mahdi/tube/list";
 import { shortsHref, watchHref } from "@/lib/mahdi/tube/links";
+import { viewsChip } from "@/lib/mahdi/tube/open";
 import { fmtClock, partsLabel } from "@/lib/mahdi/tube/split";
 import type { TubeProject } from "@/lib/mahdi/tube/types";
 import { thumbOf } from "@/lib/mahdi/tube/youtube";
@@ -64,7 +65,7 @@ export function ProjectCard({ project, progress }: { project: TubeProject; progr
       <span className="min-w-0">
         <span className="tube-card-title">{project.title}</span>
         <span className="tube-card-sub block">
-          {[project.speaker, parts && doneParts > 0 && !done ? `شاهدت ${doneParts} من ${project.parts.length}` : ""].filter(Boolean).join(" · ")}
+          {[project.by ? `رفعه ${project.by.displayName}` : "", project.speaker, viewsChip(project.views), parts && doneParts > 0 && !done ? `شاهدت ${doneParts} من ${project.parts.length}` : ""].filter(Boolean).join(" · ")}
         </span>
       </span>
     </Link>
@@ -86,7 +87,7 @@ export function PartCard({ item, progress }: { item: TubeItem; progress: Progres
       </TubeThumb>
       <span className="min-w-0">
         <span className="tube-card-title">{project.title}</span>
-        <span className="tube-card-sub block">{[name, project.speaker].filter(Boolean).join(" · ")}</span>
+        <span className="tube-card-sub block">{[name, project.speaker, viewsChip(project.views)].filter(Boolean).join(" · ")}</span>
       </span>
     </Link>
   );
