@@ -105,6 +105,10 @@ const PATHS = {
   muscle: "M4.5 20c.5-4.5 1.5-8 3.5-10.5L10.5 5c.6-1 2-1.1 2.6 0l.6 1.4-2.2 3.4.9 1.5c2.3-1.6 5.6-1 7 1.6 1.5 3-.6 6.9-4.4 7.1z",
   ruler: "M3.5 16.5 16.5 3.5l4 4-13 13zM7 13l2 2M10 10l2 2M13 7l2 2",
   hourglass: "M6.5 3.5h11M6.5 20.5h11M7.5 3.5c0 4.5 4.5 5.5 4.5 8.5s-4.5 4-4.5 8.5M16.5 3.5c0 4.5-4.5 5.5-4.5 8.5s4.5 4 4.5 8.5",
+  // «المهدي تيوب»: keep a clip, pass its link on, send a file up
+  bookmark: "M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z",
+  share: "M12 15V4M8 8l4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7",
+  upload: "M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19h14",
 } as const;
 
 export type IconName = keyof typeof PATHS;
