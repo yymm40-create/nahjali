@@ -78,3 +78,16 @@ export async function loadFeatureUse(sortBy: UseRange): Promise<FeatureUse> {
     })),
   };
 }
+
+/**
+ * One use counted by the server itself, where the step really happens (the film maker's road: the code entered, a project
+ * made, a video out). Never throws, never waits on the page: a missing table (0110) or a failure is silently dropped.
+ */
+export async function countUse(userId: string | null | undefined, id: FeatureId): Promise<void> {
+  if (!userId) return;
+  try {
+    await createAdminClient().rpc("jawad_feature_use_add", { p_user: userId, p_day: dayOf(), p_uses: { [id]: 1 } });
+  } catch {
+    /* not counted */
+  }
+}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { usernameGate } from "@/lib/username";
-import { markFreshSignup } from "@/lib/track-server";
+import { keepSignupSource, markFreshSignup } from "@/lib/track-server";
 
 /** Google sends the user back here; we exchange the code for a session cookie. */
 export async function GET(request: Request) {
@@ -18,6 +18,8 @@ export async function GET(request: Request) {
     if (!error) {
       // Every account has a unique username, chosen (or confirmed) right after signing in
       const gate = data.user ? await usernameGate(supabase, data.user, safeNext).catch(() => null) : null;
+      // where a brand-new account came from (the free course, a reel, an ad), kept with the account
+      await keepSignupSource(request, data.user);
       // a brand-new account: the ad pixels report the sign-up on its first page (src/components/Pixels.tsx)
       return markFreshSignup(NextResponse.redirect(`${origin}${gate ?? safeNext}`), data.user, origin.startsWith("https:"));
     }

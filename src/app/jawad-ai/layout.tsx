@@ -16,6 +16,7 @@ import ConnectPopup from "@/components/jawad/ConnectPopup";
 import OfferBar from "@/components/jawad/OfferBar";
 import UnlimitedBar from "@/components/jawad/UnlimitedBar";
 import SubsBar from "@/components/jawad/subscriptions/SubsBar";
+import { subsToday } from "@/lib/jawad/server/subscriptions";
 import { UNLIMITED, UNLIMITED_PASSES, unlimitedEnd, unlimitedPhase } from "@config/jawad/unlimited";
 import { loadSettings as loadCourseSettings } from "@/lib/course/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -93,7 +94,9 @@ export default async function JawadLayout({ children }: { children: React.ReactN
   // the packages in a popup (SubscribePopup): only for a SIGNED-IN person who has not bought a package, is not on the house, has
   // less than ¤10 in the wallet and has no free first picture left to try — a visitor who is not signed in never sees it
   const needsPacks =
-    user && !preview && !owner && balance != null && balance < POPUP_BELOW_HALALAS && !(await freeFor(user)) && !(await hasPurchased(user.id).catch(() => false)) && !(await signupFreeImageAvailable(user.id, user.created_at).catch(() => false));
+    user && !preview && !owner && balance != null && balance < POPUP_BELOW_HALALAS && !(await freeFor(user)) && !(await hasPurchased(user.id).catch(() => false)) && !(await signupFreeImageAvailable(user.id, user.created_at).catch(() => false)) &&
+    // a plan or the film maker's free trial running: nothing to top up yet
+    !(await subsToday(user.id).catch(() => [])).some((x) => x.live);
   const popupPacks = needsPacks
     ? (await loadCreditSettings().catch(() => null))?.packs.map((p) => ({ id: p.id, name: p.name, price: p.price, credit: p.credit, tag: p.tag })) ?? []
     : [];

@@ -3,7 +3,8 @@
 
 import type { User } from "@supabase/supabase-js";
 import type { NextResponse } from "next/server";
-import { NEW_SIGNUP_COOKIE, SOURCE_COOKIE } from "@/lib/track";
+import { NEW_SIGNUP_COOKIE, SOURCE_COOKIE, SOURCE_KEYS } from "@/lib/track";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /** An account made in the last 15 minutes is signing in for the first time (the same reading as usernameGate). */
 export const isFreshAccount = (user: User | null | undefined, now = Date.now()) => !!user && now - new Date(user.created_at).getTime() < 15 * 60_000;
@@ -59,4 +60,26 @@ export function adContext(req: Request): AdContext {
   if (!fbc && typeof fbclid === "string" && /^[\w-]{1,100}$/.test(fbclid)) fbc = `fb.1.${Date.now()}.${fbclid}`;
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || null;
   return { fbp: c._fbp ?? null, fbc, ip, ua: req.headers.get("user-agent"), source };
+}
+
+/** The source cookie kept to its known keys and short strings (what may be saved with an account or a trial). */
+export function cleanSource(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== "object") return null;
+  const out: Record<string, string> = {};
+  for (const k of [...SOURCE_KEYS, "landing"] as const) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 120);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * A brand-new account keeps where its first visit came from (utm, ref, the referring site) in its own metadata
+ * («jw_src»): the owner can then read every account's source, not only the ones that paid. Never throws.
+ */
+export async function keepSignupSource(req: Request, user: User | null | undefined): Promise<void> {
+  if (!isFreshAccount(user) || !user || (user.user_metadata as Record<string, unknown> | undefined)?.jw_src) return;
+  const source = cleanSource(adContext(req).source);
+  if (!source) return;
+  await createAdminClient().auth.admin.updateUserById(user.id, { user_metadata: { ...(user.user_metadata ?? {}), jw_src: source } }).catch(() => null);
 }

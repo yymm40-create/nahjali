@@ -20,7 +20,7 @@ describe("«تجربة صانع الأفلام» by a code", () => {
     expect(FILM_TRIAL_PLAN.robots?.models).not.toContain("opus");
   });
   it("opens with ali14 (any case) and nothing else", () => {
-    expect(filmTrialCode(" ALI14 ")).toEqual({ code: "ali14", days: 7 });
+    expect(filmTrialCode(" ALI14 ")).toEqual({ code: "ali14", days: 7, dailyCap: 30 });
     expect(filmTrialCode("ali15")).toBeNull();
   });
 });

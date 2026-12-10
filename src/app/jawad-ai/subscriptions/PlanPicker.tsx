@@ -79,12 +79,15 @@ export default function PlanPicker({ plans, mine, login, initialPeriod = "month"
                 </div>
                 {!later && (
                   <p className="mt-2 text-sm">
-                    باقي لك اليوم:{" "}
+                    {s.once ? "باقي في تجربتك" : "باقي لك اليوم"}:{" "}
                     {[s.images ? `${s.images.fastLeft} من ${s.images.daily} صورة` : "", s.video ? `${secondsText(s.video.fastLeft)} من ${secondsText(s.video.daily)} فيديو` : "", s.robots ? `حوالي ${s.robots.repliesLeft} من ${s.robots.replies} رد` : ""].filter(Boolean).join(" · ")}
-                    <span className="block text-xs opacity-70">تتجدد الساعة ١٢ بالليل. وإذا خلصت تكمل مجانًا بانتظار بسيط.</span>
+                    <span className="block text-xs opacity-70">{s.once ? "محاولة لمرة وحدة وما تتجدد. بعد ما تخلص، أي شي زيادة ينخصم من محفظتك." : "تتجدد الساعة ١٢ بالليل. وإذا خلصت تكمل مجانًا بانتظار بسيط."}</span>
                   </p>
                 )}
-                {s.endsSoon && (
+                {s.endsSoon && s.once && (
+                  <a href="#g-film" className="mt-3 inline-block rounded-full bg-[var(--u-accent)] px-4 py-2 text-sm font-bold text-white">🎬 كمّل بباقة صانع الأفلام</a>
+                )}
+                {s.endsSoon && !s.once && (
                   <button type="button" className="mt-3 rounded-full bg-[var(--u-accent)] px-4 py-2 text-sm font-bold text-white" disabled={!!busy} onClick={() => buy(s.plan, s.period)}>
                     {busy === `${s.plan}:${s.period}` ? "لحظة…" : "🔁 جدد بضغطة (يبدأ لما يخلص الحالي)"}
                   </button>

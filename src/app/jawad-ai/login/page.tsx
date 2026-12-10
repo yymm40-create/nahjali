@@ -9,6 +9,7 @@ import { appleLoginOn } from "@/lib/auth-providers";
 import { jawadSession } from "@/lib/jawad/server/access";
 import { signupFreeImageEligible } from "@/lib/jawad/server/free-image";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
+import InAppBrowserNote from "@/components/jawad/InAppBrowserNote";
 
 export const metadata = { title: "تسجيل الدخول" };
 
@@ -24,14 +25,18 @@ export default async function JawadLogin({ searchParams }: PageProps<"/jawad-ai/
   const nextPath = safe(next);
   const [{ user }, rt, freeImageOn] = await Promise.all([jawadSession(), loadRuntime(), signupFreeImageEligible(new Date().toISOString()).catch(() => false)]);
   if (user) redirect(nextPath);
+  // from the film maker (the free course's link): the promise is the free film attempt, not a picture
+  const film = nextPath === `${JAWAD.base}/film` || nextPath.startsWith(`${JAWAD.base}/film?`) || nextPath.startsWith(`${JAWAD.base}/film/`);
+  const title = film ? "ادخل وابدأ فيلمك الأول مجانًا 🎬" : freeImageOn ? "ادخل في ثواني وخذ أول صورة مجانًا 🎁" : "ادخل في ثواني";
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-var(--jw-header-h)-var(--jw-bar-h))] max-w-md flex-col justify-center px-4 py-10">
       <div className="jw-panel space-y-6 p-6 text-center sm:p-8">
         <Image src={rt.brand.logoUrl} alt="" width={72} height={72} unoptimized={rt.brand.customLogo} className="mx-auto size-18 rounded-full" />
         <div className="space-y-1">
-          <h1 className="text-2xl font-bold">{freeImageOn ? "ادخل في ثواني وخذ أول صورة مجانًا 🎁" : "ادخل في ثواني"}</h1>
+          <h1 className="text-2xl font-bold">{title}</h1>
           <p className="text-sm text-jw-muted">{EMAIL_LOGIN_ENABLED ? "حساب جوجل أو إيميلك" : "حساب جوجل"} — بدون بطاقة ولا اشتراك. أعمالك ورصيدك تنحفظ وترجع لها من أي جهاز.</p>
         </div>
+        <InAppBrowserNote emailOn={EMAIL_LOGIN_ENABLED} />
         {error && <p className="error-box text-sm">تعذّر تسجيل الدخول. جرّب مرة ثانية.</p>}
         <LoginButton next={nextPath} />
         {(await appleLoginOn()) && <AppleButton next={nextPath} />}

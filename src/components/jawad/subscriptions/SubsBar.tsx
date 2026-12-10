@@ -25,6 +25,8 @@ interface Sub {
   images?: Lane;
   video?: Lane;
   robots?: { repliesLeft: number; replies: number; slowLeft: number };
+  /** the film maker's trial by code: one share for its whole time, never renewed */
+  once?: boolean;
 }
 
 export default function SubsBar() {
@@ -51,16 +53,18 @@ export default function SubsBar() {
   const video = running.some((s) => s.video) ? add((s) => s.video) : null;
   const replies = running.some((s) => s.robots) ? running.reduce((n, s) => n + (s.robots?.repliesLeft ?? 0), 0) : null;
   const soon = running.find((s) => s.endsSoon);
+  // only the free trial (code ali14): its share is for its whole week, it is not renewed and has no free wait after it
+  const trialOnly = running.every((s) => s.once);
   const parts = [images != null ? `${images} صورة` : "", video != null ? secondsText(video) : "", replies != null ? `حوالي ${replies} رد` : ""].filter(Boolean);
   return (
-    <Link href={SUBSCRIPTIONS.path} className="ul-bar" dir="rtl">
+    <Link href={trialOnly ? `${SUBSCRIPTIONS.path}#g-film` : SUBSCRIPTIONS.path} className="ul-bar" dir="rtl">
       <span className="ul-bar-glow" aria-hidden />
-      <span className="ul-bar-tag">📅 اشتراكك</span>
+      <span className="ul-bar-tag">{trialOnly ? "🎁 تجربتك" : "📅 اشتراكك"}</span>
       <span className="ul-bar-txt">
-        باقي لك اليوم: <b>{parts.join(" · ")}</b>
+        {trialOnly ? "باقي في تجربتك" : "باقي لك اليوم"}: <b>{parts.join(" · ")}</b>
       </span>
-      {(images === 0 || video === 0 || replies === 0) && <span className="ul-bar-txt">وبعدها تكمل مجانًا بانتظار</span>}
-      {soon && <span className="ul-bar-go">ينتهي «{soon.name}» بعد {soon.daysLeft} يوم · جدد ←</span>}
+      {!trialOnly && (images === 0 || video === 0 || replies === 0) && <span className="ul-bar-txt">وبعدها تكمل مجانًا بانتظار</span>}
+      {soon && (soon.once ? <span className="ul-bar-go">تنتهي تجربتك بعد {soon.daysLeft} يوم · شوف باقات الأفلام ←</span> : <span className="ul-bar-go">ينتهي «{soon.name}» بعد {soon.daysLeft} يوم · جدد ←</span>)}
     </Link>
   );
 }

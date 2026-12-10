@@ -3,11 +3,12 @@
 // sends (src/app/api/feature-use). Nothing typed by the person is ever counted: the account, the feature, how many times
 // a day. Pure (the pages, the server and the tests share it).
 
-export type UseSection = "studio" | "editor";
+export type UseSection = "studio" | "editor" | "film";
 
 export const USE_SECTIONS: { id: UseSection; label: string }[] = [
   { id: "studio", label: "🎨 الاستوديو الإبداعي" },
   { id: "editor", label: "🎬 حيدرة كت" },
+  { id: "film", label: "🎞️ صانع الأفلام" },
 ];
 
 /** Every feature counted, by section, in the order the owner reads them. An id never changes once it is counted. */
@@ -123,6 +124,16 @@ export const FEATURES = [
   { id: "editor.export.audio", section: "editor", label: "تصدير: الصوت بروحه" },
   { id: "editor.export.srt", section: "editor", label: "تصدير: الكابشن SRT" },
   { id: "editor.export.frame", section: "editor", label: "تصدير: الفريم صورة" },
+
+  // «صانع الأفلام» (/jawad-ai/film): the free course's road, step by step (counted by the server where it happens)
+  { id: "film.home_open", section: "film", label: "فتح صانع الأفلام" },
+  { id: "film.code_redeemed", section: "film", label: "فعّل كود التجربة المجانية" },
+  { id: "film.project_created", section: "film", label: "بدأ مشروع" },
+  { id: "film.script_approved", section: "film", label: "اعتمد السيناريو" },
+  { id: "film.video_started", section: "film", label: "ضغط «ولّد» على فيديو" },
+  { id: "film.video_ok", section: "film", label: "طلع له فيديو" },
+  { id: "film.hit_402", section: "film", label: "طلعت له «خلص رصيدك»" },
+  { id: "film.plan_checkout", section: "film", label: "راح يدفع باقة صانع الأفلام" },
 ] as const satisfies readonly { id: string; section: UseSection; label: string }[];
 
 export type FeatureId = (typeof FEATURES)[number]["id"];
@@ -152,6 +163,14 @@ export const FUNNELS: Record<UseSection, { label: string; any: FeatureId[] }[]> 
     { label: "عدّلوا بأيديهم", any: ["editor.edit"] },
     { label: "سألوا «حيدرا ماكس»", any: ["editor.haidara_msg", "editor.haidara_talk"] },
     { label: "صدّروا", any: FEATURES.flatMap((f) => (f.id.startsWith("editor.export.") ? [f.id] : [])) },
+  ],
+  film: [
+    { label: "فتحوا صانع الأفلام", any: ["film.home_open"] },
+    { label: "فعّلوا الكود", any: ["film.code_redeemed"] },
+    { label: "بدأوا مشروع", any: ["film.project_created"] },
+    { label: "اعتمدوا السيناريو", any: ["film.script_approved"] },
+    { label: "طلع لهم أول فيديو", any: ["film.video_ok"] },
+    { label: "راحوا يدفعون باقة", any: ["film.plan_checkout"] },
   ],
 };
 

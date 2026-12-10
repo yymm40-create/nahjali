@@ -7,6 +7,7 @@
 // shortBalance), or an older one whose message speaks of the balance. The payment opens in a new tab, so the work on
 // this page stays as it is.
 
+import { track } from "@/lib/feature-track";
 import { useEffect, useState } from "react";
 import { CREDITS, exactSar } from "@config/credits";
 import Riyal from "@/components/Riyal";
@@ -31,6 +32,8 @@ function watchFetch() {
     if (res.status === 402) {
       const url = typeof args[0] === "string" ? args[0] : args[0] instanceof URL ? args[0].href : args[0].url;
       if (url.startsWith("/") || url.startsWith(window.location.origin)) {
+        // «استخدام المزايا»: the film maker's «خلص رصيدك», where its road stops for money
+        if (url.replace(window.location.origin, "").startsWith("/api/film/")) track("film.hit_402");
         void res
           .clone()
           .json()

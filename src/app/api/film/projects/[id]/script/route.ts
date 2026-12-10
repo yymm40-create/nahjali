@@ -3,6 +3,7 @@ import { handle } from "@/lib/api";
 import { getOwnedProject, requireFilmApiUser } from "@/lib/film/access";
 import { withProjectClaude } from "@/lib/film/journey";
 import { latestScriptJob, scriptAction, type ScriptAction } from "@/lib/film/script";
+import { countUse } from "@/lib/feature-use";
 
 // The assistant's reply is written in the background (after()), within this route's time limit
 export const maxDuration = 800;
@@ -15,6 +16,7 @@ export const POST = handle(async (req: Request, { params }: { params: Promise<{ 
   const body = (await req.json().catch(() => ({}))) as ScriptAction;
   // the project's journey («اختر رحلتك») decides the mind; a project without one answers with the person's pick
   const jobId = await withProjectClaude(project, user.email, (body as { model?: unknown }).model, () => scriptAction(project, user, body));
+  if (body.action === "approve") await countUse(user.id, "film.script_approved");
   return NextResponse.json({ jobId });
 });
 

@@ -104,7 +104,7 @@ interface StudioVideo {
 }
 
 export default function VideosWorkspace({
-  projectId, stage, generations, videos, videosRunning, trialVideosLeft, editsLeft, job, studioPath = null, voicesOn = false, realFaceOn = false, wanOn = false, lastModel, dialogueStart, dialogueSource = null, rewind = true, adRefVideoSec = 0, passes = [],
+  projectId, stage, generations, videos, videosRunning, trialVideosLeft, trialSecondsLeft = null, editsLeft, job, studioPath = null, voicesOn = false, realFaceOn = false, wanOn = false, lastModel, dialogueStart, dialogueSource = null, rewind = true, adRefVideoSec = 0, passes = [],
 }: {
   /** «📣 إعلان»: seconds of the reference ad's video that goes with every Wan 3.0 generation (0: none) */
   adRefVideoSec?: number;
@@ -133,6 +133,8 @@ export default function VideosWorkspace({
   /** Public trial: whether this user's one free video is made or being made (null: no trial limit). */
   /** Public trial: free videos this user has left (null: no trial limit). */
   trialVideosLeft: number | null;
+  /** «تجربة صانع الأفلام»: seconds of Wan 3.0 left in the free trial (null: no trial running) */
+  trialSecondsLeft?: number | null;
   /** Edits left with the director, video notes included (null: no limit). */
   editsLeft: number | null;
   job: { status: string; error: string | null } | null;
@@ -163,8 +165,11 @@ export default function VideosWorkspace({
   const secOf = (g: Generation) => clampVideoSeconds(seconds[g.id] ?? g.durationSec, model);
   // Seedance version for every video: the one the person made their last video with, else the director's choice
   // (the most common one)
+  // (the free trial covers Wan 3.0 only, so while it runs every shot starts there)
   const [model, setModel] = useState<VideoModel>(() =>
-    lastModel && (lastModel !== "seedance-real-face" || realFaceOn) && (lastModel !== "wan-3.0" || wanOn)
+    trialSecondsLeft !== null && trialSecondsLeft > 0 && wanOn
+      ? "wan-3.0"
+      : lastModel && (lastModel !== "seedance-real-face" || realFaceOn) && (lastModel !== "wan-3.0" || wanOn)
       ? lastModel
       : realFaceOn && generations.some((g) => g.model === "seedance-real-face")
         ? "seedance-real-face"
@@ -527,6 +532,14 @@ export default function VideosWorkspace({
   return (
     <EditsLeftContext value={editsLeft}>
     <div className="space-y-4">
+      {trialSecondsLeft !== null && (
+        <p className="card p-4 text-center font-extrabold" aria-live="polite">
+          🎁 {trialSecondsLeft > 0
+            ? `فيديوك المجاني: Wan 3.0 · باقي ${trialSecondsLeft} ثانية في تجربتك. وزّعها على اللقطات مثل ما تبي.`
+            : "خلصت ثواني تجربتك المجانية. أي فيديو زيادة ينخصم من محفظتك."}
+          {model !== "wan-3.0" && trialSecondsLeft > 0 && <span className="block text-sm text-muted">التجربة تغطي Wan 3.0 بس؛ النسخة اللي اخترتها تنخصم من محفظتك.</span>}
+        </p>
+      )}
       {trialVideosLeft !== null && (
         <p className="card p-4 text-center font-extrabold">
           🎁 {trialVideosLeft === 0 ? "خلصت فيديوهات تجربتك المجانية. حمّلها وشكرًا لك!" : `باقي لك ${trialVideosLeft} فيديو مجاني في التجربة؛ بعد آخر واحد تنتهي التجربة. اختر جودته ومدته على راحتك.`}
@@ -852,7 +865,7 @@ export default function VideosWorkspace({
               <div className="space-y-1 rounded-2xl bg-surface-2 p-3">
                 <div className="flex items-center justify-between text-sm font-extrabold">
                   <label htmlFor={`sec-${g.id}`}>مدة الفيديو: <span dir="ltr">{sec}s</span></label>
-                  {passFree ? <span className="rounded-full bg-[#1f3fe0] px-2 py-0.5 text-xs text-white">⚡ مجاني باللامحدود</span> : <span dir="ltr">≈ <Coined text={usd(cost)} /></span>}
+                  {passFree ? <span className="rounded-full bg-[#1f3fe0] px-2 py-0.5 text-xs text-white">{passDef?.sub ? `🎁 مجاني بـ«${passDef.name}»` : "⚡ مجاني باللامحدود"}</span> : <span dir="ltr">≈ <Coined text={usd(cost)} /></span>}
                 </div>
                 {passFree && passRes !== resolution && <p className="text-xs font-bold text-muted">⚡ يتولد بدقة {passRes} لأن لامحدودك عليها، ويطلع مجاني.</p>}
                 {passDef && !passFree && sec > UNLIMITED.maxVideoSec && <p className="text-xs font-bold text-muted">⚡ عندك لامحدود {passDef.name}: خلّ المدة {UNLIMITED.maxVideoSec} ثانية أو أقل عشان يطلع مجاني.</p>}
