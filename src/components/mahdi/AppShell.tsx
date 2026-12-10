@@ -226,7 +226,7 @@ export default function AppShell({ children, familyMember = false }: { children:
             <Link
               href={n.href}
               className="m-nav-item"
-              aria-current={tab === n && !inMonths ? "page" : undefined}
+              aria-current={tab === n && !inExtra ? "page" : undefined}
               onClick={() => {
                 // a second tap on the open destination takes you to its top
                 if (tab === n && pathname === n.href) window.scrollTo({ top: 0, behavior: "smooth" });
@@ -245,6 +245,15 @@ export default function AppShell({ children, familyMember = false }: { children:
                   <Icon name="moon" />
                 </span>
                 الأشهر
+              </Link>
+            )}
+            {/* «المهدي تيوب» on the phone's bar too, right after «القراءة» (the owner, 11 Dec 2026) */}
+            {i === 2 && (
+              <Link href="/mahdi/tube" className="m-nav-item" aria-label="المهدي تيوب" aria-current={inTube ? "page" : undefined}>
+                <span className="m-nav-ic">
+                  <Icon name="video" />
+                </span>
+                تيوب
               </Link>
             )}
             </Fragment>
