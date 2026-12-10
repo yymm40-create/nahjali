@@ -1,0 +1,216 @@
+/* «الأشهر الثلاثة» — light, calm, modern. Colours ONLY from the design's --m-* tokens (23 designs), never a hex. */
+
+.mo-views {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--m-surface-2);
+  border: 1px solid var(--m-line);
+}
+.mo-views a {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--m-muted);
+  text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.mo-views a[aria-current="page"] { background: var(--m-surface-solid); color: var(--m-ink); box-shadow: var(--m-shadow); }
+
+/* the header of «الآن»: the night/day, its moon and what is left */
+.mo-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--m-radius) + 4px);
+  border: 1px solid var(--m-line);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--m-accent) 10%, var(--m-surface-solid)), var(--m-surface-solid) 70%);
+  padding: 1.1rem 1.1rem 1rem;
+}
+.mo-hero[data-time="night"] { background: linear-gradient(160deg, color-mix(in srgb, var(--m-accent) 18%, var(--m-surface-solid)), color-mix(in srgb, var(--m-gold) 6%, var(--m-surface-solid)) 75%); }
+.mo-hero h1 { font-family: var(--font-alexandria), var(--font-plex), sans-serif; font-weight: 800; font-size: 1.6rem; line-height: 1.2; color: var(--m-ink); }
+.mo-occasion { color: var(--m-gold-text); font-weight: 700; }
+
+.mo-moon { flex-shrink: 0; }
+.mo-moon .disc { fill: color-mix(in srgb, var(--m-ink) 6%, var(--m-surface-solid)); stroke: var(--m-line); }
+.mo-moon .lit { fill: var(--m-gold); }
+
+.mo-section-title { font-weight: 800; font-size: 1.05rem; color: var(--m-ink); }
+
+.mo-rows { display: grid; gap: 8px; }
+.mo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  border: 1px solid var(--m-line);
+  background: var(--m-surface-solid);
+  color: var(--m-ink);
+  text-decoration: none;
+}
+.mo-row[data-done="1"] { background: color-mix(in srgb, var(--m-success) 8%, var(--m-surface-solid)); }
+.mo-row-ic {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--m-accent) 12%, var(--m-surface-solid));
+  color: var(--m-accent-text);
+}
+.mo-row-main { min-width: 0; flex: 1; text-decoration: none; color: inherit; }
+.mo-row-sub { font-size: 0.8rem; color: var(--m-muted); }
+.mo-tick {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 2px solid var(--m-line);
+  color: transparent;
+  background: var(--m-surface-solid);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.mo-tick[aria-pressed="true"] { background: var(--m-success); border-color: var(--m-success); color: var(--m-surface-solid); }
+
+.mo-info {
+  border-radius: 16px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--m-gold) 9%, var(--m-surface-solid));
+  border: 1px solid color-mix(in srgb, var(--m-gold) 30%, var(--m-line));
+  font-size: 0.92rem;
+  line-height: 1.9;
+  color: var(--m-ink);
+}
+
+.mo-big-card {
+  border-radius: calc(var(--m-radius) + 4px);
+  padding: 1.2rem;
+  border: 1px solid color-mix(in srgb, var(--m-accent) 35%, var(--m-line));
+  background: color-mix(in srgb, var(--m-accent) 9%, var(--m-surface-solid));
+}
+
+/* the month: 30 nights as moons */
+.mo-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+@media (min-width: 560px) { .mo-grid { grid-template-columns: repeat(6, 1fr); } }
+.mo-cell {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 2px 6px;
+  border-radius: 14px;
+  border: 1px solid var(--m-line);
+  background: var(--m-surface-solid);
+  color: var(--m-ink);
+}
+.mo-cell[aria-current="date"] { border-color: var(--m-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--m-accent) 35%, transparent); }
+.mo-cell[data-past="1"] { opacity: 0.72; }
+.mo-cell .n { font-weight: 800; font-size: 0.95rem; line-height: 1; }
+.mo-cell .g { font-size: 0.62rem; color: var(--m-muted); line-height: 1.2; }
+.mo-dots { display: flex; gap: 3px; min-height: 6px; }
+.mo-dot { width: 6px; height: 6px; border-radius: 999px; }
+.mo-dot.occ { background: var(--m-gold); }
+.mo-dot.fast { background: var(--m-accent); }
+.mo-dot.done { background: var(--m-success); }
+
+/* chips that stay on top while the library scrolls */
+.mo-sticky { position: sticky; top: calc(var(--m-safe-t, 0px) + 56px); z-index: 5; background: var(--m-bg); padding: 6px 0; }
+.mo-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.mo-chips::-webkit-scrollbar { display: none; }
+
+/* the reader */
+.mo-recite {
+  font-family: var(--font-amiri), serif;
+  line-height: 2.15;
+  color: var(--m-read-ink, var(--m-ink));
+  text-align: justify;
+  white-space: pre-line;
+}
+.mo-recite-block { border-radius: 18px; padding: 1rem 1.1rem; background: var(--m-surface-solid); border: 1px solid var(--m-read-line, var(--m-line)); }
+.mo-recite-block[data-on="1"] { border-color: var(--m-accent); }
+.mo-instruction { font-size: 0.98rem; line-height: 2; color: var(--m-ink); white-space: pre-line; }
+.mo-foot { font-size: 0.85rem; color: var(--m-muted); line-height: 1.9; }
+
+.mo-counter-bar {
+  position: sticky;
+  bottom: calc(var(--m-safe-b, 0px) + 10px);
+  z-index: 6;
+}
+.mo-tap {
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 88px;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--m-accent) 45%, var(--m-line));
+  background: color-mix(in srgb, var(--m-accent) 14%, var(--m-surface-solid));
+  color: var(--m-ink);
+  box-shadow: var(--m-shadow);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.08s ease;
+}
+.mo-tap:active { transform: scale(0.985); }
+.mo-tap .big { font-size: 2rem; font-weight: 800; line-height: 1; }
+.mo-tap-huge { min-height: 46vh; border-radius: 32px; }
+.mo-tap-huge .big { font-size: 3.6rem; }
+
+/* the hub's road: Rajab → Sha'ban → شهر رمضان */
+.mo-road { position: relative; display: grid; gap: 12px; }
+.mo-road::before {
+  content: "";
+  position: absolute;
+  inset-block: 24px;
+  inset-inline-start: 27px;
+  width: 2px;
+  background: linear-gradient(var(--m-accent), var(--m-line));
+}
+.mo-stage {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 20px;
+  border: 1px solid var(--m-line);
+  background: var(--m-surface-solid);
+  color: var(--m-ink);
+  text-decoration: none;
+}
+.mo-stage[data-live="1"] { border-color: color-mix(in srgb, var(--m-accent) 45%, var(--m-line)); box-shadow: var(--m-shadow); }
+.mo-stage[data-live="0"] { opacity: 0.7; }
+.mo-stage-moon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: var(--m-surface-solid); z-index: 1; }
+
+/* the home strip */
+.mo-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--m-accent) 30%, var(--m-line));
+  background: color-mix(in srgb, var(--m-accent) 8%, var(--m-surface-solid));
+  color: var(--m-ink);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+/* the prayer guide */
+.mo-step { font-family: var(--font-alexandria), var(--font-plex), sans-serif; font-weight: 800; font-size: 1.5rem; }
+.mo-salam { text-align: center; font-weight: 800; padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--m-gold) 14%, var(--m-surface-solid)); color: var(--m-gold-text); }
+
+.mo-video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: var(--m-surface-2); }
+.mo-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+@media (prefers-reduced-motion: reduce) { .mo-tap, .mo-tick, .mo-views a { transition: none; } }
