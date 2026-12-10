@@ -105,6 +105,10 @@ const PATHS = {
   muscle: "M4.5 20c.5-4.5 1.5-8 3.5-10.5L10.5 5c.6-1 2-1.1 2.6 0l.6 1.4-2.2 3.4.9 1.5c2.3-1.6 5.6-1 7 1.6 1.5 3-.6 6.9-4.4 7.1z",
   ruler: "M3.5 16.5 16.5 3.5l4 4-13 13zM7 13l2 2M10 10l2 2M13 7l2 2",
   hourglass: "M6.5 3.5h11M6.5 20.5h11M7.5 3.5c0 4.5 4.5 5.5 4.5 8.5s-4.5 4-4.5 8.5M16.5 3.5c0 4.5-4.5 5.5-4.5 8.5s4.5 4 4.5 8.5",
+  // «الأشهر الثلاثة»: the raised hands of a dua, a prayer mat, the crescent of a fast
+  hands: "M8 20.5v-5L5 9.8a1.4 1.4 0 0 1 2.4-1.5l3.1 4.2V5a1.5 1.5 0 0 1 3 0v7.5l3.1-4.2A1.4 1.4 0 0 1 19 9.8l-3 5.7v5",
+  mat: "M6 3.5h12v17H6zM9.5 20.5V11a2.5 2.5 0 0 1 5 0v9.5M6 7h12",
+  crescent: "M14.5 4a8 8 0 1 0 5.5 13.6A6.5 6.5 0 0 1 14.5 4zM18.5 4.5v3M17 6h3",
 } as const;
 
 export type IconName = keyof typeof PATHS;

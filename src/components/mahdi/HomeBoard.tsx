@@ -25,6 +25,7 @@ import DayTasks from "./DayTasks";
 import HabitRow from "./HabitRow";
 import HealthCard from "./health/HealthCard";
 import KhatmaCard from "./khatma/KhatmaCard";
+import MonthsHomeStrip from "./months/MonthsHomeStrip";
 import FirstSteps from "./FirstSteps";
 import Icon from "./Icon";
 import ProgressRing from "./ProgressRing";
@@ -124,6 +125,8 @@ export default function HomeBoard() {
           </button>
         </div>
       </header>
+      {/* «الأشهر الثلاثة»: a slim line while the season is on (and three days before it); nothing otherwise */}
+      <MonthsHomeStrip />
       <FirstSteps />
       {where === "horizon" && <ShrineArt shrineId={look.shrine?.id ?? profile.shrineId} style={design.art} className="m-shrine-horizon" label={shrineName ? `رسمة ${shrineName}` : undefined} />}
 
