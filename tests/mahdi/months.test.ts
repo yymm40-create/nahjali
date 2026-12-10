@@ -220,3 +220,19 @@ describe("«المجالس» as pictures with titles", () => {
     expect(src).not.toContain("<details");
   });
 });
+
+describe("stale habit links (a habit removed from «عاداتي»)", () => {
+  it("only living, not archived habits keep their deed linked", async () => {
+    const { liveLinks, habitsFor } = await import("@/lib/mahdi/months/plan");
+    const habits = [
+      { id: "a", versions: [{ state: "active" }] },
+      { id: "b", versions: [{ state: "active" }, { state: "archived" }] },
+    ];
+    const links = { "dua-ya-man-arjuhu": "a", "intro-istighfar-asaluhu-tawba": "b", "dua-khaba-alwafidun": "gone" };
+    expect(liveLinks(links, habits)).toEqual({ "dua-ya-man-arjuhu": "a" });
+    const picks = Object.keys(links);
+    const keys = habitsFor({ picks, targets: {}, links: liveLinks(links, habits) }).map((s) => s.key);
+    expect(keys).not.toContain("dua-ya-man-arjuhu");
+    expect(keys).toEqual(expect.arrayContaining(["intro-istighfar-asaluhu-tawba", "dua-khaba-alwafidun"]));
+  });
+});

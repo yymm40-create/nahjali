@@ -155,6 +155,15 @@ export function targetOf(plan: Pick<MonthsPlan, "targets">, key: string): number
 const NOTE_WHERE = "اقرأه في التطبيق: عاداتي ← الأشهر الثلاثة ← شهر رجب ← الأعمال.";
 
 /** The habits the plan makes: picked habit keys not yet linked, with the chosen targets. */
+/**
+ * The plan's links that still point at a living habit: one the person still has (not deleted) and whose latest version
+ * is not archived. A habit removed from «عاداتي» frees its deed, so «أدخلها في عاداتي» offers it again.
+ */
+export function liveLinks(links: Record<string, string>, habits: readonly { id: string; versions: readonly { state: string }[] }[]): Record<string, string> {
+  const alive = new Set(habits.filter((h) => h.versions.length && h.versions[h.versions.length - 1].state !== "archived").map((h) => h.id));
+  return Object.fromEntries(Object.entries(links).filter(([, id]) => alive.has(id)));
+}
+
 export function habitsFor(plan: Pick<MonthsPlan, "picks" | "targets" | "links">): HabitSpec[] {
   return plan.picks
     .filter((k) => HABITS[k] && !plan.links[k])
