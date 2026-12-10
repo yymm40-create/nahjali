@@ -168,9 +168,9 @@ describe("the pages and the address", () => {
 describe("«الأشهر الثلاثة» in the five destinations", () => {
   it("lives under «عاداتي», with titles and «رجوع» up the path", async () => {
     const { DOORS, parentOf, tabOf, titleOf } = await import("@/components/mahdi/nav");
-    expect(DOORS.habits[0]).toMatchObject({ href: "/mahdi/months", label: "الأشهر الثلاثة", icon: "moon" });
+    expect(DOORS.habits[0]).toMatchObject({ href: "/mahdi/months", label: "أعمال الأشهر الثلاثة", icon: "moon" });
     for (const p of ["/mahdi/months", "/mahdi/months/rajab", "/mahdi/months/rajab/plan", "/mahdi/months/rajab/read/x"]) expect(tabOf(p)?.href, p).toBe("/mahdi/projects");
-    expect(titleOf("/mahdi/months")).toBe("الأشهر الثلاثة");
+    expect(titleOf("/mahdi/months")).toBe("أعمال الأشهر الثلاثة");
     expect(titleOf("/mahdi/months/rajab/calendar")).toBe("شهر رجب");
     expect(titleOf("/mahdi/months/rajab/read/dua-ya-man-arjuhu")).toBe("العمل");
     expect(titleOf("/mahdi/months/rajab/count/tahlil-1000")).toBe("العدّاد");
@@ -178,5 +178,16 @@ describe("«الأشهر الثلاثة» in the five destinations", () => {
     expect(parentOf("/mahdi/months/rajab/read/dua-ya-man-arjuhu")).toBe("/mahdi/months/rajab");
     expect(parentOf("/mahdi/months/rajab/deeds")).toBe("/mahdi/months/rajab");
     expect(parentOf("/mahdi/months/rajab")).toBe("/mahdi/months");
+  });
+});
+
+describe("the home section «أعمال الأشهر الثلاثة»", () => {
+  it("is always on the home screen and opens the three months, its live line goes to Rajab", () => {
+    const src = readFileSync(new URL("../../src/components/mahdi/months/MonthsHomeStrip.tsx", import.meta.url), "utf8");
+    expect(src).toContain("أعمال الأشهر الثلاثة");
+    expect(src).toContain('href="/mahdi/months"');
+    expect(src).toContain('href="/mahdi/months/rajab"');
+    expect(src).not.toMatch(/if \(m\.phase === "after"[^\n]*return null/);
+    expect(readFileSync(new URL("../../src/components/mahdi/HomeBoard.tsx", import.meta.url), "utf8")).toContain("<MonthsHomeStrip />");
   });
 });
