@@ -53,8 +53,14 @@ export default function TubeProvider({ children }: { children: React.ReactNode }
     }
   }, []);
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    let live = true;
+    mahdiFetch<TubeData>(API)
+      .then((d) => live && setData(d))
+      .catch((e) => live && setError((e as Error).message));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const send = useCallback((leaving: boolean) => {
     if (timer.current) clearTimeout(timer.current);

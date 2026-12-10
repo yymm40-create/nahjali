@@ -90,3 +90,15 @@ export function tagsOf(projects: readonly TubeProject[], key: "topic" | "speaker
   }
   return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar")).map(([v]) => v);
 }
+
+/**
+ * The part that plays a second of the source (a link like «?t=754» from the Rajab lectures), or null when no part plays
+ * it (a stretch the owner cut out, or past the end).
+ */
+export const partAtSec = (project: Pick<TubeProject, "parts">, sec: number) => (Number.isFinite(sec) && sec >= 0 ? (project.parts.find((p) => sec >= p.startSec && sec < p.endSec) ?? null) : null);
+
+/** A second from the link (`t=754`), or null. */
+export function secOf(raw: string | null | undefined): number | null {
+  if (!raw || !/^\d{1,5}$/.test(raw)) return null;
+  return Number(raw);
+}

@@ -9,7 +9,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { mahdiFetch } from "@/lib/mahdi/client/fetch";
 import { partNoOf, TUBE, watchHref } from "@/lib/mahdi/tube/links";
-import { nextPart, partByNo, partLength, partName, partRatio } from "@/lib/mahdi/tube/list";
+import { nextPart, partAtSec, partByNo, partLength, partName, partRatio, secOf } from "@/lib/mahdi/tube/list";
 import { fmtClock, partsLabel } from "@/lib/mahdi/tube/split";
 import type { TubeData, TubePart, TubeProject } from "@/lib/mahdi/tube/types";
 import ConfirmSheet from "../ConfirmSheet";
@@ -54,7 +54,13 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
   const file = useFileLink(project);
 
   // the part: from the link at first, then kept here so the next part follows at once (the link is updated behind it)
-  const [partNo, setPartNo] = useState(() => partNoOf(view.get("part"), project.parts.length));
+  // `?t=<second of the source>` (the Rajab lectures, a shared moment): the part that plays it, from that second
+  const [jump, setJump] = useState(() => {
+    const at = secOf(view.get("t"));
+    const p = at === null ? null : partAtSec(project, at);
+    return p && at !== null ? { partNo: p.partNo, at } : null;
+  });
+  const [partNo, setPartNo] = useState(() => jump?.partNo ?? partNoOf(view.get("part"), project.parts.length));
   const part = partByNo(project, partNo) ?? project.parts[0];
   const next = nextPart(project, part.partNo);
   const mine = data.progress[part.id];
@@ -77,8 +83,9 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
     (to: TubePart) => {
       open(to, Boolean(tools.current.progress[to.id]?.done));
       setAuto(true);
+      setJump(null);
       setPartNo(to.partNo);
-      tools.current.set({ part: to.partNo > 1 ? to.partNo : null });
+      tools.current.set({ part: to.partNo > 1 ? to.partNo : null, t: null });
     },
     [open],
   );
@@ -117,7 +124,7 @@ function Watch({ project, data }: { project: TubeProject; data: TubeData }) {
   const source: TubePlayerSource | null =
     project.source === "youtube" && project.youtubeId ? { kind: "youtube", id: project.youtubeId } : file.url ? { kind: "file", url: file.url, poster: project.coverUrl } : null;
   // where I stopped in this part (a finished part starts from its beginning)
-  const startAt = mine && !mine.done && mine.positionSec > part.startSec && mine.positionSec < part.endSec ? mine.positionSec : part.startSec;
+  const startAt = jump && jump.partNo === part.partNo ? jump.at : mine && !mine.done && mine.positionSec > part.startSec && mine.positionSec < part.endSec ? mine.positionSec : part.startSec;
   const name = partName(project, part);
   const activePoint = [...part.points].reverse().find((p) => p.at <= sec) ?? null;
 
