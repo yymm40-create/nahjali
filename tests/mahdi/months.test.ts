@@ -210,3 +210,13 @@ describe("the phone bar", () => {
     expect(readFileSync(new URL("../../src/app/mahdi/mahdi.css", import.meta.url), "utf8")).toContain("grid-template-columns: repeat(6, minmax(0, 1fr));");
   });
 });
+
+describe("«المجالس» as pictures with titles", () => {
+  it("shows each lecture as a YouTube-like card", () => {
+    const src = readFileSync(new URL("../../src/components/mahdi/months/MajalisView.tsx", import.meta.url), "utf8");
+    expect(src).toContain("<TubeThumb");
+    expect(src).toContain('className="tube-grid"');
+    expect(src).toContain('className="tube-card-title"');
+    expect(src).not.toContain("<details");
+  });
+});

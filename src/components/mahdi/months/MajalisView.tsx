@@ -3,6 +3,8 @@
 // «المجالس»: lectures about Rajab, by scholar, with a topic filter. Each point opens the video at its minute — in
 // «المهدي تيوب» when it holds the same video, else in an embedded player here (with «افتح في يوتيوب»). The points are
 // faithful paraphrases from the captions, so they are always shown as «مما جاء في محاضرة …», never as a quote.
+// The lectures show as pictures with their titles, like YouTube (the owner, 11 Dec 2026); a tap opens the lecture with
+// its summary and its minutes under it.
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -13,6 +15,9 @@ import { isVideoId } from "@/lib/mahdi/months/route";
 import { useView } from "@/components/mahdi/health/useView";
 import type { Lectures } from "@/lib/mahdi/months/lectures";
 import { mmss } from "./NowView";
+import { TubeThumb } from "@/components/mahdi/tube/TubeCard";
+import { fmtClock } from "@/lib/mahdi/tube/split";
+import "@/components/mahdi/tube/tube.css";
 
 
 const TOPICS: Record<string, string> = {
@@ -53,7 +58,10 @@ export default function MajalisView({ data }: { data: Lectures }) {
     if (tube[id]) router.push(`/mahdi/tube/p/${tube[id]}?t=${sec}`);
     else view.set({ v: id, t: sec || null });
   };
-  const title = data.scholars.flatMap((s) => s.videos).find((x) => x.id === playing)?.title ?? "المحاضرة";
+  const owner = playing ? data.scholars.find((sc) => sc.videos.some((x) => x.id === playing)) : undefined;
+  const found = owner?.videos.find((x) => x.id === playing);
+  const current = owner && found ? { scholar: owner.name, video: found } : null;
+  const title = current?.video.title ?? "المحاضرة";
 
   return (
     <div className="space-y-4">
@@ -71,33 +79,25 @@ export default function MajalisView({ data }: { data: Lectures }) {
         const videos = s.videos.filter((x) => !topic || topicName(x.topic) === topic);
         if (!videos.length) return null;
         return (
-          <section key={s.name} className="space-y-2" aria-label={s.name}>
+          <section key={s.name} className="space-y-3" aria-label={s.name}>
             <h2 className="mo-section-title">{s.name}</h2>
-            {videos.map((x) => (
-              <details key={x.id} className="m-card p-4">
-                <summary className="cursor-pointer">
-                  <span className="font-semibold">{x.title}</span>
-                  <span className="block text-xs m-muted">{topicName(x.topic)}{x.durationSec ? ` · ${Math.round(x.durationSec / 60)} دقيقة` : ""}</span>
-                </summary>
-                <div className="mt-3 space-y-3">
-                  {x.summary && <p className="text-sm leading-7">{x.summary}</p>}
-                  <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => open(x.id, 0)}>
-                    <Icon name="play" size={16} /> شغّل المحاضرة
-                  </button>
-                  {x.points.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="text-xs m-muted">مما جاء في محاضرة {s.name}:</p>
-                      {x.points.map((p, i) => (
-                        <button key={i} type="button" className="flex w-full items-start gap-2 text-start" onClick={() => open(x.id, p.atSec)}>
-                          <span className="m-chip shrink-0 text-xs m-num" dir="ltr">د {mmss(p.atSec)}</span>
-                          <span className="text-sm leading-7">{p.text}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </details>
-            ))}
+            <div className="tube-grid">
+              {videos.map((x) => (
+                <button key={x.id} type="button" className="tube-card" onClick={() => (tube[x.id] ? open(x.id, 0) : view.set({ v: x.id, t: null }))}>
+                  <TubeThumb project={{ source: "youtube", youtubeId: x.id, coverUrl: null }}>
+                    {x.durationSec ? (
+                      <span className="tube-badge m-num" dir="ltr">
+                        {fmtClock(x.durationSec)}
+                      </span>
+                    ) : null}
+                  </TubeThumb>
+                  <span className="tube-card-title">{x.title}</span>
+                  <span className="tube-card-sub">
+                    {s.name} · {topicName(x.topic)}
+                  </span>
+                </button>
+              ))}
+            </div>
           </section>
         );
       })}
@@ -110,6 +110,18 @@ export default function MajalisView({ data }: { data: Lectures }) {
             <a className="m-btn m-btn-ghost m-btn-sm" href={`https://www.youtube.com/watch?v=${playing}&t=${Math.floor(t)}s`} target="_blank" rel="noopener noreferrer">
               <Icon name="video" size={16} /> افتح في يوتيوب
             </a>
+            {current?.video.summary && <p className="text-sm leading-7">{current.video.summary}</p>}
+            {current && current.video.points.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs m-muted">مما جاء في محاضرة {current.scholar}:</p>
+                {current.video.points.map((p, i) => (
+                  <button key={i} type="button" className="flex w-full items-start gap-2 text-start" onClick={() => open(current.video.id, p.atSec)}>
+                    <span className="m-chip shrink-0 text-xs m-num" dir="ltr">د {mmss(p.atSec)}</span>
+                    <span className="text-sm leading-7">{p.text}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </Sheet>
