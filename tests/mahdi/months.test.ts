@@ -200,3 +200,13 @@ describe("the side menu", () => {
     expect(side).toContain("أعمال الأشهر الثلاثة");
   });
 });
+
+describe("the phone bar", () => {
+  it("has «أعمال الأشهر الثلاثة» after «عاداتي», six items in a row", () => {
+    const src = readFileSync(new URL("../../src/components/mahdi/AppShell.tsx", import.meta.url), "utf8");
+    const bar = src.slice(src.indexOf('className="m-bottom-nav'), src.indexOf("</nav>", src.indexOf('className="m-bottom-nav')));
+    expect(bar).toContain('href="/mahdi/months"');
+    expect(bar).toContain('aria-label="أعمال الأشهر الثلاثة"');
+    expect(readFileSync(new URL("../../src/app/mahdi/mahdi.css", import.meta.url), "utf8")).toContain("grid-template-columns: repeat(6, minmax(0, 1fr));");
+  });
+});

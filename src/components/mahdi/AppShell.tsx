@@ -3,7 +3,7 @@
 import Link from "next/link";
 import BrandLogo from "./BrandLogo";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, Fragment } from "react";
 import { t } from "@/lib/mahdi/i18n";
 import { bySort } from "@/lib/mahdi/client/derive";
 import { mahdiFetch } from "@/lib/mahdi/client/fetch";
@@ -94,6 +94,8 @@ function canGoBack() {
 export default function AppShell({ children, familyMember = false }: { children: React.ReactNode; familyMember?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
+  /** inside «أعمال الأشهر الثلاثة»: its own item is lit, not «عاداتي» */
+  const inMonths = !!pathname?.startsWith("/mahdi/months");
   const { state } = useMahdi();
   const contextProject = useAddContext();
   const [menu, setMenu] = useState<null | "habits" | "reading" | "community">(null);
@@ -155,14 +157,14 @@ export default function AppShell({ children, familyMember = false }: { children:
         )}
         <nav aria-label={t.nav.main} className="grid gap-1">
           {TABS.map((n) => (
-            <Link key={n.href} href={n.href} className="m-side-item" aria-current={tab === n && !pathname?.startsWith("/mahdi/months") ? "page" : undefined}>
+            <Link key={n.href} href={n.href} className="m-side-item" aria-current={tab === n && !inMonths ? "page" : undefined}>
               <Icon name={n.icon} /> {n.label}
             </Link>
           ))}
         </nav>
         {/* «أعمال الأشهر الثلاثة» in the side menu, under the five (the owner, 11 Dec 2026: «حط الفرع فالقائمة الجانبية») */}
         <nav aria-label="أعمال الأشهر الثلاثة" className="mt-3 grid gap-1 border-t border-[var(--m-line)] pt-3">
-          <Link href="/mahdi/months" className="m-side-item" aria-current={pathname?.startsWith("/mahdi/months") ? "page" : undefined}>
+          <Link href="/mahdi/months" className="m-side-item" aria-current={inMonths ? "page" : undefined}>
             <Icon name="moon" /> أعمال الأشهر الثلاثة
           </Link>
         </nav>
@@ -211,12 +213,12 @@ export default function AppShell({ children, familyMember = false }: { children:
       {/* Phones: the five destinations, a floating glass bar */}
       <nav aria-label={t.nav.main} className="m-bottom-nav lg:hidden">
         <div className="m-tabbar">
-          {TABS.map((n) => (
+          {TABS.map((n, i) => (
+            <Fragment key={n.href}>
             <Link
-              key={n.href}
               href={n.href}
               className="m-nav-item"
-              aria-current={tab === n ? "page" : undefined}
+              aria-current={tab === n && !inMonths ? "page" : undefined}
               onClick={() => {
                 // a second tap on the open destination takes you to its top
                 if (tab === n && pathname === n.href) window.scrollTo({ top: 0, behavior: "smooth" });
@@ -228,6 +230,16 @@ export default function AppShell({ children, familyMember = false }: { children:
               </span>
               {n.label}
             </Link>
+            {/* «أعمال الأشهر الثلاثة» on the phone's bar too, right after «عاداتي» (the owner, 11 Dec 2026) */}
+            {i === 1 && (
+              <Link href="/mahdi/months" className="m-nav-item" aria-label="أعمال الأشهر الثلاثة" aria-current={inMonths ? "page" : undefined}>
+                <span className="m-nav-ic">
+                  <Icon name="moon" />
+                </span>
+                الأشهر
+              </Link>
+            )}
+            </Fragment>
           ))}
         </div>
       </nav>
