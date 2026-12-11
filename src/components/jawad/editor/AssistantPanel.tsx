@@ -8,7 +8,7 @@ import { NEW_TITLE, readTabs, storeOf, tabsKey, type Tab } from "./lab-tabs";
 import { chatParam, conversationList, MAIN, MAIN_TITLE, mainRow, mergeStream, routeOf, saysEnough, timeOf, type ChatRow } from "./haidara-chats";
 import { clipEnd, duration, findClip, formatTime, mainTrack, ratioOf, timelineTime, type Timeline } from "@/lib/editor/model";
 import { rampKey } from "@/lib/editor/ramp";
-import { framesOf } from "./media";
+import { framesOf, thumbnail } from "./media";
 import { watchClip, watchFilm } from "./watch";
 import { rememberBackdrops } from "./backdrop-memory";
 import { asksToSee, asksToSeeFilm, FILM, WATCH, type Watch } from "@/lib/editor/watch";
@@ -1631,11 +1631,31 @@ function PlusMenu({ disabled, onFile, onStyles, diag, lab }: { disabled?: boolea
   );
 }
 
-/** A file's little picture: its first frame or the image itself (sound: a note). */
+/**
+ * A file's little picture: its first frame or the image itself (sound: a note). A video's frame is the library's
+ * thumbnail (made once, one file at a time), never a live <video>: the strip shows every file of the project, and a
+ * <video> each meant dozens of 4K decoders opening together, which froze a Mac with 8 GB on opening the project.
+ */
 function Thumb({ a, size }: { a: EditorAsset; size: number }) {
   const box = { width: size, height: size };
+  const [pic, setPic] = useState<string | null>(null);
+  useEffect(() => {
+    if (a.kind !== "video" || !a.url) return;
+    let live = true;
+    void thumbnail(a.id, a.kind, a.url).then((u) => live && setPic(u));
+    return () => {
+      live = false;
+    };
+  }, [a.id, a.kind, a.url]);
   if (a.kind === "image" && a.url) return <img src={a.url} alt="" style={box} className="shrink-0 rounded-lg object-cover" loading="lazy" />;
-  if (a.kind === "video" && a.url) return <video src={`${a.url}#t=0.5`} muted playsInline preload="metadata" style={box} className="pointer-events-none shrink-0 rounded-lg bg-black object-cover" />;
+  if (a.kind === "video" && a.url)
+    return pic ? (
+      <img src={pic} alt="" style={box} className="pointer-events-none shrink-0 rounded-lg bg-black object-cover" />
+    ) : (
+      <span style={box} className="grid shrink-0 place-items-center rounded-lg bg-black text-[14px]" aria-hidden>
+        🎬
+      </span>
+    );
   return (
     <span style={box} className="grid shrink-0 place-items-center rounded-lg bg-jw-surface-3 text-[14px]" aria-hidden>
       {a.kind === "audio" ? "🎵" : "📄"}
