@@ -1956,6 +1956,124 @@ const seedanceRealFace: GeneratorDef = {
   notes: ["فيديو بوجه الشخص الحقيقي: لك، أو لمن أعطاك إذنه."],
 };
 
+// ───────────────────────────── Seedance 2.0 (fal.ai) · «Seedance 2.0 وجه واقعي» ─────────────────────────────
+// The owner's order, 11 December 2026: Seedance 2.0 from fal.ai in the studio, to make videos with a real face (the
+// partner behind «Seedance وجه واقعي» is off since 29 November). Checked on 2026-12-11: fal's pages and OpenAPI schemas
+// of bytedance/seedance-2.0/{text,image,reference}-to-video. fal bills tokens = height × width × seconds × 24 / 1024 at
+// $0.014 per 1,000 (480p–1080p), and a reference video's seconds count with the output's. Whether fal accepts a real
+// person's face is not written anywhere: the owner tries it first. A task on fal's queue, followed like Wan's. Hidden
+// until the owner enables it.
+
+export const SEEDANCE_FAL_ID = "fal-seedance-2-0";
+/** Per second of output, from fal's token price (480p 864×496 → $0.141; 720p $0.3024–0.3034 on fal's pages; 1080p $0.682), rounded up. */
+export const SEEDANCE_FAL_SECOND_USD: Record<string, number> = { "480p": 0.15, "720p": 0.31, "1080p": 0.69 };
+const SEEDANCE_FAL_CHECKED = "2026-12-11";
+/** The output length sent: 4 to 15 seconds. */
+export const seedanceFalSec = (d: { settings: Settings }) => Math.max(4, Math.min(15, Math.round(Number(d.settings.duration) || 5)));
+/** Seconds of the reference videos together (fal counts them with the output). */
+const seedanceFalVideoSec = (refs: { kind: string; durationMs?: number | null }[]) =>
+  Math.ceil(refs.filter((r) => r.kind === "video").reduce((s, r) => s + (r.durationMs ?? 0), 0) / 1000 - 1e-9);
+const seedanceFalRes = (d: { settings: Settings }) => (SEEDANCE_FAL_SECOND_USD[String(d.settings.resolution)] != null ? String(d.settings.resolution) : "720p");
+
+const seedanceFalModes: ModeDef[] = [
+  { id: "text_to_video", label: "من النص", refStyle: "none", refs: {}, promptRequired: true },
+  { id: "first_frame", label: "صورتك كإطار أول", refStyle: "frames", refs: { image: { min: 1, max: 1 } }, roles: ["first_frame"], promptRequired: true },
+  { id: "first_last_frame", label: "إطار أول وأخير", refStyle: "frames", refs: { image: { min: 2, max: 2 } }, roles: ["first_frame", "last_frame"], promptRequired: true },
+  {
+    id: "omni_reference",
+    label: "صور الشخص مراجع",
+    refStyle: "references",
+    refs: { image: { min: 0, max: 9 }, video: { min: 0, max: 3, totalMaxMs: 15_000 }, audio: { min: 0, max: 3, totalMaxMs: 15_000 } },
+    needsOneOf: ["image", "video"],
+    promptRequired: true,
+  },
+];
+
+const seedanceFal: GeneratorDef = {
+  id: SEEDANCE_FAL_ID,
+  name: "Seedance 2.0 وجه واقعي",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "fal", label: "ByteDance Seedance (fal.ai)" },
+  model: { id: "bytedance/seedance-2.0/text-to-video", family: "Seedance 2.0", version: "fal" },
+  api: { name: "fal.ai queue", endpoint: "POST bytedance/seedance-2.0/text-to-video · image-to-video · reference-to-video", tracking: "async", progress: "none", cancel: "none" },
+  modes: seedanceFalModes,
+  options: [
+    { key: "ratio", label: "نسبة الأبعاد", kind: "choice", ltr: true, default: "9:16", values: RATIO_VALUES },
+    { key: "resolution", label: "الدقة", kind: "choice", ltr: true, default: "720p", values: ["480p", "720p", "1080p"].map((r) => ({ value: r, label: RES_LABEL[r] })) },
+    { key: "duration", label: "المدة", kind: "int", min: 4, max: 15, default: 5, unit: "ثانية" },
+    { key: "audio", label: "صوت متزامن مع الفيديو", kind: "bool", default: true, hint: "حوار ومؤثرات وموسيقى يولّدها النموذج" },
+  ],
+  files: {
+    image: { mimes: ["image/png", "image/jpeg", "image/webp"], maxBytes: 30 * MB - 1, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5 },
+    video: { mimes: ["video/mp4", "video/quicktime"], maxBytes: 50 * MB, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5, minMs: 2000, maxMs: 15_000 },
+    audio: { mimes: ["audio/mpeg", "audio/wav"], maxBytes: 15 * MB, minMs: 2000, maxMs: 15_000 },
+  },
+  prompt: {
+    label: "البرومبت",
+    placeholder: "صف ما يفعله الشخص، والمكان، والكاميرا… (مع المراجع: «الشخص في @Image1 يمشي…»)",
+    max: 4000,
+    arabic: true,
+  },
+  priceKeys: [
+    ...["480p", "720p", "1080p"].map((r) => ({
+      key: `sec:${r}`,
+      label: `كل ثانية · ${RES_LABEL[r]}`,
+      defaultCenti: centiFor(SEEDANCE_FAL_SECOND_USD[r]),
+      basis: `سعر fal المنشور: تقريبًا $${SEEDANCE_FAL_SECOND_USD[r]} للثانية (${r})، وثواني الفيديو المرجعي بنفس السعر`,
+    })),
+    DIRECTOR_PRICE_LINE,
+  ],
+  modeFor(style, refs) {
+    if (!refs.length) return seedanceFalModes[0];
+    if (style === "references") return seedanceFalModes[3];
+    return refs.length >= 2 ? seedanceFalModes[2] : seedanceFalModes[1];
+  },
+  rules(d, mode) {
+    const notes = ["للوجه الواقعي: ارفع صورة واضحة من الأمام بإضاءة جيدة، لك أنت أو لشخص أعطاك إذنه."];
+    if (String(d.settings.resolution) === "480p") notes.push(`⚠️ ${REALFACE_LOW_RES}`);
+    const issues: Issue[] = [];
+    const states: Partial<Record<string, Partial<OptionState>>> = {};
+    if (mode.refStyle === "frames") {
+      states.ratio = { fixed: { value: "adaptive", reason: "النسبة تتبع صورة الإطار الأول" } };
+      notes.push("في وضع الإطارات يتبع الفيديو نسبة صورة الإطار الأول.");
+    }
+    if (mode.id === "omni_reference") {
+      notes.push("في المراجع، اكتب في البرومبت «@Image1» و«@Video1» و«@Audio1» بترتيب رفعها لتحدد دور كل مرجع.");
+      if (d.refs.length > 12) issues.push({ field: "refs", message: "Seedance 2.0 يقبل ١٢ مرجع بالكثير (صور وفيديو وصوت مع بعض)." });
+      if (d.refs.some((r) => r.kind === "video")) notes.push("⚠️ ثواني الفيديوهات المرجعية تُحسب على السعر زيادة عن ثواني الناتج.");
+    }
+    return { options: opt(seedanceFal.options, states), issues, notes };
+  },
+  price(d, mode, table) {
+    const res = seedanceFalRes(d);
+    const per = table[`sec:${res}`];
+    if (per == null) return { ok: false, reason: "سعر هذه الدقة غير محدد بعد." };
+    const sec = seedanceFalSec(d);
+    const lines = [{ label: `${sec} ث · ${RES_LABEL[res] ?? res}`, centi: per * sec }];
+    const refSec = mode.id === "omni_reference" ? seedanceFalVideoSec(d.refs) : 0;
+    if (refSec) lines.push({ label: `فيديو مرجعي ${refSec} ث`, centi: per * refSec });
+    return total(lines, seedanceFal.costUsd(d, mode));
+  },
+  costUsd(d, mode) {
+    return (seedanceFalSec(d) + (mode.id === "omni_reference" ? seedanceFalVideoSec(d.refs) : 0)) * SEEDANCE_FAL_SECOND_USD[seedanceFalRes(d)];
+  },
+  refLabel: (kind, n) => `@${kind[0].toUpperCase()}${kind.slice(1)}${n}`,
+  sources: ["text-to-video", "image-to-video", "reference-to-video"].flatMap((p) => [
+    { label: `fal.ai — bytedance/seedance-2.0/${p} (schema)`, url: `https://fal.ai/models/bytedance/seedance-2.0/${p}/api`, checked: SEEDANCE_FAL_CHECKED },
+    { label: `fal.ai — bytedance/seedance-2.0/${p} (price)`, url: `https://fal.ai/models/bytedance/seedance-2.0/${p}`, checked: SEEDANCE_FAL_CHECKED },
+  ]),
+  verification: [
+    { item: "الأوضاع", status: "verified", note: "نص · إطار أول (image_url) · أول وأخير (+ end_image_url) · مراجع (image_urls ≤ 9، video_urls ≤ 3 مجموعها 2–15 ث، audio_urls ≤ 3 مجموعها ≤ 15 ث، الكل ≤ 12، والصوت وحده ما يكفي)." },
+    { item: "الدقة والمدة", status: "verified", note: "480p · 720p · 1080p (وفيه 4K ما أضفناه)؛ المدة نص من \"4\" إلى \"15\"؛ generate_audio يشغّل الصوت أو يطفيه." },
+    { item: "النسب", status: "verified", note: "21:9 · 16:9 · 4:3 · 1:1 · 3:4 · 9:16 (و auto في الإطارات)." },
+    { item: "الوجه الواقعي", status: "unverified", note: "صفحات fal ما تذكر شي عن صور الأشخاص الحقيقيين؛ يجربه المالك أول." },
+    { item: "السعر", status: "verified", note: "توكنات = الطول × العرض × الثواني × 24 / 1024 بسعر $0.014 لكل 1000 (720p تقريبًا $0.30 للثانية، 1080p $0.68)؛ ثواني الفيديو المرجعي تنحسب مع الناتج. الصوت بدون زيادة." },
+    { item: "الإلغاء", status: "verified", note: "لا نلغي طلبًا أُرسل؛ نتابعه حتى ينتهي." },
+  ],
+  notes: ["فيديو بوجه الشخص الحقيقي: لك، أو لمن أعطاك إذنه.", "مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
+};
+
 // ───────────────────────────── OpenAI · GPT-4o mini TTS ─────────────────────────────
 
 const VOICES = ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"];
@@ -2902,7 +3020,7 @@ const lipsync: GeneratorDef = {
   notes: ["لا يُحرّك وجه شخص إلا بإذنه، ولا وجوه مشاهير."],
 };
 
-export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, dubbing, voiceChanger, lipsync];
+export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, dubbing, voiceChanger, lipsync];
 export const generatorById = (id: string) => GENERATORS.find((g) => g.id === id);
 
 /** The settings a generator starts with. */
