@@ -8,7 +8,7 @@ import { coinBalance } from "@/lib/coins";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { callClaudeJson, claudeCost, type ClaudePart, type ClaudeTurn, type ClaudeUsage } from "@/lib/film/anthropic";
 import { SUPER_DIRECTOR } from "@config/film-prompts/director";
-import { DIRECTOR_PRICE_KEY, directorOffered, generatorById } from "@config/jawad/generators";
+import { DIRECTOR_PRICE_KEY, directorOffered, generatorById, SEEDANCE_FAL_ID } from "@config/jawad/generators";
 import type { GeneratorDef, RefKind, RefRole, RefStyle, Settings } from "@config/jawad/types";
 import { directorProblems, directorPrompt, missingLines, salvageDirector, type DirectorOutput } from "../director";
 import { evaluate } from "../engine";
@@ -22,8 +22,8 @@ const LABEL = "JAWAD AI · المخرج الخارق";
 const ROLES: RefRole[] = ["first_frame", "last_frame", "reference"];
 /** Images Claude looks at (the rest of the references are described in text). */
 const MAX_IMAGES = 8;
-/** The one video generator that can't read Arabic: its spoken Arabic is transliterated in Latin letters. */
-const SEEDANCE_2_0 = "byteplus-seedance-2-0";
+/** Seedance 2.0 can't read Arabic (on ModelArk and on fal): its spoken Arabic is transliterated in Latin letters. */
+const SEEDANCE_2_0 = ["byteplus-seedance-2-0", SEEDANCE_FAL_ID];
 
 /**
  * The website's rules for every Super Director prompt (develop or edit); they override the skill where they differ.
@@ -180,7 +180,7 @@ export async function improvePrompt(user: { id: string }, owner: boolean, b: Dir
     parts.push({ type: "text", text: `The user's prompt:\n<<<\n${prompt}\n>>>` });
 
     // Spoken Arabic stays Arabic (the film maker's rule), except for Seedance 2.0, which can't read it
-    const arabic = def.id !== SEEDANCE_2_0;
+    const arabic = !SEEDANCE_2_0.includes(def.id);
     // the person's own quoted lines must all still be there (a developed prompt never cuts the dialogue)
     const cut = (out: string) => (arabic && s.audio ? missingLines(prompt, { en: out, zh: "" }).map((l) => `The user's spoken line "${l}" is missing or changed. Every spoken line of the user's prompt must appear in full, word for word (only diacritics may be added), inside double quotes, in both prompts.`) : []);
     const r = await directorRun(developTask(arabic), parts, names, cut, arabic);
