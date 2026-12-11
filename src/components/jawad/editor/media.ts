@@ -84,6 +84,10 @@ export const shortName = (name: string) => name.replace(/\.[^.]+$/, "").slice(0,
 // ---------- thumbnails ----------
 
 const thumbs = new Map<string, Promise<string | null>>();
+// One video at a time. A project with many 4K files opened a <video> for each of them at once: on a Mac with 8 GB the
+// free memory fell from 69% to 5% in two seconds and the whole computer froze. One by one, 17 4K files take about
+// 6 s and the memory stays above 50% (videoThumb never rejects, so the line never stops).
+let thumbLine: Promise<unknown> = Promise.resolve();
 
 /** A small picture of a video (a moment near its start) or of an image; cached per file. */
 export function thumbnail(id: string, kind: AssetKind, url: string | null): Promise<string | null> {
@@ -93,7 +97,8 @@ export function thumbnail(id: string, kind: AssetKind, url: string | null): Prom
   const key = `${id}|${url}`;
   let p = thumbs.get(key);
   if (!p) {
-    p = videoThumb(url);
+    p = thumbLine.then(() => videoThumb(url));
+    thumbLine = p;
     thumbs.set(key, p);
   }
   return p;
