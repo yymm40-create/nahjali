@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { blockingRefNote, isBlockingKey, type BlockingMark } from "./blocking";
+import { blockingKey, blockingRefNote, boardPromptNote, isBlockingKey, type BlockingMark } from "./blocking";
 import { maskPlatformFault } from "@/lib/platform-fault";
 import { tellSajjad } from "./sajjad";
 import { UserError } from "@/lib/api";
@@ -12,7 +12,7 @@ import { adDirectorNote } from "@config/film-ad";
 import { adPlanOf, adReferenceVideo, projectBrand } from "./ad-brand";
 import { createVideoTask, getVideoTask, type VideoTask } from "./seedance";
 import { ProviderError } from "@/lib/jawad/server/providers/common";
-import { approvedImages, latestJob, sheetAssets } from "./sheets";
+import { approvedImages, drawGenerationBoard, dropGenerationBoard, latestJob, sheetAssets } from "./sheets";
 import { failJob, logReplyTokens, payerOf, replyTokens, startJob, succeedJob } from "./usage";
 import { passFit } from "@/lib/jawad/server/unlimited";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmJob, type FilmProject } from "./types";
@@ -206,7 +206,9 @@ export type DirectorAction =
   // «الحوار من جهازي»: the person's own recording of a shot's dialogue (made in their own program or account)
   | { action: "upload_voice_url"; genId: string; mime: string }
   | { action: "upload_voice_confirm"; genId: string; path: string }
-  | { action: "remove_voice_upload"; genId: string };
+  | { action: "remove_voice_upload"; genId: string }
+  /** «📐 صورة التموضع» of one generation, from its analysis (on: draw / redraw, with the person's correction; off: drop) */
+  | { action: "blocking"; genId: string; on: boolean; note?: string };
 
 /**
  * The client's choices on the generation page (each wins over the director's plan). The video model comes as
@@ -247,6 +249,22 @@ export async function directorAction(project: FilmProject, user: User, input: Di
   };
 
   switch (input.action) {
+    case "blocking": {
+      const v = versions.filter((x) => x.kind === "dir_generation" && x.ref_key === input.genId).at(-1);
+      if (!v) throw new UserError("صورة التموضع تنرسم بعد تحليل المخرج لهذا التوليد.", 409);
+      if (!input.on) {
+        await dropGenerationBoard(project.id, input.genId);
+        return { jobId: null };
+      }
+      const lib = await referenceLibrary(project.id);
+      const used = (v.data.references ?? []).map((r) => lib[r.name.startsWith("@") ? r.name : `@${r.name}`]).filter((a): a is FilmAsset => Boolean(a));
+      const place = used.find((a) => /^ENV-\d+$/.test(a.ref_key)) ?? Object.values(lib).find((a) => /^ENV-\d+$/.test(a.ref_key));
+      if (!place) throw new UserError("ما لقينا شيت مكان معتمد لهذا التوليد.", 409);
+      const characters = used.filter((a) => /^CHR-\d+$/.test(a.ref_key)).map((a) => ({ id: a.ref_key, name: String(a.meta?.at_name ?? a.ref_key).replace(/^@/, "").replace(/_/g, " "), asset: a }));
+      await drawGenerationBoard(project, user, { genId: input.genId, place, placeName: String(place.meta?.at_name ?? place.ref_key).replace(/^@/, "").replace(/_/g, " "), characters, analysis: v.body, note: input.note });
+      return { jobId: null };
+    }
+
     case "start": {
       busy();
       const { count } = await db().from("film_messages").select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("stage", STAGE);
@@ -666,8 +684,17 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   // the dialogue from the voices only: the quoted Arabic lines leave the prompt (checked before the language rule)
   const own = !arabicInPrompt && useVoices ? { ...v, data: { ...v.data, prompt: withoutSpokenArabic(videoPrompt(v.data.prompt ?? "")) } } : v;
   const ready = readyForVideo(own, lib, model);
-  const { refs } = ready;
+  const refs = [...ready.refs];
   let prompt = ready.prompt;
+  // «📐 صورة التموضع» of this generation goes with it: in the place of a place's board the director named, else last
+  const board = approvedImages(await sheetAssets(project.id))[blockingKey(v.ref_key)];
+  if (board?.storage_path) {
+    const at = refs.findIndex((a) => isBlockingKey(a.ref_key));
+    if (at >= 0) refs[at] = board;
+    else if (refs.length < VIDEO_MODELS[model].maxImages) refs.push(board);
+    const n = refs.indexOf(board);
+    if (n >= 0) prompt += boardPromptNote(n + 1);
+  }
   let durationSec = Math.min(seconds ?? clampVideoSeconds(v.data.duration_sec ?? 10), VIDEO_MODELS[model].maxSeconds);
   // The spoken lines, made first, ride along as reference audio; the video is at least as long as they are
   let voiceTrack: string | null = null;

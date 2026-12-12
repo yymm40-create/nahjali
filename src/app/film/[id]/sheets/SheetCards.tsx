@@ -14,7 +14,6 @@ import Coined from "@/components/Coined";
 import type { MapChoice, SheetVersion } from "@/lib/film/sheets";
 import { drawnWithTest } from "@/lib/film/style-test-ref";
 import { putSigned } from "@/lib/r2-relay";
-import { blockingKey } from "@/lib/film/blocking";
 
 export interface CardAsset {
   id: string;
@@ -39,14 +38,14 @@ export default function SheetCards({ projectId, items, versions, assets, busy, s
       <p className="text-sm font-bold text-muted">اسحب يمين ويسار بين الشخصيات والأماكن 👈👉 · عجبتك؟ اعتمدها. ما عجبتك؟ «ما عجبني» واكتب وش تبي.</p>
       <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3" style={{ scrollbarWidth: "thin" }}>
         {items.map((it) => (
-          <SheetCard key={it.id} projectId={projectId} id={it.id} title={it.title} prompts={versions.filter((v) => v.kind === "sheet_prompt" && v.ref_key === it.id)} images={assets.filter((a) => a.kind === "image" && a.ref_key === it.id)} own={assets.filter((a) => a.kind === "upload" && a.ref_key === it.id && a.status !== "rejected" && a.url)} blocking={it.id.startsWith("ENV-") ? assets.filter((a) => a.kind === "image" && a.ref_key === blockingKey(it.id) && a.status !== "rejected") : null} choice={choices[it.id]} ownable={ownable && it.id !== "STY-00"} busy={busy} send={send} onEdit={onEdit} selected={selected} onSelect={onSelect} test={test} testOn={testOn} />
+          <SheetCard key={it.id} projectId={projectId} id={it.id} title={it.title} prompts={versions.filter((v) => v.kind === "sheet_prompt" && v.ref_key === it.id)} images={assets.filter((a) => a.kind === "image" && a.ref_key === it.id)} own={assets.filter((a) => a.kind === "upload" && a.ref_key === it.id && a.status !== "rejected" && a.url)} choice={choices[it.id]} ownable={ownable && it.id !== "STY-00"} busy={busy} send={send} onEdit={onEdit} selected={selected} onSelect={onSelect} test={test} testOn={testOn} />
         ))}
       </div>
     </section>
   );
 }
 
-function SheetCard({ projectId, id, title, prompts, images, own = [], blocking = null, choice, ownable = false, busy, send, onEdit, selected = [], onSelect, test, testOn }: { /** a place's «📐 صورة التموضع» pictures (null: not a place) */ blocking?: CardAsset[] | null; own?: CardAsset[]; choice?: MapChoice; ownable?: boolean; projectId: string; id: string; title: string; prompts: SheetVersion[]; images: CardAsset[]; busy: boolean; send: Send; onEdit: (sheetId: string) => void; selected?: string[]; onSelect?: (assetId: string) => void; test: { id: string; url: string } | null; testOn: boolean }) {
+function SheetCard({ projectId, id, title, prompts, images, own = [], choice, ownable = false, busy, send, onEdit, selected = [], onSelect, test, testOn }: { own?: CardAsset[]; choice?: MapChoice; ownable?: boolean; projectId: string; id: string; title: string; prompts: SheetVersion[]; images: CardAsset[]; busy: boolean; send: Send; onEdit: (sheetId: string) => void; selected?: string[]; onSelect?: (assetId: string) => void; test: { id: string; url: string } | null; testOn: boolean }) {
   const latest = prompts.at(-1);
   const [count, setCount] = useState(1);
   // «📎 أرفق صورة الاختبار»: this card's own choice for its next drawing (starts as the film's setting); a real person's
@@ -171,7 +170,6 @@ function SheetCard({ projectId, id, title, prompts, images, own = [], blocking =
       {!busy && approved && (
         <button className="btn btn-ghost min-h-9 w-full text-xs" onClick={() => window.confirm("تتراجع عن اعتماد هذي الصورة؟ تقدر بعدها تولّد غيرها أو تعدّل.") && send({ action: "unapprove_image", assetId: approved.id })}>↩️ تراجع عن الاعتماد</button>
       )}
-      {approved && blocking && <BlockingBoard id={id} boards={blocking} busy={busy} send={send} />}
 
       {!approved && (ready || writing) && canTest && test && (
         <label className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2 ${useTest ? "border-teal bg-teal/10" : "border-line"}`}>
@@ -308,11 +306,14 @@ export function OwnUpload({ projectId, sheetId, busy, send, label }: { projectId
 }
 
 /**
- * «📐 صورة التموضع» (optional, under a place's approved sheet): the same place simplified, every character a coloured shape
+ * «📐 صورة التموضع» (optional; since 12 December 2026 on each of the director's generations, after its analysis): the same place simplified, every character a coloured shape
  * where the screenplay puts him, and the camera positions with their view cones — it goes with the place to the director as
  * a layout and camera reference only. Ticked: drawn (and redrawn on demand); unticked: it stops going with the place.
  */
-function BlockingBoard({ id, boards, busy, send }: { id: string; boards: CardAsset[]; busy: boolean; send: Send }) {
+export function BlockingBoard({ id, boards, busy, send, hint = "أشكال بسيطة تبيّن وين تقف كل شخصية ووين تتحرك، وزاوية الكاميرا أو زواياها — تنضاف مع هذا المكان للمخرج، للتموضع والكاميرا بس." }: { id: string; boards: Pick<CardAsset, "id" | "status" | "error" | "meta" | "url">[]; busy: boolean; send: Send; hint?: string }) {
+  // «✏️ صحّحها»: a correction in words, drawn on top of everything else in the next drawing
+  const [fixing, setFixing] = useState(false);
+  const [note, setNote] = useState("");
   const generating = boards.some((b) => b.status === "generating");
   const shown = [...boards].reverse().find((b) => b.status === "approved") ?? [...boards].reverse().find((b) => b.status === "failed");
   const on = generating || boards.some((b) => b.status === "approved");
@@ -322,7 +323,7 @@ function BlockingBoard({ id, boards, busy, send }: { id: string; boards: CardAss
         <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[var(--film-blue)]" checked={on} disabled={busy || generating} onChange={(e) => send({ action: "blocking", sheetId: id, on: e.target.checked })} />
         <span className="text-xs font-extrabold leading-5">
           📐 صورة التموضع (اختيارية)
-          <span className="block font-bold text-muted">أشكال بسيطة تبيّن وين تقف كل شخصية ووين تتحرك، وزاوية الكاميرا أو زواياها — تنضاف مع هذا المكان للمخرج، للتموضع والكاميرا بس.</span>
+          <span className="block font-bold text-muted">{hint}</span>
         </span>
       </label>
       {generating ? (
@@ -336,8 +337,20 @@ function BlockingBoard({ id, boards, busy, send }: { id: string; boards: CardAss
           {typeof shown.meta.at_name === "string" && <p className="text-xs font-bold text-muted">{shown.meta.at_name}</p>}
         </>
       ) : null}
-      {on && !generating && (
-        <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={busy} onClick={() => send({ action: "blocking", sheetId: id, on: true })}>🔁 ارسمها من جديد · <Coined text={credits(SHEET_USD, "image")} /></button>
+      {on && !generating && !fixing && (
+        <div className="flex gap-2">
+          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={busy} onClick={() => send({ action: "blocking", sheetId: id, on: true })}>🔁 ارسمها من جديد · <Coined text={credits(SHEET_USD, "image")} /></button>
+          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={busy} onClick={() => setFixing(true)}>✏️ صحّحها</button>
+        </div>
+      )}
+      {on && !generating && fixing && (
+        <div className="space-y-2">
+          <textarea className="input min-h-20 w-full text-sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder="وش الغلط؟ مثلًا: A لازم يكون خلف النعش مب قدّامه، وB قدّام الكل" />
+          <div className="flex gap-2">
+            <button className="btn btn-primary min-h-9 flex-1 text-xs" disabled={busy || !note.trim()} onClick={() => { void send({ action: "blocking", sheetId: id, on: true, note }); setFixing(false); setNote(""); }}>🎨 ارسمها بالتصحيح · <Coined text={credits(SHEET_USD, "image")} /></button>
+            <button className="btn btn-ghost min-h-9 px-3 text-xs" onClick={() => setFixing(false)}>إلغاء</button>
+          </div>
+        </div>
       )}
     </div>
   );
