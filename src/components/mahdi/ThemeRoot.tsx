@@ -41,7 +41,7 @@ export default function ThemeRoot({
   children,
 }: {
   /** the mourning days (config/mahdi-mourning.ts): black for everyone, the look locked, a condolence line on top */
-  mourning?: { line: string; sub: string; image: string | null; alt: string } | null;
+  mourning?: { line: string; sub: string; look?: "black" | "tiles"; image: string | null; alt: string } | null;
   initialTheme: MahdiTheme;
   initialVariant?: string;
   initialShrine: Shrine | null;
@@ -66,7 +66,7 @@ export default function ThemeRoot({
 
   return (
     <LookContext.Provider value={{ theme, variant, setVariant, shrine, setTheme, setShrine, place, setPlace }}>
-      <div className={`mahdi-root ${fontClass}`} data-mtheme={theme} data-mlight={designOf(theme).light || undefined} data-mvariant={locked ? undefined : variant || undefined} data-mazaa={locked || undefined} lang="ar" dir="rtl">
+      <div className={`mahdi-root ${fontClass}`} data-mtheme={theme} data-mlight={designOf(theme).light || undefined} data-mvariant={locked ? undefined : variant || undefined} data-mazaa={locked ? (mourning?.look ?? "black") : undefined} lang="ar" dir="rtl">
         <a href="#m-main" className="m-skip">
           {skipLabel}
         </a>
@@ -84,6 +84,7 @@ export default function ThemeRoot({
             {mourning.image && <img src={mourning.image} alt={mourning.alt} className="m-azaa-dome" />}
             <div className="m-azaa-text">
               <p className="m-azaa-line">{mourning.line}</p>
+              <span className="m-azaa-orn" aria-hidden="true" />
               <p className="m-azaa-sub">{mourning.sub}</p>
             </div>
           </div>

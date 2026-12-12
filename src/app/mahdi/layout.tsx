@@ -60,7 +60,7 @@ export default async function MahdiLayout({ children }: { children: React.ReactN
   const mourningShrine = mourning ? (shrines.find((x) => x.id === mourning.shrineId) ?? null) : null;
   return (
     <ThemeRoot
-      mourning={mourning ? { line: mourning.line, sub: mourning.sub, image: mourningShrine?.imageUrl ?? `/mahdi/shrines/${mourning.shrineId}.jpg`, alt: mourningShrine?.imageAlt ?? "" } : null}
+      mourning={mourning ? { line: mourning.line, sub: mourning.sub, look: mourning.look ?? "black", image: mourning.hero ?? mourningShrine?.imageUrl ?? `/mahdi/shrines/${mourning.shrineId}.jpg`, alt: mourning.hero ? "" : (mourningShrine?.imageAlt ?? "") } : null}
       initialTheme={mourning ? "mono" : resolveTheme(profile?.theme ?? DEFAULT_THEME, profile?.userId, jar.get(PICK_COOKIE)?.value)}
       initialVariant={profile?.themeVariant ?? ""}
       initialShrine={pickShrine(shrines, profile?.shrineId)}

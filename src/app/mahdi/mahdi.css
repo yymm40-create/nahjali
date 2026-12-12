@@ -1851,3 +1851,42 @@ html:has(.mahdi-root[data-mazaa]:not(.m-sample)), html:has(.mahdi-root[data-maza
 .m-azaa-sub { margin: 2px 0 0; color: #cfcfcf; font-size: .92rem; }
 /* the floating «صار تطبيق على الأندرويد» notice covers the condolence line: hidden while the mourning days last */
 .mahdi-root[data-mazaa] section.fixed[aria-labelledby="android-news"] { display: none; }
+
+/* ── design #8 «الكاشي الأزرق» (the owner's pick, 12 December 2026): lapis blue and black, turquoise, ivory ── */
+.mahdi-root[data-mazaa="tiles"] {
+  --m-bg: #050b17;
+  --m-surface: #0a1628;
+  --m-surface-solid: #0a1628;
+  --m-surface-2: #0f1f38;
+  --m-raised: #0c1a30;
+  --m-line: #1c3558;
+  --m-ink: #eee8da;
+  --m-muted: #8fa3bf;
+  --m-gold: #38b6c4;
+  --m-gold-2: #2a95a3;
+  --m-gold-ink: #04131c;
+  --m-gold-text: #5fd0dc;
+  --m-success: #38b6c4;
+  --m-track: #132a48;
+  --m-primary-bg: #2aa6b5;
+  background: #050b17 radial-gradient(120% 50% at 50% 0%, #0d2447 0%, #050b17 60%);
+  color: #eee8da;
+}
+.mahdi-root[data-mazaa="tiles"] .m-card {
+  background: linear-gradient(180deg, rgba(14, 32, 58, .92), rgba(9, 21, 40, .92));
+  border: 1px solid #1f4068;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgba(56, 182, 196, .06);
+}
+.mahdi-root[data-mazaa="tiles"] .m-btn-primary { color: #04131c; font-weight: 700; }
+.mahdi-root[data-mazaa="tiles"] img:not(.m-azaa-dome) { filter: none; }
+html:has(.mahdi-root[data-mazaa="tiles"]:not(.m-sample)), html:has(.mahdi-root[data-mazaa="tiles"]:not(.m-sample)) body { background: #050b17; }
+.mahdi-root[data-mazaa="tiles"] .m-azaa { min-height: 230px; background: #050b17; border-bottom: 1px solid #1f4068; }
+.mahdi-root[data-mazaa="tiles"] .m-azaa-dome { filter: saturate(1.05) brightness(.78) contrast(1.05); object-position: 50% 50%; }
+.mahdi-root[data-mazaa="tiles"] .m-azaa::after { background: linear-gradient(180deg, rgba(5, 11, 23, .05) 25%, rgba(5, 11, 23, .7) 62%, #050b17 100%); }
+.mahdi-root[data-mazaa="tiles"] .m-azaa-line { font-family: var(--font-amiri), serif; font-weight: 700; font-size: 1.5rem; line-height: 1.55; color: #f3ecdc; text-shadow: 0 2px 14px rgba(0, 0, 0, .85); }
+.mahdi-root[data-mazaa="tiles"] .m-azaa-sub { font-family: var(--font-amiri), serif; color: #b9c7da; font-size: 1rem; }
+.m-azaa-orn { display: none; }
+.mahdi-root[data-mazaa="tiles"] .m-azaa-orn { display: block; width: 150px; height: 10px; margin: 6px auto 2px; background:
+  radial-gradient(circle, #38b6c4 0 2.5px, transparent 3px) center / 10px 10px no-repeat,
+  linear-gradient(90deg, transparent, #38b6c4 30%, #38b6c4 70%, transparent) center / 100% 1px no-repeat; }
