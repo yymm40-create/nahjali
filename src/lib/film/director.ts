@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { blockingRefNote, isBlockingKey, type BlockingMark } from "./blocking";
 import { maskPlatformFault } from "@/lib/platform-fault";
 import { tellSajjad } from "./sajjad";
 import { UserError } from "@/lib/api";
@@ -269,7 +270,8 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       if (!script || !sheets) throw new UserError("ما لقينا رسالتَي التسليم المعتمدتين من السيناريست وصانع الشيت.", 409);
       await insertSetup(project.id, versions, input.superDirector);
       const lib = await referenceLibrary(project.id);
-      const refs = Object.entries(lib).map(([name, a]) => `- ${name} (${a.ref_key}): [[image:${a.id}]]`);
+      // «📐 صورة التموضع»: a place's blocking board says what it is for (positions and camera, never the look)
+      const refs = Object.entries(lib).map(([name, a]) => `- ${name} (${a.ref_key}): [[image:${a.id}]]${isBlockingKey(a.ref_key) ? ` — ${blockingRefNote((a.meta?.legend as BlockingMark[] | undefined) ?? [])}` : ""}`);
       const text = [
         "رسالة التسليم المعتمدة من السيناريست الذكي:",
         script,
