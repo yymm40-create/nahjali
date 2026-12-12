@@ -18,6 +18,7 @@ import { statusChip } from "../../StepCard";
 import {
   clampVideoSeconds,
   DEFAULT_VIDEO_RESOLUTION,
+  isFalWan,
   STATUS_LABELS,
   VIDEO_DURATION,
   VIDEO_KEEP_DAYS,
@@ -169,13 +170,15 @@ export default function VideosWorkspace({
   const [model, setModel] = useState<VideoModel>(() =>
     trialSecondsLeft !== null && trialSecondsLeft > 0 && wanOn
       ? "wan-3.0"
-      : lastModel && (lastModel !== "seedance-real-face" || realFaceOn) && (lastModel !== "wan-3.0" || wanOn)
+      : lastModel && (lastModel !== "seedance-real-face" || realFaceOn) && (!isFalWan(lastModel) || wanOn)
       ? lastModel
       : realFaceOn && generations.some((g) => g.model === "seedance-real-face")
         ? "seedance-real-face"
         : // the director's Wan 3.0 is kept too (it fell back to Seedance 2.5, twice the price — a lesson's test, 23 Nov 2026)
           wanOn && generations.filter((g) => g.model === "wan-3.0").length > generations.length / 2
           ? "wan-3.0"
+          : wanOn && generations.filter((g) => g.model === "happy-wan").length > generations.length / 2
+          ? "happy-wan"
           : generations.filter((g) => g.model === "seedance-2.0").length > generations.length / 2 ? "seedance-2.0" : "seedance-2.5",
   );
   const [rendering, setRendering] = useState(videosRunning > 0);
@@ -580,7 +583,7 @@ export default function VideosWorkspace({
       <section className="card space-y-3 p-4">
         <h2 className="text-lg font-extrabold">مولّد الفيديو</h2>
         <div className={`grid gap-2 ${realFaceOn || wanOn ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2"}`}>
-          {([["seedance-2.5", "الأحدث، والمخرج يفضّلها"], ["seedance-2.0", "أرخص"], ...(wanOn ? [["wan-3.0", `🆕 أرخص من 2.5 بكثير (تقريبًا ${Math.round((videoEstimateUsd("wan-3.0", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10)) * 100)}٪ من سعره) · أنيميشن قوي · لين ٣٠ ثانية`]] : []), ...(realFaceOn ? [["seedance-real-face", `للمشاهد الواقعية بوجوه حقيقية · ⚠️ غالي: تقريبًا ${Math.round(videoEstimateUsd("seedance-real-face", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10))}× سعر 2.5`]] : [])] as [VideoModel, string][]).map(([m, hint]) => (
+          {([["seedance-2.5", "الأحدث، والمخرج يفضّلها"], ["seedance-2.0", "أرخص"], ...(wanOn ? [["wan-3.0", `أرخص من 2.5 بكثير (تقريبًا ${Math.round((videoEstimateUsd("wan-3.0", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10)) * 100)}٪ من سعره) · أنيميشن قوي · لين ٣٠ ثانية`], ["happy-wan", `🆕 هابي وان: الأحدث من علي بابا، بنفس سعر Wan 3.0 · صوت وحوار من نفسه · لين ٤٥ ثانية بلقطة وحدة`]] : []), ...(realFaceOn ? [["seedance-real-face", `للمشاهد الواقعية بوجوه حقيقية · ⚠️ غالي: تقريبًا ${Math.round(videoEstimateUsd("seedance-real-face", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10))}× سعر 2.5`]] : [])] as [VideoModel, string][]).map(([m, hint]) => (
             <button
               key={m}
               className={`rounded-2xl border-2 p-3 text-start ${model === m ? "border-gold bg-gold/10" : "border-line"}`}
@@ -592,12 +595,15 @@ export default function VideosWorkspace({
             </button>
           ))}
         </div>
+        {model === "happy-wan" && (
+          <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">HappyWan: يقبل لين {VIDEO_MODELS["happy-wan"].maxImages} صورة مرجعية و٤٥ ثانية صوت للحوار في الفيديو الواحد. المشهد كامل لين ٤٥ ثانية بلقطة وحدة، بصوت وحوار وموسيقى من نفسه.</p>
+        )}
         {model === "wan-3.0" && (
           <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">Wan 3.0: يقبل لين {VIDEO_MODELS["wan-3.0"].maxImages} صور مرجعية و١٥ ثانية صوت للحوار في الفيديو الواحد. ممتاز للأنيميشن والمشاهد الطويلة لين ٣٠ ثانية بلقطة وحدة.</p>
         )}
         {adRefVideoSec > 0 && (
           <p className="rounded-2xl border-2 border-[var(--film-blue)] bg-[var(--film-blue)]/10 p-3 text-sm font-bold">
-            📼 الإعلان المرجعي ({adRefVideoSec} ث) {model === "wan-3.0" ? "ينرسل مع كل توليد، والمولّد يقلّده لقطة بلقطة (نفس اللقطات والكاميرا والتسريع والتبطيء) على براندك. ثوانيه تنحسب مع السعر تحت." : "ينرسل مع Wan 3.0 بس؛ هالمولّد ما يقبل فيديو مرجعي."}
+            📼 الإعلان المرجعي ({adRefVideoSec} ث) {isFalWan(model) ? "ينرسل مع كل توليد، والمولّد يقلّده لقطة بلقطة (نفس اللقطات والكاميرا والتسريع والتبطيء) على براندك. ثوانيه تنحسب مع السعر تحت." : "ينرسل مع Wan 3.0 وHappyWan بس؛ هالمولّد ما يقبل فيديو مرجعي."}
           </p>
         )}
         {model === "seedance-real-face" && (
@@ -660,10 +666,10 @@ export default function VideosWorkspace({
         const attempts = videos.filter((v) => v.ref_key === g.id && v.id !== main?.id).reverse();
         const generating = mine.some((v) => v.status === "generating");
         const sec = secOf(g);
-        // an ad's reference video goes with Wan 3.0 and its seconds are charged too
-        const cost = videoCostUsd(model, resolution, sec, model === "wan-3.0" ? adRefVideoSec : 0);
+        // an ad's reference video goes with Wan 3.0 / HappyWan and its seconds are charged too
+        const cost = videoCostUsd(model, resolution, sec, isFalWan(model) ? adRefVideoSec : 0);
         // «لامحدود»: a pass for this video model makes it free at the pass's quality (the server puts it there by itself)
-        const passDef = model === "wan-3.0" && adRefVideoSec > 0 ? null : passes.map((p) => unlimitedPass(p.pass)).find((d) => d?.generatorId === generatorOfFilmModel(model)) ?? null;
+        const passDef = isFalWan(model) && adRefVideoSec > 0 ? null : passes.map((p) => unlimitedPass(p.pass)).find((d) => d?.generatorId === generatorOfFilmModel(model)) ?? null;
         const passRes = passDef?.match.resolution?.[0] ?? resolution;
         const passFree = !!passDef && passCovers(passDef, generatorOfFilmModel(model), { resolution: passRes, duration: sec, ...(model === "seedance-real-face" ? { version: "2.5" } : {}) });
         return (

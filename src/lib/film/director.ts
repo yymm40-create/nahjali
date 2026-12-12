@@ -20,7 +20,7 @@ import { generatorOfFilmModel } from "./studio-models";
 import { checkLipsyncs } from "./lipsync";
 import { buildVoiceTrack, OWN_TRACK, uploadedVoiceTrack, voiceTrackNote, wavSeconds } from "./voice-track";
 import { checkMp3 } from "@/lib/jawad/student/audio";
-import { clampVideoSeconds, DEFAULT_VIDEO_RESOLUTION, projectKind, videoCostUsd, VIDEO_KEEP_DAYS, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoUsd, type VideoModel, type VideoResolution } from "@config/film";
+import { clampVideoSeconds, DEFAULT_VIDEO_RESOLUTION, isFalWan, projectKind, videoCostUsd, VIDEO_KEEP_DAYS, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoUsd, type VideoModel, type VideoResolution } from "@config/film";
 import {
   DIRECTOR_APP_INTEGRATION,
   DIRECTOR_PROMPT,
@@ -675,9 +675,9 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
     prompt += voiceTrackNote(t);
     durationSec = Math.min(VIDEO_MODELS[model].maxSeconds, Math.max(durationSec, Math.ceil(t.seconds) + 1));
   }
-  // «📣 إعلان» on Wan 3.0: the reference ad's own video goes with the generation, to be recreated shot for shot; its
+  // «📣 إعلان» on Wan 3.0 or HappyWan: the reference ad's own video goes with the generation, to be recreated shot for shot; its
   // seconds are charged like the video's own (fal's price), so they are in the reservation and the final cost
-  const refVideo = model === "wan-3.0" && projectKind(project) === "ad" ? await adReferenceVideo(project.id) : null;
+  const refVideo = isFalWan(model) && projectKind(project) === "ad" ? await adReferenceVideo(project.id) : null;
   // «لامحدود» everywhere: the payer's pass for this video model puts the video on its quality, so it is free
   if (!refVideo) {
     const passPayer = await payerOf(project.id, user).catch(() => user);

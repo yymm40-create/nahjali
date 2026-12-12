@@ -9,9 +9,9 @@ import { GENERATORS } from "@config/jawad/generators";
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
 describe("«الستايل» and one «جواد» for the studios", () => {
-  it("keeps the course guide's 24, same ids and names, each with its shipped picture", () => {
+  it("keeps the course guide's 24 (and «ستايل نهج علي»), same ids and names, each with its shipped picture", () => {
     const guide = FILM_STYLES.filter((s) => GUIDE_STYLE_IDS.has(s.id));
-    expect(guide).toHaveLength(24);
+    expect(guide).toHaveLength(25);
     for (const s of guide) expect(() => readFileSync(new URL(`../../public/film/styles/${s.id}.jpg`, import.meta.url))).not.toThrow();
     const order = ["pixar-classic", "pixar-caricature", "illumination", "neo-disney", "pixar-natural", "dreamworks-epic", "shinkai", "seinen", "dreamworks-painterly", "hybrid-2d3d", "drawn-over-cg", "golden-2d", "ghibli", "pixar-abstract", "comic-print", "modern-shonen", "anime-western", "dreamworks-satire", "retro-cel", "3dcg-anime", "auteur", "stylistic-drift", "chibi", "renaissance-90s"];
     expect(order.map((id) => FILM_STYLES.find((s) => s.id === id)!.name)).toEqual([
@@ -21,9 +21,9 @@ describe("«الستايل» and one «جواد» for the studios", () => {
       "ريترو سِل", "3DCG أنمي", "تجريبي / مؤلف", "الانحراف الأسلوبي", "موي / تشيبي", "نهضة التسعينات",
     ]);
   });
-  it("«خريطة الستايلات»: 102 base styles in 14 families, each under a studio or school", () => {
-    expect(FILM_STYLES).toHaveLength(102);
-    expect(new Set(FILM_STYLES.map((s) => s.id)).size).toBe(102);
+  it("«خريطة الستايلات»: 103 base styles in 14 families, each under a studio or school", () => {
+    expect(FILM_STYLES).toHaveLength(103);
+    expect(new Set(FILM_STYLES.map((s) => s.id)).size).toBe(103);
     expect(STYLE_FAMILIES).toHaveLength(14);
     for (const f of STYLE_FAMILIES) {
       const list = FILM_STYLES.filter((s) => s.family === f.id);
