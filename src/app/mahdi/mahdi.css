@@ -1810,3 +1810,42 @@ body {
 }
 .m-time-pill[aria-pressed="true"] { color: var(--m-accent-text); border-color: var(--m-accent); }
 .m-aa-btn { font-family: var(--m-display); font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; }
+
+
+/* ───────────── the mourning days (config/mahdi-mourning.ts): black for everyone, nobody changes it ───────────── */
+.mahdi-root[data-mazaa] {
+  --m-bg: #050505;
+  --m-surface: #111111;
+  --m-surface-solid: #111111;
+  --m-surface-2: #1b1b1b;
+  --m-raised: #161616;
+  --m-line: #2a2a2a;
+  --m-ink: #f2f2f2;
+  --m-muted: #9a9a9a;
+  --m-gold: #e8e8e8;
+  --m-gold-2: #bdbdbd;
+  --m-gold-ink: #050505;
+  --m-gold-text: #f2f2f2;
+  --m-success: #d8d8d8;
+  --m-warning: #d9b25c;
+  --m-error: #e5484d;
+  --m-track: #262626;
+  --m-shadow: none;
+  --m-primary-bg: #e8e8e8;
+  --m-primary-shadow: none;
+  --m-glow: none;
+  color-scheme: dark;
+  background: #050505;
+  color: #f2f2f2;
+}
+.mahdi-root[data-mazaa] .m-card { background: #111111; border: 1px solid #2a2a2a; border-width: 1px; }
+.mahdi-root[data-mazaa] .m-btn-primary { color: #050505; }
+.mahdi-root[data-mazaa] .m-backdrop { display: none; }
+.mahdi-root[data-mazaa] img:not(.m-azaa-dome) { filter: grayscale(0.35); }
+html:has(.mahdi-root[data-mazaa]:not(.m-sample)), html:has(.mahdi-root[data-mazaa]:not(.m-sample)) body { background: #050505; }
+.m-azaa { position: relative; overflow: hidden; display: flex; align-items: flex-end; min-height: 150px; margin: 0; background: #000; border-bottom: 1px solid #222; }
+.m-azaa-dome { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 55%; filter: grayscale(0.55) brightness(0.55) contrast(1.05); }
+.m-azaa::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.85)); }
+.m-azaa-text { position: relative; z-index: 1; width: 100%; padding: 18px 16px 14px; text-align: center; }
+.m-azaa-line { margin: 0; color: #fff; font-weight: 800; font-size: 1.15rem; line-height: 1.6; text-shadow: 0 2px 12px rgba(0,0,0,.8); }
+.m-azaa-sub { margin: 2px 0 0; color: #cfcfcf; font-size: .92rem; }
