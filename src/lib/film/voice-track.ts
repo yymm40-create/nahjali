@@ -19,6 +19,8 @@ export const VOICE_TRACK_LIMIT: Record<VideoModel, { minSec: number; maxSec: num
   "seedance-real-face": { minSec: 2, maxSec: 30 },
   // Wan 3.0's reference sounds: 15 s in all (fal's schema)
   "wan-3.0": { minSec: 1, maxSec: 15 },
+  // HappyWan's reference sounds: each 2–45 s, 45 s in all (fal's schema)
+  "happy-wan": { minSec: 2, maxSec: 45 },
 };
 
 /** The spoken lines of a generation and whether each has its (current) audio; for the generation page. */

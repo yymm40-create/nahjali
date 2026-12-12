@@ -25,6 +25,9 @@ export const VIDEO_MODELS = {
   // Wan 3.0 (Alibaba, on fal.ai, src/lib/jawad/server/wan.ts): much cheaper than Seedance 2.5, strong animation, up to 30 s in
   // one pass; references: up to 10 pictures and 15 s of sound in all
   "wan-3.0": { label: "Wan 3.0", maxSeconds: 30, maxImages: 10, modelId: "alibaba/wan-3.0/reference-to-video" },
+  // «هابي وان» HappyWan (Alibaba, on fal.ai; Wan 3.0's successor, 7 December 2026): up to 45 s in one pass with its own
+  // sound, references: up to 50 pictures, 10 sounds (45 s in all) and 10 videos (45 s in all); priced like Wan 3.0
+  "happy-wan": { label: "HappyWan", maxSeconds: 45, maxImages: 50, modelId: "alibaba/happy-wan/reference-to-video" },
 } as const;
 export type VideoModel = keyof typeof VIDEO_MODELS;
 
@@ -51,7 +54,13 @@ export const VIDEO_PRICE_PER_MILLION_TOKENS: Record<VideoModel, Record<VideoReso
   "seedance-real-face": { "480p": 21.45, "720p": 20.84, "1080p": 22.64 },
   // fal bills Wan per second ($0.05 · $0.10 · $0.20, config/jawad/generators.ts), written the same way
   "wan-3.0": { "480p": 5.21, "720p": 4.63, "1080p": 4.12 },
+  // fal bills HappyWan per second at Wan 3.0's prices ($0.05 · $0.10 · $0.20, config/jawad/generators.ts)
+  "happy-wan": { "480p": 5.21, "720p": 4.63, "1080p": 4.12 },
 };
+
+/** The fal.ai Wan models (Wan 3.0 and HappyWan): they take an ad's reference video, and their tasks are followed on fal. */
+export const FAL_WAN_MODELS: readonly VideoModel[] = ["wan-3.0", "happy-wan"];
+export const isFalWan = (m: string | null | undefined): boolean => FAL_WAN_MODELS.includes(m as VideoModel);
 
 /** Approximate tokens of one video (the provider reports the real count once it is done). */
 export const videoTokens = (resolution: VideoResolution, seconds: number) =>
@@ -80,8 +89,8 @@ export const videoCostUsd = (model: VideoModel, resolution: VideoResolution, sec
 export const FILM_PUBLIC_TRIAL = { open: true, since: "2026-10-03T13:38:00Z" } as const;
 
 /** Video length the client can choose on the generation page (seconds). */
-// The longest is Seedance 2.5's 30 s; each model's own cap (VIDEO_MODELS[m].maxSeconds) applies on top
-export const VIDEO_DURATION = { min: 4, max: 30 } as const;
+// The longest is HappyWan's 45 s; each model's own cap (VIDEO_MODELS[m].maxSeconds) applies on top
+export const VIDEO_DURATION = { min: 4, max: 45 } as const;
 export const clampVideoSeconds = (sec: number, model?: VideoModel) =>
   Math.min(Math.max(Math.round(sec || 10), VIDEO_DURATION.min), model ? VIDEO_MODELS[model].maxSeconds : VIDEO_DURATION.max);
 

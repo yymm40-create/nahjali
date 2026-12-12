@@ -13,7 +13,7 @@ import { failJob, JOB_STALE_MS, logReplyTokens, replyTokens, startJob, succeedJo
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmJob, type FilmProject } from "./types";
 import { GENERATOR_FACTS, SHEET_APP_INTEGRATION, SHEET_MAKER_PROMPT, SHEET_MAKER_SCHEMA, STYLE_PLACEHOLDER } from "@config/film-prompts/sheet-maker";
 import { STYLE_TEST_KEY, promptWithTestStyle, sheetEditHead, sheetEdits, styleTestPictures, testRefFor, type TestRefChoice } from "./style-test-ref";
-import { findStyle } from "@config/film-styles";
+import { findStyle, type FilmStyle } from "@config/film-styles";
 import { projectKind } from "@config/film";
 import { LESSON_SHEETS_NOTE, LESSON_STYLE_ID } from "@config/film-lesson";
 import { adSheetsNote } from "@config/film-ad";
@@ -432,8 +432,11 @@ export async function sheetAction(project: FilmProject, user: { id: string; emai
         project_id: project.id, stage: STAGE, kind: "style", version: 1, body: style.text,
         data: { styleId: style.id }, status: "approved", approved_at: new Date().toISOString(), created_by: "user",
       });
+      // «ستايل جاهز الماستر» (e.g. «ستايل نهج علي»): its master is taken as it is, never drawn, and every remaining sheet's
+      // prompt is asked for at once (the owner, 12 December 2026); a failure to take it falls back to drawing the master
+      const ready = style.master ? await addReadyMaster(project, style, versions) : null;
       // The course: the user sends the selected style text, stored and used verbatim
-      const id = await addUserMessage(project.id, `الستايل المعتمد:\n${style.text}`);
+      const id = await addUserMessage(project.id, ready ? readyMasterMessage(style, ready, pendingSheets(versions)) : `الستايل المعتمد:\n${style.text}`);
       const jobId = await queueReply(project, user, id);
       // «حوّل شخصية واقعية»: with the style known, every real person's photos start turning into it now
       const warning = await startAllConversions(project, user);
@@ -934,6 +937,44 @@ async function addLessonMaster(projectId: string) {
   }
 }
 
+/** What says a style's ready master stands for STY-00 (sheetHandoff and the sheets page read it). */
+export const READY_MASTER = "ready_master";
+
+/**
+ * The chosen style's ready master picture (FilmStyle.master, shipped under public/), kept as the project's approved
+ * STY-00 — no prompt, no drawing. Its id, or null when it could not be taken (then the master is drawn as before).
+ */
+async function addReadyMaster(project: FilmProject, style: FilmStyle, versions: SheetVersion[]): Promise<string | null> {
+  if (!style.master) return null;
+  try {
+    const assets = await sheetAssets(project.id);
+    const had = assets.find((a) => a.ref_key === MASTER_ID && a.kind === "image" && a.status === "approved");
+    if (had) return had.id;
+    const origin = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.aljawadai.app").replace(/\/$/, "");
+    const res = await fetch(`${origin}${style.master}`);
+    if (!res.ok) return null;
+    const png = new Uint8Array(await res.arrayBuffer());
+    const path = `${projectDir(project)}/sheets/ready-master-${style.id}.png`;
+    const up = await storage.from(FILM_BUCKET).upload(path, png, { contentType: "image/png", upsert: true });
+    if (up.error) return null;
+    const item = approvedMap(versions).map.find((m) => m.id === MASTER_ID);
+    const { data, error } = await db().from("film_assets").insert({
+      project_id: project.id, kind: "image", ref_key: MASTER_ID, storage_path: path, file_name: `ready-master-${style.id}.png`,
+      mime: "image/png", bytes: png.length, status: "approved", meta: { styleId: style.id, [READY_MASTER]: true, at_name: atName(item?.name ?? "الماستر") },
+    }).select("id").single();
+    if (error || !data) return null;
+    return String(data.id);
+  } catch {
+    return null;
+  }
+}
+
+/** The message that approves a ready-master style: the style, its master (no prompt), and every remaining sheet at once. */
+export function readyMasterMessage(style: Pick<FilmStyle, "text">, masterId: string, pending: MapItem[]) {
+  const note = `الستايل المعتمد:\n${style.text}\n\nالماستر ${MASTER_ID} جاهز ومعتمد مع هذا الستايل (صورة ثابتة من الموقع)، فلا تكتب برومبته ولا تطلبه، وخذه مرجع الستايل لكل الشيتات.`;
+  return pending.length ? `${batchMessage(pending, masterId)}\n\n${note}` : `${note}\nصورة الماستر ${MASTER_ID} مرفقة هنا:\n[[image:${masterId}]]`;
+}
+
 const FINISH_REQUEST = "كل صور الشيتات صارت معتمدة";
 
 /**
@@ -989,6 +1030,7 @@ export function sheetHandoff(project: Pick<FilmProject, "title">, versions: Shee
     const p = promptOf(m.id);
     out.push(`### ${m.id} — ${m.name}`);
     if (choices[m.id] === "as_is") out.push("Supplied by the user as a finished picture (used as is; no prompt).");
+    else if (m.id === MASTER_ID && images[m.id]?.meta?.[READY_MASTER]) out.push("The chosen style's ready master picture (used as is; no prompt).");
     else out.push(p?.data.prompt?.trim() || "(approved picture; its prompt is in the conversation)");
   }
   out.push(
