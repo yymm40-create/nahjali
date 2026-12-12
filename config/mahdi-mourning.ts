@@ -10,8 +10,12 @@ export interface Mourning {
   line: string;
   /** a second, smaller line */
   sub: string;
-  /** the shrine whose dome shows (config/mahdi-shrines.ts) */
+  /** the shrine whose dome shows (config/mahdi-shrines.ts) when there is no `hero` */
   shrineId: string;
+  /** the picture on top of every page (public/), made for the occasion */
+  hero?: string;
+  /** the look: "black" (plain) or "tiles" (lapis-blue tilework with turquoise, the owner's pick #8, 12 December 2026) */
+  look?: "black" | "tiles";
 }
 
 export const MOURNINGS: Mourning[] = [
@@ -21,6 +25,8 @@ export const MOURNINGS: Mourning[] = [
     line: "مأجورين بذكرى شهادة الإمام علي الهادي عليه السلام",
     sub: "عظّم الله أجوركم وأحسن لكم العزاء",
     shrineId: "askariyain",
+    hero: "/mahdi/mourning/hadi-tiles.jpg",
+    look: "tiles",
   },
 ];
 
