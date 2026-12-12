@@ -13,6 +13,7 @@ import StepCard from "../../StepCard";
 import { EditsLeftContext, type SendMode } from "../../ActionBar";
 import type { DirectorVersion } from "@/lib/film/director";
 import { VIDEO_MODELS } from "@config/film";
+import { BlockingBoard } from "../sheets/SheetCards";
 import { useFilmBase } from "../../FilmBase";
 
 interface Video {
@@ -30,6 +31,8 @@ interface Props {
   superDirector: boolean;
   videos: Video[];
   library: { name: string; sheetId: string; url: string }[];
+  /** «📐 صورة التموضع» of each generation (ref_key «GEN-01:B») */
+  boards?: { id: string; ref_key: string; status: string; error: string | null; meta: Record<string, unknown>; url: string }[];
   job: { status: string; error: string | null } | null;
   videosRunning: number;
   /** Edits left in this stage (the owner's limits); null = no limit. */
@@ -38,7 +41,7 @@ interface Props {
 
 const SUPER_HINT = "قواعد إخراج وكاميرا أعمق من الدورة، ويكتب البرومبت بصيغتها (إنجليزي + صيني). كل رد من المخرج يكلّف أكثر لأن المهارة طويلة.";
 
-export default function DirectorWorkspace({ projectId, stage, versions, superDirector, videos, library, job, videosRunning, editsLeft }: Props) {
+export default function DirectorWorkspace({ projectId, stage, versions, superDirector, videos, library, boards = [], job, videosRunning, editsLeft }: Props) {
   const router = useRouter();
   const filmBase = useFilmBase();
   const [writing, setWriting] = useState(job?.status === "running");
@@ -50,6 +53,14 @@ export default function DirectorWorkspace({ projectId, stage, versions, superDir
   const busy = sending || refreshing;
   const [error, setError] = useState("");
   const [useSuper, setUseSuper] = useState(true);
+
+  // a board being drawn: the page looks again every few seconds until it is in
+  const drawing = boards.some((b) => b.status === "generating");
+  useEffect(() => {
+    if (!drawing) return;
+    const timer = setInterval(refresh, 6000);
+    return () => clearInterval(timer);
+  }, [drawing, refresh]);
 
   // Poll while the director writes or videos are generated (the poll also saves finished videos)
   useEffect(() => {
@@ -336,6 +347,15 @@ export default function DirectorWorkspace({ projectId, stage, versions, superDir
                   {(v.data.dialogue_ar ?? []).map((d, i) => <p key={i}><span className="text-muted">{d.speaker}:</span> {d.line}</p>)}
                 </div>
               </details>
+            )}
+            {(v.status === "approved" || v.status === "awaiting_approval") && (
+              <BlockingBoard
+                id={gid}
+                boards={boards.filter((b) => b.ref_key === `${gid}:B`)}
+                busy={busy || writing}
+                send={(b) => send({ action: "blocking", genId: gid, on: b.on, ...(typeof b.note === "string" ? { note: b.note } : {}) })}
+                hint="أشكال بسيطة من تحليل المخرج: وين تقف كل شخصية ووين تتحرك، وكاميرا لكل لقطة بمكانها وزاويتها — تنرسل مع فيديو هذا التوليد، للتموضع والكاميرا بس."
+              />
             )}
             {v.status === "approved" && (
               <Link href={`${filmBase}/${projectId}/videos`} className="btn btn-ghost w-full">🎬 معتمد · ولّد الفيديو من صفحة التوليد</Link>

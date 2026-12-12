@@ -246,7 +246,7 @@ export type SheetAction =
   | { action: "approve_images"; assetIds: string[] }
   | { action: "approve_image"; assetId: string }
   /** «📐 صورة التموضع»: on (draw / redraw it from the place's approved sheet) or off (it stops going with the place) */
-  | { action: "blocking"; sheetId: string; on: boolean }
+  | { action: "blocking"; sheetId: string; on: boolean; /** «✏️ صحّحها»: what to fix in the next drawing, in the person's words */ note?: string }
   | { action: "unapprove_image"; assetId: string }
   | { action: "reject_image"; assetId: string }
   | { action: "rename"; assetId: string; name: string }
@@ -467,9 +467,9 @@ export async function sheetAction(project: FilmProject, user: { id: string; emai
       const approved = approvedImages(assets);
       const sheets = legend.filter((l) => approved[l.id]?.storage_path).slice(0, 6);
       await startImage(project, user, {
-        sheetId: key, prompt: blockingPrompt(item, legend, await approvedScreenplay(project.id), sheets.map((l) => l.mark)),
+        sheetId: key, prompt: blockingPrompt(item, legend, await approvedScreenplay(project.id), sheets.map((l) => l.mark), typeof input.note === "string" ? input.note.slice(0, 1500) : ""),
         refs: [place, ...sheets.map((l) => approved[l.id])], kind: "sheet", versionId: null,
-        meta: { blocking_for: item.id, legend, at_name: atName(`${item.name} تموضع`) },
+        meta: { blocking_for: item.id, legend, at_name: atName(`${item.name} تموضع`), ...(typeof input.note === "string" && input.note.trim() ? { note: input.note.trim().slice(0, 1500) } : {}) },
       });
       return { jobId: null, images: 1 };
     }
@@ -966,6 +966,31 @@ async function addLessonMaster(projectId: string) {
   } catch {
     /* drawn without the fixed master picture */
   }
+}
+
+/**
+ * «📐 صورة التموضع» for one director's generation (after its analysis, the owner's order of 12 December 2026): the place's
+ * sheet and its characters' sheets go along, the analysis decides the positions and the cameras (one per shot). Kept as
+ * «GEN-01:B», approved by itself; it then goes with that generation's video.
+ */
+export async function drawGenerationBoard(project: FilmProject, user: { id: string; email?: string | null }, o: { genId: string; place: FilmAsset; placeName: string; characters: { id: string; name: string; asset: FilmAsset }[]; analysis: string; note?: string }) {
+  const assets = await sheetAssets(project.id);
+  const key = blockingKey(o.genId);
+  if (assets.some((a) => a.ref_key === key && a.status === "generating")) throw new UserError("صورة التموضع تتولد الحين.", 409);
+  const legend = blockingLegend(o.characters);
+  const sheets = o.characters.slice(0, 6);
+  const note = (o.note ?? "").slice(0, 1500);
+  await startImage(project, user, {
+    sheetId: key, prompt: blockingPrompt({ id: o.genId, name: o.placeName }, legend, o.analysis, legend.slice(0, sheets.length).map((l) => l.mark), note, true),
+    refs: [o.place, ...sheets.map((c) => c.asset)], kind: "sheet", versionId: null,
+    meta: { blocking_for: o.genId, legend, at_name: atName(`${o.genId} تموضع`), ...(note.trim() ? { note: note.trim() } : {}) },
+  });
+}
+
+/** «📐 صورة التموضع» off for a generation: it stops going with the video. */
+export async function dropGenerationBoard(projectId: string, genId: string) {
+  const { error } = await db().from("film_assets").update({ status: "rejected" }).eq("project_id", projectId).eq("ref_key", blockingKey(genId)).in("status", ["approved", "generated"]);
+  if (error) throw error;
 }
 
 /** The approved screenplay (else the screenwriter's handoff): what a blocking board places the characters from. */

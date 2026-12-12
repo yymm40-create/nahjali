@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { blockingKey, blockingLegend, blockingPlace, blockingPrompt, blockingRefNote, isBlockingKey, legendLine } from "@/lib/film/blocking";
+import { blockingKey, blockingLegend, blockingPlace, blockingPrompt, blockingRefNote, boardPromptNote, isBlockingKey, isGenBoard, legendLine } from "@/lib/film/blocking";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
@@ -20,6 +20,10 @@ describe("«📐 صورة التموضع» beside a place's sheet", () => {
     expect(p).toContain("- A: a red capsule = CHR-01 «الإمام» — the character shown in attached image 2");
     expect(p).toContain("- B: a blue capsule = CHR-02 «جعفر» — the character shown in attached image 3");
     expect(p).toContain("never a human figure or a mannequin");
+    // the order along the way of travel, and the person's own correction last, above everything
+    expect(p).toContain("ORDER AND DIRECTION");
+    const fixed = blockingPrompt({ id: "ENV-01", name: "x" }, legend, "story", ["A", "B"], "A behind the bier");
+    expect(fixed.trim().endsWith("CLIENT'S CORRECTION (follow it exactly, above everything above):\nA behind the bier")).toBe(true);
     // a character with no sheet attached is still lettered, without a picture to point at
     expect(blockingPrompt({ id: "ENV-01", name: "x" }, legend, "", ["B"])).toContain("- A: a red capsule = CHR-01 «الإمام».");
   });
@@ -45,5 +49,23 @@ describe("«📐 صورة التموضع» beside a place's sheet", () => {
     const cards = read("src/app/film/[id]/sheets/SheetCards.tsx");
     expect(cards).toContain('send({ action: "blocking", sheetId: id, on: e.target.checked })');
     expect(cards).toContain("📐 صورة التموضع (اختيارية)");
+    expect(cards).toContain('send({ action: "blocking", sheetId: id, on: true, note })');
+  });
+  it("lives after the director's analysis: one camera per shot, and it goes with that generation's video", () => {
+    const legend = blockingLegend([{ id: "CHR-01", name: "x" }]);
+    const p = blockingPrompt({ id: "GEN-01", name: "road" }, legend, "shot 1 … shot 2 …", ["A"], "", true);
+    expect(p).toContain("EXACTLY the director's shots in the analysis below");
+    expect(p).toContain("THE DIRECTOR'S VISUAL ANALYSIS OF THIS GENERATION");
+    expect(isGenBoard("GEN-01:B") && !isGenBoard("ENV-01:B")).toBe(true);
+    expect(boardPromptNote(5)).toContain("<<<image_5>>> is a staging (blocking) board");
+    const dir = read("src/lib/film/director.ts");
+    const action = dir.slice(dir.indexOf('case "blocking"'), dir.indexOf('case "start"'));
+    expect(action).toContain("drawGenerationBoard(project, user");
+    expect(action).toContain("analysis: v.body");
+    expect(dir).toContain("approvedImages(await sheetAssets(project.id))[blockingKey(v.ref_key)]");
+    expect(dir).toContain("if (at >= 0) refs[at] = board;");
+    expect(read("src/app/film/[id]/director/DirectorWorkspace.tsx")).toContain('send({ action: "blocking", genId: gid, on: b.on');
+    // no longer on the place's sheet card
+    expect(read("src/app/film/[id]/sheets/SheetCards.tsx")).not.toContain("<BlockingBoard id={id} boards={blocking}");
   });
 });
