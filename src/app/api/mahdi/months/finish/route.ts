@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { maxDate, todayFor } from "@/lib/mahdi/engine";
-import { CONTINUES, HABITS } from "@/lib/mahdi/months/plan";
+import { finishIds } from "@/lib/mahdi/months/plan";
 import { cleanAdjust, momentOf, seasonById } from "@/lib/mahdi/months/season";
 import { t } from "@/lib/mahdi/i18n";
 import { check, mahdiRoute, readJson, requireProfile, UserError } from "@/lib/mahdi/server/api";
@@ -10,7 +10,7 @@ import { loadSnapshot } from "@/lib/mahdi/server/snapshot";
 /**
  * «انتهى رجب: أرشف عاداته»: habits have no end date, so after the season the habits made from it are archived the way
  * «أرشف» on a habit does it (a new version from today with the state archived; the history stays). «عمل كل يوم وليلة في
- * الأشهر الثلاثة» is left as it is: it continues through Sha'ban and Ramadan.
+ * الأشهر الثلاثة» is left as it is: it continues through Sha'ban and Ramadan. The counters' habits and «أعمال رجب الخاصة» are archived too.
  */
 export const POST = mahdiRoute(async (req: Request) => {
   const { supabase, user, profile } = await requireProfile(req);
@@ -19,10 +19,8 @@ export const POST = mahdiRoute(async (req: Request) => {
   if (!season) throw new UserError(t.errors.invalid, 400);
   if (momentOf(season, profile, Date.now(), cleanAdjust(body.adjust)).phase !== "after") throw new UserError("رجب ما خلص للحين.", 409);
   const raw = body.links && typeof body.links === "object" ? (body.links as Record<string, unknown>) : {};
-  const ids = Object.entries(raw)
-    .filter(([k, v]) => HABITS[k] && k !== CONTINUES && typeof v === "string")
-    .map(([, v]) => v as string)
-    .slice(0, 50);
+  // the daily deeds, the month counters and «أعمال رجب الخاصة» (not the one that continues)
+  const ids = finishIds(raw).slice(0, 50);
   let archived = 0;
   for (const id of ids) {
     // RLS: only the person's own habits are found

@@ -6,11 +6,11 @@
 import Link from "next/link";
 import Icon from "@/components/mahdi/Icon";
 import { KIND_LABEL, itemsOnIn, occasionsIn, type IndexItem } from "@/lib/mahdi/months/catalog";
-import { COUNTERS, HABITS, dailyShare, itemOfPick, targetOf } from "@/lib/mahdi/months/plan";
+import { COUNTERS, HABITS, SPECIAL, dailyShare, itemOfPick, targetOf } from "@/lib/mahdi/months/plan";
 import { countHref, readHref, RAJAB } from "@/lib/mahdi/months/route";
 import { arNum, momentTitle, moonPhase, weekdayOfDay, WEEKDAYS } from "@/lib/mahdi/months/season";
 import { fmtNum } from "@/lib/mahdi/i18n";
-import { KindIcon, Tick } from "./bits";
+import { InHabits, KindIcon, Tick } from "./bits";
 import Moon from "./Moon";
 import { useDeeds } from "./useDeeds";
 import FinishCard from "./FinishCard";
@@ -80,7 +80,10 @@ export default function NowView({ index, points }: { index: IndexItem[]; points:
       </section>
 
       <section className="space-y-2" aria-labelledby="mo-now-deeds">
-        <h2 id="mo-now-deeds" className="mo-section-title">{time === "night" ? "أعمال هذه الليلة" : "أعمال هذا اليوم"}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="mo-now-deeds" className="mo-section-title">{time === "night" ? "أعمال هذه الليلة" : "أعمال هذا اليوم"}</h2>
+          <InHabits habitId={d.habitOf(SPECIAL)?.id} />
+        </div>
         {infos.map((i) => (
           <Link key={i.id} href={readHref(i.id)} className="mo-info block">
             <b>{i.occasion ?? i.title}</b> · <span className="m-muted">{i.title}</span>
@@ -129,6 +132,7 @@ export default function NowView({ index, points }: { index: IndexItem[]; points:
                     <span className="block font-semibold">{h.name}</span>
                     <span className="mo-row-sub">{counted ? `${fmtNum(s.value)} / ${fmtNum(s.target)} ${h.unit}` : s ? "من عاداتك" : h.measure === "count" ? `${fmtNum(targetOf(plan, k))} ${h.unit}` : "اقرأه وعلّمه"}</span>
                   </Link>
+                  <InHabits habitId={s?.habit.id} />
                   {counted ? (
                     <Link href={readHref(itemOfPick(k))} className="m-btn m-btn-ghost m-btn-sm">عدّ</Link>
                   ) : (

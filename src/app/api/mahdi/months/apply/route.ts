@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { MAHDI_LIMITS, PROJECT_COLORS } from "@config/mahdi";
 import { maxDate, todayFor } from "@/lib/mahdi/engine";
-import { cleanPlan, habitsFor } from "@/lib/mahdi/months/plan";
-import { dateOfDay, seasonById } from "@/lib/mahdi/months/season";
+import { cleanPlan, habitsFor, specsFor, type HabitSpec } from "@/lib/mahdi/months/plan";
+import { cleanAdjust, dateOfDay, momentOf, seasonById } from "@/lib/mahdi/months/season";
 import { t } from "@/lib/mahdi/i18n";
 import { check, mahdiRoute, readJson, requireId, requireProfile, UserError } from "@/lib/mahdi/server/api";
 import { loadSnapshot } from "@/lib/mahdi/server/snapshot";
@@ -13,6 +13,10 @@ const PROJECT = { name: "شهر رجب", icon: "🌙", color: "lapis" } as const
  * «أدخلها في عاداتي»: makes the habits of the picked deeds (daily duas and dhikr, the Friday prayer…) in a new project
  * «شهر رجب» or one of the person's projects. The specs are rebuilt here from the ids (names, units, frequencies and the
  * allowed numbers only), never taken from the page. Deeds already linked to a habit that still exists are skipped.
+ *
+ * `keys` (the auto-add, right after a pick): only those keys — picked daily deeds, picked month counters (a count habit,
+ * its goal today's share) and «أعمال رجب الخاصة» — go in, into the plan's project «شهر رجب» (made when missing), and only
+ * while the season has not ended. `added` = the links made now.
  */
 export const POST = mahdiRoute(async (req: Request) => {
   const { supabase, user, profile } = await requireProfile(req);
@@ -33,10 +37,28 @@ export const POST = mahdiRoute(async (req: Request) => {
     }
     for (const [id, v] of last) if (v.state !== "archived") alive.add(id);
   }
-  const plan = cleanPlan({ season: season.id, picks: body.picks, targets: body.targets, links: Object.fromEntries(Object.entries(rawLinks).filter(([, v]) => alive.has(v as string))) });
+  const plan = cleanPlan({
+    season: season.id,
+    picks: body.picks,
+    targets: body.targets,
+    counters: body.counters,
+    done: body.done,
+    adjust: body.adjust,
+    links: Object.fromEntries(Object.entries(rawLinks).filter(([, v]) => alive.has(v as string))),
+  });
   if (!plan) throw new UserError(t.errors.invalid, 400);
-  const specs = habitsFor(plan);
-  if (!specs.length) throw new UserError("اختر عمل يومي واحد على الأقل يدخل في عاداتك.", 400);
+  const auto = Array.isArray(body.keys);
+  let specs: HabitSpec[];
+  if (auto) {
+    const moment = momentOf(season, profile, Date.now(), cleanAdjust(body.adjust));
+    if (moment.phase === "after") throw new UserError("رجب خلص.", 409);
+    const keys = (body.keys as unknown[]).filter((k): k is string => typeof k === "string").slice(0, 40);
+    specs = specsFor(plan, keys, moment.phase === "in" ? moment.daysLeft : season.length);
+    if (!specs.length) return NextResponse.json({ made: 0, added: {}, links: plan.links, projectId: plan.projectId, snapshot: null });
+  } else {
+    specs = habitsFor(plan);
+    if (!specs.length) throw new UserError("اختر عمل يومي واحد على الأقل يدخل في عاداتك.", 400);
+  }
 
   const [{ count: habits }, { count: projects }] = await Promise.all([
     supabase.from("mahdi_habits").select("id", { count: "exact", head: true }),
@@ -44,8 +66,16 @@ export const POST = mahdiRoute(async (req: Request) => {
   ]);
   if ((habits ?? 0) + specs.length > MAHDI_LIMITS.maxHabits) throw new UserError(t.errors.tooMany, 403);
 
-  let projectId: string;
-  if (body.where === "existing") {
+  let projectId: string | null = null;
+  if (auto) {
+    // the plan's project when it is still there, else a living «شهر رجب», else a new one
+    const known = typeof body.projectId === "string" && /^[0-9a-f-]{36}$/i.test(body.projectId) ? body.projectId : null;
+    if (known) projectId = (await supabase.from("mahdi_projects").select("id").eq("id", known).is("archived_at", null).maybeSingle()).data?.id ?? null;
+    if (!projectId) projectId = (await supabase.from("mahdi_projects").select("id").eq("name", PROJECT.name).is("archived_at", null).limit(1).maybeSingle()).data?.id ?? null;
+  }
+  if (projectId) {
+    /* found above */
+  } else if (body.where === "existing") {
     projectId = requireId(body.projectId);
     const p = (await supabase.from("mahdi_projects").select("id, archived_at").eq("id", projectId).maybeSingle()).data;
     if (!p) throw new UserError(t.errors.notFound, 404);
@@ -61,9 +91,10 @@ export const POST = mahdiRoute(async (req: Request) => {
   // the person's today, or the season's first day when it has not begun
   const start = maxDate(todayFor(profile), dateOfDay(season, 1));
   const links: Record<string, string> = { ...plan.links };
+  const added: Record<string, string> = {};
   let made = 0;
   for (const s of specs) {
-    links[s.key] = check(
+    links[s.key] = added[s.key] = check(
       await supabase.rpc("mahdi_create_habit", {
         p_project: projectId,
         p_name: s.name.slice(0, MAHDI_LIMITS.habitNameMax),
@@ -81,5 +112,5 @@ export const POST = mahdiRoute(async (req: Request) => {
     ) as string;
     made++;
   }
-  return NextResponse.json({ made, links, projectId, snapshot: await loadSnapshot(supabase, profile) });
+  return NextResponse.json({ made, added, links, projectId, snapshot: await loadSnapshot(supabase, profile) });
 });

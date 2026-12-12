@@ -16,12 +16,14 @@ import { useMonths } from "./MonthsProvider";
 const norm = (s: string) => s.replace(/[ً-ْٰـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
 
 export default function DeedsView({ index }: { index: IndexItem[] }) {
-  const { plan } = useMonths();
+  const { plan, habitOf } = useMonths();
   const view = useView();
   const raw = view.get("g");
   const g: Group | null = GROUPS.some((x) => x.id === raw) ? (raw as Group) : null;
   const q = view.get("q") ?? "";
   const inPlan = useMemo(() => new Set(plan.picks.map((p) => HABITS[p]?.itemId ?? p)), [plan.picks]);
+  // a picked deed with a habit in «عاداتي» says so
+  const inHabits = useMemo(() => new Set(plan.picks.filter((p) => habitOf(p)).map((p) => HABITS[p]?.itemId ?? p)), [plan.picks, habitOf]);
   const list = useMemo(() => {
     const nq = norm(q.trim());
     return index
@@ -77,7 +79,7 @@ export default function DeedsView({ index }: { index: IndexItem[] }) {
                   <span className="block font-semibold">{i.title}</span>
                   <span className="mo-row-sub">{[KIND_LABEL[i.kind], whenOf(i, arNum)].filter(Boolean).join(" · ")}</span>
                 </span>
-                {inPlan.has(i.id) && <span className="m-chip m-chip-success shrink-0 text-xs">في خطتك</span>}
+                {inPlan.has(i.id) && <span className="m-chip m-chip-success shrink-0 text-xs">{inHabits.has(i.id) ? "في عاداتك ✓" : "في خطتك"}</span>}
               </Link>
             ))}
           </div>

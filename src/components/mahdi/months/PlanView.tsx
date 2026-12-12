@@ -1,7 +1,8 @@
 "use client";
 
 // «خطتي»: ① a level by time, or «أختار بنفسي» ② the deeds with their numbers ③ «أدخلها في عاداتي». After that: the plan's
-// dashboard — each habit today and over the month, the counters, the once-in-the-month deeds, the fasting.
+// dashboard — each habit today and over the month, the counters, the once-in-the-month deeds, the fasting. A picked deed
+// goes into «عاداتي» by itself (MonthsProvider); ③ stays for whoever wants to choose the project.
 
 import Link from "next/link";
 import { useState } from "react";
@@ -11,11 +12,11 @@ import { addDays, isDueOn, minDate, maxDate, versionAt, type ISODate } from "@/l
 import { fmtNum } from "@/lib/mahdi/i18n";
 import { projectHref } from "@/lib/mahdi/client/derive";
 import type { IndexItem } from "@/lib/mahdi/months/catalog";
-import { applyLevel, COUNTERS, COUNTER_IDS, dailyShare, HABITS, HABIT_KEYS, habitsFor, itemOfPick, LEVELS, ONCE, ONCE_HINT, targetOf, type Level, liveLinks } from "@/lib/mahdi/months/plan";
+import { applyLevel, COUNTERS, COUNTER_IDS, dailyShare, HABITS, HABIT_KEYS, habitsFor, itemOfPick, LEVELS, ONCE, ONCE_HINT, SPECIAL, targetOf, type Level, liveLinks } from "@/lib/mahdi/months/plan";
 import { countHref, readHref } from "@/lib/mahdi/months/route";
 import { arNum, dateOfDay } from "@/lib/mahdi/months/season";
 import { useView } from "@/components/mahdi/health/useView";
-import { Tick } from "./bits";
+import { InHabits, Tick } from "./bits";
 import FinishCard from "./FinishCard";
 import { useDeeds } from "./useDeeds";
 
@@ -125,7 +126,10 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
           </div>
         </section>
         <section className="space-y-2">
-          <h2 className="mo-section-title">مرة في الشهر</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="mo-section-title">مرة في الشهر</h2>
+            <InHabits habitId={d.habitOf(SPECIAL)?.id} />
+          </div>
           <div className="mo-rows">
             {ONCE.map((k) => {
               const on = plan.picks.includes(k);
@@ -167,7 +171,7 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
           projectId: where === "existing" ? projectId : undefined,
         });
         setMade(specs.map((s) => s.name));
-        save((p) => ({ ...p, links: { ...liveLinks(p.links, state.snap.habits), ...r.links }, projectId: r.projectId }));
+        save((p) => ({ ...p, links: { ...p.links, ...r.links }, projectId: r.projectId }));
         view.set({ step: "done" });
       } catch (e) {
         toast((e as Error).message);
@@ -205,7 +209,7 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
                 </select>
               )}
             </div>
-            <p className="m-hint">العدّادات والأعمال اللي مرة بالشهر تبقى هنا في «شهر رجب»، ما تصير عادات.</p>
+            <p className="m-hint">عدّادات الشهر وأعمال الليالي والأيام واللي مرة بالشهر لها عاداتها في «شهر رجب»، تنضاف بنفسها.</p>
             <button type="button" className="m-btn m-btn-primary w-full" disabled={busy || (where === "existing" && !projectId)} onClick={run}>
               {busy ? "لحظة…" : `أدخل ${arNum(specs.length)} ${specs.length === 1 ? "عادة" : "عادات"}`}
             </button>
@@ -213,11 +217,11 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
         ) : (
           <div className="m-card space-y-2 p-4 text-sm">
             {dailyPicked ? (
-              <p>الأعمال اليومية اللي اخترتها موجودة في «عاداتي» من قبل. خطتك محفوظة هنا.</p>
+              <p>كل الأعمال اللي اخترتها صارت في «عاداتي». خطتك محفوظة هنا، واللي تخلّصه هنا ينحسب هناك.</p>
             ) : (
               <>
                 <p className="font-semibold">ما اخترت ولا عمل من «كل يوم».</p>
-                <p className="m-muted">عدّادات الشهر والأعمال اللي مرة بالشهر تبقى هنا في «خطتي» وما تصير عادات. إذا تبي عادات يومية ارجع واختر من «كل يوم».</p>
+                <p className="m-muted">عدّادات الشهر والأعمال اللي مرة بالشهر لها عاداتها في «شهر رجب» وتنضاف بنفسها. إذا تبي عادات يومية ارجع واختر من «كل يوم».</p>
               </>
             )}
           </div>
@@ -298,6 +302,7 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
                       {c ? ` · الشهر ${arNum(c.ok)} من ${arNum(c.due)}` : ""}
                     </span>
                   </Link>
+                  <InHabits habitId={s?.habit.id} />
                   <Tick on={d.pickDone(k)} label={h.name} onToggle={() => d.togglePick(k)} />
                 </div>
               );
@@ -320,14 +325,15 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
               const target = targetOf(plan, k);
               const share = dailyShare(total, target, daysLeft);
               return (
-                <Link key={k} href={countHref(k)} className="mo-row" data-done={total >= target ? 1 : 0}>
+                <div key={k} className="mo-row" data-done={total >= target ? 1 : 0}>
                   <span className="mo-row-ic" aria-hidden="true"><Icon name="beads" size={20} /></span>
-                  <span className="mo-row-main">
+                  <Link href={countHref(k)} className="mo-row-main">
                     <span className="block font-semibold">{COUNTERS[k].name}</span>
                     <span className="mo-row-sub">{fmtNum(total)} / {fmtNum(target)}{share ? ` · حصة اليوم ${fmtNum(share)}` : " · خلّصته"}</span>
                     <span className="m-bar mt-1 block"><span style={{ width: `${Math.min(100, (total / target) * 100)}%` }} /></span>
-                  </span>
-                </Link>
+                  </Link>
+                  <InHabits habitId={d.habitOf(k)?.id} />
+                </div>
               );
             })}
           </div>
@@ -336,7 +342,10 @@ export default function PlanView({ index }: { index: IndexItem[] }) {
 
       {once.length > 0 && (
         <section className="space-y-2">
-          <h2 className="mo-section-title">مرة في الشهر</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="mo-section-title">مرة في الشهر</h2>
+            <InHabits habitId={d.habitOf(SPECIAL)?.id} />
+          </div>
           <div className="mo-rows">
             {once.map((k) => {
               const on = d.isDone("once", k);

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { doneByEmergency, versionAt, type ISODate, type Instance } from "@/lib/mahdi/engine";
 import { fmtNum, t } from "@/lib/mahdi/i18n";
@@ -13,6 +14,7 @@ import ProgressRing from "./ProgressRing";
 import { useMahdi } from "./Provider";
 import { bySort } from "@/lib/mahdi/client/derive";
 import Tick, { shapeFor, useTickPref } from "./home/Tick";
+import { useMonthsLink } from "./months/useMonthsLink";
 
 /**
  * One habit on a day. The round button logs in one tap (done ↔ not done, or +1); amounts open a number pad.
@@ -24,6 +26,8 @@ export default function HabitRow({ habit, inst, date, project }: { habit: Habit;
   const shape = shapeFor(pref, habit.projectId, state.snap.projects.filter((p) => !p.archivedAt).sort(bySort));
   const [open, setOpen] = useState(false);
   const [bump, setBump] = useState(0);
+  // «الرابط»: a habit made from a deed of Rajab opens that deed
+  const months = useMonthsLink(habit.id);
   const v = versionAt({ ...habit, logs: {} }, date);
   const own = state.snap.habits.some((h) => h.id === habit.id);
   if (!v) return null;
@@ -118,6 +122,12 @@ export default function HabitRow({ habit, inst, date, project }: { habit: Habit;
             await store.mutate(`/api/mahdi/habits/${habit.id}`, "PATCH", { reminderTime: time });
           }}
         />
+      )}
+
+      {months && (
+        <Link href={months.href} className="m-icon-btn shrink-0" aria-label={`افتح في أعمال رجب: ${habit.name}`} title="افتح في أعمال رجب">
+          <Icon name="moon" size={18} />
+        </Link>
       )}
 
       <LogSheet open={open} onClose={() => setOpen(false)} habit={habit} version={v} inst={inst} date={date} commit={commit} dayValue={dayValue} />
