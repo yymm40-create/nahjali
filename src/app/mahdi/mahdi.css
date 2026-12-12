@@ -1849,3 +1849,5 @@ html:has(.mahdi-root[data-mazaa]:not(.m-sample)), html:has(.mahdi-root[data-maza
 .m-azaa-text { position: relative; z-index: 1; width: 100%; padding: 18px 16px 14px; text-align: center; }
 .m-azaa-line { margin: 0; color: #fff; font-weight: 800; font-size: 1.15rem; line-height: 1.6; text-shadow: 0 2px 12px rgba(0,0,0,.8); }
 .m-azaa-sub { margin: 2px 0 0; color: #cfcfcf; font-size: .92rem; }
+/* the floating «صار تطبيق على الأندرويد» notice covers the condolence line: hidden while the mourning days last */
+.mahdi-root[data-mazaa] section.fixed[aria-labelledby="android-news"] { display: none; }
