@@ -16,27 +16,46 @@ export interface BlockingMark {
   /** the character's sheet ID (CHR-01…) */
   id: string;
   name: string;
+  /** the shape's flat colour, so the letter, the shape and the legend can't be mixed up */
+  color?: string;
 }
 
-/** A letter for each character of the map, in the map's order. */
+/** One fixed colour per letter (named in words the picture model reads, never the same twice). */
+export const BLOCKING_COLORS = ["red", "blue", "yellow", "purple", "orange", "teal", "pink", "brown"] as const;
+
+/** A letter and a colour for each character of the map, in the map's order. */
 export const blockingLegend = (characters: { id: string; name: string }[]): BlockingMark[] =>
-  characters.slice(0, 26).map((c, i) => ({ mark: String.fromCharCode(65 + i), id: c.id, name: c.name }));
+  characters.slice(0, BLOCKING_COLORS.length).map((c, i) => ({ mark: String.fromCharCode(65 + i), id: c.id, name: c.name, color: BLOCKING_COLORS[i] }));
 
 /** The legend in words (what the director is told the letters mean). */
 export const legendLine = (legend: BlockingMark[]) => legend.map((l) => `${l.mark} = ${l.id} (${l.name})`).join(" · ");
 
 const SCREENPLAY_MAX = 7000;
 
-/** The picture's prompt: the place's sheet (the one attached image) simplified, the characters as shapes, the cameras. */
-export function blockingPrompt(place: { id: string; name: string }, legend: BlockingMark[], screenplay: string): string {
+/**
+ * The picture's prompt. Attached images, in order: the place's sheet first, then one sheet per character of the legend
+ * whose picture is attached (`withSheets`: the legend marks that have their sheet attached, in the legend's order) — so
+ * every letter is tied to the character it stands for by his own picture, not only by a name (the first board put A on
+ * the wrong man, 12 December 2026).
+ */
+export function blockingPrompt(place: { id: string; name: string }, legend: BlockingMark[], screenplay: string, withSheets: readonly string[] = []): string {
   const story = screenplay.trim().slice(0, SCREENPLAY_MAX);
+  const imageOf = (mark: string) => {
+    const i = withSheets.indexOf(mark);
+    return i < 0 ? null : i + 2;
+  };
+  const who = legend.map((l) => {
+    const img = imageOf(l.mark);
+    return `- ${l.mark}: a ${l.color ?? "coloured"} capsule = ${l.id} «${l.name}»${img ? ` — the character shown in attached image ${img}; find him in the screenplay by what he wears and does there, and put THIS letter only on HIM` : ""}.`;
+  });
   return [
     `BLOCKING BOARD (a staging and camera diagram for an animated film — NOT a scene illustration) for the place ${place.id} «${place.name}».`,
-    `The attached image is the approved sheet of this place: keep its layout, its main structures, paths and openings in the same positions, but redraw it as a clean three-quarter overhead view (about 60° from above) in plain light-grey and white untextured geometry, so the staging reads at a glance.`,
-    `Characters: draw every character who is in this place as a simple solid matte 3D shape — a capsule for a person, a larger rounded block for an animal or a carried object (a bier, a cart, a mount) — each in its own strong flat colour, standing exactly where the screenplay below puts them, with a short arrow on the ground showing which way they face or move. Write only its capital letter on top of each shape: ${legend.length ? legend.map((l) => `${l.mark} = ${l.id}`).join(", ") : "A, B, C…"}. A crowd is a cluster of small same-coloured capsules with one letter for the cluster.`,
+    `Attached image 1 is the approved sheet of this place: keep its layout, its main structures, paths and openings in the same positions, but redraw it as a clean three-quarter overhead view (about 60° from above) in plain light-grey and white untextured geometry, so the staging reads at a glance.`,
+    `THE CHARACTERS AND THEIR LETTERS (exact — check each one twice before drawing):\n${who.join("\n")}`,
+    `Every person is ONLY a plain smooth matte capsule (a pill shape) with no face, no limbs, no clothing and no hair — never a human figure or a mannequin. Each lettered character is one capsule in his own flat colour above, standing exactly where the screenplay puts him, with a short white arrow on the ground for where he faces or moves, and his capital letter in large black type on top of the capsule. Any other person (bearers, a crowd) is a small plain light-grey capsule with no letter, a crowd a cluster of them. A mount is a plain low rounded grey block under its rider's capsule; a carried object (a bier, a cart) a plain dark block. Nothing else.`,
     `Cameras: put a small dark camera icon at each main camera position the scene needs, with a translucent view cone showing its angle (wide or narrow lens), height and direction, labelled CAM 1, CAM 2…; a dashed line with an arrow where the camera moves. Use as few cameras as tell the scene well (one to three).`,
-    `In one corner, a small plain legend: each letter with its ID (${legend.map((l) => l.id).join(", ") || "the character IDs"}), and the cameras. Latin letters and IDs only: no other words, no Arabic, no title.`,
-    `No faces, no people, no costumes, no textures, no style rendering: only the simplified place, the coloured shapes, arrows and cameras, flat and clear like an architect's staging plan in 3D.`,
+    `In one corner, a small plain legend: for each letter a swatch in its exact capsule colour, the letter and its ID (${legend.map((l) => `${l.mark} ${l.color ?? ""} ${l.id}`.replace(/\s+/g, " ")).join(", ") || "the character IDs"}), and the cameras. Latin letters and IDs only: no other words, no Arabic, no title.`,
+    `No faces, no people drawn as people, no costumes, no textures, no style rendering: only the simplified place, the capsules and blocks, arrows and cameras, flat and clear like an architect's staging plan in 3D. The other attached images only say WHO each letter is — draw nothing of their look.`,
     ...(story ? [`SCREENPLAY (who stands where, who moves where, and how it should be seen):\n${story}`] : []),
   ].join("\n\n");
 }

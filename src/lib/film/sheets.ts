@@ -463,8 +463,12 @@ export async function sheetAction(project: FilmProject, user: { id: string; emai
       if (!place?.storage_path) throw new UserError("اعتمد صورة المكان أول؛ صورة التموضع تنبني عليها.", 409);
       if (assets.some((a) => a.ref_key === key && a.status === "generating")) throw new UserError("صورة التموضع تتولد الحين.", 409);
       const legend = blockingLegend(map.filter((m) => m.kind === "character"));
+      // each character's own approved picture goes along (after the place), so his letter lands on him and no one else
+      const approved = approvedImages(assets);
+      const sheets = legend.filter((l) => approved[l.id]?.storage_path).slice(0, 6);
       await startImage(project, user, {
-        sheetId: key, prompt: blockingPrompt(item, legend, await approvedScreenplay(project.id)), refs: [place], kind: "sheet", versionId: null,
+        sheetId: key, prompt: blockingPrompt(item, legend, await approvedScreenplay(project.id), sheets.map((l) => l.mark)),
+        refs: [place, ...sheets.map((l) => approved[l.id])], kind: "sheet", versionId: null,
         meta: { blocking_for: item.id, legend, at_name: atName(`${item.name} تموضع`) },
       });
       return { jobId: null, images: 1 };

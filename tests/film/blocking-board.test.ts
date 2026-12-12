@@ -11,12 +11,22 @@ describe("«📐 صورة التموضع» beside a place's sheet", () => {
     expect(blockingPlace("ENV-02:B")).toBe("ENV-02");
     const legend = blockingLegend([{ id: "CHR-01", name: "الإمام" }, { id: "CHR-02", name: "جعفر" }]);
     expect(legend.map((l) => l.mark)).toEqual(["A", "B"]);
+    expect(legend.map((l) => l.color)).toEqual(["red", "blue"]);
     expect(legendLine(legend)).toBe("A = CHR-01 (الإمام) · B = CHR-02 (جعفر)");
+  });
+  it("ties every letter to its character's own attached sheet and colour, and draws only capsules", () => {
+    const legend = blockingLegend([{ id: "CHR-01", name: "الإمام" }, { id: "CHR-02", name: "جعفر" }]);
+    const p = blockingPrompt({ id: "ENV-01", name: "x" }, legend, "story", ["A", "B"]);
+    expect(p).toContain("- A: a red capsule = CHR-01 «الإمام» — the character shown in attached image 2");
+    expect(p).toContain("- B: a blue capsule = CHR-02 «جعفر» — the character shown in attached image 3");
+    expect(p).toContain("never a human figure or a mannequin");
+    // a character with no sheet attached is still lettered, without a picture to point at
+    expect(blockingPrompt({ id: "ENV-01", name: "x" }, legend, "", ["B"])).toContain("- A: a red capsule = CHR-01 «الإمام».");
   });
   it("draws the place simplified with shapes, arrows and cameras — no faces, no Arabic in the picture", () => {
     const p = blockingPrompt({ id: "ENV-01", name: "شوارع سامراء" }, blockingLegend([{ id: "CHR-01", name: "x" }]), "INT. STREET — the bier moves north.");
     expect(p).toContain("BLOCKING BOARD");
-    expect(p).toContain("A = CHR-01");
+    expect(p).toContain("= CHR-01");
     expect(p).toContain("CAM 1");
     expect(p).toContain("No faces");
     expect(p).toContain("no Arabic");
@@ -28,7 +38,7 @@ describe("«📐 صورة التموضع» beside a place's sheet", () => {
     const action = sheets.slice(sheets.indexOf('case "blocking"'), sheets.indexOf('case "set_test_ref"'));
     expect(action).toContain('m.kind === "environment"');
     expect(action).toContain('update({ status: "rejected" })');
-    expect(action).toContain("refs: [place]");
+    expect(action).toContain("refs: [place, ...sheets.map((l) => approved[l.id])]");
     expect(sheets).toContain('status: blocking ? "approved" : "generated"');
     expect(sheets).toContain("...blockingRegister(images)");
     expect(read("src/lib/film/director.ts")).toContain("blockingRefNote(");
