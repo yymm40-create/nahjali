@@ -993,6 +993,13 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
   const box = useRef<HTMLTextAreaElement>(null);
   /** the conversation of the last visit has been reopened (until then nothing is written over it) */
   const restored = useRef(false);
+  // the project on screen, kept in step at once (not after a render): a drawing, a picture or a reply of ANOTHER project
+  // that finishes in the background never writes into this one nor opens its own project again on top of it — the
+  // person who pressed «مشروع جديد» stays there (إيمان، ٧ ديسمبر ٢٠٢٦: «كل ما نبغي نفتح مشروع جديد… يرجعنا على الصفحة القديمة»)
+  const onScreen = useRef<string | null>(null);
+  /** bumped each time the person moves (a new project, home, another project): a slower answer to an older move is dropped */
+  const moves = useRef(0);
+  const here = (id: string | null) => onScreen.current === id;
 
   const refresh = useCallback(async () => {
     if (loginHref) return;
@@ -1074,7 +1081,7 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
     };
     const busyNs = new Set<number>();
     const steps = new Map<number, string>();
-    const showSteps = () => setCodeStep(steps.size ? [...steps.entries()].sort((a, b) => a[0] - b[0]).map(([k, t]) => `الشريحة ${k}: ${t}`).join(" · ") : null);
+    const showSteps = () => here(id) && setCodeStep(steps.size ? [...steps.entries()].sort((a, b) => a[0] - b[0]).map(([k, t]) => `الشريحة ${k}: ${t}`).join(" · ") : null);
     const stepOf = (n: number, t: string | null) => {
       if (t) steps.set(n, t);
       else steps.delete(n);
@@ -1085,6 +1092,7 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
     let firstDone: () => void = () => undefined;
     const slideOneDone = new Promise<void>((res) => (firstDone = res));
     const take = (r: Step) => {
+      if (!here(id)) return;
       show(r);
       if (typeof r.spent === "number") setSpent(r.spent);
     };
@@ -1176,9 +1184,10 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
       const helpers = slideOneDone.then(() => (stop ? [] : Promise.all(Array.from({ length: PARALLEL - 1 }, () => worker()))));
       await Promise.all([one, helpers]);
       if (fatal) throw fatal;
-      setCodeStep(null);
+      if (here(id)) setCodeStep(null);
       autoTries.current.delete(id);
     } catch (e) {
+      if (!here(id)) return;
       setCodeStep(null);
       putSlides((old) => ({ ...(old ?? { aspect: "", items: [], failed: [], total: 0 }), todo: old?.todo ?? [], running: false } as SlidesView));
       // the network cut it (not the person, not a wallet): it is taken up again by itself, see the effect below
@@ -1192,8 +1201,10 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
       setMsgs((m) => [...m, { role: "assistant", text: dropped ? "انقطع الاتصال (غالبًا طلعت من الصفحة أو الشبكة ضعفت). اللي انرسم محفوظ، ونكمّل الرسم تلقائيًا أول ما ترجع للصفحة والنت شغّال." : `${e instanceof Error ? e.message : "تعذّر إنتاج الشرائح."}${STOPPED}`, error: true }]);
     } finally {
       looping.current.delete(`p:${id}`);
-      setBusy("");
-      if (reopen) void reopenRef.current(id);
+      if (here(id)) {
+        setBusy("");
+        if (reopen) void reopenRef.current(id);
+      }
     }
   }, []);
 
@@ -1249,16 +1260,18 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
       for (let guard = 0; guard < 120; guard++) {
         const r = await postJson<{ items: MediaView[]; running: boolean; spent?: number }>("/api/content/generate", { chatId: id, ...(first && retry ? { retry } : {}) });
         first = false;
-        put(r.items);
-        if (typeof r.spent === "number") setSpent(r.spent);
+        if (here(id)) {
+          put(r.items);
+          if (typeof r.spent === "number") setSpent(r.spent);
+        }
         if (!r.running) break;
         await new Promise((res) => setTimeout(res, r.items.some((x) => x.kind === "video" && x.state === "running") ? 8000 : 1500));
       }
     } catch (e) {
-      setMsgs((m) => [...m, { role: "assistant", text: `${e instanceof Error ? e.message : "تعذّر التوليد."}${STOPPED}`, error: true }]);
+      if (here(id)) setMsgs((m) => [...m, { role: "assistant", text: `${e instanceof Error ? e.message : "تعذّر التوليد."}${STOPPED}`, error: true }]);
     } finally {
       looping.current.delete(`m:${id}`);
-      setBusy("");
+      if (here(id)) setBusy("");
     }
   }, []);
 
@@ -1268,8 +1281,12 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
     setOpening(id);
     setPathMenu(false);
     setEditFrom(null);
+    const move = ++moves.current;
     try {
       const r = await api<{ chat: { id: string; messages: Msg[]; pending: Pending | null; spent?: number } }>(`/api/content/chats?id=${id}`);
+      // the person moved on while it loaded (a new project, another one): this answer is late, it opens nothing
+      if (move !== moves.current) return;
+      onScreen.current = r.chat.id;
       setChatId(r.chat.id);
       setMsgs(r.chat.messages);
       // the chat asked for (after a handoff), else the one the project's last message is in
@@ -1283,6 +1300,7 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
       // pictures or videos still with جواد: followed on from where they stand
       else if (r.chat.messages.some((m) => m.media?.items.some((x) => x.state === "todo" || x.state === "running"))) void runMedia(r.chat.id);
     } catch (e) {
+      if (move !== moves.current) return;
       // the conversation kept from the last visit is gone (deleted): start clean, without an error
       if (quiet) {
         store.set(OPEN_KEY, null);
@@ -1294,7 +1312,7 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
     }
   }
   reopenRef.current = (id: string) => open(id, true);
-  const fresh = () => { setThread("pictures"); setStoreOpen(false); setLibOpen(false); setPicked(null); setNewOpen(false); setPathId(null); setPathMenu(false); setEditFrom(null); setChatId(null); setMsgs([]); setQ(store.get(draftKey(null)) ?? ""); setPending([]); setSpent(0); };
+  const fresh = () => { moves.current++; onScreen.current = null; setBusy(""); setCodeStep(null); setThread("pictures"); setStoreOpen(false); setLibOpen(false); setPicked(null); setNewOpen(false); setPathId(null); setPathMenu(false); setEditFrom(null); setChatId(null); setMsgs([]); setQ(store.get(draftKey(null)) ?? ""); setPending([]); setSpent(0); };
   /** «＋ مشروع جديد»: an empty project (the four paths, or write to him straight away) */
   const newProject = () => { fresh(); setNewOpen(true); window.scrollTo({ top: 0 }); };
   /** «← مشاريعي»: back to the projects home */
@@ -1419,6 +1437,9 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
     let produceId: string | null = null;
     let reopenId: string | null = null;
     let mediaId: string | null = null;
+    // the project this message belongs to: if the person moves on before the answer comes, it is kept on the server
+    // (their project shows it when opened) and nothing here jumps back to it
+    const move = moves.current;
     let dlNote = "";
     try {
       // a YouTube link: downloaded first (the video, its sound and its frames), like Claude does it, and attached
@@ -1437,6 +1458,11 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
         }
       }
       const r = await postJson<{ chatId: string; text: string; questions: Question[] | null; pending: Pending | null; editor: { id: string; title: string; lab?: string } | null; media: MediaView[] | null; spent?: number; reopen?: boolean }>("/api/content/chat", { chatId, message, ...(inDesign ? { thread: "design" } : {}), attachments: files.map((f) => f.id), model: claude.id, verbose, ...(from !== undefined ? { from } : {}) });
+      if (move !== moves.current) {
+        void refresh();
+        return;
+      }
+      onScreen.current = r.chatId;
       setChatId(r.chatId);
       setSpent(Math.max(0, Number(r.spent) || 0));
       setMsgs((m) => {
@@ -1458,6 +1484,7 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
       } else if (r.pending) produceId = r.chatId;
       else if (r.media) mediaId = r.chatId;
     } catch (e) {
+      if (move !== moves.current) return;
       // not answered (the wallet ran out, the network…): the message goes back into the box with its files, ready to
       // send again — the conversation itself stays as it was on the server
       setQ((now) => now || typed);
@@ -1468,8 +1495,9 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
         { role: "assistant", text: `${e instanceof Error ? e.message : "تعذّر الرد."}\n\nرسالتك رجعت في الخانة تحت، والمحادثة محفوظة كما هي: ${e instanceof Error && /رصيد/.test(e.message) ? "اشحن وارجع لهنا، وأرسلها" : "أرسلها مرة ثانية"} ويكمل محمد باقر من نفس المكان.`, error: true },
       ]);
     } finally {
-      setBusy("");
+      if (move === moves.current) setBusy("");
     }
+    if (move !== moves.current) return;
     if (reopenId) await open(reopenId, true);
     else if (produceId) await runProduce(produceId);
     else if (mediaId) await runMedia(mediaId);
