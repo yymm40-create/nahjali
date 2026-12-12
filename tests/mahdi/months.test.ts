@@ -236,3 +236,67 @@ describe("stale habit links (a habit removed from «عاداتي»)", () => {
     expect(keys).toEqual(expect.arrayContaining(["intro-istighfar-asaluhu-tawba", "dua-khaba-alwafidun"]));
   });
 });
+
+describe("the deeds tied to «عاداتي»", () => {
+  const U = (n: number) => `0f8e7d6c-5b4a-4321-9abc-def01234567${n}`;
+  it("which keys need a habit: picked daily deeds and counters, and the special one once a dated/once deed is in play", async () => {
+    const { habitKeysOf, missingHabitKeys, needsSpecial, SPECIAL } = await import("@/lib/mahdi/months/plan");
+    const base = { ...emptyPlan("rajab-1448"), picks: ["dua-ya-man-arjuhu", "tahlil-1000"] };
+    expect(habitKeysOf(base)).toEqual(["dua-ya-man-arjuhu", "tahlil-1000"]);
+    expect(needsSpecial(base)).toBe(false);
+    expect(habitKeysOf({ ...base, picks: [...base.picks, "ziyara-rajabiyya"] })).toContain(SPECIAL);
+    expect(needsSpecial({ ...base, done: { n13: ["x"] } })).toBe(true);
+    expect(needsSpecial({ ...base, done: { "g:2026-12-12": ["x"] } })).toBe(false);
+    // a link (even to a removed habit) is never re-added by itself
+    expect(missingHabitKeys({ ...base, links: { "dua-ya-man-arjuhu": U(1) } })).toEqual(["tahlil-1000"]);
+  });
+  it("cleanPlan keeps counter and special links", async () => {
+    const { SPECIAL } = await import("@/lib/mahdi/months/plan");
+    const p = cleanPlan({ season: "rajab-1448", links: { "tahlil-1000": U(1), [SPECIAL]: U(2), "nope-x": U(3) } })!;
+    expect(p.links).toEqual({ "tahlil-1000": U(1), [SPECIAL]: U(2) });
+  });
+  it("a counter's habit: count, unit «مرة», daily, its goal today's share (1..1000)", async () => {
+    const { counterSpec, specsFor, SPECIAL } = await import("@/lib/mahdi/months/plan");
+    const s = counterSpec("tahlil-1000", 100, 1000, 30)!;
+    expect(s).toMatchObject({ name: "لا إله إلا الله · عدّاد رجب", measure: "count", unit: "مرة", freq: "daily", target: 30 });
+    expect(counterSpec("qiraat-altawhid", 0, 10000, 2)!.target).toBe(1000);
+    expect(counterSpec("tahlil-1000", 1000, 1000, 5)!.target).toBe(1);
+    expect(counterSpec("dua-ya-man-arjuhu", 0, 1, 1)).toBeNull();
+    for (const k of Object.keys(COUNTERS)) expect(counterSpec(k, 0, 10000, 30)!.name.length).toBeLessThanOrEqual(60);
+    const plan = { ...emptyPlan("rajab-1448"), picks: ["dua-ya-man-arjuhu", "tahlil-1000", "ziyara-rajabiyya"] };
+    const specs = specsFor(plan, ["dua-ya-man-arjuhu", "tahlil-1000", SPECIAL, "istighfar-1000-dhaljalal"], 30);
+    expect(specs.map((x) => x.key)).toEqual(["dua-ya-man-arjuhu", "tahlil-1000", SPECIAL]);
+    expect(specs[2]).toMatchObject({ name: "أعمال رجب الخاصة", icon: "🌙", measure: "count", target: 1, unit: "عمل", freq: "daily" });
+    // a linked key is never made twice
+    expect(specsFor({ ...plan, links: { "tahlil-1000": U(1) } }, ["tahlil-1000"], 30)).toEqual([]);
+  });
+  it("the special deeds' delta", async () => {
+    const { specialDelta, isSpecialDoneKey } = await import("@/lib/mahdi/months/plan");
+    expect([specialDelta(false, true), specialDelta(true, false), specialDelta(true, true)]).toEqual([1, -1, 0]);
+    expect(["n13", "d27", "once", "g:2026-12-12"].map(isSpecialDoneKey)).toEqual([true, true, true, false]);
+  });
+  it("unpicking drops the link and archives the habit (the special one stays)", async () => {
+    const { droppedLinks, SPECIAL } = await import("@/lib/mahdi/months/plan");
+    const links = { "dua-ya-man-arjuhu": U(1), "tahlil-1000": U(2), [SPECIAL]: U(3), "dua-khaba-alwafidun": U(4) };
+    expect(droppedLinks({ picks: ["dua-khaba-alwafidun"], links })).toEqual([["dua-ya-man-arjuhu", U(1)], ["tahlil-1000", U(2)]]);
+  });
+  it("«انتهى رجب» archives the daily, counter and special habits, not the one that continues", async () => {
+    const { finishIds, CONTINUES, SPECIAL } = await import("@/lib/mahdi/months/plan");
+    expect(finishIds({ "dua-ya-man-arjuhu": "a", "tahlil-1000": "b", [SPECIAL]: "c", [CONTINUES]: "d", junk: "e" })).toEqual(["a", "b", "c"]);
+  });
+  it("monthsLinkOf: a habit opens its deed, its counter, or «الآن»", async () => {
+    const { monthsLinkOf, SPECIAL } = await import("@/lib/mahdi/months/plan");
+    const plan = { links: { "qiraat-altawhid:friday": "a", "tahlil-1000": "b", [SPECIAL]: "c" } };
+    expect(monthsLinkOf("a", plan)?.href).toBe(readHref("qiraat-altawhid"));
+    expect(monthsLinkOf("b", plan)?.href).toBe("/mahdi/months/rajab/count/tahlil-1000");
+    expect(monthsLinkOf("c", plan)?.href).toBe("/mahdi/months/rajab");
+    expect(monthsLinkOf("z", plan)).toBeNull();
+    expect(monthsLinkOf("a", null)).toBeNull();
+  });
+  it("the finish route and the habit screens use them", () => {
+    expect(readFileSync(new URL("../../src/app/api/mahdi/months/finish/route.ts", import.meta.url), "utf8")).toContain("finishIds(");
+    expect(readFileSync(new URL("../../src/components/mahdi/HabitRow.tsx", import.meta.url), "utf8")).toContain("useMonthsLink(");
+    const deeds = readFileSync(new URL("../../src/components/mahdi/months/useDeeds.ts", import.meta.url), "utf8");
+    expect(deeds).toContain("addTo(SPECIAL");
+  });
+});

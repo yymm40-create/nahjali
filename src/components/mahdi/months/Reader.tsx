@@ -13,11 +13,11 @@ import { useReaderPrefs, useReadingMode } from "@/components/mahdi/khatma/useRea
 import { fmtNum } from "@/lib/mahdi/i18n";
 import { QURAN_SIZE, stepSize, type ReadSurface } from "@/lib/mahdi/khatma/reader";
 import { KIND_LABEL, type Item } from "@/lib/mahdi/months/catalog";
-import { COUNTERS, doneKey, generalKey, HABIT_KEYS, HABITS } from "@/lib/mahdi/months/plan";
+import { COUNTERS, doneKey, generalKey, HABIT_KEYS, HABITS, SPECIAL } from "@/lib/mahdi/months/plan";
 import { countHref, guideHref, parseDay, readHref } from "@/lib/mahdi/months/route";
 import { arNum, type DayTime } from "@/lib/mahdi/months/season";
 import { useMahdi } from "@/components/mahdi/Provider";
-import { vibrate } from "./bits";
+import { InHabits, vibrate } from "./bits";
 import { useDeeds } from "./useDeeds";
 
 interface Link_ {
@@ -126,6 +126,7 @@ export default function Reader({ item, refs, prev, next, group, hasGuide, days }
       <header className="space-y-1">
         <h1 className="m-display text-2xl">{item.title}</h1>
         {line && <p className="text-sm m-muted">{line}</p>}
+        <InHabits habitId={hs?.habit.id ?? (COUNTERS[item.id] ? d.habitOf(item.id)?.id : dated || isOnce ? d.habitOf(SPECIAL)?.id : null)} />
       </header>
 
       <p className="mo-instruction">{item.instruction}</p>

@@ -1,7 +1,8 @@
 "use client";
 
 // A month counter: the total so far against the number chosen, «حصة اليوم», a big tap button (and a long press to add a
-// number done away from the phone), and «تراجع».
+// number done away from the phone), and «تراجع». Every count also goes to the counter's habit in «عاداتي» (today's value
+// = what was counted today).
 
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -11,11 +12,11 @@ import { fmtNum } from "@/lib/mahdi/i18n";
 import { COUNTERS, dailyShare, targetOf } from "@/lib/mahdi/months/plan";
 import { readHref } from "@/lib/mahdi/months/route";
 import { arNum } from "@/lib/mahdi/months/season";
-import { vibrate } from "./bits";
+import { InHabits, vibrate } from "./bits";
 import { useMonths } from "./MonthsProvider";
 
 export default function CounterView({ id, title, text }: { id: string; title: string; text: string | null }) {
-  const { plan, save, moment, season } = useMonths();
+  const { plan, save, moment, season, addTo, habitOf } = useMonths();
   const c = COUNTERS[id];
   const total = plan.counters[id] ?? 0;
   const target = targetOf(plan, id);
@@ -30,6 +31,7 @@ export default function CounterView({ id, title, text }: { id: string; title: st
   const add = (n: number) => {
     if (!n) return;
     save((p) => ({ ...p, picks: p.picks.includes(id) ? p.picks : [...p.picks, id], counters: { ...p.counters, [id]: Math.max(0, Math.min(100_000, (p.counters[id] ?? 0) + n)) } }));
+    addTo(id, n);
     setLast((l) => [...l.slice(-19), n]);
     vibrate(total + n >= target && total < target ? 80 : 12);
   };
@@ -37,6 +39,7 @@ export default function CounterView({ id, title, text }: { id: string; title: st
     const n = last[last.length - 1];
     if (!n) return;
     setLast((l) => l.slice(0, -1));
+    addTo(id, -n);
     save((p) => ({ ...p, counters: { ...p.counters, [id]: Math.max(0, (p.counters[id] ?? 0) - n) } }));
   };
 
@@ -46,6 +49,7 @@ export default function CounterView({ id, title, text }: { id: string; title: st
         <p className="m-eyebrow">عدّاد الشهر</p>
         <h1 className="m-display text-2xl">{c.name}</h1>
         <p className="text-sm m-muted">{title}</p>
+        <InHabits habitId={habitOf(id)?.id} />
       </header>
       {c.targets.length > 1 && (
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="عددك في الشهر">

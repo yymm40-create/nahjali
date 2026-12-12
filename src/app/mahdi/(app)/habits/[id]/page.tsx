@@ -13,6 +13,7 @@ import Icon from "@/components/mahdi/Icon";
 import LogSheet from "@/components/mahdi/LogSheet";
 import { useMahdi } from "@/components/mahdi/Provider";
 import Sheet from "@/components/mahdi/Sheet";
+import { useMonthsLink } from "@/components/mahdi/months/useMonthsLink";
 
 /**
  * One habit («تفاصيل» of the redesign): a clear header with ONE action, «سجّل اليوم»; the numbers; a quiet calendar of the last 30
@@ -32,6 +33,8 @@ export default function HabitPage() {
   const [busy, setBusy] = useState(false);
   const habit = snap.habits.find((h) => h.id === id);
   const item = items.find((i) => i.id === id);
+  // «الرابط»: a habit made from a deed of Rajab opens that deed
+  const months = useMonthsLink(id);
 
   if (!habit || !item) {
     return (
@@ -103,6 +106,11 @@ export default function HabitPage() {
           {status === "archived" && <span className="m-chip"><Icon name="archive" size={14} /> {t.habit.archived}</span>}
           {status === "future" && <span className="m-chip">{t.habit.startsOn(fmtDate(habit.versions[0].effectiveFrom))}</span>}
           {habit.category && <span className="m-chip">{habit.category}</span>}
+          {months && (
+            <Link href={months.href} className="m-chip m-chip-gold">
+              <Icon name="moon" size={14} /> افتح في أعمال رجب
+            </Link>
+          )}
           {habit.emergencyTarget && v.measure !== "check" && (
             <span className="m-emergency-chip">
               <Icon name="shield" size={13} /> الطوارئ: {fmtNum(habit.emergencyTarget)} {v.measure === "amount" ? v.unit : "مرة"}

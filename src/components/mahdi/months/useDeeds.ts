@@ -1,20 +1,21 @@
 "use client";
 
 // Ticking a deed of «الأشهر الثلاثة» the one right way: a linked habit through store.setLog (with «تراجع»), a dated item
-// in its night/day, a once-in-the-month item once, any other general item as «read today».
+// in its night/day and a once-in-the-month item once — each of those also ±1 in today's «أعمال رجب الخاصة» — any other
+// general item as «read today» (a picked daily deed with no habit yet: its habit is being made and takes the tick).
 
 import { useCallback } from "react";
 import { useMahdi } from "@/components/mahdi/Provider";
 import { t } from "@/lib/mahdi/i18n";
 import { versionAt } from "@/lib/mahdi/engine";
-import { doneKey, generalKey, HABITS, ONCE, toggleDone } from "@/lib/mahdi/months/plan";
+import { doneKey, generalKey, HABITS, isSpecialDoneKey, ONCE, SPECIAL, specialDelta, toggleDone } from "@/lib/mahdi/months/plan";
 import type { DayTime } from "@/lib/mahdi/months/season";
 import { useMonths } from "./MonthsProvider";
 
 export function useDeeds() {
   const { store, state, toast } = useMahdi();
   const m = useMonths();
-  const { plan, save, today, habitOf } = m;
+  const { plan, save, today, habitOf, addTo } = m;
 
   /** the linked habit's target and today's value (null when the key has no live habit) */
   const habitState = useCallback(
@@ -41,7 +42,14 @@ export function useDeeds() {
   );
 
   const isDone = useCallback((dk: string, id: string) => (plan.done[dk] ?? []).includes(id), [plan.done]);
-  const toggle = useCallback((dk: string, id: string, on?: boolean) => save((p) => toggleDone(p, dk, id, on)), [save]);
+  const toggle = useCallback(
+    (dk: string, id: string, on?: boolean) => {
+      const was = (plan.done[dk] ?? []).includes(id);
+      save((p) => toggleDone(p, dk, id, on));
+      if (isSpecialDoneKey(dk)) addTo(SPECIAL, specialDelta(was, on ?? !was));
+    },
+    [save, plan.done, addTo],
+  );
 
   /** a picked habit key: done today? (linked habit, else «read today») */
   const pickDone = useCallback(

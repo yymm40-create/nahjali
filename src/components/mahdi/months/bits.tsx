@@ -2,6 +2,7 @@
 
 // Small shared pieces of «الأشهر الثلاثة».
 
+import Link from "next/link";
 import Icon, { type IconName } from "@/components/mahdi/Icon";
 import type { ItemKind } from "@/lib/mahdi/months/catalog";
 
@@ -41,3 +42,13 @@ export const vibrate = (ms = 12) => {
     /* not supported */
   }
 };
+
+/** «في عاداتك ✓»: the deed has a habit in «عاداتي» — opens it. */
+export function InHabits({ habitId }: { habitId: string | null | undefined }) {
+  if (!habitId) return null;
+  return (
+    <Link href={`/mahdi/habits/${habitId}`} className="m-chip m-chip-success shrink-0 text-xs">
+      في عاداتك ✓
+    </Link>
+  );
+}
