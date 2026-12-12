@@ -14,6 +14,7 @@ import Coined from "@/components/Coined";
 import type { MapChoice, SheetVersion } from "@/lib/film/sheets";
 import { drawnWithTest } from "@/lib/film/style-test-ref";
 import { putSigned } from "@/lib/r2-relay";
+import { blockingKey } from "@/lib/film/blocking";
 
 export interface CardAsset {
   id: string;
@@ -38,14 +39,14 @@ export default function SheetCards({ projectId, items, versions, assets, busy, s
       <p className="text-sm font-bold text-muted">اسحب يمين ويسار بين الشخصيات والأماكن 👈👉 · عجبتك؟ اعتمدها. ما عجبتك؟ «ما عجبني» واكتب وش تبي.</p>
       <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3" style={{ scrollbarWidth: "thin" }}>
         {items.map((it) => (
-          <SheetCard key={it.id} projectId={projectId} id={it.id} title={it.title} prompts={versions.filter((v) => v.kind === "sheet_prompt" && v.ref_key === it.id)} images={assets.filter((a) => a.kind === "image" && a.ref_key === it.id)} own={assets.filter((a) => a.kind === "upload" && a.ref_key === it.id && a.status !== "rejected" && a.url)} choice={choices[it.id]} ownable={ownable && it.id !== "STY-00"} busy={busy} send={send} onEdit={onEdit} selected={selected} onSelect={onSelect} test={test} testOn={testOn} />
+          <SheetCard key={it.id} projectId={projectId} id={it.id} title={it.title} prompts={versions.filter((v) => v.kind === "sheet_prompt" && v.ref_key === it.id)} images={assets.filter((a) => a.kind === "image" && a.ref_key === it.id)} own={assets.filter((a) => a.kind === "upload" && a.ref_key === it.id && a.status !== "rejected" && a.url)} blocking={it.id.startsWith("ENV-") ? assets.filter((a) => a.kind === "image" && a.ref_key === blockingKey(it.id) && a.status !== "rejected") : null} choice={choices[it.id]} ownable={ownable && it.id !== "STY-00"} busy={busy} send={send} onEdit={onEdit} selected={selected} onSelect={onSelect} test={test} testOn={testOn} />
         ))}
       </div>
     </section>
   );
 }
 
-function SheetCard({ projectId, id, title, prompts, images, own = [], choice, ownable = false, busy, send, onEdit, selected = [], onSelect, test, testOn }: { own?: CardAsset[]; choice?: MapChoice; ownable?: boolean; projectId: string; id: string; title: string; prompts: SheetVersion[]; images: CardAsset[]; busy: boolean; send: Send; onEdit: (sheetId: string) => void; selected?: string[]; onSelect?: (assetId: string) => void; test: { id: string; url: string } | null; testOn: boolean }) {
+function SheetCard({ projectId, id, title, prompts, images, own = [], blocking = null, choice, ownable = false, busy, send, onEdit, selected = [], onSelect, test, testOn }: { /** a place's «📐 صورة التموضع» pictures (null: not a place) */ blocking?: CardAsset[] | null; own?: CardAsset[]; choice?: MapChoice; ownable?: boolean; projectId: string; id: string; title: string; prompts: SheetVersion[]; images: CardAsset[]; busy: boolean; send: Send; onEdit: (sheetId: string) => void; selected?: string[]; onSelect?: (assetId: string) => void; test: { id: string; url: string } | null; testOn: boolean }) {
   const latest = prompts.at(-1);
   const [count, setCount] = useState(1);
   // «📎 أرفق صورة الاختبار»: this card's own choice for its next drawing (starts as the film's setting); a real person's
@@ -170,6 +171,7 @@ function SheetCard({ projectId, id, title, prompts, images, own = [], choice, ow
       {!busy && approved && (
         <button className="btn btn-ghost min-h-9 w-full text-xs" onClick={() => window.confirm("تتراجع عن اعتماد هذي الصورة؟ تقدر بعدها تولّد غيرها أو تعدّل.") && send({ action: "unapprove_image", assetId: approved.id })}>↩️ تراجع عن الاعتماد</button>
       )}
+      {approved && blocking && <BlockingBoard id={id} boards={blocking} busy={busy} send={send} />}
 
       {!approved && (ready || writing) && canTest && test && (
         <label className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2 ${useTest ? "border-teal bg-teal/10" : "border-line"}`}>
@@ -302,5 +304,41 @@ export function OwnUpload({ projectId, sheetId, busy, send, label }: { projectId
       <button className="btn btn-ghost min-h-9 flex-1 px-2 text-xs" disabled={busy || up} onClick={() => input.current?.click()}>{up ? "نرفع…" : label}</button>
       {err && <p className="error-box w-full text-xs">{err}</p>}
     </>
+  );
+}
+
+/**
+ * «📐 صورة التموضع» (optional, under a place's approved sheet): the same place simplified, every character a coloured shape
+ * where the screenplay puts him, and the camera positions with their view cones — it goes with the place to the director as
+ * a layout and camera reference only. Ticked: drawn (and redrawn on demand); unticked: it stops going with the place.
+ */
+function BlockingBoard({ id, boards, busy, send }: { id: string; boards: CardAsset[]; busy: boolean; send: Send }) {
+  const generating = boards.some((b) => b.status === "generating");
+  const shown = [...boards].reverse().find((b) => b.status === "approved") ?? [...boards].reverse().find((b) => b.status === "failed");
+  const on = generating || boards.some((b) => b.status === "approved");
+  return (
+    <div className={`space-y-2 rounded-xl border p-2 ${on ? "border-[var(--film-blue)] bg-[var(--film-blue)]/5" : "border-line"}`}>
+      <label className="flex cursor-pointer items-start gap-2">
+        <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[var(--film-blue)]" checked={on} disabled={busy || generating} onChange={(e) => send({ action: "blocking", sheetId: id, on: e.target.checked })} />
+        <span className="text-xs font-extrabold leading-5">
+          📐 صورة التموضع (اختيارية)
+          <span className="block font-bold text-muted">أشكال بسيطة تبيّن وين تقف كل شخصية ووين تتحرك، وزاوية الكاميرا أو زواياها — تنضاف مع هذا المكان للمخرج، للتموضع والكاميرا بس.</span>
+        </span>
+      </label>
+      {generating ? (
+        <div className="grid aspect-video place-items-center gap-1 rounded-lg bg-surface-2 text-xs font-bold"><Spinner /> نرسم صورة التموضع… (دقيقة إلى دقيقتين)</div>
+      ) : shown?.status === "failed" ? (
+        <p className="error-box">فشل رسمها: {shown.error}. ما انحسبت تكلفة.</p>
+      ) : shown ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL */}
+          <a href={shown.url} target="_blank" rel="noopener"><img src={shown.url} alt="صورة التموضع" className="w-full rounded-lg" /></a>
+          {typeof shown.meta.at_name === "string" && <p className="text-xs font-bold text-muted">{shown.meta.at_name}</p>}
+        </>
+      ) : null}
+      {on && !generating && (
+        <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={busy} onClick={() => send({ action: "blocking", sheetId: id, on: true })}>🔁 ارسمها من جديد · <Coined text={credits(SHEET_USD, "image")} /></button>
+      )}
+    </div>
   );
 }
