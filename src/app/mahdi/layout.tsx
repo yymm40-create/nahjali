@@ -9,6 +9,7 @@ import { getShrines, pickShrine } from "@/lib/mahdi/server/snapshot";
 import { t } from "@/lib/mahdi/i18n";
 import { PICK_COOKIE, resolveTheme } from "@/lib/mahdi/look-pick";
 import { DEFAULT_THEME, MAHDI_THEMES } from "@config/mahdi";
+import { mourningNow } from "@config/mahdi-mourning";
 import "./mahdi.css";
 
 // the letters of the default design «شمس وبرتقال» (26 November 2026): Alexandria for the titles and the big numbers
@@ -54,9 +55,13 @@ export async function generateViewport(): Promise<Viewport> {
 /** «لأجل المهدي»: its own look and fonts, separate from the rest of the site. */
 export default async function MahdiLayout({ children }: { children: React.ReactNode }) {
   const [{ profile }, shrines, jar] = await Promise.all([getMahdiSession(), getShrines().catch(() => []), cookies()]);
+  // the mourning days: black for everyone, locked (config/mahdi-mourning.ts)
+  const mourning = mourningNow();
+  const mourningShrine = mourning ? (shrines.find((x) => x.id === mourning.shrineId) ?? null) : null;
   return (
     <ThemeRoot
-      initialTheme={resolveTheme(profile?.theme ?? DEFAULT_THEME, profile?.userId, jar.get(PICK_COOKIE)?.value)}
+      mourning={mourning ? { line: mourning.line, sub: mourning.sub, image: mourningShrine?.imageUrl ?? `/mahdi/shrines/${mourning.shrineId}.jpg`, alt: mourningShrine?.imageAlt ?? "" } : null}
+      initialTheme={mourning ? "mono" : resolveTheme(profile?.theme ?? DEFAULT_THEME, profile?.userId, jar.get(PICK_COOKIE)?.value)}
       initialVariant={profile?.themeVariant ?? ""}
       initialShrine={pickShrine(shrines, profile?.shrineId)}
       initialPlace={profile?.shrinePlace}

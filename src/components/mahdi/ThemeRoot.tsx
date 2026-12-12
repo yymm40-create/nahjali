@@ -31,6 +31,7 @@ export function useLook() {
  * It lives in the branch layout, so the large picture is loaded once and stays while the user moves between pages.
  */
 export default function ThemeRoot({
+  mourning = null,
   initialTheme,
   initialVariant = "",
   initialShrine,
@@ -39,6 +40,8 @@ export default function ThemeRoot({
   skipLabel,
   children,
 }: {
+  /** the mourning days (config/mahdi-mourning.ts): black for everyone, the look locked, a condolence line on top */
+  mourning?: { line: string; sub: string; image: string | null; alt: string } | null;
   initialTheme: MahdiTheme;
   initialVariant?: string;
   initialShrine: Shrine | null;
@@ -51,16 +54,19 @@ export default function ThemeRoot({
   const [shrine, setShrine] = useState(initialShrine);
   const [variant, setVariant] = useState(initialVariant);
   const [place, setPlace] = useState<ShrinePlace | "auto">(readPlace(initialPlace));
+  const locked = Boolean(mourning);
   const setTheme = useCallback((t: MahdiTheme) => {
+    // the mourning days: nobody changes the look until they end
+    if (locked) return;
     setThemeState(t);
     try {
       localStorage.setItem("mahdi:theme", t);
     } catch {}
-  }, []);
+  }, [locked]);
 
   return (
     <LookContext.Provider value={{ theme, variant, setVariant, shrine, setTheme, setShrine, place, setPlace }}>
-      <div className={`mahdi-root ${fontClass}`} data-mtheme={theme} data-mlight={designOf(theme).light || undefined} data-mvariant={variant || undefined} lang="ar" dir="rtl">
+      <div className={`mahdi-root ${fontClass}`} data-mtheme={theme} data-mlight={designOf(theme).light || undefined} data-mvariant={locked ? undefined : variant || undefined} data-mazaa={locked || undefined} lang="ar" dir="rtl">
         <a href="#m-main" className="m-skip">
           {skipLabel}
         </a>
@@ -73,6 +79,15 @@ export default function ThemeRoot({
             return null;
           })()}
         </div>
+        {mourning && (
+          <div className="m-azaa" role="note">
+            {mourning.image && <img src={mourning.image} alt={mourning.alt} className="m-azaa-dome" />}
+            <div className="m-azaa-text">
+              <p className="m-azaa-line">{mourning.line}</p>
+              <p className="m-azaa-sub">{mourning.sub}</p>
+            </div>
+          </div>
+        )}
         {children}
       </div>
     </LookContext.Provider>
