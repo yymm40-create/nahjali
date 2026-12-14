@@ -4,6 +4,7 @@
 // before anything is generated, with what to fix) and «🔁 نسخة من إعلانك» (a copy that changes ONE thing — the hook, the
 // call, the person, the place, the language, the market, the offer, the kind — and keeps everything else).
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { postJson } from "@/lib/fetch";
@@ -11,6 +12,7 @@ import { useClaudeModel } from "@/components/robots/claude-model";
 import { useFilmBase } from "../FilmBase";
 import { AD_VARIANTS, adVariant, type AdVariant } from "@config/film-ad";
 import type { AdPrediction } from "@/lib/film/ad-variants";
+import AdImages from "./AdImages";
 
 const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-bold ${on ? "border-[var(--film-blue)] bg-[var(--film-blue)] text-white" : "border-black/15 bg-white"}`;
 
@@ -106,6 +108,14 @@ export default function AdStudioTools({ projectId, hasScreenplay, approved, last
           {busy === "variant" ? "نفتح النسخة…" : "سوّ النسخة"}
         </button>
         {!approved && <p className="text-xs text-muted">اعتمد سيناريو الإعلان أول.</p>}
+      </div>
+
+      <AdImages projectId={projectId} />
+
+      <div className="space-y-1 rounded-2xl border border-line p-3 text-xs leading-6">
+        <b className="block text-sm">🌐 إعلانك بلغة ثانية</b>
+        <p className="text-muted">طريقين: «🔁 نسخة من إعلانك ← 🌐 لغة أو لهجة ثانية» يكتب إعلانك من جديد بنفس اللقطات ويتولد بالكلام باللغة الجديدة، أو دبلج فيديو إعلانك الجاهز من «صناعة الصوت» ← «دبلجة» (نفس الكلام بلغة ثانية، ويرجع على نفس الفيديو).</p>
+        <Link href="/jawad-ai/audio" className="inline-block font-black underline">افتح صناعة الصوت ←</Link>
       </div>
       {error && <p className="error-box">{error}</p>}
     </section>

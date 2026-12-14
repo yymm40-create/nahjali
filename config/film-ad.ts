@@ -204,6 +204,85 @@ export const AD_PREDICT_RULES = `أنت خبير إعلانات سوشال مي�
 - verdict: سطر واحد بالعربي البسيط.
 هذا توقّع مو ضمان: لا تعد بأرقام مشاهدات أو مبيعات.`;
 
+/**
+ * «🖼️ صور إعلانية» (a marketing studio's static ads and image recipes): still ads drawn by GPT Image with the brand's
+ * own pictures as references (the product exactly as it is). Each kind's scene is written for the painter in English;
+ * `text` says which of the plan's words it may carry (headline, price, call, points) when the person wants text on it.
+ */
+export const AD_IMAGE_TYPES = [
+  { id: "hero", icon: "🌟", ar: "صورة البطل", text: ["headline", "price"], scene: "a premium hero shot of the product alone on a seamless gradient in the brand's colours, dramatic key light with crisp rim light, a soft reflection under it, three-quarter view, luxury commercial look" },
+  { id: "lifestyle", icon: "🏡", ar: "في مكانه", text: ["headline"], scene: "the product in the real place it is used, beautifully styled, warm natural daylight, shallow depth of field, the product sharp and clearly the hero" },
+  { id: "inhand", icon: "✋", ar: "في اليد", text: ["headline"], scene: "a close view of a hand holding or using the product naturally, clean background, soft light, the product's details sharp" },
+  { id: "splash", icon: "💦", ar: "رشّة ماء", text: ["headline"], scene: "a crown of crystal-clear water splashing around the product, frozen in mid-air, backlit droplets glowing, on a gradient in the brand's colours" },
+  { id: "beforeafter", icon: "🔄", ar: "قبل وبعد", text: ["headline", "before-after"], scene: "a split image: on one side the problem before the product (dull, cold, messy), on the other the same scene solved with the product (bright, clean, warm), one clear dividing line" },
+  { id: "howitworks", icon: "🧭", ar: "كيف يشتغل", text: ["headline", "steps"], scene: "three clean panels in a row showing how the product is used step by step, each panel a simple clear action with the product, numbered 1, 2, 3 in round badges" },
+  { id: "features", icon: "📋", ar: "بطاقة المزايا", text: ["headline", "points"], scene: "the product at the centre on a clean light background with up to four callout cards around it, each linked to the part it describes by a thin line, simple line icons" },
+  { id: "specs", icon: "📐", ar: "المواصفات", text: ["headline", "points"], scene: "a clean technical spec layout: the product on one side, a neat list of its facts on the other, thin dividers, modern infographic style" },
+  { id: "mythfact", icon: "❓", ar: "خرافة وحقيقة", text: ["myth-fact"], scene: "two stacked panels: the top one marked as a common myth with a cross icon, the bottom one marked as the fact with a check icon and the product beside it" },
+  { id: "threereasons", icon: "3️⃣", ar: "ثلاث أسباب", text: ["headline", "points"], scene: "the product with three numbered reasons beside it, each reason a short line with a simple icon, bold and easy to read" },
+  { id: "offer", icon: "💰", ar: "إعلان العرض", text: ["headline", "price", "cta"], scene: "a bold retail offer poster: the product large, the price huge and clear, a strong colour block in the brand's colours, a call-to-action banner" },
+  { id: "compare", icon: "⚔️", ar: "مقارنة", text: ["headline", "compare"], scene: "a side-by-side comparison of the old way (left, with red crosses) and the product (right, with check marks), clean cards, no rival brand names or logos" },
+  { id: "unboxing", icon: "📦", ar: "فتح الصندوق", text: ["headline"], scene: "an opened plain box seen from above with the product lifted out of it, protective paper around, warm daylight, the excitement of a first unboxing" },
+  { id: "flatlay", icon: "🗂️", ar: "فلات لاي", text: [], scene: "a neat top-down flat lay: the product and the things it is used with arranged with even spacing on a clean surface in the brand's colours" },
+  { id: "minimal", icon: "⚪", ar: "مينيمال", text: [], scene: "the product alone on a pure white background with a soft natural shadow, centred, marketplace-ready catalogue photo" },
+  { id: "ugcphoto", icon: "🤳", ar: "صورة زبون", text: ["headline"], scene: "a casual smartphone photo look: the product at home in everyday use, natural light, slightly imperfect framing, real and relatable" },
+] as const;
+export type AdImageType = (typeof AD_IMAGE_TYPES)[number]["id"];
+export const adImageType = (v: unknown) => AD_IMAGE_TYPES.find((t) => t.id === v) ?? null;
+
+/** The sizes a still ad is drawn in (GPT Image takes these sizes as they are). */
+export const AD_IMAGE_RATIOS = [
+  { id: "4:5", ar: "٤:٥ انستقرام", size: "1088x1360" },
+  { id: "1:1", ar: "١:١ مربع", size: "1280x1280" },
+  { id: "9:16", ar: "٩:١٦ ستوري وحالة", size: "1152x2048" },
+  { id: "16:9", ar: "١٦:٩ عرضي", size: "2048x1152" },
+] as const;
+export type AdImageRatio = (typeof AD_IMAGE_RATIOS)[number]["id"];
+export const adImageRatio = (v: unknown) => AD_IMAGE_RATIOS.find((r) => r.id === v) ?? null;
+/** Still ads started at once. */
+export const AD_IMAGES_AT_ONCE = 8;
+
+/**
+ * One still ad's prompt: its kind's scene, the brand's references (the product first, then the logo), its colours, and —
+ * when the person wants text — only the plan's own words, in quotes, spelled exactly (never a price or claim not said).
+ */
+export function adImagePrompt(o: {
+  type: NonNullable<ReturnType<typeof adImageType>>;
+  ratio: NonNullable<ReturnType<typeof adImageRatio>>;
+  plan: { product?: string; message?: string; hook?: string; offer?: string; cta?: string; points?: string[]; colors?: string[]; brand?: string };
+  products: number;
+  logo: boolean;
+  text: boolean;
+}): string {
+  const { type, plan } = o;
+  const headline = (plan.hook || plan.message || plan.product || "").split(/[.\n]/)[0].trim().slice(0, 60);
+  const points = (plan.points ?? []).slice(0, 4).map((p) => p.slice(0, 40));
+  const words: string[] = [];
+  if (o.text) {
+    const want = new Set<string>(type.text);
+    if (want.has("headline") && headline) words.push(`a big bold headline: "${headline}"`);
+    if (want.has("price") && plan.offer) words.push(`the price or offer exactly as written: "${plan.offer.slice(0, 60)}"`);
+    if (want.has("cta") && plan.cta) words.push(`a call-to-action button: "${plan.cta.slice(0, 40)}"`);
+    if ((want.has("points") || want.has("steps")) && points.length) words.push(`these short lines, one per ${want.has("steps") ? "step" : "card"}: ${points.map((p) => `"${p}"`).join(", ")}`);
+    if (want.has("before-after")) words.push(`small labels "قبل" (before side) and "بعد" (after side)`);
+    if (want.has("myth-fact")) words.push(`small labels "خرافة" (myth panel) and "حقيقة" (fact panel)${points[0] ? `, and under the fact: "${points[0]}"` : ""}`);
+    if (want.has("compare") && points.length) words.push(`check-mark lines on the product side: ${points.slice(0, 3).map((p) => `"${p}"`).join(", ")}`);
+  }
+  const refs = [
+    o.products ? `Reference image${o.products > 1 ? `s 1–${o.products}` : " 1"}: the exact product — keep its shape, colours, labels and every printed detail identical; do not redesign it.` : "",
+    o.logo ? `The last reference image: the brand's logo — place it small and clean in a top corner, copied exactly (same shapes, letters and colours), never redrawn.` : "",
+  ].filter(Boolean).join(" ");
+  return [
+    `Still advertising image for social media (${o.ratio.id}). ${type.scene}.`,
+    refs,
+    plan.colors?.length ? `Brand colours: ${plan.colors.join(", ")} — use them for backgrounds and accents.` : "Use the colours of the brand's product and logo for backgrounds and accents.",
+    words.length
+      ? `TEXT (Arabic, right-to-left, correctly joined letters, bold modern Arabic sans-serif, large and easy to read on a phone, Western digits as written): ${words.join("; ")}. Write each text exactly once, spelled exactly as given inside the quotes, and no other words anywhere.`
+      : "NO TEXT anywhere in the image: no words, letters, numbers or labels (the text is added later in a design tool).",
+    "Keep important elements away from the edges (safe margins for app buttons). Photorealistic, high-end commercial quality. No people's faces unless the scene needs them; no women. No watermark.",
+  ].filter(Boolean).join("\n");
+}
+
 /** The ad's kind, opening, goal, language, offer, selling points and product moves as lines (the approved plan). */
 export function adStudioLines(plan: { format?: string; hookStyle?: string; hook?: string; cta?: string; objective?: string; language?: string; offer?: string; points?: string[]; motions?: string[]; productUrl?: string; colors?: string[]; voice?: string }): string[] {
   const f = adFormat(plan.format);
