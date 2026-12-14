@@ -6,10 +6,9 @@ import { unlimitedStatus } from "@/lib/jawad/server/unlimited";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
 import { evaluate, priceTable } from "@/lib/jawad/engine";
 import { generatorById } from "@config/jawad/generators";
-import { UNLIMITED, UNLIMITED_PASSES, unlimitedEnd, unlimitedPhase, type UnlimitedPass } from "@config/jawad/unlimited";
-import BigClock from "../BigClock";
+import { UNLIMITED, UNLIMITED_HOURS, UNLIMITED_PASSES, cycleFast, cycleLimit, hoursLabel, passPrice, type UnlimitedPass } from "@config/jawad/unlimited";
 import MyPasses from "../MyPasses";
-import PassPicker, { type PickerGroup } from "./PassPicker";
+import PassPicker, { type PickerGroup, type PickerLength } from "./PassPicker";
 
 export const dynamic = "force-dynamic";
 
@@ -42,19 +41,21 @@ export default async function UnlimitedKindPage({ params, searchParams }: { para
   if (!kind) notFound();
   const [{ user }, rt] = await Promise.all([jawadSession(), loadRuntime().catch(() => null)]);
   const mine = user ? (await unlimitedStatus(user.id).catch(() => [])).filter((p) => p.kind === kind && !p.sub) : [];
-  const phase = unlimitedPhase();
   const here = `${UNLIMITED.path}/${slug}`;
 
   // one card per generator (and version); a video generator's two qualities are chosen inside its sheet
   const groups: PickerGroup[] = [];
-  for (const p of UNLIMITED_PASSES.filter((x) => x.kind === kind)) {
+  // a generator the owner has not turned on (or whose key is missing) is not sold
+  const live = (id: string) => !rt || rt.generators.some((g) => g.id === id && g.live);
+  for (const p of UNLIMITED_PASSES.filter((x) => x.kind === kind && live(x.generatorId))) {
     let g = groups.find((x) => x.name === p.name);
     if (!g) groups.push((g = { name: p.name, line: p.line, best: !!p.best, kind, options: [] }));
     g.best ||= !!p.best;
-    g.options.push({ key: p.key, quality: p.quality ?? null, price24: p.price24, usual: usualHalalas(p, rt), running: mine.some((m) => m.pass === p.key) });
+    g.options.push({ key: p.key, quality: p.quality ?? null, price24: p.price24, prices: Object.fromEntries(UNLIMITED_HOURS.flatMap((h) => { const v = passPrice(p, h); return v == null ? [] : [[h, v]]; })), usual: usualHalalas(p, rt), ...(p.maxSec ? { maxSec: p.maxSec } : {}), running: mine.some((m) => m.pass === p.key) });
   }
   // the qualities from the cheaper up
   for (const g of groups) g.options.sort((a, b) => a.price24 - b.price24);
+  const lengthsOf = (k: "video" | "image"): PickerLength[] => UNLIMITED_HOURS.map((h) => ({ hours: h, label: hoursLabel(h), fast: cycleFast(k, h), limit: cycleLimit(k, h) }));
 
   return (
     <div className="ul" dir="rtl">
@@ -64,8 +65,7 @@ export default async function UnlimitedKindPage({ params, searchParams }: { para
           <Link href={UNLIMITED.path} className="ul-back">→ فيديو أو صور</Link>
           <span className="ul-pill" dir="ltr">⚡ UNLIMITED · {kind === "video" ? "VIDEO" : "IMAGES"}</span>
           <h1 className="ul-h1 ul-h1-s">{kind === "video" ? "فيديو بلا حدود" : "صور بلا حدود"}</h1>
-          <p className="ul-sub">اختر المولّد، {kind === "video" ? "والدقة، " : ""}والمدة. والأفضل معلّم لك.</p>
-          {phase === "open" && <BigClock to={unlimitedEnd()} label="العرض يختفي بعد" />}
+          <p className="ul-sub">اختر المولّد، {kind === "video" ? "والدقة، " : ""}والمدة: ١٢ ساعة، يوم، ٣ أيام أو أسبوع. والأفضل معلّم لك.</p>
         </div>
       </header>
 
@@ -74,7 +74,7 @@ export default async function UnlimitedKindPage({ params, searchParams }: { para
       {mine.length > 0 && <MyPasses passes={mine} />}
 
       <section className="ul-in ul-list">
-        <PassPicker groups={groups} login={user ? null : jawadLogin(here)} open={phase === "open"} fast={UNLIMITED.fast[kind]} maxVideoSec={UNLIMITED.maxVideoSec} />
+        <PassPicker groups={groups} login={user ? null : jawadLogin(here)} open lengths={{ video: lengthsOf("video"), image: lengthsOf("image") }} maxVideoSec={UNLIMITED.maxVideoSec} />
       </section>
     </div>
   );

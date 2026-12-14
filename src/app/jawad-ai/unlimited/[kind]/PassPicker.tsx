@@ -1,7 +1,8 @@
 "use client";
 
-// «لامحدود»: the generators of one kind as cards (the best one marked); a tap opens a sheet with the quality (video), 24 or 12
-// hours, the price against what the same use costs normally, the short terms, and the buy button (our checkout page).
+// «لامحدود»: the generators of one kind as cards (the best one marked); a tap opens a sheet with the quality (video), the length
+// (12 hours, a day, 3 days, a week), the price against what the same use costs normally, the short terms with the limit of every
+// 12 hours, and the buy button (our checkout page).
 
 import Riyal from "@/components/Riyal";
 import { useEffect, useState } from "react";
@@ -10,9 +11,13 @@ export interface PickerOption {
   key: string;
   quality: string | null;
   price24: number;
+  /** the price of each length it is sold for (hours → riyals) */
+  prices: Record<number, number>;
   /** what one generation (a 15-second video, one picture) usually costs, in halalas */
   usual: number | null;
   running: boolean;
+  /** the longest video the pass covers (seconds) */
+  maxSec?: number;
 }
 export interface PickerGroup {
   name: string;
@@ -22,10 +27,18 @@ export interface PickerGroup {
   options: PickerOption[];
 }
 
-const price = (o: PickerOption, hours: 24 | 12) => (hours === 24 ? o.price24 : Math.ceil(o.price24 / 2));
+/** the lengths on sale: 12 hours, a day, 3 days, a week */
+export interface PickerLength {
+  hours: number;
+  label: string;
+  /** one 12-hour cycle: its fast balance and its whole limit (seconds or pictures) */
+  fast: number;
+  limit: number;
+}
+const price = (o: PickerOption, hours: number) => o.prices[hours] ?? null;
 const ar = (n: number) => Math.round(n).toLocaleString("ar-SA");
 
-export default function PassPicker({ groups, login, open, fast, maxVideoSec }: { groups: PickerGroup[]; login: string | null; open: boolean; fast: number; maxVideoSec: number }) {
+export default function PassPicker({ groups, login, open, lengths, maxVideoSec }: { groups: PickerGroup[]; login: string | null; open: boolean; lengths: Record<"video" | "image", PickerLength[]>; maxVideoSec: number }) {
   const [sel, setSel] = useState<PickerGroup | null>(null);
   return (
     <>
@@ -48,14 +61,14 @@ export default function PassPicker({ groups, login, open, fast, maxVideoSec }: {
           );
         })}
       </ul>
-      {sel && <Sheet g={sel} login={login} open={open} fast={fast} maxVideoSec={maxVideoSec} onClose={() => setSel(null)} />}
+      {sel && <Sheet g={sel} login={login} open={open} lengths={lengths[sel.kind]} maxVideoSec={maxVideoSec} onClose={() => setSel(null)} />}
     </>
   );
 }
 
-function Sheet({ g, login, open, fast, maxVideoSec, onClose }: { g: PickerGroup; login: string | null; open: boolean; fast: number; maxVideoSec: number; onClose: () => void }) {
+function Sheet({ g, login, open, lengths, maxVideoSec, onClose }: { g: PickerGroup; login: string | null; open: boolean; lengths: PickerLength[]; maxVideoSec: number; onClose: () => void }) {
   const [opt, setOpt] = useState<PickerOption>(g.options.find((o) => !o.running) ?? g.options[0]);
-  const [hours, setHours] = useState<24 | 12>(24);
+  const [hours, setHours] = useState<number>(24);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -69,9 +82,15 @@ function Sheet({ g, login, open, fast, maxVideoSec, onClose }: { g: PickerGroup;
   }, [onClose]);
 
   const video = g.kind === "video";
-  const p = price(opt, hours);
-  // the fast balance of the whole pass: one 12-hour cycle, two for the day
-  const fastAll = fast * (hours / 12);
+  // the longest video this pass covers (Happy Wan 45 seconds, the others 15); the usual price is of a 15-second video
+  const maxSec = opt.maxSec ?? maxVideoSec;
+  // the lengths this quality is sold for (a quality not sold for the picked length falls back to a day)
+  const mine = lengths.filter((l) => price(opt, l.hours) != null);
+  const len = mine.find((l) => l.hours === hours) ?? mine.find((l) => l.hours === 24) ?? mine[0];
+  const p = price(opt, len.hours) ?? opt.price24;
+  const fast = len.fast;
+  // the fast balance of the whole pass: one per 12-hour cycle
+  const fastAll = fast * (len.hours / 12);
   const perUnit = opt.usual == null ? null : video ? opt.usual / maxVideoSec : opt.usual;
   const fastWorth = perUnit == null ? null : (perUnit * fastAll) / 100;
   const breakEven = opt.usual == null ? null : Math.max(1, Math.ceil((p * 100) / opt.usual));
@@ -83,7 +102,7 @@ function Sheet({ g, login, open, fast, maxVideoSec, onClose }: { g: PickerGroup;
     setBusy(true);
     setErr("");
     try {
-      const r = await fetch("/api/jawad/unlimited", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pass: opt.key, hours }) });
+      const r = await fetch("/api/jawad/unlimited", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pass: opt.key, hours: len.hours }) });
       const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!r.ok || !j.url) throw new Error(j.error || "ما قدرنا نفتح صفحة الدفع، جرّب مرة ثانية.");
       window.location.assign(j.url);
@@ -109,10 +128,10 @@ function Sheet({ g, login, open, fast, maxVideoSec, onClose }: { g: PickerGroup;
             ))}
           </div>
         )}
-        <div className="ul-seg" role="radiogroup" aria-label="المدة">
-          {([24, 12] as const).map((h) => (
-            <button key={h} type="button" role="radio" aria-checked={h === hours} className={h === hours ? "on" : ""} onClick={() => setHours(h)}>
-              {h === 24 ? "يوم كامل ٢٤ ساعة" : "١٢ ساعة · نص السعر"}
+        <div className="ul-seg ul-seg-wrap" role="radiogroup" aria-label="المدة">
+          {mine.map((l) => (
+            <button key={l.hours} type="button" role="radio" aria-checked={l.hours === len.hours} className={l.hours === len.hours ? "on" : ""} onClick={() => setHours(l.hours)}>
+              {l.label}
             </button>
           ))}
         </div>
@@ -126,7 +145,7 @@ function Sheet({ g, login, open, fast, maxVideoSec, onClose }: { g: PickerGroup;
           <span className="ul-now">
             <Riyal halalas={p * 100} size={40} className="ul-now-n" />
           </span>
-          <span className="ul-per">لامحدود {hours === 24 ? "٢٤ ساعة" : "١٢ ساعة"}{opt.quality ? ` · ${opt.quality}` : ""}</span>
+          <span className="ul-per">لامحدود {len.label}{opt.quality ? ` · ${opt.quality}` : ""}{len.hours > 24 ? ` · ${ar(p / (len.hours / 24))} باليوم` : ""}</span>
         </div>
         {breakEven != null && (
           <p className="ul-hook">
@@ -137,11 +156,12 @@ function Sheet({ g, login, open, fast, maxVideoSec, onClose }: { g: PickerGroup;
         )}
 
         <ul className="ul-terms" aria-label="الشروط باختصار">
-          <li>لمولّد واحد{opt.quality ? ` بدقة ${opt.quality}` : ""}، من لحظة الدفع لين {hours === 24 ? "٢٤" : "١٢"} ساعة.</li>
+          <li>لمولّد واحد{opt.quality ? ` بدقة ${opt.quality}` : ""}، من لحظة الدفع لمدة {len.label}.</li>
           <li>
-            عندك توليد <b>سريع</b> ({video ? `${ar(fast)} ثانية فيديو` : `${ar(fast)} صورة`} كل ١٢ ساعة). إذا خلص تكمل بلا حدود، بس يصير التوليد <b>بطيء</b> وبدون انتظام في البطء، ويرجع السريع كامل بعد ١٢ ساعة.
+            كل ١٢ ساعة لك لين <b>{video ? `${ar(len.limit)} ثانية فيديو` : `${ar(len.limit)} صورة`}</b>: أول {video ? `${ar(fast)} ثانية` : `${ar(fast)} صورة`} <b>سريعة</b>
+            {len.limit > fast ? <>، والباقي <b>بطيء</b> وحدة ورا وحدة</> : ""}. وبعدها يتجدد كل شي من أوله.
           </li>
-          {video && <li>كل فيديو لين {ar(maxVideoSec)} ثانية، والأطول ينحسب من رصيدك عادي.</li>}
+          {video && <li>كل فيديو لين {ar(maxSec)} ثانية، والأطول ينحسب من رصيدك عادي.</li>}
           {g.name.includes("وجه واقعي") && <li>يحتاج صورة وجهك مرجع.</li>}
           <li>التوليد اللي يفشل ما ينحسب. للاستخدام الشخصي.</li>
           <li>دفعة وحدة بدون تجديد، وما فيه استرداد بعد الشراء.</li>
