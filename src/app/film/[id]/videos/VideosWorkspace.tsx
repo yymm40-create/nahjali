@@ -38,6 +38,8 @@ import { passCovers, unlimitedPass, UNLIMITED } from "@config/jawad/unlimited";
 import { generatorOfFilmModel } from "@/lib/film/studio-models";
 import { dialoguePace, paceWarning } from "@/lib/film/pace";
 import { putSigned } from "@/lib/r2-relay";
+import RangeEdit, { SpliceRunner } from "./RangeEdit";
+import type { SpliceInput } from "./splice";
 
 interface Generation {
   /** The director's understanding of the client's video notes, as options to choose from. */
@@ -83,6 +85,10 @@ interface Video {
   edited: boolean;
   /** «📣 إعلان»: seconds of the reference ad's video sent with this take (written by the server only when it was) */
   refVideoSec?: number;
+  /** «✂️ عدّل قطعة»: every edited piece is back, to be laid into the take here */
+  splice?: SpliceInput & { error?: string };
+  /** «✂️ عدّل قطعة»: the pieces this take re-made */
+  rangeEdits?: { from: number; to: number; note: string; padded: boolean }[];
 }
 
 const RESOLUTIONS = Object.keys(VIDEO_RESOLUTIONS) as VideoResolution[];
@@ -448,6 +454,9 @@ export default function VideosWorkspace({
     }
   }
 
+  // «✂️ عدّل قطعة»: the take whose range editor is open
+  const [rangeFor, setRangeFor] = useState<string | null>(null);
+
   // one take: the video, its actions, its montage note, its notes to the director
   const [noteDraft, setNoteDraft] = useState<Record<string, string>>({});
   const saveNote = (v: Video) => {
@@ -459,6 +468,10 @@ export default function VideosWorkspace({
               <figure key={v.id} className={`space-y-2 rounded-2xl border p-2 ${small && v.status === "rejected" ? "opacity-60" : ""} ${v.status === "approved" ? "border-2 border-teal" : "border-line"}`}>
                 {v.status === "generating" && v.heldUntil && Date.parse(v.heldUntil) > clock ? (
                   <div className="grid aspect-video place-items-center rounded-xl bg-surface-2 p-3 text-center"><Spinner /><p className="text-sm font-bold">⚡ لامحدود: خلص توليدك السريع، فهذا الفيديو بالتوليد البطيء (مجاني). يبدأ بعد {clock ? Math.max(1, Math.ceil((Date.parse(v.heldUntil) - clock) / 60_000)) : "شوي"} دقيقة تقريبًا، وتقدر تسكّر الصفحة.</p></div>
+                ) : v.status === "generating" && v.splice ? (
+                  <SpliceRunner projectId={projectId} assetId={v.id} splice={v.splice} onDone={refresh} />
+                ) : v.status === "generating" && v.rangeEdits ? (
+                  <div className="grid aspect-video place-items-center rounded-xl bg-surface-2"><Spinner /><p className="text-sm font-bold">✂️ HappyWan يعدّل {v.rangeEdits.length} قطعة… (تقدر تسكّر الصفحة، والتركيب يكمل لما ترجع)</p></div>
                 ) : v.status === "generating" ? (
                   <div className="grid aspect-video place-items-center rounded-xl bg-surface-2"><Spinner /><p className="text-sm font-bold">نولّد الفيديو… (من دقيقتين إلى ١٠ دقائق، تقدر تسكّر الصفحة)</p></div>
                 ) : v.status === "failed" ? (
@@ -497,6 +510,11 @@ export default function VideosWorkspace({
                           🪄 التعديل الذكي
                         </button>
                       )}
+                      {wanOn && v.url && !v.removed && ["generated", "approved"].includes(v.status) && (
+                        <button className="btn btn-secondary min-h-10 px-4 text-sm" onClick={() => setRangeFor(rangeFor === v.id ? null : v.id)}>
+                          ✂️ عدّل قطعة
+                        </button>
+                      )}
                       {v.status === "approved" && (
                         <button
                           className="btn btn-ghost min-h-10 px-4 text-sm"
@@ -508,6 +526,24 @@ export default function VideosWorkspace({
                     </div>
                   )}
                 </div>
+                {rangeFor === v.id && v.url && (
+                  <RangeEdit
+                    projectId={projectId}
+                    assetId={v.id}
+                    url={v.url}
+                    resolution={v.resolution}
+                    onClose={() => setRangeFor(null)}
+                    onSent={() => {
+                      setRangeFor(null);
+                      setRendering(true);
+                      setNotice(`✂️ انرسلت التعديلات؛ النسخة الجديدة تطلع محاولة ثانية لـ ${g.id}، والأصلي يبقى.`);
+                      refresh();
+                    }}
+                  />
+                )}
+                {v.rangeEdits && v.rangeEdits.length > 0 && v.status !== "generating" && (
+                  <p className="text-xs font-bold text-teal">✂️ معدّلة: {v.rangeEdits.map((r) => `${r.from.toFixed(1)}–${r.to.toFixed(1)} ث (${r.note})`).join(" · ")}</p>
+                )}
                 {feedbackFor === v.id && !busy && (
                   <div className="space-y-2">
                     <textarea

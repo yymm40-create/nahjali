@@ -8,7 +8,7 @@ import { api, postJson } from "@/lib/fetch";
 import { putWithProgress } from "./upload";
 
 let aacReady: Promise<void> | null = null;
-async function aacOk() {
+export async function aacOk() {
   const native = "AudioEncoder" in window ? await getFirstEncodableAudioCodec(["aac"]).catch(() => null) : null;
   if (native) return true;
   aacReady ??= import("@mediabunny/aac-encoder").then((m) => m.registerAacEncoder());
