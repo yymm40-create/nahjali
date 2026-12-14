@@ -1,7 +1,7 @@
 "use client";
 
 // «✨ لمسات الإعلان»: the ad path's last step, OPTIONAL and part by part (nothing is preselected): a voice-over, music,
-// sound touches, layers placed by dragging on the video (the brand's logo, price, Tabby/Tamara, contact, a call to
+// sound touches, layers placed by dragging on the video (the brand's logo, price, contact, a call to
 // action, free text, the person's own pictures, a picture from «أعمالي», one made here), an end card; then the render
 // (in the browser) is kept as the ad's final video. «تخطّ» leaves the ad as it is.
 
@@ -12,7 +12,7 @@ import Coined from "@/components/Coined";
 import { credits } from "@/lib/film/credits";
 import { ELEVEN_PRICE } from "@config/jawad/generators";
 import RefAdder, { type WorkSource } from "@/components/jawad/studio/RefAdder";
-import { AD_FINISH, EMPTY_FINISH, ENTERS, LAYER_KINDS, BNPL_MARKS, endCardLayout, type AdFinish as Finish, type Enter, type Layer, type LayerKind, type MediaRef, type VoLine } from "@/lib/film/ad-finish";
+import { AD_FINISH, EMPTY_FINISH, ENTERS, LAYER_KINDS, endCardLayout, type AdFinish as Finish, type Enter, type Layer, type LayerKind, type MediaRef, type VoLine } from "@/lib/film/ad-finish";
 import { drawFrame, drawLayers, layerBox, loadFinishFonts, loadPictures, mediaKey, type Pictures } from "./ad-draw";
 import { mixSound, placedLines, renderAd, startsOf } from "./ad-render";
 
@@ -100,8 +100,6 @@ export default function AdFinish({ filmId }: { filmId: string }) {
   const [sel, setSel] = useState<string | null>(null);
   const pics = useRef<Pictures>(new Map());
   const [picsTick, setPicsTick] = useState(0);
-  // Tabby's official file is in the repo (public/brand/bnpl): until then its badge stays off
-  const [tabbyReady, setTabbyReady] = useState(false);
   useEffect(() => {
     void loadFinishFonts();
   }, []);
@@ -109,7 +107,6 @@ export default function AdFinish({ filmId }: { filmId: string }) {
     if (!st) return;
     loadPictures(f, links, pics.current).then((p) => {
       pics.current = p;
-      setTabbyReady(p.has(`static:${BNPL_MARKS.tabby}`));
       setPicsTick((n) => n + 1);
     });
   }, [f, links, st]);
@@ -196,12 +193,12 @@ export default function AdFinish({ filmId }: { filmId: string }) {
   function addEndCard() {
     if (!total) return;
     const aspect = canvas.current?.width ? canvas.current.width / canvas.current.height : 9 / 16;
-    const kinds: ("logo" | "price" | "bnpl" | "contact")[] = [...(logos.length ? (["logo"] as const) : []), "price", "bnpl", "contact"];
+    const kinds: ("logo" | "price" | "cta" | "contact")[] = [...(logos.length ? (["logo"] as const) : []), "price", "cta", "contact"];
     const pos = endCardLayout(aspect, kinds);
     const from = Math.max(0, total - f.endCard.seconds);
     const made: Layer[] = kinds.map((k) => ({
       id: uid(), kind: k, ...pos[k], from: Math.min(total - 0.3, from + 0.3 + pos[k].delay), to: total, enter: k === "logo" ? "drop" : "pop", float: k === "logo", glint: k !== "contact", endCard: true,
-      ...(k === "logo" ? { media: logos[0].media } : k === "bnpl" ? { tabby: true, tamara: true } : {}),
+      ...(k === "logo" ? { media: logos[0].media } : k === "cta" ? { text: "اطلب الحين" } : {}),
     }));
     change((x) => ({ ...x, endCard: { ...x.endCard, on: true }, layers: [...x.layers.filter((l) => !l.endCard), ...made] }));
   }
@@ -384,7 +381,7 @@ export default function AdFinish({ filmId }: { filmId: string }) {
     return (
       <section className="card space-y-2 p-4">
         <h2 className="font-extrabold">✨ لمسات الإعلان (اختيارية)</h2>
-        <p className="text-sm font-bold text-muted">تعليق صوتي، موسيقى، مؤثرات، والشعار والسعر وتابي وتمارا ورقمك فوق الفيديو، كلها بالكود وبالمكان اللي تبيه. اختر اللي تبي بس؛ وإذا إعلانك جاهز كذا تخطّاها.</p>
+        <p className="text-sm font-bold text-muted">تعليق صوتي، موسيقى، مؤثرات، والشعار والسعر ورقمك فوق الفيديو، كلها بالكود وبالمكان اللي تبيه. اختر اللي تبي بس؛ وإذا إعلانك جاهز كذا تخطّاها.</p>
         <button type="button" className="btn btn-secondary w-full" onClick={() => setOpen(true)}>✨ افتح اللمسات</button>
       </section>
     );
@@ -429,7 +426,7 @@ export default function AdFinish({ filmId }: { filmId: string }) {
         <div className="flex flex-wrap gap-2">
           {LAYER_KINDS.filter((k) => k.id !== "image").map((k) => (
             <button key={k.id} type="button" className="btn btn-secondary min-h-9 px-3 text-sm" disabled={k.id === "logo" && !logos.length} title={k.id === "logo" && !logos.length ? "ارفع شعارك في «صور براندك» أول" : ""}
-              onClick={() => addLayer(k.id, k.id === "logo" ? { media: logos[0].media } : k.id === "bnpl" ? { tamara: true, tabby: true } : k.id === "cta" ? { text: "اطلب الحين" } : {})}>
+              onClick={() => addLayer(k.id, k.id === "logo" ? { media: logos[0].media } : k.id === "cta" ? { text: "اطلب الحين" } : {})}>
               {k.icon} {k.ar}
             </button>
           ))}
@@ -458,8 +455,8 @@ export default function AdFinish({ filmId }: { filmId: string }) {
         )}
         {selected && (
           <div className="space-y-2 rounded-xl border-2 border-gold p-2 text-sm">
-            {(selected.kind === "text" || selected.kind === "cta" || selected.kind === "bnpl") && (
-              <input className="field" maxLength={AD_FINISH.textMax} value={selected.text ?? ""} placeholder={selected.kind === "bnpl" ? "قسّطها مع" : selected.kind === "cta" ? "اطلب الحين" : "النص"} onChange={(e) => setLayer(selected.id, { text: e.target.value })} />
+            {(selected.kind === "text" || selected.kind === "cta") && (
+              <input className="field" maxLength={AD_FINISH.textMax} value={selected.text ?? ""} placeholder={selected.kind === "cta" ? "اطلب الحين" : "النص"} onChange={(e) => setLayer(selected.id, { text: e.target.value })} />
             )}
             {selected.kind === "price" && (
               <div className="grid grid-cols-3 gap-2">
@@ -474,18 +471,12 @@ export default function AdFinish({ filmId }: { filmId: string }) {
                 <input className="field" dir="ltr" value={selected.phone ?? ""} placeholder="05…" onChange={(e) => setLayer(selected.id, { phone: e.target.value })} />
               </div>
             )}
-            {selected.kind === "bnpl" && (
-              <div className="flex flex-wrap gap-3">
-                <label className="flex items-center gap-1"><input type="checkbox" checked={selected.tamara !== false} onChange={(e) => setLayer(selected.id, { tamara: e.target.checked })} /> tamara</label>
-                <label className="flex items-center gap-1"><input type="checkbox" checked={selected.tabby !== false} disabled={!tabbyReady} onChange={(e) => setLayer(selected.id, { tabby: e.target.checked })} /> tabby{!tabbyReady ? " (شعارها الرسمي ما انضاف بعد)" : ""}</label>
-              </div>
-            )}
             {selected.kind === "logo" && logos.length > 1 && (
               <select className="field" value={selected.media ? mediaKey(selected.media) : ""} onChange={(e) => setLayer(selected.id, { media: logos.find((b) => mediaKey(b.media) === e.target.value)?.media })}>
                 {logos.map((b, i) => <option key={i} value={mediaKey(b.media)}>{b.name || `شعار ${i + 1}`}</option>)}
               </select>
             )}
-            {["price", "cta", "text", "bnpl"].includes(selected.kind) && (
+            {["price", "cta", "text"].includes(selected.kind) && (
               <label className="flex items-center gap-2">اللون <input type="color" value={selected.color ?? (selected.kind === "cta" ? "#12b3a8" : selected.kind === "text" ? "#ffffff" : "#0b2a6b")} onChange={(e) => setLayer(selected.id, { color: e.target.value })} /></label>
             )}
             <label className="flex items-center gap-2">الحجم <input type="range" min={0.05} max={1} step={0.01} value={selected.w} onChange={(e) => setLayer(selected.id, { w: Number(e.target.value) })} className="flex-1" /></label>
@@ -518,7 +509,7 @@ export default function AdFinish({ filmId }: { filmId: string }) {
         {f.endCard.on && (
           <>
             <label className="flex items-center gap-2">آخر <input className="field w-20" type="number" min={AD_FINISH.endCardSec.min} max={AD_FINISH.endCardSec.max} step={0.5} value={f.endCard.seconds} onChange={(e) => change((x) => ({ ...x, endCard: { ...x.endCard, seconds: Number(e.target.value) || AD_FINISH.endCardSec.default } }))} /> ثواني</label>
-            <button type="button" className="btn btn-secondary w-full" onClick={addEndCard}>➕ رتّب عناصرها (شعار، سعر، تابي وتمارا، الفرع والرقم)</button>
+            <button type="button" className="btn btn-secondary w-full" onClick={addEndCard}>➕ رتّب عناصرها (شعار، سعر، دعوة، الفرع والرقم)</button>
           </>
         )}
       </div>

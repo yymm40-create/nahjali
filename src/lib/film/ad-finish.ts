@@ -2,7 +2,7 @@
 // finished ad the person may add, each part on its own and nothing preselected: a voice-over (ElevenLabs, with a
 // pronunciation field for brand names), a music bed ducked under the voice, sound touches (whoosh on cuts, pop when an
 // element appears, glint), and code layers placed where they like (the brand's logo as its real file, a price badge,
-// Tabby/Tamara with their official marks, a contact strip, a call to action, free text, their own pictures or ones made
+// a contact strip, a call to action, free text, their own pictures or ones made
 // here), plus an «end card» preset. The page renders it in the browser (Mediabunny, like «حيدرة كت»'s export) and the
 // result is kept as the ad's final video; the original stays. Pure: shared by the page, the server and the tests.
 
@@ -26,7 +26,7 @@ export const AD_FINISH = {
   gapSec: 0.25,
 } as const;
 
-export type LayerKind = "logo" | "price" | "bnpl" | "contact" | "cta" | "text" | "image";
+export type LayerKind = "logo" | "price" | "contact" | "cta" | "text" | "image";
 export type Enter = "none" | "pop" | "slide" | "drop" | "fade";
 export const ENTERS: { id: Enter; ar: string }[] = [
   { id: "none", ar: "بدون" },
@@ -38,23 +38,14 @@ export const ENTERS: { id: Enter; ar: string }[] = [
 export const LAYER_KINDS: { id: LayerKind; icon: string; ar: string }[] = [
   { id: "logo", icon: "🏷️", ar: "الشعار" },
   { id: "price", icon: "💰", ar: "السعر" },
-  { id: "bnpl", icon: "💳", ar: "تابي وتمارا" },
   { id: "contact", icon: "📍", ar: "الفرع والرقم" },
   { id: "cta", icon: "👉", ar: "دعوة للفعل" },
   { id: "text", icon: "🔤", ar: "نص حر" },
   { id: "image", icon: "🖼️", ar: "صورة" },
 ];
 
-/** Where a layer's picture (or a sound) comes from: the film's files, the person's uploads, or the site's own files. */
-export type MediaRef = { src: "film"; path: string } | { src: "upload"; id: string } | { src: "static"; url: string };
-
-/** The official BNPL marks, kept as files in the repo (never drawn by an image model). */
-export const BNPL_MARKS = {
-  tamaraIcon: "/brand/bnpl/tamara-icon.png",
-  tamaraWord: "/brand/bnpl/tamara-wordmark-black.svg",
-  /** Tabby's official mint-green wordmark: added as a file when the owner provides it; until then the Tabby badge is off */
-  tabby: "/brand/bnpl/tabby.svg",
-} as const;
+/** Where a layer's picture (or a sound) comes from: the film's files or the person's uploads. */
+export type MediaRef = { src: "film"; path: string } | { src: "upload"; id: string };
 
 export interface Layer {
   id: string;
@@ -77,8 +68,6 @@ export interface Layer {
   currency?: string;
   branch?: string;
   phone?: string;
-  tabby?: boolean;
-  tamara?: boolean;
   color?: string;
   media?: MediaRef;
 }
@@ -126,7 +115,6 @@ function readMedia(v: unknown): MediaRef | undefined {
   if (!m || typeof m !== "object") return undefined;
   if (m.src === "film" && typeof m.path === "string" && !m.path.includes("..")) return { src: "film", path: m.path.slice(0, 400) };
   if (m.src === "upload" && typeof m.id === "string" && /^[0-9a-f-]{36}$/i.test(m.id)) return { src: "upload", id: m.id };
-  if (m.src === "static" && typeof m.url === "string" && Object.values(BNPL_MARKS).includes(m.url as never)) return { src: "static", url: m.url };
   return undefined;
 }
 
@@ -184,8 +172,6 @@ export function readFinish(raw: unknown, total: number): AdFinish {
         ...(l.currency !== undefined ? { currency: str(l.currency, 12) } : {}),
         ...(l.branch !== undefined ? { branch: str(l.branch, 60) } : {}),
         ...(l.phone !== undefined ? { phone: str(l.phone, 24) } : {}),
-        ...(l.tabby !== undefined ? { tabby: l.tabby === true } : {}),
-        ...(l.tamara !== undefined ? { tamara: l.tamara === true } : {}),
         ...(typeof l.color === "string" && /^#[0-9a-f]{6}$/i.test(l.color) ? { color: l.color } : {}),
         ...(media ? { media } : {}),
       }];
@@ -318,15 +304,15 @@ export const endCardAmount = (f: Pick<AdFinish, "endCard">, t: number, total: nu
 };
 
 /**
- * The «end card» preset (the BK Pure ad's layout): the logo on top, the price, «قسّطها مع tabby tamara», «فرع … · رقم»,
+ * The «end card» preset: the logo on top, the price, the call to action, «فرع … · رقم»,
  * stacked in the middle of the frame, each a little after the one before. `aspect` = width ÷ height.
  */
-export function endCardLayout(aspect: number, kinds: ("logo" | "price" | "bnpl" | "contact" | "cta")[]): Record<string, { x: number; y: number; w: number; delay: number }> {
+export function endCardLayout(aspect: number, kinds: ("logo" | "price" | "contact" | "cta")[]): Record<string, { x: number; y: number; w: number; delay: number }> {
   const tall = aspect < 1;
-  const W: Record<string, number> = tall ? { logo: 0.42, price: 0.62, bnpl: 0.78, contact: 0.8, cta: 0.7 } : { logo: 0.2, price: 0.32, bnpl: 0.42, contact: 0.46, cta: 0.4 };
+  const W: Record<string, number> = tall ? { logo: 0.42, price: 0.62, contact: 0.8, cta: 0.7 } : { logo: 0.2, price: 0.32, contact: 0.46, cta: 0.4 };
   // the height each takes (share of the frame's height), from its width and its shape
-  const H: Record<string, number> = { logo: 1, price: 0.42, bnpl: 0.2, contact: 0.14, cta: 0.16 };
-  const order = (["logo", "price", "bnpl", "cta", "contact"] as const).filter((k) => kinds.includes(k));
+  const H: Record<string, number> = { logo: 1, price: 0.42, contact: 0.14, cta: 0.16 };
+  const order = (["logo", "price", "cta", "contact"] as const).filter((k) => kinds.includes(k));
   const heights = order.map((k) => W[k] * H[k] * aspect);
   const gap = 0.025;
   const total = heights.reduce((a, b) => a + b, 0) + gap * Math.max(0, order.length - 1);

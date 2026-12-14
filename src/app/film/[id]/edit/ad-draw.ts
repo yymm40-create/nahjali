@@ -5,22 +5,22 @@
 
 import { familyOf, loadFont } from "@/components/jawad/editor/fontload";
 import { fetchBlob } from "../videos/splice";
-import { BNPL_MARKS, endCardAmount, glintAt, layerPose, priceWords, type AdFinish, type Layer, type MediaRef } from "@/lib/film/ad-finish";
+import { endCardAmount, glintAt, layerPose, priceWords, type AdFinish, type Layer, type MediaRef } from "@/lib/film/ad-finish";
 
 export const FONT_ID = "ibm-plex-sans-arabic";
 const FAMILY = `"${familyOf(FONT_ID)}", "IBM Plex Sans Arabic", system-ui, sans-serif`;
 export const loadFinishFonts = () => Promise.all([loadFont(FONT_ID, 400), loadFont(FONT_ID, 700)]);
 
-export const mediaKey = (m: MediaRef) => (m.src === "film" ? `film:${m.path}` : m.src === "upload" ? `upload:${m.id}` : `static:${m.url}`);
+export const mediaKey = (m: MediaRef) => (m.src === "film" ? `film:${m.path}` : `upload:${m.id}`);
 
-/** The pictures the layers use, decoded once (by media key; the BNPL marks by their file). */
+/** The pictures the layers use, decoded once (by media key). */
 export type Pictures = Map<string, ImageBitmap | HTMLImageElement>;
 
 /** The box a layer takes on a frame of `W`×`H` (centre and size in pixels), for drawing and for dragging. */
 export function layerBox(l: Layer, W: number, H: number, pics: Pictures): { cx: number; cy: number; w: number; h: number } {
   const w = l.w * W;
   const pic = l.media ? pics.get(mediaKey(l.media)) : null;
-  const ratio = pic ? pic.height / Math.max(1, pic.width) : ({ price: 0.42, bnpl: 0.2, contact: 0.14, cta: 0.16, text: 0.18, logo: 1, image: 1 } as const)[l.kind];
+  const ratio = pic ? pic.height / Math.max(1, pic.width) : ({ price: 0.42, contact: 0.14, cta: 0.16, text: 0.18, logo: 1, image: 1 } as const)[l.kind];
   return { cx: l.x * W, cy: l.y * H, w, h: w * ratio };
 }
 
@@ -52,12 +52,6 @@ function glass(ctx: CanvasRenderingContext2D, w: number, h: number, dark = false
   ctx.stroke();
 }
 
-function drawPic(ctx: CanvasRenderingContext2D, pic: ImageBitmap | HTMLImageElement, x: number, y: number, h: number) {
-  const w = (pic.width / Math.max(1, pic.height)) * h;
-  ctx.drawImage(pic, x, y - h / 2, w, h);
-  return w;
-}
-
 function drawBody(ctx: CanvasRenderingContext2D, l: Layer, w: number, h: number, pics: Pictures) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -86,37 +80,6 @@ function drawBody(ctx: CanvasRenderingContext2D, l: Layer, w: number, h: number,
         ctx.moveTo(-tw / 2 - 4, y);
         ctx.lineTo(tw / 2 + 4, y);
         ctx.stroke();
-      }
-      return;
-    }
-    case "bnpl": {
-      glass(ctx, w, h);
-      // right to left: «قسّطها مع», then Tabby (when its official file is there), then Tamara's icon and wordmark
-      const pad = h * 0.18;
-      const ih = h * 0.56;
-      let x = w / 2 - pad;
-      const words = l.text?.trim() || "قسّطها مع";
-      fitText(ctx, words, w * 0.36, h * 0.46);
-      const tw = ctx.measureText(words).width;
-      ctx.fillStyle = l.color ?? "#0b2a6b";
-      ctx.textAlign = "right";
-      ctx.fillText(words, x, 0);
-      x -= tw + pad;
-      const marks: (ImageBitmap | HTMLImageElement)[][] = [];
-      if (l.tabby !== false && pics.get(`static:${BNPL_MARKS.tabby}`)) marks.push([pics.get(`static:${BNPL_MARKS.tabby}`)!]);
-      if (l.tamara !== false && pics.get(`static:${BNPL_MARKS.tamaraIcon}`)) marks.push([pics.get(`static:${BNPL_MARKS.tamaraIcon}`)!, ...(pics.get(`static:${BNPL_MARKS.tamaraWord}`) ? [pics.get(`static:${BNPL_MARKS.tamaraWord}`)!] : [])]);
-      for (const group of marks) {
-        const widths = group.map((p, i) => (p.width / Math.max(1, p.height)) * (i ? ih * 0.42 : ih));
-        const gw = widths.reduce((a, b) => a + b, 0) + (group.length - 1) * ih * 0.15 + ih * 0.3;
-        // a white tile behind each mark
-        rounded(ctx, x - gw, -ih * 0.62, gw, ih * 1.24, ih * 0.25);
-        ctx.fillStyle = "#ffffff";
-        ctx.fill();
-        let gx = x - gw + ih * 0.15;
-        group.forEach((p, i) => {
-          gx += drawPic(ctx, p, gx, 0, i ? ih * 0.42 : ih) + ih * 0.15;
-        });
-        x -= gw + pad * 0.6;
       }
       return;
     }
@@ -215,20 +178,13 @@ export function drawLayers(ctx: CanvasRenderingContext2D, f: AdFinish, t: number
   }
 }
 
-/** Decodes the pictures the layers point at (and the BNPL marks); a missing one is skipped (its layer draws without it). */
+/** Decodes the pictures the layers point at; a missing one is skipped (its layer draws without it). */
 export async function loadPictures(f: AdFinish, links: Record<string, string>, have: Pictures = new Map()): Promise<Pictures> {
-  const want = new Set<string>([`static:${BNPL_MARKS.tabby}`, `static:${BNPL_MARKS.tamaraIcon}`, `static:${BNPL_MARKS.tamaraWord}`]);
+  const want = new Set<string>();
   for (const l of f.layers) if (l.media) want.add(mediaKey(l.media));
   const out: Pictures = new Map(have);
   await Promise.all(
     [...want].filter((k) => !out.has(k)).map(async (k) => {
-      if (k.startsWith("static:")) {
-        // the repo's own files (same site): read as they are
-        const img = new Image();
-        img.src = k.slice(7);
-        if (await img.decode().then(() => true).catch(() => false)) out.set(k, img);
-        return;
-      }
       // the film's files and uploads: fetched (through the site when R2 can't be reached) so the canvas stays readable
       if (!links[k]) return;
       const bmp = await fetchBlob(links[k]).then((b) => createImageBitmap(b)).catch(() => null);

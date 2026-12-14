@@ -53,7 +53,6 @@ async function mediaLinks(userId: string, refs: MediaRef[]): Promise<Record<stri
     const rows = (data ?? []) as { id: string; storage_path: string }[];
     if (rows.length) ((await storage.from(JAWAD_BUCKET).createSignedUrls(rows.map((r) => r.storage_path), 6 * 3600)).data ?? []).forEach((s, i) => s.signedUrl && (out[`upload:${rows[i].id}`] = s.signedUrl));
   }
-  for (const r of refs) if (r.src === "static") out[`static:${r.url}`] = r.url;
   return out;
 }
 

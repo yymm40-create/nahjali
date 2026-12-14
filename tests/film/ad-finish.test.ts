@@ -13,14 +13,10 @@ describe("«✨ لمسات الإعلان» is optional", () => {
     expect(finishChosen({ ...EMPTY_FINISH, music: { ...EMPTY_FINISH.music, on: true } })).toBe(false);
   });
   it("drops what it doesn't know and keeps numbers in range", () => {
-    const f = readFinish({ layers: [{ kind: "nope" }, { kind: "price", x: 9, from: -3, to: 99, enter: "zoom", media: { src: "static", url: "https://evil" } }] }, 20);
+    const f = readFinish({ layers: [{ kind: "nope" }, { kind: "bnpl" }, { kind: "price", x: 9, from: -3, to: 99, enter: "zoom", media: { src: "static", url: "https://evil" } }] }, 20);
     expect(f.layers).toHaveLength(1);
     expect(f.layers[0]).toMatchObject({ kind: "price", x: 1, from: 0, to: 20, enter: "pop" });
     expect(f.layers[0].media).toBeUndefined();
-  });
-  it("accepts only the repo's own BNPL files as static media", () => {
-    const f = readFinish({ layers: [{ kind: "image", media: { src: "static", url: "/brand/bnpl/tamara-icon.png" } }] }, 10);
-    expect(f.layers[0].media).toEqual({ src: "static", url: "/brand/bnpl/tamara-icon.png" });
   });
 });
 
@@ -83,14 +79,14 @@ describe("layer motion", () => {
 });
 
 describe("end card", () => {
-  it("stacks logo, price, BNPL and contact top to bottom, centred", () => {
-    const l = endCardLayout(9 / 16, ["contact", "logo", "bnpl", "price"]);
+  it("stacks logo, price, call to action and contact top to bottom, centred", () => {
+    const l = endCardLayout(9 / 16, ["contact", "logo", "cta", "price"]);
     expect(l.logo.y).toBeLessThan(l.price.y);
-    expect(l.price.y).toBeLessThan(l.bnpl.y);
-    expect(l.bnpl.y).toBeLessThan(l.contact.y);
+    expect(l.price.y).toBeLessThan(l.cta.y);
+    expect(l.cta.y).toBeLessThan(l.contact.y);
     expect(l.logo.x).toBe(0.5);
     expect(l.logo.delay).toBe(0);
-    expect(l.contact.delay).toBeGreaterThan(l.bnpl.delay);
+    expect(l.contact.delay).toBeGreaterThan(l.cta.delay);
     expect(l.logo.y).toBeGreaterThan(0);
     expect(l.contact.y).toBeLessThan(1);
   });
