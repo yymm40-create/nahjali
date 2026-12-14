@@ -111,6 +111,8 @@
 .ul-seg { display: flex; gap: 6px; margin-bottom: 10px; border-radius: 16px; background: var(--u-bg); padding: 5px; }
 .ul-seg button { flex: 1; border: 0; cursor: pointer; border-radius: 12px; background: transparent; color: var(--u-ink2); padding: 10px 6px; font: inherit; font-size: 14px; font-weight: 700; transition: background .15s, color .15s, transform .15s; }
 .ul-seg button.on { background: var(--u-surface); color: var(--u-accent); box-shadow: 0 0 0 1.5px var(--u-accent2), 0 3px 0 var(--u-surface2); transform: translateY(-1px); }
+.ul-seg-wrap { flex-wrap: wrap; }
+.ul-seg-wrap button { flex: 1 1 calc(50% - 6px); }
 .ul-price { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 14px 0 8px; border-radius: 20px; background: linear-gradient(160deg, #f4f7ff, var(--u-surface2)); padding: 14px; }
 .ul-was { font-size: 14px; color: var(--u-ink2); }
 .ul-was s { text-decoration-thickness: 2px; text-decoration-color: var(--u-accent); }

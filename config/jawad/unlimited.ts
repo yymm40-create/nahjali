@@ -1,16 +1,19 @@
-// «لامحدود · UNLIMITED» (the owner, 25–26 November 2026): a pass for ONE generator (and, for video, ONE quality) used without a
-// limit for 24 hours (or 12 hours at half the price). Inside each 12 hours the pass has a «fast» balance: 130 seconds of video, or
-// 20 pictures. After it the generations still go, but slowly: each one waits before it is sent (video 10 → 15 → 20 → 25 minutes
-// and stays at 25; pictures 3 → 6 → 9 → 12 and stays at 12). Everything starts again every 12 hours from the payment.
-// The person is only told «fast, then slow without a fixed pace»; the exact waits stay here. No refund of any kind on a pass.
-// The offer itself is on sale for 72 hours (`startsAt` + `hours`); a pass bought inside them runs its full time.
+// «لامحدود · UNLIMITED» (the owner, 25–26 November 2026; ALWAYS on sale since 14 December 2026): a pass for ONE generator
+// (and, for video, ONE quality) for 12 hours, a day, 3 days or a week. Every 12 hours (a «cycle», counted from the payment) the
+// pass has a limit — video seconds or pictures, fast first, then slow — and starts again full in the next cycle.
+//   • fast: what the cycle's fast balance covers (130 seconds of video, 20 pictures, never more than the cycle's limit) goes at once.
+//   • slow: the rest of the cycle's limit goes ONE AFTER ANOTHER, each waiting after the one before (video 10 → 15 → 20 → 25
+//     minutes and stays at 25; pictures 3 → 6 → 9 → 12) — never many at once (the film maker sent dozens together before).
+//   • over the cycle's limit: paid as usual until the next cycle.
+// The owner's prices (14 December 2026): the cost of a person who uses the WHOLE limit every day, less 10% for a day and 12
+// hours, less 20% for 3 days and a week (the week's daily limit is smaller) — whoever uses less leaves the margin. No refund.
 // Usage is counted from the person's own jobs (src/lib/jawad/server/unlimited.ts); a failed or cancelled job never counts.
 import { subPass } from "./subscriptions";
 import { REALFACE_ID, REALFACE_OFF } from "./realface";
 
 export const UNLIMITED = {
   path: "/jawad-ai/unlimited",
-  /** the 72 hours the passes can be bought in (Riyadh time) */
+  /** the first offer's 72 hours on sale (kept for the record: the passes are always on sale now) */
   startsAt: "2026-11-26T12:30:00+03:00",
   hours: 72,
   /** one fast/slow cycle */
@@ -18,12 +21,24 @@ export const UNLIMITED = {
   /** the longest video a pass makes (longer ones are paid as usual) */
   maxVideoSec: 15,
   fast: { video: 130, image: 20 },
-  /** minutes a slow generation waits, one after another inside a cycle (the last repeats) */
+  /** what one 12-hour cycle covers in all (fast + slow), by the pass's length: a week's is smaller */
+  limit: { short: { video: 160, image: 30 }, week: { video: 125, image: 23 } },
+  /** minutes a slow generation waits after the one before it in the cycle (the last repeats) */
   holdMinutes: { video: [10, 15, 20, 25], image: [3, 6, 9, 12] },
 } as const;
 
 export type UnlimitedKind = "video" | "image";
-export type UnlimitedHours = 24 | 12;
+/** 12 hours, a day, 3 days or a week */
+export type UnlimitedHours = 12 | 24 | 72 | 168;
+export const UNLIMITED_HOURS: readonly UnlimitedHours[] = [12, 24, 72, 168];
+export const isUnlimitedHours = (h: unknown): h is UnlimitedHours => UNLIMITED_HOURS.includes(Number(h) as UnlimitedHours);
+/** The pass's length in words. */
+export const hoursLabel = (h: number) => (h === 12 ? "١٢ ساعة" : h === 24 ? "يوم كامل" : h === 72 ? "٣ أيام" : h === 168 ? "أسبوع" : `${h} ساعة`);
+
+/** One cycle's limit (seconds of video or pictures) for a pass of this length. */
+export const cycleLimit = (kind: UnlimitedKind, hours: number) => (hours >= 168 ? UNLIMITED.limit.week : UNLIMITED.limit.short)[kind];
+/** One cycle's fast balance: the fast balance, never more than the cycle's limit. */
+export const cycleFast = (kind: UnlimitedKind, hours: number) => Math.min(UNLIMITED.fast[kind], cycleLimit(kind, hours));
 
 export interface UnlimitedPass {
   /** stable id, kept with every purchase and job */
@@ -37,6 +52,9 @@ export interface UnlimitedPass {
   match: Record<string, readonly string[]>;
   /** price of the 24-hour pass in riyals (the 12-hour one is half, rounded up) */
   price24: number;
+  /** price of 3 days and of a week, in riyals (none: not sold for that long) */
+  price72?: number;
+  price168?: number;
   best?: boolean;
   /** one line under the name */
   line: string;
@@ -48,21 +66,24 @@ export interface UnlimitedPass {
   sub?: boolean;
 }
 
-/** The owner's prices (25 November 2026): video per generator and quality, pictures 19 riyals each. */
+/** The owner's prices (14 December 2026): a day, 3 days, a week (the 12 hours are half the day). Real face is off (no new prices). */
 const ALL_PASSES: UnlimitedPass[] = [
-  { key: "seedance25-720", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "720p", match: { resolution: ["720p"] }, price24: 249, best: true, line: "أقوى مولّد فيديو سينمائي، بصوت متزامن", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "seedance25-480", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "480p", match: { resolution: ["480p"] }, price24: 109, line: "نفس القوة بدقة أخف وسعر أقل", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "seedance25-720", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "720p", match: { resolution: ["720p"] }, price24: 249, price72: 669, price168: 1219, best: true, line: "أقوى مولّد فيديو سينمائي، بصوت متزامن", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "seedance25-480", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "480p", match: { resolution: ["480p"] }, price24: 119, price72: 299, price168: 539, line: "نفس القوة بدقة أخف وسعر أقل", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "happywan-1080", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "1080p", match: { resolution: ["1080p"] }, price24: 219, price72: 579, price168: 1049, line: "Wan 4.0 الجديد بصوت، بدقة 1080p", maxSec: 45, sample: { resolution: "1080p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "happywan-720", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "720p", match: { resolution: ["720p"] }, price24: 109, price72: 289, price168: 529, line: "Wan 4.0 الجديد بصوت", maxSec: 45, sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "happywan-480", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "480p", match: { resolution: ["480p"] }, price24: 59, price72: 149, price168: 269, line: "Wan 4.0 الجديد بسعر خفيف", maxSec: 45, sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface25-720", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.5", quality: "720p", match: { version: ["2.5"], resolution: ["720p"] }, price24: 449, line: "وجهك أنت في الفيديو بشكل واقعي", sample: { version: "2.5", resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface25-480", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.5", quality: "480p", match: { version: ["2.5"], resolution: ["480p"] }, price24: 199, line: "وجهك أنت في الفيديو بشكل واقعي", sample: { version: "2.5", resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "seedance20-720", kind: "video", generatorId: "byteplus-seedance-2-0", name: "Seedance 2.0", quality: "720p", match: { resolution: ["720p"] }, price24: 149, line: "حركة قوية وثابتة", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "seedance20-480", kind: "video", generatorId: "byteplus-seedance-2-0", name: "Seedance 2.0", quality: "480p", match: { resolution: ["480p"] }, price24: 69, line: "حركة قوية بسعر خفيف", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "seedance20-720", kind: "video", generatorId: "byteplus-seedance-2-0", name: "Seedance 2.0", quality: "720p", match: { resolution: ["720p"] }, price24: 169, price72: 439, price168: 799, line: "حركة قوية وثابتة", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "seedance20-480", kind: "video", generatorId: "byteplus-seedance-2-0", name: "Seedance 2.0", quality: "480p", match: { resolution: ["480p"] }, price24: 79, price72: 209, price168: 369, line: "حركة قوية بسعر خفيف", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface20-720", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.0", quality: "720p", match: { version: ["2.0"], resolution: ["720p"] }, price24: 329, line: "وجهك في الفيديو على 2.0", sample: { version: "2.0", resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface20-480", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.0", quality: "480p", match: { version: ["2.0"], resolution: ["480p"] }, price24: 149, line: "وجهك في الفيديو على 2.0", sample: { version: "2.0", resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "wan30-720", kind: "video", generatorId: "wan-3-0", name: "Wan 3.0", quality: "720p", match: { resolution: ["720p"] }, price24: 99, line: "سريع ورخيص، ممتاز للتجارب", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "wan30-480", kind: "video", generatorId: "wan-3-0", name: "Wan 3.0", quality: "480p", match: { resolution: ["480p"] }, price24: 49, line: "أرخص فيديو لامحدود", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "gpt26", kind: "image", generatorId: "openai-gpt-image-2-6", name: "GPT Image 2.6", match: { quality: ["low", "medium", "high"] }, price24: 19, best: true, line: "أذكى مولّد صور، والكتابة العربية فيه مضبوطة", sample: { quality: "high", count: 1 } },
-  { key: "gpt2", kind: "image", generatorId: "openai-gpt-image-2", name: "GPT Image 2", match: { quality: ["low", "medium"], resolution: ["std"] }, price24: 19, line: "صور دقيقة وسريعة، بجودة متوسطة", sample: { quality: "medium", resolution: "std", count: 1 } },
-  { key: "nanopro", kind: "image", generatorId: "google-nano-banana-pro", name: "Nano Banana Pro", match: { resolution: ["1K", "2K"] }, price24: 19, line: "أفضل تعديل للصور وتثبيت الشخصيات (1K و2K)", sample: { resolution: "2K", count: 1 } },
+  { key: "wan30-720", kind: "video", generatorId: "wan-3-0", name: "Wan 3.0", quality: "720p", match: { resolution: ["720p"] }, price24: 109, price72: 289, price168: 529, line: "سريع ورخيص، ممتاز للتجارب", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "wan30-480", kind: "video", generatorId: "wan-3-0", name: "Wan 3.0", quality: "480p", match: { resolution: ["480p"] }, price24: 59, price72: 149, price168: 269, line: "أرخص فيديو لامحدود", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "gpt26", kind: "image", generatorId: "openai-gpt-image-2-6", name: "GPT Image 2.6", match: { quality: ["low", "medium", "high"] }, price24: 19, price72: 29, price168: 59, best: true, line: "أذكى مولّد صور، والكتابة العربية فيه مضبوطة", sample: { quality: "high", count: 1 } },
+  { key: "gpt2", kind: "image", generatorId: "openai-gpt-image-2", name: "GPT Image 2", match: { quality: ["low", "medium"], resolution: ["std"] }, price24: 19, price72: 29, price168: 59, line: "صور دقيقة وسريعة، بجودة متوسطة", sample: { quality: "medium", resolution: "std", count: 1 } },
+  { key: "nanopro", kind: "image", generatorId: "google-nano-banana-pro", name: "Nano Banana Pro", match: { resolution: ["1K", "2K"] }, price24: 39, price72: 89, price168: 149, line: "أفضل تعديل للصور وتثبيت الشخصيات (1K و2K)", sample: { resolution: "2K", count: 1 } },
 ];
 
 /** The passes on sale (none for a generator the owner turned off). */
@@ -70,12 +91,18 @@ export const UNLIMITED_PASSES: UnlimitedPass[] = ALL_PASSES.filter((p) => !(REAL
 /** Any pass by its key (one already bought stays readable); `forSale` only those still sold. */
 export const unlimitedPass = (key: string, forSale = false): UnlimitedPass | null =>
   key.startsWith("sub:") ? (forSale ? null : subPass(key)) : ((forSale ? UNLIMITED_PASSES : ALL_PASSES).find((p) => p.key === key) ?? null);
-export const passPrice = (p: UnlimitedPass, hours: UnlimitedHours) => (hours === 24 ? p.price24 : Math.ceil(p.price24 / 2));
+/** The price of a pass for this long in riyals, or null when it is not sold for that long. */
+export const passPrice = (p: UnlimitedPass, hours: number): number | null =>
+  hours === 12 ? Math.ceil(p.price24 / 2) : hours === 24 ? p.price24 : hours === 72 ? (p.price72 ?? null) : hours === 168 ? (p.price168 ?? null) : null;
+/** The lengths this pass is sold for. */
+export const passHours = (p: UnlimitedPass): UnlimitedHours[] => UNLIMITED_HOURS.filter((h) => passPrice(p, h) != null);
 
 export const unlimitedStart = () => Date.parse(UNLIMITED.startsAt);
 export const unlimitedEnd = () => unlimitedStart() + UNLIMITED.hours * 3600_000;
+/** Always on sale since 14 December 2026 (the first offer was 72 hours). */
 export function unlimitedPhase(now = Date.now()): "before" | "open" | "over" {
-  return now < unlimitedStart() ? "before" : now < unlimitedEnd() ? "open" : "over";
+  void now;
+  return "open";
 }
 
 /** Does a job with these settings fall under this pass? (generator, its quality, and a video no longer than the pass allows) */
@@ -89,7 +116,7 @@ export function passCovers(p: UnlimitedPass, generatorId: string, settings: Reco
   return true;
 }
 
-/** The wait before a slow generation is sent: the n-th slow one in its cycle (0-based). */
+/** The wait of a slow generation after the one before it: the n-th slow one in its cycle (0-based). */
 export const holdFor = (kind: UnlimitedKind, n: number) => {
   const list = UNLIMITED.holdMinutes[kind];
   return list[Math.min(n, list.length - 1)] * 60_000;

@@ -83,6 +83,6 @@ describe("the owner's page and route", async () => {
     expect(readFileSync("src/app/jawad-ai/admin/unlimited/RoomActions.tsx", "utf8")).toContain('action: "gift"');
   });
   it("a gift is never counted as an income", () => {
-    expect(readFileSync("src/lib/jawad/server/unlimited.ts", "utf8")).toContain("priceSar: b.gift ? 0 : passPrice(pass, b.hours)");
+    expect(readFileSync("src/lib/jawad/server/unlimited.ts", "utf8")).toContain("priceSar: b.gift ? 0 : (passPrice(pass, b.hours) ?? 0)");
   });
 });

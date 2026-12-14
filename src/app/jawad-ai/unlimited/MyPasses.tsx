@@ -23,7 +23,11 @@ export default function MyPasses({ passes }: { passes: UnlimitedUse[] }) {
               <b dir="ltr">{p.name}{p.quality ? ` · ${p.quality}` : ""}</b>
               <span>لامحدود لين {when(p.until)}</span>
               <span className="ul-fast">
-                {p.fastLeft > 0 ? `⚡ باقي لك سريع: ${p.fastLeft} ${p.kind === "video" ? "ثانية" : "صورة"}` : "السريع خلص، توليدك يكمل بس أبطأ"}
+                {p.left === 0
+                  ? "خلص حد هالـ١٢ ساعة، وأي توليد الحين ينحسب من رصيدك عادي"
+                  : p.fastLeft > 0
+                    ? `⚡ باقي لك سريع: ${p.fastLeft} ${p.kind === "video" ? "ثانية" : "صورة"}${p.left != null && p.left > p.fastLeft ? ` (وبطيء لين ${p.left} في المجموع)` : ""}`
+                    : `السريع خلص، باقي لك ${p.left ?? ""} ${p.kind === "video" ? "ثانية" : "صورة"} بطيء، وحدة ورا وحدة`}
                 {p.refill ? ` · يرجع كامل ${when(p.refill)}` : ""}
               </span>
             </div>
@@ -31,7 +35,7 @@ export default function MyPasses({ passes }: { passes: UnlimitedUse[] }) {
           </li>
         ))}
       </ul>
-      {passes.some((p) => p.kind === "video") && <p className="ul-note">اختر نفس الدقة اللي اشتريتها، وخل الفيديو ١٥ ثانية أو أقل، عشان يطلع مجاني.</p>}
+      {passes.some((p) => p.kind === "video") && <p className="ul-note">اختر نفس الدقة اللي اشتريتها، وخل الفيديو ١٥ ثانية أو أقل ({passes.some((p) => p.generatorId === "happy-wan") ? "Happy Wan لين ٤٥ ثانية" : "الأطول ينحسب عادي"})، عشان يطلع مجاني.</p>}
     </section>
   );
 }

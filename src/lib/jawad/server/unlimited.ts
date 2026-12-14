@@ -14,12 +14,15 @@ import { coinBalance } from "@/lib/coins";
 import {
   UNLIMITED,
   UNLIMITED_PASSES,
+  cycleFast,
+  cycleLimit,
   fastUnits,
+  hoursLabel,
+  isUnlimitedHours,
   holdFor,
   passCovers,
   passPrice,
   unlimitedPass,
-  unlimitedPhase,
   type UnlimitedHours,
   type UnlimitedPass,
 } from "@config/jawad/unlimited";
@@ -58,7 +61,7 @@ async function readBought(userId: string): Promise<Bought[]> {
   return Array.isArray(list)
     ? list.flatMap((b) => {
         const x = b as Partial<Bought>;
-        return typeof x.pass === "string" && (x.hours === 24 || x.hours === 12) && typeof x.paidAt === "string" && typeof x.paymentId === "string" ? [x as Bought] : [];
+        return typeof x.pass === "string" && isUnlimitedHours(x.hours) && typeof x.paidAt === "string" && typeof x.paymentId === "string" ? [x as Bought] : [];
       })
     : [];
 }
@@ -119,12 +122,12 @@ const refOf = (userId: string, pass: string, hours: UnlimitedHours) => `${userId
 export async function startUnlimited(user: { id: string }, origin: string, passKey: unknown, hoursRaw: unknown): Promise<{ url: string }> {
   const pass = unlimitedPass(String(passKey ?? ""), true);
   if (!pass) throw new UserError("اختر المولّد من جديد.", 400);
-  const hours: UnlimitedHours = Number(hoursRaw) === 12 ? 12 : 24;
-  if (unlimitedPhase() !== "open") throw new UserError(unlimitedPhase() === "before" ? "العرض ما بدأ للحين." : "انتهى وقت العرض.", 410);
+  const hours = Number(hoursRaw);
+  const price = isUnlimitedHours(hours) ? passPrice(pass, hours) : null;
+  if (!isUnlimitedHours(hours) || price == null) throw new UserError("اختر المدة من جديد.", 400);
   if (!moyasarEnabled() || !formEnabled()) throw new UserError("الدفع بالبطاقة غير متاح الحين، تواصل معنا.", 503);
   if ((await readBought(user.id)).some((b) => b.pass === pass.key && running(b))) throw new UserError("عندك هذا اللامحدود شغّال الحين.", 409);
-  const price = passPrice(pass, hours);
-  const description = `لامحدود ${hours} ساعة · ${pass.name}${pass.quality ? ` ${pass.quality}` : ""} (${price} SAR)`;
+  const description = `لامحدود ${hoursLabel(hours)} · ${pass.name}${pass.quality ? ` ${pass.quality}` : ""} (${price} SAR)`;
   return { url: checkoutUrl(origin, { k: "unlim", ref: refOf(user.id, pass.key, hours), a: halalas(price), d: description, back: `${UNLIMITED.path}/${pass.kind === "video" ? "video" : "images"}` }) };
 }
 
@@ -132,16 +135,18 @@ export async function startUnlimited(user: { id: string }, origin: string, passK
 export async function settleUnlimitedPayment(ref: string, p: Payment): Promise<{ paid: boolean; kind: "video" | "image" | null }> {
   const [userId, passKey, h] = ref.split("|");
   const pass = unlimitedPass(passKey ?? "");
-  const hours: UnlimitedHours = Number(h) === 12 ? 12 : 24;
-  if (!/^[0-9a-f-]{36}$/i.test(userId ?? "") || !pass) return { paid: false, kind: null };
-  if (!formPaymentPaid(p, "unlim", ref, halalas(passPrice(pass, hours)))) return { paid: false, kind: pass.kind };
+  // (a payment made before the longer passes was for 24 or 12 hours)
+  const hours: UnlimitedHours = isUnlimitedHours(Number(h)) ? (Number(h) as UnlimitedHours) : 24;
+  const price = pass ? passPrice(pass, hours) : null;
+  if (!/^[0-9a-f-]{36}$/i.test(userId ?? "") || !pass || price == null) return { paid: false, kind: null };
+  if (!formPaymentPaid(p, "unlim", ref, halalas(price))) return { paid: false, kind: pass.kind };
   const bought = await readBought(userId);
   if (!bought.some((b) => b.paymentId === p.id)) await writeBought(userId, [...bought, { pass: pass.key, hours, paidAt: new Date().toISOString(), paymentId: p.id }]);
   return { paid: true, kind: pass.kind };
 }
 
 interface PassJob {
-  inputs: { unlimited?: { pass?: string; fast?: boolean; units?: number; cycle?: number }; settings?: Record<string, unknown> };
+  inputs: { unlimited?: { pass?: string; fast?: boolean; units?: number; cycle?: number; holdUntil?: string }; settings?: Record<string, unknown> };
 }
 
 /** The jobs made under this purchase (not failed or cancelled), with its uses outside the studio's jobs. */
@@ -202,6 +207,9 @@ export interface UnlimitedUse {
   /** what is left of this cycle's fast balance (seconds or pictures) */
   fastLeft: number;
   fastCap: number;
+  /** what is left of this cycle's whole limit, fast and slow (seconds or pictures); after it, paid as usual until `refill` */
+  left?: number;
+  limit?: number;
   /** when the next cycle (a full fast balance) starts, if before the end */
   refill: string | null;
   /** one generator of a weekly / monthly plan, not a pass of «لامحدود» (the passes' own pages leave it out) */
@@ -247,10 +255,13 @@ async function passesStatus(userId: string, bought: Bought[], now: number): Prom
       return [
         (async () => {
           const cycle = cycleOf(b, now);
-          const used = (await jobsOf(userId, b).catch(() => [])).filter((j) => j.inputs.unlimited?.fast && j.inputs.unlimited.cycle === cycle).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
-          const cap = UNLIMITED.fast[pass.kind];
+          const inCycle = (await jobsOf(userId, b).catch(() => [])).filter((j) => j.inputs.unlimited?.cycle === cycle);
+          const used = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
+          const all = inCycle.reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
+          const cap = cycleFast(pass.kind, b.hours);
+          const limit = cycleLimit(pass.kind, b.hours);
           const next = Date.parse(b.paidAt) + (cycle + 1) * UNLIMITED.cycleHours * H;
-          return { pass: pass.key, name: pass.name, quality: pass.quality, kind: pass.kind, generatorId: pass.generatorId, hours: b.hours, until: new Date(endOf(b, now)).toISOString(), fastLeft: Math.max(0, cap - used), fastCap: cap, refill: cycle + 1 < b.hours / UNLIMITED.cycleHours ? new Date(next).toISOString() : null };
+          return { pass: pass.key, name: pass.name, quality: pass.quality, kind: pass.kind, generatorId: pass.generatorId, hours: b.hours, until: new Date(endOf(b, now)).toISOString(), fastLeft: Math.max(0, Math.min(cap - used, limit - all)), fastCap: cap, left: Math.max(0, limit - all), limit, refill: cycle + 1 < b.hours / UNLIMITED.cycleHours ? new Date(next).toISOString() : null };
         })(),
       ];
     }),
@@ -266,8 +277,9 @@ export interface UnlimitedTicket {
 }
 
 /**
- * Is this job under a running pass, and how does it go? Fast while this cycle's balance covers the whole job, otherwise held:
- * the n-th slow job of the cycle waits holdFor(n). Null when no running pass covers it (then it is paid as usual).
+ * Is this job under a running pass, and how does it go? Fast while this cycle's fast balance covers the whole job; otherwise
+ * slow, one after another: the n-th slow job of the cycle waits holdFor(n) after the slow one before it may go. Over the cycle's
+ * limit (fast and slow together), or no running pass covers it: null (paid as usual).
  */
 export async function unlimitedTicket(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now(), scope?: string): Promise<UnlimitedTicket | null> {
   const bought = (await readBought(userId)).filter((b) => running(b, now));
@@ -277,11 +289,16 @@ export async function unlimitedTicket(userId: string, generatorId: string, setti
     const cycle = cycleOf(b, now);
     const units = fastUnits(pass.kind, settings);
     const inCycle = (await jobsOf(userId, b)).filter((j) => j.inputs.unlimited?.cycle === cycle);
+    const all = inCycle.reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
+    // the cycle's limit (fast and slow together) is used: paid as usual until the next cycle
+    if (all + units > cycleLimit(pass.kind, b.hours)) continue;
     const used = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
-    if (used + units <= UNLIMITED.fast[pass.kind]) return { inputs: { pass: pass.key, paid: b.paidAt, fast: true, units, cycle }, pass, holdMs: 0 };
-    const slow = inCycle.filter((j) => j.inputs.unlimited && !j.inputs.unlimited.fast).length;
-    const holdMs = holdFor(pass.kind, slow);
-    return { inputs: { pass: pass.key, paid: b.paidAt, fast: false, units, cycle, holdUntil: new Date(now + holdMs).toISOString() }, pass, holdMs };
+    if (used + units <= cycleFast(pass.kind, b.hours)) return { inputs: { pass: pass.key, paid: b.paidAt, fast: true, units, cycle }, pass, holdMs: 0 };
+    // slow: one after another — its wait starts when the slow one before it may go, never all of them at once
+    const slow = inCycle.filter((j) => j.inputs.unlimited && !j.inputs.unlimited.fast);
+    const last = Math.max(now, ...slow.map((j) => Date.parse(j.inputs.unlimited?.holdUntil ?? "") || 0));
+    const until = last + holdFor(pass.kind, slow.length);
+    return { inputs: { pass: pass.key, paid: b.paidAt, fast: false, units, cycle, holdUntil: new Date(until).toISOString() }, pass, holdMs: until - now };
   }
   // no pass of «لامحدود»: a weekly / monthly plan (its day's share, then its slow lane)
   return subTicket(userId, generatorId, settings, now, scope);
@@ -354,6 +371,8 @@ export interface RoomPass {
   bonusMin: number;
   /** times the owner opened it again after it ended */
   windows: PassWindow[];
+  /** 12-hour cycles in which the person used the WHOLE limit (many in a row: a shared account?) */
+  fullCycles: number;
   /** the owner's Telegram message about this purchase went */
   telegram: boolean;
 }
@@ -414,7 +433,7 @@ export async function unlimitedRoom(emails: Map<string, string>, now = Date.now(
       const ok = mine.filter((j) => !["failed", "cancelled"].includes(j.status));
       const cycle = cycleOf(b, now);
       const inCycle = ok.filter((j) => j.inputs.unlimited?.cycle === cycle);
-      const cap = UNLIMITED.fast[pass.kind];
+      const cap = cycleFast(pass.kind, b.hours);
       const fastUsed = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0) + extras.filter((x) => x.paid === b.paidAt && x.cycle === cycle && x.fast).reduce((n, x) => n + x.units, 0);
       return [
         {
@@ -424,7 +443,7 @@ export async function unlimitedRoom(emails: Map<string, string>, now = Date.now(
           kind: pass.kind,
           hours: b.hours,
           ...(b.gift ? { gift: Math.max(0, Number(b.gift.hours) || 0) } : {}),
-          priceSar: b.gift ? 0 : passPrice(pass, b.hours),
+          priceSar: b.gift ? 0 : (passPrice(pass, b.hours) ?? 0),
           paidAt: b.paidAt,
           until: new Date(endOf(b, now)).toISOString(),
           active: running(b, now),
@@ -437,6 +456,13 @@ export async function unlimitedRoom(emails: Map<string, string>, now = Date.now(
           fastLeft: running(b, now) ? Math.max(0, cap - fastUsed) : 0,
           fastCap: cap,
           slowInCycle: inCycle.filter((j) => !j.inputs.unlimited?.fast).length,
+          fullCycles: (() => {
+            const per = new Map<number, number>();
+            for (const j of ok) per.set(j.inputs.unlimited?.cycle ?? 0, (per.get(j.inputs.unlimited?.cycle ?? 0) ?? 0) + (j.inputs.unlimited?.units ?? 0));
+            for (const x of extras.filter((e) => e.paid === b.paidAt)) per.set(x.cycle, (per.get(x.cycle) ?? 0) + x.units);
+            const limit = cycleLimit(pass.kind, b.hours);
+            return [...per.values()].filter((n) => n >= limit).length;
+          })(),
           paymentId: b.paymentId,
           bonusMin: Math.max(0, Number(b.bonusMin) || 0),
           telegram: sentTg.has(`tgpaid:${b.paymentId}`),

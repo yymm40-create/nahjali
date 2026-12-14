@@ -26,8 +26,8 @@ describe("«لامحدود» passes", () => {
 
   it("12 hours is half the price, rounded up; pictures start at 19", () => {
     const p = UNLIMITED_PASSES.find((x) => x.key === "seedance25-480")!;
-    expect(passPrice(p, 24)).toBe(109);
-    expect(passPrice(p, 12)).toBe(55);
+    expect(passPrice(p, 24)).toBe(119);
+    expect(passPrice(p, 12)).toBe(60);
     expect(Math.min(...UNLIMITED_PASSES.map((x) => x.price24))).toBe(19);
   });
 
@@ -61,11 +61,10 @@ describe("«لامحدود» passes", () => {
     expect(UNLIMITED.fast).toEqual({ video: 130, image: 20 });
   });
 
-  it("is on sale for 72 hours", () => {
+  it("is always on sale now (the first offer was 72 hours)", () => {
     expect(unlimitedEnd() - unlimitedStart()).toBe(72 * 3600_000);
-    expect(unlimitedPhase(unlimitedStart() - 1)).toBe("before");
-    expect(unlimitedPhase(unlimitedStart())).toBe("open");
-    expect(unlimitedPhase(unlimitedEnd())).toBe("over");
+    expect(unlimitedPhase(unlimitedStart() - 1)).toBe("open");
+    expect(unlimitedPhase(unlimitedEnd() + 365 * 86_400_000)).toBe("open");
   });
 });
 

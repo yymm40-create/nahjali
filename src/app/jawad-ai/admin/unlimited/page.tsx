@@ -4,7 +4,7 @@ import { requireJawadOwnerPage } from "@/lib/jawad/server/access";
 import { unlimitedRoom, type RoomPerson } from "@/lib/jawad/server/unlimited";
 import { stageLabel } from "@/lib/jawad/labels";
 import { generatorById } from "@config/jawad/generators";
-import { UNLIMITED_PASSES, unlimitedEnd, unlimitedPhase } from "@config/jawad/unlimited";
+import { UNLIMITED_PASSES, hoursLabel } from "@config/jawad/unlimited";
 import Riyal from "@/components/Riyal";
 import Refresh from "./Refresh";
 import { AddMinutes, GiftPass, OpenWindow, Refund } from "./RoomActions";
@@ -41,7 +41,6 @@ export default async function UnlimitedRoom() {
   const working = people.filter((p) => p.now.state === "working").length;
   // the thing to watch: wallet money taken from subscribers on their pass's generator (meant to be free?)
   const leaked = people.reduce((n, p) => n + owed(p), 0);
-  const phase = unlimitedPhase(now);
   // «🎁 افتح لامحدود هدية»: one option per generator, giving all its qualities
   const giftOptions = [...new Set(UNLIMITED_PASSES.map((x) => x.generatorId))].map((g) => {
     const list = UNLIMITED_PASSES.filter((x) => x.generatorId === g);
@@ -56,7 +55,7 @@ export default async function UnlimitedRoom() {
           <div>
             <h2 className="text-lg font-bold">⚡ غرفة متابعة اللامحدود</h2>
             <p className="text-xs text-jw-muted">
-              {phase === "open" ? `العرض شغّال لين ${when(new Date(unlimitedEnd()).toISOString())}` : phase === "before" ? "العرض ما بدأ" : "انتهى وقت البيع"} · تتحدث كل ٣٠ ثانية
+              العرض شغّال دائمًا (١٢ ساعة، يوم، ٣ أيام، أسبوع) · تتحدث كل ٣٠ ثانية
             </p>
           </div>
           <Link href="/jawad-ai/unlimited" className="jw-btn text-xs">صفحة العرض ←</Link>
@@ -105,10 +104,11 @@ export default async function UnlimitedRoom() {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <b className="text-sm" dir="ltr">{x.name}{x.quality ? ` · ${x.quality}` : ""}</b>
                     <span className={x.active ? "text-jw-ok" : "text-jw-muted"}>{x.active ? `شغّال لين ${when(x.until)}` : `انتهى ${when(x.until)}`}</span>
-                    {x.gift !== undefined ? <span>🎁 هدية {when(x.paidAt)} · {x.gift} ساعة</span> : <span>اشترى {when(x.paidAt)} · {x.hours} ساعة · <Riyal halalas={x.priceSar * 100} size={11} /></span>}
+                    {x.gift !== undefined ? <span>🎁 هدية {when(x.paidAt)} · {x.gift} ساعة</span> : <span>اشترى {when(x.paidAt)} · {hoursLabel(x.hours)} · <Riyal halalas={x.priceSar * 100} size={11} /></span>}
                     <span>صنع <b>{x.made}</b> مرة · {x.kind === "video" ? `${x.units} ثانية فيديو` : `${x.units} صورة`}{x.failed ? ` · ${x.failed} فشلت` : ""}</span>
                     {x.active && <span>السريع: باقي <b>{x.fastLeft}</b> من {x.fastCap} {x.kind === "video" ? "ث" : "صورة"} · بطيء هالدورة: {x.slowInCycle}</span>}
                     {x.bonusMin > 0 && <span className="text-amber-500">⏱️ مضاف {x.bonusMin} د</span>}
+                    {x.fullCycles > 0 && <span className={x.fullCycles >= 4 ? "text-jw-danger" : "text-amber-500"}>{x.fullCycles >= 4 ? "🔴" : "🟠"} استخدم الحد كامل {x.fullCycles} مرة (كل مرة ١٢ ساعة)</span>}
                     <span className={x.telegram ? "text-jw-ok" : "text-jw-muted"}>{x.telegram ? "✈️ وصلك تليغرام" : "✈️ بدون تليغرام"}</span>
                     <span className="text-jw-faint" dir="ltr">{x.paymentId.slice(0, 8)}…</span>
                     <AddMinutes userId={p.userId} paymentId={x.paymentId} />

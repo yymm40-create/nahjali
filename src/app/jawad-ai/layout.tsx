@@ -17,7 +17,7 @@ import OfferBar from "@/components/jawad/OfferBar";
 import UnlimitedBar from "@/components/jawad/UnlimitedBar";
 import SubsBar from "@/components/jawad/subscriptions/SubsBar";
 import { subsToday } from "@/lib/jawad/server/subscriptions";
-import { UNLIMITED, UNLIMITED_PASSES, unlimitedEnd, unlimitedPhase } from "@config/jawad/unlimited";
+import { UNLIMITED, UNLIMITED_PASSES } from "@config/jawad/unlimited";
 import { loadSettings as loadCourseSettings } from "@/lib/course/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { COURSE, saleBarAt } from "@config/course";
@@ -51,9 +51,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = { themeColor: "#05070f", colorScheme: "light dark" };
-
-/** The server's clock for this render (read once, outside the component body). */
-const nowMs = () => Date.now();
 
 /** The packages popup leaves a wallet with this much (¤10, in halalas) or more alone. */
 const POPUP_BELOW_HALALAS = 1000;
@@ -101,10 +98,10 @@ export default async function JawadLayout({ children }: { children: React.ReactN
     ? (await loadCreditSettings().catch(() => null))?.packs.map((p) => ({ id: p.id, name: p.name, price: p.price, credit: p.credit, tag: p.tag })) ?? []
     : [];
   // the limited course price, for everyone (not on the course page, which already shows it, nor on the dashboard)
-  // «لامحدود»: while it is on sale its bar shows on every page (in place of the course's), except the dashboard
-  const serverNow = nowMs();
-  const unlimitedOn = !path.startsWith(JAWAD.base + "/admin") && unlimitedPhase(serverNow) === "open";
-  const sale = unlimitedOn || path.startsWith(JAWAD.base + "/admin") || path.startsWith(COURSE.base) ? null : await courseSaleBar();
+  // «لامحدود» is always on sale (14 December 2026): its bar is on every page but the dashboard and its own — the course's limited
+  // price, while one runs, takes its place
+  const sale = path.startsWith(JAWAD.base + "/admin") || path.startsWith(COURSE.base) ? null : await courseSaleBar();
+  const unlimitedOn = !sale && !path.startsWith(JAWAD.base + "/admin") && !path.startsWith(UNLIMITED.path);
   const bar = { ...rt, sections: await barSections(rt, user, owner) };
   return (
     <div className={`jw ${readex.variable}`} dir="rtl" lang="ar" data-jw-theme="light" suppressHydrationWarning>
@@ -114,7 +111,7 @@ export default async function JawadLayout({ children }: { children: React.ReactN
       <a href="#jw-main" className="sr-only z-50 rounded-lg bg-jw-accent px-3 py-2 text-white focus:not-sr-only focus:fixed focus:start-3 focus:top-3">
         تخطَّ إلى المحتوى
       </a>
-      {unlimitedOn && <UnlimitedBar href={UNLIMITED.path} endsAt={unlimitedEnd()} serverNow={serverNow} from={Math.min(...UNLIMITED_PASSES.map((p) => p.price24))} />}
+      {unlimitedOn && <UnlimitedBar href={UNLIMITED.path} from={Math.min(...UNLIMITED_PASSES.map((p) => Math.ceil(p.price24 / 2)))} />}
       {sale && <OfferBar {...sale} />}
       {/* «الاشتراكات»: today's share left, and the renewal two days before the end (only for whoever has a plan) */}
       {user && !path.startsWith(JAWAD.base + "/admin") && <SubsBar />}

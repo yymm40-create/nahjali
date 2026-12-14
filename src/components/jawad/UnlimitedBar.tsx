@@ -1,41 +1,18 @@
 "use client";
 
-// «لامحدود · UNLIMITED» (config/jawad/unlimited.ts): a slim electric-cobalt bar over every page of JAWAD AI while the offer is on
-// sale, with a running count-down to its end and one tap to the offer. It has no close button (the owner: «عداد فوق مستمر»)
-// and goes by itself when the 72 hours end.
+// «لامحدود · UNLIMITED» (config/jawad/unlimited.ts): a slim electric-cobalt bar over every page of JAWAD AI with one tap to the
+// passes. Always on sale since 14 December 2026, so it has no count-down any more (the first offer's 72 hours had one).
 
 import Riyal from "@/components/Riyal";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
-const two = (n: number) => String(n).padStart(2, "0");
-
-export default function UnlimitedBar({ href, endsAt, serverNow, from }: { href: string; endsAt: number; serverNow: number; from: number }) {
-  const [skew] = useState(() => serverNow - Date.now());
-  const [now, setNow] = useState(serverNow);
-  useEffect(() => {
-    const tick = () => setNow(Date.now() + skew);
-    const first = setTimeout(tick, 0);
-    const t = setInterval(tick, 1000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(t);
-    };
-  }, [skew]);
-  const left = Math.max(0, endsAt - now);
-  if (left <= 0) return null;
-  const h = Math.floor(left / 3600_000);
-  const m = Math.floor((left % 3600_000) / 60_000);
-  const s = Math.floor((left % 60_000) / 1000);
+export default function UnlimitedBar({ href, from }: { href: string; from: number }) {
   return (
-    <Link href={href} className="ul-bar" role="region" aria-label="عرض لامحدود">
+    <Link href={href} className="ul-bar" role="region" aria-label="لامحدود">
       <span className="ul-bar-glow" aria-hidden />
       <span className="ul-bar-tag" dir="ltr">⚡ UNLIMITED</span>
       <span className="ul-bar-txt">
-        <b>لامحدود</b> فيديو وصور يوم كامل · من <Riyal halalas={from * 100} size={14} className="ul-bar-p" />
-      </span>
-      <span className="ul-bar-clock" dir="ltr" role="timer" aria-label={`باقي ${h} ساعة و${m} دقيقة`}>
-        <b>{two(h)}</b>:<b>{two(m)}</b>:<b>{two(s)}</b>
+        <b>لامحدود</b> فيديو وصور · ١٢ ساعة، يوم، ٣ أيام أو أسبوع · من <Riyal halalas={from * 100} size={14} className="ul-bar-p" />
       </span>
       <span className="ul-bar-go">اشترك ←</span>
     </Link>
