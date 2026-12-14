@@ -156,7 +156,7 @@ export type AdMotion = (typeof AD_MOTIONS)[number]["id"];
 export const adMotion = (v: unknown) => AD_MOTIONS.find((m) => m.id === v) ?? null;
 
 /** The ad's kind, opening, goal, language, offer, selling points and product moves as lines (the approved plan). */
-export function adStudioLines(plan: { format?: string; hookStyle?: string; hook?: string; cta?: string; objective?: string; language?: string; offer?: string; points?: string[]; motions?: string[] }): string[] {
+export function adStudioLines(plan: { format?: string; hookStyle?: string; hook?: string; cta?: string; objective?: string; language?: string; offer?: string; points?: string[]; motions?: string[]; productUrl?: string; colors?: string[]; voice?: string }): string[] {
   const f = adFormat(plan.format);
   const h = adHook(plan.hookStyle);
   const o = adObjective(plan.objective);
@@ -171,6 +171,9 @@ export function adStudioLines(plan: { format?: string; hookStyle?: string; hook?
     plan.offer ? `- العرض أو السعر (كما قاله صاحب البراند بالضبط): ${plan.offer}` : "",
     plan.points?.length ? `- نقاط البيع (تنعرض بالصورة):\n${plan.points.map((p) => `  • ${p}`).join("\n")}` : "",
     moves.length ? `- حركات المنتج المطلوبة:\n${moves.map((m) => `  • ${m.ar} (${m.en})`).join("\n")}` : "",
+    plan.colors?.length ? `- ألوان البراند (من هويته): ${plan.colors.join("، ")}` : "",
+    plan.voice ? `- نبرة البراند: ${plan.voice}` : "",
+    plan.productUrl ? `- صفحة المنتج: ${plan.productUrl}` : "",
   ].filter(Boolean);
 }
 
@@ -215,6 +218,8 @@ export const AD_INTAKE_RULES = `## هذا إعلان (مسار «📣 إعلان
 - ad.objective: هدف الإعلان من ${AD_OBJECTIVES.map((o) => `${o.id} (${o.ar})`).join("، ")} إذا يبين من كلامه، وإلا فاضي.
 - ad.language: لغة الكلام في الإعلان (العربية الفصحى، لهجة خليجية، الإنجليزية…) كما طلبها أو كما يبين من كلامه؛ إعلان بدون كلام: فاضي.
 - ad.offer: العرض أو السعر أو الخصم بالضبط كما قاله (والعملة)؛ ما قاله: فاضي. لا تخترع رقمًا.
+- صفحة المنتج (إذا أعطى رابطها، تحت «صفحة المنتج»): اسمها وسعرها ووصفها حقائق عن منتجه — منها ad.product وad.points، والسعر في ad.offer كما هو في الصفحة بالضبط. صورها انضافت لصور المنتج.
+- هويتي (إذا جابها، تحت «هويتي»): ألوانه ونبرته ثوابت للإعلان.
 - ad.points: نقاط البيع من كلامه وصوره (وصفحة المنتج إن أعطاها) — حقائق عن المنتج بس، بدون ادعاءات صحية أو أرقام ما قالها. ٢ إلى ٦ نقاط.
 - ad.motions: حركات المنتج من القائمة (${AD_MOTIONS.map((m) => m.id).join("، ")}) — اللي اختارها (مكتوبة تحت «حركات المنتج اللي اختارها») كلها، وإذا النوع hypermotion أو inside وما اختار شي: اختر ٢ إلى ٤ تناسب منتجه. غير كذا فاضية.
 - targetDurationSec: المدة اللي طلبها بالضبط (من 5 إلى 120 ثانية). إذا ما ذكر مدة: مدة الإعلان المرجعي إن وجد، وإلا 30.

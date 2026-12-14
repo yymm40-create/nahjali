@@ -8,6 +8,8 @@ import { listenToFiles, listenToLinks } from "@/lib/link-listen";
 import { isUuid, uploadViews, type UploadRow } from "@/lib/jawad/server/uploads";
 import { getOwnedProject } from "./access";
 import { requireSeries } from "./series";
+import { productPageLines, readProductPage } from "./product-link";
+import { brandKitFor } from "@/lib/jawad/server/taste";
 
 const db = () => createAdminClient();
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -55,6 +57,11 @@ export interface AdPlan {
   /** the product's selling points (facts the person gave), and the product's camera moves (AD_MOTIONS) */
   points: string[];
   motions: AdMotion[];
+  /** «🔗 رابط المنتج»: the product page the facts came from ("" without one) */
+  productUrl: string;
+  /** «🎨 هويتي»: the brand's colours (hex) and its voice line, when the person brought his saved brand kit */
+  colors: string[];
+  voice: string;
 }
 
 /** A lesson's plan as سجاد understood it: its one question, its points in order, the students, and its visual shape. */
@@ -85,6 +92,10 @@ export interface JourneyIntakeBody {
   /** «📣 إعلان»: the ad's kind and the product's camera moves the person picked (kept as they are) */
   adFormat?: unknown;
   adMotions?: unknown;
+  /** «🔗 رابط المنتج»: the product page as the page read it (lib/film/product-link) */
+  productPage?: unknown;
+  /** «🎨 هويتي»: bring the person's saved brand kit (its colours and voice; the logo comes as a brand picture) */
+  useKit?: unknown;
   /** the story given as a YouTube link (lib/film/story-link): the person's upload of the video's frames, when the page
    * could download it */
   youtube?: { sheetId?: unknown } | null;
@@ -175,6 +186,9 @@ export function normalizeAdPlan(value: unknown): AdPlan | null {
     offer: text(raw.offer, 300),
     points: (Array.isArray(raw.points) ? raw.points : []).map((p) => text(p, 200)).filter(Boolean).slice(0, 8),
     motions: readAdMotions(raw.motions),
+    productUrl: /^https?:\/\//i.test(text(raw.productUrl, 600)) ? text(raw.productUrl, 600) : "",
+    colors: (Array.isArray(raw.colors) ? raw.colors : []).map((c) => text(c, 9)).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6),
+    voice: text(raw.voice, 200),
   };
 }
 
@@ -256,6 +270,13 @@ export async function understandJourney(user: { id: string; email?: string | nul
     pickedFormat && pickedFormat.id !== "auto" ? `نوع الإعلان اللي اختاره: ${pickedFormat.id} (${pickedFormat.ar}) — ثابت` : "",
     pickedMotions.length ? `حركات المنتج اللي اختارها: ${pickedMotions.join("، ")} — ثابتة` : "",
   ].filter(Boolean).join("\n");
+  // «🔗 رابط المنتج» and «🎨 هويتي»: the product page's facts and the saved brand kit, said as what they are
+  const page = ad ? readProductPage(body.productPage) : null;
+  const kit = ad && body.useKit === true ? await brandKitFor(user.id) : null;
+  const sources = [
+    page ? productPageLines(page) : "",
+    kit && (kit.colors.length || kit.voice) ? ["## هويتي (هوية البراند المحفوظة عند صاحب الإعلان)", kit.colors.length ? `- ألوان البراند: ${kit.colors.join("، ")}` : "", kit.voice ? `- نبرة البراند: ${kit.voice}` : ""].filter(Boolean).join("\n") : "",
+  ].filter(Boolean).join("\n\n");
   const prompt = `نوع العمل: ${kind === "scene" ? "مشهد قصير مستقل" : kind === "film" ? "فيلم سينمائي كامل" : lesson ? "درس تعليمي لطلاب" : ad ? "إعلان لبراند" : "مسلسل كامل"}
 العنوان المبدئي: ${text(body.title, 80)}
 فكرة المستخدم/قصته: ${text(body.story, 20000)}
@@ -263,7 +284,7 @@ export async function understandJourney(user: { id: string; email?: string | nul
 المدة المقترحة: ${text(body.targetDurationSec, 20) || "غير محددة"}
 إجابات المستخدم على أسئلتك السابقة: ${answers}
 فهمك السابق الذي يجب تحديثه بدل البدء من الصفر: ${previous}
-${context ? `\n${context}` : ""}${lesson ? `\n\n${LESSON_INTAKE_RULES}` : ""}${ad ? `\n\n${AD_INTAKE_RULES}` : ""}${adPicks ? `\n\n${adPicks}` : ""}`;
+${context ? `\n${context}` : ""}${lesson ? `\n\n${LESSON_INTAKE_RULES}` : ""}${ad ? `\n\n${AD_INTAKE_RULES}` : ""}${adPicks ? `\n\n${adPicks}` : ""}${sources ? `\n\n${sources}` : ""}`;
 
   // one plain call: the rules are the (cached) system, the reply's shape is enforced by the schema. The Managed Agent path
   // added the whole prompt + schema to a session that kept every earlier pass, was priced as Opus whatever the person
@@ -304,6 +325,9 @@ ${context ? `\n${context}` : ""}${lesson ? `\n\n${LESSON_INTAKE_RULES}` : ""}${a
       // the person's picks win: his kind, and every move he chose (with any سجاد added)
       format: pickedFormat && pickedFormat.id !== "auto" ? pickedFormat.id : plan.format,
       motions: readAdMotions([...pickedMotions, ...plan.motions]),
+      productUrl: page?.url ?? "",
+      colors: kit?.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6) ?? [],
+      voice: kit?.voice.slice(0, 200) ?? "",
     };
   } else delete intake.ad;
   return { intake, usd: claudeCost(r.usage) + (video?.usd ?? 0) };

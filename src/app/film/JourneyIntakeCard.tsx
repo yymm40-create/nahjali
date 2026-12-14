@@ -97,6 +97,9 @@ function AdPlanCard({ plan }: { plan: NonNullable<JourneyIntake["ad"]> }) {
       {plan.offer && <p>💰 العرض: {plan.offer}</p>}
       {plan.points.length > 0 && <div><p>✅ نقاط البيع:</p><ul className="list-inside list-disc text-xs">{plan.points.map((p) => <li key={p}>{p}</li>)}</ul></div>}
       {moves.length > 0 && <p>🎥 حركات المنتج: {moves.map((m) => m.ar).join("، ")}</p>}
+      {plan.colors?.length > 0 && <p className="flex items-center gap-1">🎨 ألوان البراند: {plan.colors.map((c) => <span key={c} className="inline-block size-4 rounded-full border border-black/10" style={{ background: c }} title={c} />)}</p>}
+      {plan.voice && <p>🗨️ نبرة البراند: {plan.voice}</p>}
+      {plan.productUrl && <p className="break-all">🔗 صفحة المنتج: <span dir="ltr">{plan.productUrl}</span></p>}
       {plan.reference && <p>🔁 الإعلان المرجعي: {plan.reference}</p>}
       {plan.imitate && (
         <details className="text-xs">
