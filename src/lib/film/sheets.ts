@@ -13,11 +13,12 @@ import { failJob, JOB_STALE_MS, logReplyTokens, replyTokens, startJob, succeedJo
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmJob, type FilmProject } from "./types";
 import { GENERATOR_FACTS, SHEET_APP_INTEGRATION, SHEET_MAKER_PROMPT, SHEET_MAKER_SCHEMA, STYLE_PLACEHOLDER } from "@config/film-prompts/sheet-maker";
 import { STYLE_TEST_KEY, promptWithTestStyle, sheetEditHead, sheetEdits, styleTestPictures, testRefFor, type TestRefChoice } from "./style-test-ref";
-import { findStyle } from "@config/film-styles";
+import { findStyle, type FilmStyle } from "@config/film-styles";
+import { blockingKey, blockingLegend, blockingPrompt, isBlockingKey, legendLine, type BlockingMark } from "./blocking";
 import { projectKind } from "@config/film";
 import { LESSON_SHEETS_NOTE, LESSON_STYLE_ID } from "@config/film-lesson";
 import { adSheetsNote } from "@config/film-ad";
-import { brandText } from "./ad-brand";
+import { adPlanOf, brandText } from "./ad-brand";
 import { sheetImpact } from "./impact";
 import { withCharacterLayout } from "@config/film-prompts/character-sheet";
 import { completeHandoff } from "./handoff-guard";
@@ -244,6 +245,8 @@ export type SheetAction =
   /** «اعتمد المحدد»: these new pictures (one per sheet) */
   | { action: "approve_images"; assetIds: string[] }
   | { action: "approve_image"; assetId: string }
+  /** «📐 صورة التموضع»: on (draw / redraw it from the place's approved sheet) or off (it stops going with the place) */
+  | { action: "blocking"; sheetId: string; on: boolean; /** «✏️ صحّحها»: what to fix in the next drawing, in the person's words */ note?: string }
   | { action: "unapprove_image"; assetId: string }
   | { action: "reject_image"; assetId: string }
   | { action: "rename"; assetId: string; name: string }
@@ -318,7 +321,7 @@ export async function sheetAction(project: FilmProject, user: { id: string; emai
       // a lesson («🎓 درس لطلابك»): its fixed style and what its map holds are said before the map is planned
       const lesson = projectKind(project) === "lesson" ? `\n\n---\n${LESSON_SHEETS_NOTE}` : "";
       // an ad («📣 إعلان»): the brand's pictures (sent as themselves) and where they go on the map
-      const ad = projectKind(project) === "ad" ? `\n\n---\n${adSheetsNote(await brandText(project.id))}` : "";
+      const ad = projectKind(project) === "ad" ? `\n\n---\n${adSheetsNote(await brandText(project.id), adPlanOf(project))}` : "";
       const id = await addUserMessage(project.id, `${handoff.body}\n\n---\n${GENERATOR_FACTS}${lesson}${ad}`);
       return { jobId: await queueReply(project, user, id) };
     }
@@ -432,12 +435,43 @@ export async function sheetAction(project: FilmProject, user: { id: string; emai
         project_id: project.id, stage: STAGE, kind: "style", version: 1, body: style.text,
         data: { styleId: style.id }, status: "approved", approved_at: new Date().toISOString(), created_by: "user",
       });
+      // «ستايل جاهز الماستر» (e.g. «ستايل نهج علي»): its master is taken as it is, never drawn, and every remaining sheet's
+      // prompt is asked for at once (the owner, 12 December 2026); a failure to take it falls back to drawing the master
+      const ready = style.master ? await addReadyMaster(project, style, versions) : null;
       // The course: the user sends the selected style text, stored and used verbatim
-      const id = await addUserMessage(project.id, `الستايل المعتمد:\n${style.text}`);
+      const id = await addUserMessage(project.id, ready ? readyMasterMessage(style, ready, pendingSheets(versions)) : `الستايل المعتمد:\n${style.text}`);
       const jobId = await queueReply(project, user, id);
       // «حوّل شخصية واقعية»: with the style known, every real person's photos start turning into it now
       const warning = await startAllConversions(project, user);
       return { jobId, ...(warning ? { warning } : {}) };
+    }
+
+    case "blocking": {
+      const { map } = approvedMap(versions);
+      const item = map.find((m) => m.id === input.sheetId && m.kind === "environment");
+      if (!item) throw new UserError("صورة التموضع للأماكن بس.", 400);
+      const key = blockingKey(item.id);
+      if (!input.on) {
+        const off = assets.filter((a) => a.ref_key === key && a.kind === "image" && (a.status === "approved" || a.status === "generated")).map((a) => a.id);
+        if (off.length) {
+          const { error } = await db().from("film_assets").update({ status: "rejected" }).in("id", off);
+          if (error) throw error;
+        }
+        return { jobId: null };
+      }
+      const place = approvedImages(assets)[item.id];
+      if (!place?.storage_path) throw new UserError("اعتمد صورة المكان أول؛ صورة التموضع تنبني عليها.", 409);
+      if (assets.some((a) => a.ref_key === key && a.status === "generating")) throw new UserError("صورة التموضع تتولد الحين.", 409);
+      const legend = blockingLegend(map.filter((m) => m.kind === "character"));
+      // each character's own approved picture goes along (after the place), so his letter lands on him and no one else
+      const approved = approvedImages(assets);
+      const sheets = legend.filter((l) => approved[l.id]?.storage_path).slice(0, 6);
+      await startImage(project, user, {
+        sheetId: key, prompt: blockingPrompt(item, legend, await approvedScreenplay(project.id), sheets.map((l) => l.mark), typeof input.note === "string" ? input.note.slice(0, 1500) : ""),
+        refs: [place, ...sheets.map((l) => approved[l.id])], kind: "sheet", versionId: null,
+        meta: { blocking_for: item.id, legend, at_name: atName(`${item.name} تموضع`), ...(typeof input.note === "string" && input.note.trim() ? { note: input.note.trim().slice(0, 1500) } : {}) },
+      });
+      return { jobId: null, images: 1 };
     }
 
     case "set_test_ref": {
@@ -934,6 +968,78 @@ async function addLessonMaster(projectId: string) {
   }
 }
 
+/**
+ * «📐 صورة التموضع» for one director's generation (after its analysis, the owner's order of 12 December 2026): the place's
+ * sheet and its characters' sheets go along, the analysis decides the positions and the cameras (one per shot). Kept as
+ * «GEN-01:B», approved by itself; it then goes with that generation's video.
+ */
+export async function drawGenerationBoard(project: FilmProject, user: { id: string; email?: string | null }, o: { genId: string; place: FilmAsset; placeName: string; characters: { id: string; name: string; asset: FilmAsset }[]; analysis: string; note?: string }) {
+  const assets = await sheetAssets(project.id);
+  const key = blockingKey(o.genId);
+  if (assets.some((a) => a.ref_key === key && a.status === "generating")) throw new UserError("صورة التموضع تتولد الحين.", 409);
+  const legend = blockingLegend(o.characters);
+  const sheets = o.characters.slice(0, 6);
+  const note = (o.note ?? "").slice(0, 1500);
+  await startImage(project, user, {
+    sheetId: key, prompt: blockingPrompt({ id: o.genId, name: o.placeName }, legend, o.analysis, legend.slice(0, sheets.length).map((l) => l.mark), note, true),
+    refs: [o.place, ...sheets.map((c) => c.asset)], kind: "sheet", versionId: null,
+    meta: { blocking_for: o.genId, legend, at_name: atName(`${o.genId} تموضع`), ...(note.trim() ? { note: note.trim() } : {}) },
+  });
+}
+
+/** «📐 صورة التموضع» off for a generation: it stops going with the video. */
+export async function dropGenerationBoard(projectId: string, genId: string) {
+  const { error } = await db().from("film_assets").update({ status: "rejected" }).eq("project_id", projectId).eq("ref_key", blockingKey(genId)).in("status", ["approved", "generated"]);
+  if (error) throw error;
+}
+
+/** The approved screenplay (else the screenwriter's handoff): what a blocking board places the characters from. */
+async function approvedScreenplay(projectId: string): Promise<string> {
+  for (const kind of ["screenplay", "handoff"]) {
+    const { data } = await db().from("film_versions").select("body").eq("project_id", projectId).eq("stage", "screenwriter").eq("kind", kind).eq("status", "approved").order("version", { ascending: false }).limit(1).maybeSingle();
+    if (data?.body) return String(data.body);
+  }
+  return "";
+}
+
+/** What says a style's ready master stands for STY-00 (sheetHandoff and the sheets page read it). */
+export const READY_MASTER = "ready_master";
+
+/**
+ * The chosen style's ready master picture (FilmStyle.master, shipped under public/), kept as the project's approved
+ * STY-00 — no prompt, no drawing. Its id, or null when it could not be taken (then the master is drawn as before).
+ */
+async function addReadyMaster(project: FilmProject, style: FilmStyle, versions: SheetVersion[]): Promise<string | null> {
+  if (!style.master) return null;
+  try {
+    const assets = await sheetAssets(project.id);
+    const had = assets.find((a) => a.ref_key === MASTER_ID && a.kind === "image" && a.status === "approved");
+    if (had) return had.id;
+    const origin = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.aljawadai.app").replace(/\/$/, "");
+    const res = await fetch(`${origin}${style.master}`);
+    if (!res.ok) return null;
+    const png = new Uint8Array(await res.arrayBuffer());
+    const path = `${projectDir(project)}/sheets/ready-master-${style.id}.png`;
+    const up = await storage.from(FILM_BUCKET).upload(path, png, { contentType: "image/png", upsert: true });
+    if (up.error) return null;
+    const item = approvedMap(versions).map.find((m) => m.id === MASTER_ID);
+    const { data, error } = await db().from("film_assets").insert({
+      project_id: project.id, kind: "image", ref_key: MASTER_ID, storage_path: path, file_name: `ready-master-${style.id}.png`,
+      mime: "image/png", bytes: png.length, status: "approved", meta: { styleId: style.id, [READY_MASTER]: true, at_name: atName(item?.name ?? "الماستر") },
+    }).select("id").single();
+    if (error || !data) return null;
+    return String(data.id);
+  } catch {
+    return null;
+  }
+}
+
+/** The message that approves a ready-master style: the style, its master (no prompt), and every remaining sheet at once. */
+export function readyMasterMessage(style: Pick<FilmStyle, "text">, masterId: string, pending: MapItem[]) {
+  const note = `الستايل المعتمد:\n${style.text}\n\nالماستر ${MASTER_ID} جاهز ومعتمد مع هذا الستايل (صورة ثابتة من الموقع)، فلا تكتب برومبته ولا تطلبه، وخذه مرجع الستايل لكل الشيتات.`;
+  return pending.length ? `${batchMessage(pending, masterId)}\n\n${note}` : `${note}\nصورة الماستر ${MASTER_ID} مرفقة هنا:\n[[image:${masterId}]]`;
+}
+
 const FINISH_REQUEST = "كل صور الشيتات صارت معتمدة";
 
 /**
@@ -971,6 +1077,16 @@ async function maybeFinish(project: FilmProject, user: { id: string; email?: str
   return null;
 }
 
+/** «📐 صورة التموضع»: the boards that stand beside their places, for the handoff (none: nothing is added). */
+function blockingRegister(images: Record<string, FilmAsset>): string[] {
+  const boards = Object.values(images).filter((a) => isBlockingKey(a.ref_key));
+  if (!boards.length) return [];
+  return [
+    "## Blocking boards (positions and camera only)",
+    ...boards.map((a) => `- ${a.meta?.at_name ?? a.ref_key} · for ${String(a.meta?.blocking_for ?? a.ref_key.slice(0, -2))} — ${legendLine((a.meta?.legend as BlockingMark[] | undefined) ?? [])}; CAM = camera position and view direction. Attach it to that place's generations ONLY as a layout and camera reference (where each character stands and faces, and the camera angle) — never for style, identity or look.`),
+  ];
+}
+
 const KIND_LABEL: Record<MapItem["kind"], string> = { master: "Master style board", character: "Character sheet", environment: "Environment sheet" };
 
 /** The sheet maker's final handoff (its Stage 7), assembled from the approved records. */
@@ -989,11 +1105,13 @@ export function sheetHandoff(project: Pick<FilmProject, "title">, versions: Shee
     const p = promptOf(m.id);
     out.push(`### ${m.id} — ${m.name}`);
     if (choices[m.id] === "as_is") out.push("Supplied by the user as a finished picture (used as is; no prompt).");
+    else if (m.id === MASTER_ID && images[m.id]?.meta?.[READY_MASTER]) out.push("The chosen style's ready master picture (used as is; no prompt).");
     else out.push(p?.data.prompt?.trim() || "(approved picture; its prompt is in the conversation)");
   }
   out.push(
     "## Reference register",
     ...map.map((m) => `- ${m.id} · ${m.name} · ${images[m.id]?.meta?.at_name ?? atName(m.name)} — ${m.id === MASTER_ID ? "STYLE reference only" : m.kind === "environment" ? "environment / spatial reference" : "identity reference"} — image approved`),
+    ...blockingRegister(images),
     "## Status",
     "Every planned sheet has an approved prompt (or a supplied picture) and an approved image. No outstanding work.",
     "## How to use the references",
@@ -1107,7 +1225,10 @@ async function runImage(project: FilmProject, jobId: string, assetId: string, o:
     const path = `${projectDir(project)}/sheets/${assetId}.png`;
     const up = await storage.from(FILM_BUCKET).upload(path, png, { contentType: "image/png", upsert: true });
     if (up.error) throw up.error;
-    await client.from("film_assets").update({ status: "generated", storage_path: path, mime: "image/png", bytes: png.length, error: null }).eq("id", assetId);
+    // «📐 صورة التموضع» is optional and stands with its place by itself (the newest one; the older leaves the library)
+    const blocking = isBlockingKey(o.sheetId);
+    if (blocking) await client.from("film_assets").update({ status: "rejected" }).eq("project_id", project.id).eq("ref_key", o.sheetId).eq("status", "approved");
+    await client.from("film_assets").update({ status: blocking ? "approved" : "generated", storage_path: path, mime: "image/png", bytes: png.length, error: null }).eq("id", assetId);
     // the master is a style board (no characters, no places): it is approved by itself, and the sheets' prompts are asked for
     if (o.kind === "sheet" && o.sheetId === MASTER_ID) await autoAfterMaster(project, jobId, assetId).catch((e) => console.error("sheet chain: after master", e));
     await succeedJob(jobId, { costUsd: costUsd ?? IMAGE_ESTIMATE_USD[o.kind], units: tokens });

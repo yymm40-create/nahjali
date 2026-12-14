@@ -23,7 +23,15 @@ export interface FilmStyle {
   photoreal?: true;
   /** the look of «حولني الى الستايل الكرتوني» it carries (config/jawad/cartoon.ts) */
   cartoon?: string;
+  /**
+   * A ready master style picture (STY-00) shipped with the site (a path under public/): the film maker takes it as the
+   * approved master and never draws one (the owner, 12 December 2026: «الستايلات اللي معاها ماستر ستايل مايصنع لها صورة ماستر»).
+   */
+  master?: string;
 }
+
+/** «ستايل نهج علي»'s ready master: the STY-00 board of the film «محبوبة الباري» (also every lesson's governing picture). */
+export const NAHJ_ALI_MASTER_PATH = "/film/lesson-master-style.png";
 
 /** Where the course guide's 24 sit on the map: family and school. */
 const PLACE: Record<string, [string, string]> = {
@@ -40,6 +48,7 @@ const PLACE: Record<string, [string, string]> = {
   "hybrid-2d3d": ["stylized-3d", "الهجين الحديث"],
   "drawn-over-cg": ["stylized-3d", "الهجين الحديث"],
   "stylistic-drift": ["stylized-3d", "الهجين الحديث"],
+  "nahj-ali": ["stylized-3d", "نهج علي"],
   "golden-2d": ["classic-2d", "ديزني الكلاسيكية"],
   "renaissance-90s": ["classic-2d", "ديزني الكلاسيكية"],
   ghibli: ["anime", "جيبلي"],
@@ -108,6 +117,9 @@ const STYLE_DEFINITIONS: Guide[] = [
   { id: "3dcg-anime", name: "أنمي ثلاثي الأبعاد بتظليل تون", description: "مجسمات بظلال سِل طبقية وحدود نظيفة وأسطح بلورية مع تفاصيل هندسية دقيقة.", text: "3DCG anime style with toon shading. Three-dimensional models rendered with flat banded cel shadows and clean outline passes, crystalline reflective surfaces, precise geometric detail.", videoText: "smooth continuous camera movement", feel: "غرابة · دقة · برود", bestFor: "خيال علمي · كائنات بلورية · تقنية", tier: null },
   { id: "auteur", name: "أنمي تجريبي مؤلف", description: "منظور مشوّه وخطوط تعبيرية غير مستقرة وخلفية رمزية مع بقاء الشكل الرئيسي واضحًا.", text: "Experimental auteur animation style. Distorted perspective and unstable expressive line work, raw expressive drawing, limited high-contrast palette, abstract symbolic background treatment, main subject silhouette remains readable.", videoText: "drawing shifts between frames, unconventional broken timing", feel: "اضطراب · حرية · صدمة", bestFor: "فن · رسالة شخصية · فيديو كليب", tier: null },
   { id: "stylistic-drift", name: "ثلاثي الأبعاد العصري المنمّق", description: "تشويه مقصود متأثر بالأنمي، تظليل مسطح وألوان قوية مع تشريح ثابت وإضاءة سينمائية.", text: "Modern stylized 3D animation. Deliberate anime-influenced distortion, exaggerated squash in the shapes, flatter shading ramps, punchy saturated color, graphic simplification of secondary detail, expressive posing, cinematic lighting retained, consistent anatomy.", feel: "عصرية · تمرّد", bestFor: "جيل شاب · هوية مختلطة · إعلانات حديثة", tier: null },
+  // «ستايل نهج علي» (the owner, 12 December 2026): the look of the team's film «محبوبة الباري» — the text of «الانحراف
+  // الأسلوبي» with its approved master picture ready, so the film maker draws no master for it
+  { id: "nahj-ali", name: "ستايل نهج علي", description: "ستايل فيلم «محبوبة الباري»: ثلاثي أبعاد عصري منمّق بألوان قوية وتظليل مسطح، وماستره جاهز فما يتصنع له ماستر.", text: "Modern stylized 3D animation. Deliberate anime-influenced distortion, exaggerated squash in the shapes, flatter shading ramps, punchy saturated color, graphic simplification of secondary detail, expressive posing, cinematic lighting retained, consistent anatomy.", feel: "دفء · مغامرة · عصرية", bestFor: "أفلام نهج علي · قصص الفريق · دروس ومناسبات", tier: null, master: NAHJ_ALI_MASTER_PATH },
   { id: "chibi", name: "تشيبي لطيف", description: "نسب بطول رأسين أو ثلاثة، رأس كبير وجسم مبسط وحدود ناعمة وألوان باستيل.", text: "Chibi style. Compressed proportions of exactly [2 or 3] heads tall, oversized head and simplified body, thick soft outlines, pastel palette, flat gentle shading, minimal detail, cute rounded forms.", feel: "ظرافة · لعب", bestFor: "محتوى خفيف · ملصقات · تمائم", tier: null },
   { id: "renaissance-90s", name: "النهضة المسرحية ثنائية الأبعاد", description: "رسم تعبيري وتكوين مسرحي وألوان غنية مع توهج هوائي ناعم وخلفيات متعددة الطبقات.", text: "Theatrical hand-drawn 2D animation style. Bold expressive character draftsmanship, dramatic theatrical staging and lighting, rich saturated color keys, soft airbrushed glow effects composited over cel art, layered multiplane painted backgrounds with depth.", feel: "فخامة · شجن · مسرح", bestFor: "لحظة غنائية · ذروة عاطفية · مناسبات وطنية", tier: null },
 ];
@@ -120,7 +132,7 @@ const GUIDE: FilmStyle[] = STYLE_DEFINITIONS.map((style) => {
 });
 const EXTRA: FilmStyle[] = EXTRA_STYLES.map((style) => ({ ...style, group: familyName(style.family), tier: null }));
 
-/** All 102, family by family in the map's order; inside a family the guide's own come first. */
+/** All 103 (the guide's 24, «ستايل نهج علي» and the 78 more), family by family in the map's order; inside a family the guide's own come first. */
 export const FILM_STYLES: FilmStyle[] = STYLE_FAMILIES.flatMap((f) => [...GUIDE, ...EXTRA].filter((s) => s.family === f.id));
 
 export const findStyle = (id: string) => FILM_STYLES.find((style) => style.id === id);

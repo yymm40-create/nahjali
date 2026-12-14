@@ -39,7 +39,7 @@ export interface VideoRequest {
   imageUrls: string[];
   /** Short-lived URLs of reference audio (the shot's spoken dialogue): the model lip-syncs to it and keeps it. */
   audioUrls?: string[];
-  /** Short-lived URLs of reference videos (an ad's reference ad, to recreate shot for shot; Wan 3.0 only). */
+  /** Short-lived URLs of reference videos (an ad's reference ad, to recreate shot for shot; Wan 3.0 and HappyWan only). */
   videoUrls?: string[];
   durationSec: number;
   ratio: string;
@@ -53,25 +53,34 @@ const REAL_FACE = "rf:";
 /** A task of Wan 3.0 carries this prefix (followed on fal's queue). */
 const WAN = "wan:";
 const WAN_APP = "alibaba/wan-3.0";
+/** A task of HappyWan («هابي وان», Wan 3.0's successor) carries this prefix (followed on fal's queue too). */
+const HAPPY_WAN = "hw:";
+const HAPPY_WAN_APP = "alibaba/happy-wan";
 
-/** Wan 3.0's request for a film shot: references (pictures and the shot's voice) when there are any, else from the text. */
+/**
+ * Wan 3.0's (or HappyWan's) request for a film shot: references (pictures and the shot's voice) when there are any, else
+ * from the text. Both take the same input on fal; HappyWan goes longer (45 s) and takes more pictures.
+ */
 export function wanFilmRequest(r: VideoRequest): { model: string; input: Record<string, unknown> } {
+  const happy = r.model === "happy-wan";
+  const app = happy ? HAPPY_WAN_APP : WAN_APP;
+  const cap = VIDEO_MODELS[happy ? "happy-wan" : "wan-3.0"];
   // the references are named «Image 1», «Audio 1» … at Wan (the director writes <<<image_n>>>)
   const prompt = r.prompt.replace(/<<<\s*(image|audio|video)_(\d+)\s*>>>/gi, (_m, kind: string, n: string) => `${kind[0].toUpperCase()}${kind.slice(1).toLowerCase()} ${n}`);
-  const images = r.imageUrls.slice(0, VIDEO_MODELS["wan-3.0"].maxImages);
+  const images = r.imageUrls.slice(0, cap.maxImages);
   const audios = r.audioUrls ?? [];
   // «📣 إعلان»: the reference ad's own video, recreated shot for shot (config/film-ad.ts)
   const videos = (r.videoUrls ?? []).slice(0, 1);
-  const common = { prompt: videos.length ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt, duration: Math.max(2, Math.min(30, Math.round(r.durationSec))), resolution: r.resolution, aspect_ratio: r.ratio || "16:9", audio: r.generateAudio };
-  if (!images.length && !audios.length && !videos.length) return { model: `${WAN_APP}/text-to-video`, input: common };
-  return { model: `${WAN_APP}/reference-to-video`, input: { ...common, ...(images.length ? { reference_image_urls: images } : {}), ...(videos.length ? { reference_video_urls: videos } : {}), ...(audios.length ? { reference_audio_urls: audios } : {}) } };
+  const common = { prompt: videos.length ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt, duration: Math.max(2, Math.min(cap.maxSeconds, Math.round(r.durationSec))), resolution: r.resolution, aspect_ratio: r.ratio || "16:9", audio: r.generateAudio };
+  if (!images.length && !audios.length && !videos.length) return { model: `${app}/text-to-video`, input: common };
+  return { model: `${app}/reference-to-video`, input: { ...common, ...(images.length ? { reference_image_urls: images } : {}), ...(videos.length ? { reference_video_urls: videos } : {}), ...(audios.length ? { reference_audio_urls: audios } : {}) } };
 }
 
 /** Starts a generation and returns the provider's task ID. */
 export async function createVideoTask(r: VideoRequest): Promise<string> {
-  if (r.model === "wan-3.0") {
+  if (r.model === "wan-3.0" || r.model === "happy-wan") {
     const { model, input } = wanFilmRequest(r);
-    return WAN + (await falSubmit(model, input));
+    return (r.model === "happy-wan" ? HAPPY_WAN : WAN) + (await falSubmit(model, input));
   }
   if (r.model === "seedance-real-face") {
     // the references are named @image1, @audio1 … at this provider (the director writes <<<image_n>>>)
@@ -115,8 +124,9 @@ export interface VideoTask {
 }
 
 export async function getVideoTask(taskId: string): Promise<VideoTask> {
-  if (taskId.startsWith(WAN)) {
-    const t = await falTask(WAN_APP, taskId.slice(WAN.length));
+  if (taskId.startsWith(WAN) || taskId.startsWith(HAPPY_WAN)) {
+    const happy = taskId.startsWith(HAPPY_WAN);
+    const t = await falTask(happy ? HAPPY_WAN_APP : WAN_APP, taskId.slice((happy ? HAPPY_WAN : WAN).length));
     return { status: t.status, videoUrl: t.videoUrl, error: t.error, tokens: null };
   }
   if (taskId.startsWith(REAL_FACE)) {

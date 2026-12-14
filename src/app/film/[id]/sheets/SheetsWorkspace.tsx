@@ -568,7 +568,7 @@ function MapChoices({
             <p className="font-extrabold">{m.id} · {m.name}</p>
             <p className="text-sm font-bold text-muted">{m.coverage}</p>
             {m.id === "STY-00" && !castFor(m, seriesCast) ? (
-              <p className="text-xs font-bold text-muted">الماستر يتصنع دائمًا؛ هو مرجع الستايل لكل الفيلم.</p>
+              <p className="text-xs font-bold text-muted">الماستر مرجع الستايل لكل الفيلم: يتصنع، إلا لو اخترت ستايل ماستره جاهز (مثل «ستايل نهج علي»).</p>
             ) : m.id === "STY-00" && !locked ? (
               <div className="flex flex-wrap gap-2 text-sm font-bold">
                 <button className={`chip ${c === "as_is" ? "bg-gold text-on-gold" : ""}`} disabled={!!uploading} onClick={() => takeFromSeries([{ sheetId: m.id, castId: castFor(m, seriesCast)!.id }])}>📚 ستايل المسلسل (كما هو)</button>

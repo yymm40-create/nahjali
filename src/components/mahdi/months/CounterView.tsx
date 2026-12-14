@@ -1,6 +1,6 @@
 "use client";
 
-// A month counter: the total so far against the number chosen, «حصة اليوم», a big tap button (and a long press to add a
+// A month counter: the total so far against the number chosen, «حصة اليوم», the turba misbaha to tap (TurbaMisbaha) (and a long press to add a
 // number done away from the phone), and «تراجع». Every count also goes to the counter's habit in «عاداتي» (today's value
 // = what was counted today).
 
@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import Icon from "@/components/mahdi/Icon";
 import Sheet from "@/components/mahdi/Sheet";
+import TurbaMisbaha from "@/components/mahdi/TurbaMisbaha";
 import { fmtNum } from "@/lib/mahdi/i18n";
 import { COUNTERS, dailyShare, targetOf } from "@/lib/mahdi/months/plan";
 import { readHref } from "@/lib/mahdi/months/route";
@@ -66,24 +67,27 @@ export default function CounterView({ id, title, text }: { id: string; title: st
       </div>
       <span className="m-bar block"><span style={{ width: `${Math.min(100, (total / target) * 100)}%` }} /></span>
       {text && <p className="mo-recite text-center" style={{ fontSize: "1.5rem" }}>{text}</p>}
-      <button
-        type="button"
-        className="mo-tap mo-tap-huge"
-        aria-label={`أضف واحد. المجموع ${total}`}
-        onPointerDown={() => {
-          long.current = false;
-          press.current = window.setTimeout(() => {
-            long.current = true;
-            setSheet(true);
-          }, 650);
+      <TurbaMisbaha
+        count={total}
+        label={`أضف واحد. المجموع ${total}`}
+        sub={<>من {fmtNum(target)}<br />اضغط مطوّل تضيف عدد</>}
+        onTap={() => !long.current && add(1)}
+        press={{
+          onPointerDown: () => {
+            long.current = false;
+            press.current = window.setTimeout(() => {
+              long.current = true;
+              setSheet(true);
+            }, 650);
+          },
+          onPointerUp: () => {
+            if (press.current) window.clearTimeout(press.current);
+          },
+          onPointerLeave: () => {
+            if (press.current) window.clearTimeout(press.current);
+          },
         }}
-        onPointerUp={() => press.current && window.clearTimeout(press.current)}
-        onPointerLeave={() => press.current && window.clearTimeout(press.current)}
-        onClick={() => !long.current && add(1)}
-      >
-        <span className="big m-num">{fmtNum(total)}</span>
-        <span className="text-sm m-muted">اضغط مع كل مرة · اضغط مطوّل تضيف عدد</span>
-      </button>
+      />
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="m-btn m-btn-ghost" onClick={undo} disabled={!last.length}>
           <Icon name="undo" size={16} /> تراجع

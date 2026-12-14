@@ -1890,3 +1890,51 @@ html:has(.mahdi-root[data-mazaa="tiles"]:not(.m-sample)), html:has(.mahdi-root[d
 .mahdi-root[data-mazaa="tiles"] .m-azaa-orn { display: block; width: 150px; height: 10px; margin: 6px auto 2px; background:
   radial-gradient(circle, #38b6c4 0 2.5px, transparent 3px) center / 10px 10px no-repeat,
   linear-gradient(90deg, transparent, #38b6c4 30%, #38b6c4 70%, transparent) center / 100% 1px no-repeat; }
+
+/* ───────── «مسبحة تربة» (TurbaMisbaha): the counters' round tap button, Karbala clay, the same in every design ───────── */
+.tb-stage {
+  --tb-size: min(84vw, 340px);
+  --tb-r: calc(var(--tb-size) * 0.415);
+  --tb-bead: calc(var(--tb-size) * 0.068);
+  --tb-speck: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.6' numOctaves='2'/><feColorMatrix values='0 0 0 0 0.2  0 0 0 0 0.15  0 0 0 0 0.1  0 0 0 0.55 0'/></filter><rect width='40' height='40' filter='url(%23n)'/></svg>");
+  position: relative; display: block; width: var(--tb-size); aspect-ratio: 1; margin: 6px auto calc(var(--tb-size) * 0.26);
+  border: 0; padding: 0; background: none; color: inherit; cursor: pointer;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.tb-ring { position: absolute; inset: 0; transition: transform .62s cubic-bezier(.2, 1.25, .3, 1); }
+.tb-thread { position: absolute; inset: 8.5%; border-radius: 50%; border: 2px solid #cbbdb1; }
+.tb-bead {
+  position: absolute; left: 50%; top: 50%; width: var(--tb-bead); height: var(--tb-bead); margin: calc(var(--tb-bead) / -2); border-radius: 50%;
+  background: var(--tb-speck), radial-gradient(circle at 36% 30%, rgba(255,255,255,.28), rgba(255,255,255,0) 40%), radial-gradient(circle at 50% 58%, #d9cfc6, #b9ab9f);
+  box-shadow: inset 0 -2px 3px rgba(0,0,0,.18), 0 1px 2px rgba(0,0,0,.15);
+  transition: background .4s, box-shadow .4s;
+}
+.tb-bead.on {
+  background: var(--tb-speck), radial-gradient(circle at 36% 30%, rgba(255,255,255,.22), rgba(255,255,255,0) 40%), radial-gradient(circle at 50% 60%, #9a8270, #5e4a3c);
+  box-shadow: inset 0 -2px 4px rgba(0,0,0,.3), 0 2px 6px rgba(94,74,60,.28);
+}
+.tb-bead.pop { animation: tb-pop .5s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes tb-pop { 0% { transform: var(--t) scale(1); } 35% { transform: var(--t) scale(1.38); } 100% { transform: var(--t) scale(1); } }
+.tb-mark { position: absolute; left: 50%; top: -1.5%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #7a5a44; opacity: .85; }
+.tb-sep {
+  position: absolute; left: 50%; bottom: -2%; width: 22px; height: 46px; margin-left: -11px; border-radius: 11px 11px 6px 6px;
+  background: var(--tb-speck), linear-gradient(#9a8270, #5e4a3c); box-shadow: inset 0 -3px 5px rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.2);
+}
+.tb-tassel {
+  position: absolute; left: 50%; bottom: -24%; width: 46px; height: 70px; margin-left: -23px; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #3d2f26 0 2px, #5e4a3c 2px 4px); clip-path: polygon(35% 0, 65% 0, 100% 100%, 0 100%);
+  transform-origin: 50% 0; animation: tb-sway 3.2s ease-in-out infinite;
+}
+@keyframes tb-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+.tb-face {
+  position: absolute; inset: 23%; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: radial-gradient(circle at 50% 32%, #ffffff, #f3efec 75%); border: 2px solid #e2d8d0;
+  box-shadow: inset 0 2px 10px rgba(0,0,0,.08), 0 10px 30px rgba(0,0,0,.12); transition: transform .2s; overflow: hidden;
+}
+.tb-stage:active .tb-face { transform: scale(.97); }
+.tb-num { font-family: var(--font-plex), sans-serif; font-weight: 700; font-size: calc(var(--tb-size) * 0.15); line-height: 1.1; color: #5e4a3c; animation: tb-roll .45s cubic-bezier(.2, 1.1, .3, 1); }
+@keyframes tb-roll { from { transform: translateY(60%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.tb-sub { color: #8c7d72; font-size: .82rem; padding: 0 12%; text-align: center; line-height: 1.4; }
+.tb-pulse { position: absolute; inset: 0; border-radius: 50%; border: 3px solid #7a5a44; pointer-events: none; animation: tb-pulse .9s ease-out forwards; }
+@keyframes tb-pulse { 0% { opacity: .7; transform: scale(.9); } 100% { opacity: 0; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .tb-ring, .tb-num, .tb-bead.pop, .tb-tassel { transition: none; animation: none; } }

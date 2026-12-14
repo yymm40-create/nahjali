@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { blockingKey, blockingRefNote, boardPromptNote, isBlockingKey, type BlockingMark } from "./blocking";
 import { maskPlatformFault } from "@/lib/platform-fault";
 import { tellSajjad } from "./sajjad";
 import { UserError } from "@/lib/api";
@@ -11,16 +12,17 @@ import { adDirectorNote } from "@config/film-ad";
 import { adPlanOf, adReferenceVideo, projectBrand } from "./ad-brand";
 import { createVideoTask, getVideoTask, type VideoTask } from "./seedance";
 import { ProviderError } from "@/lib/jawad/server/providers/common";
-import { approvedImages, latestJob, sheetAssets } from "./sheets";
+import { approvedImages, drawGenerationBoard, dropGenerationBoard, latestJob, sheetAssets } from "./sheets";
 import { failJob, logReplyTokens, payerOf, replyTokens, startJob, succeedJob } from "./usage";
 import { passFit } from "@/lib/jawad/server/unlimited";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmJob, type FilmProject } from "./types";
 import { filmVideoToStudio, studioVideoToFilm } from "./studio-link";
 import { generatorOfFilmModel } from "./studio-models";
 import { checkLipsyncs } from "./lipsync";
+import { checkRangeEdits, rangeEditSpliceDone, rangeEditSpliceUrl, rangeEditUploads, startRangeEdit } from "./range-edit-server";
 import { buildVoiceTrack, OWN_TRACK, uploadedVoiceTrack, voiceTrackNote, wavSeconds } from "./voice-track";
 import { checkMp3 } from "@/lib/jawad/student/audio";
-import { clampVideoSeconds, DEFAULT_VIDEO_RESOLUTION, projectKind, videoCostUsd, VIDEO_KEEP_DAYS, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoUsd, type VideoModel, type VideoResolution } from "@config/film";
+import { clampVideoSeconds, DEFAULT_VIDEO_RESOLUTION, isFalWan, projectKind, videoCostUsd, VIDEO_KEEP_DAYS, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoUsd, type VideoModel, type VideoResolution } from "@config/film";
 import {
   DIRECTOR_APP_INTEGRATION,
   DIRECTOR_PROMPT,
@@ -205,7 +207,14 @@ export type DirectorAction =
   // «الحوار من جهازي»: the person's own recording of a shot's dialogue (made in their own program or account)
   | { action: "upload_voice_url"; genId: string; mime: string }
   | { action: "upload_voice_confirm"; genId: string; path: string }
-  | { action: "remove_voice_upload"; genId: string };
+  | { action: "remove_voice_upload"; genId: string }
+  // «✂️ عدّل قطعة»: ranges of a take re-made by HappyWan's «تعديل فيديو» and laid back in place (lib/film/range-edit-server)
+  | { action: "range_edit_urls"; assetId: string; pieces: number; pictures?: string[] }
+  | { action: "range_edit"; assetId: string; videoSec: number; keepSound?: boolean; edits: { from: number; to: number; note: string; piece: string; refs?: string[] }[] }
+  | { action: "range_edit_splice_url"; assetId: string }
+  | { action: "range_edit_splice_done"; assetId: string; path?: string; failed?: string }
+  /** «📐 صورة التموضع» of one generation, from its analysis (on: draw / redraw, with the person's correction; off: drop) */
+  | { action: "blocking"; genId: string; on: boolean; note?: string };
 
 /**
  * The client's choices on the generation page (each wins over the director's plan). The video model comes as
@@ -228,16 +237,16 @@ export const readChoice = (c: VideoChoice) => ({
   model: videoModelOf(c),
 });
 
-/** «📣 إعلان»: the reference ad the director follows (its frame sheets and سجاد's reading), as message parts. */
+/** «📣 إعلان»: the ad's approved plan (its kind, opening, call and product moves) and the reference ad the director follows (its frame sheets and سجاد's reading), as message parts. */
 async function adReferenceNote(project: FilmProject): Promise<string[]> {
   if (projectKind(project) !== "ad") return [];
   const plan = adPlanOf(project);
   const { frames } = await projectBrand(project.id);
-  const note = adDirectorNote({ imitate: plan?.imitate ?? "", frames, source: plan?.reference ?? "" });
+  const note = adDirectorNote({ imitate: plan?.imitate ?? "", frames, source: plan?.reference ?? "", plan });
   return note ? ["---", note] : [];
 }
 
-export async function directorAction(project: FilmProject, user: User, input: DirectorAction): Promise<{ jobId: string | null; studioJobId?: string; warning?: string; upload?: { path: string; token: string } }> {
+export async function directorAction(project: FilmProject, user: User, input: DirectorAction): Promise<{ jobId: string | null; studioJobId?: string; warning?: string; upload?: { path: string; token: string }; uploads?: { pieces: { path: string; token: string }[]; pictures: { path: string; token: string }[] } }> {
   if (project.stage === "screenwriter" || project.stage === "sheets") throw new UserError("اعتمد كل صور الشيتات أول.", 409);
   const versions = await directorVersions(project.id);
   const convo = await latestJob(project.id, STAGE);
@@ -246,6 +255,22 @@ export async function directorAction(project: FilmProject, user: User, input: Di
   };
 
   switch (input.action) {
+    case "blocking": {
+      const v = versions.filter((x) => x.kind === "dir_generation" && x.ref_key === input.genId).at(-1);
+      if (!v) throw new UserError("صورة التموضع تنرسم بعد تحليل المخرج لهذا التوليد.", 409);
+      if (!input.on) {
+        await dropGenerationBoard(project.id, input.genId);
+        return { jobId: null };
+      }
+      const lib = await referenceLibrary(project.id);
+      const used = (v.data.references ?? []).map((r) => lib[r.name.startsWith("@") ? r.name : `@${r.name}`]).filter((a): a is FilmAsset => Boolean(a));
+      const place = used.find((a) => /^ENV-\d+$/.test(a.ref_key)) ?? Object.values(lib).find((a) => /^ENV-\d+$/.test(a.ref_key));
+      if (!place) throw new UserError("ما لقينا شيت مكان معتمد لهذا التوليد.", 409);
+      const characters = used.filter((a) => /^CHR-\d+$/.test(a.ref_key)).map((a) => ({ id: a.ref_key, name: String(a.meta?.at_name ?? a.ref_key).replace(/^@/, "").replace(/_/g, " "), asset: a }));
+      await drawGenerationBoard(project, user, { genId: input.genId, place, placeName: String(place.meta?.at_name ?? place.ref_key).replace(/^@/, "").replace(/_/g, " "), characters, analysis: v.body, note: input.note });
+      return { jobId: null };
+    }
+
     case "start": {
       busy();
       const { count } = await db().from("film_messages").select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("stage", STAGE);
@@ -269,7 +294,8 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       if (!script || !sheets) throw new UserError("ما لقينا رسالتَي التسليم المعتمدتين من السيناريست وصانع الشيت.", 409);
       await insertSetup(project.id, versions, input.superDirector);
       const lib = await referenceLibrary(project.id);
-      const refs = Object.entries(lib).map(([name, a]) => `- ${name} (${a.ref_key}): [[image:${a.id}]]`);
+      // «📐 صورة التموضع»: a place's blocking board says what it is for (positions and camera, never the look)
+      const refs = Object.entries(lib).map(([name, a]) => `- ${name} (${a.ref_key}): [[image:${a.id}]]${isBlockingKey(a.ref_key) ? ` — ${blockingRefNote((a.meta?.legend as BlockingMark[] | undefined) ?? [])}` : ""}`);
       const text = [
         "رسالة التسليم المعتمدة من السيناريست الذكي:",
         script,
@@ -393,6 +419,45 @@ export async function directorAction(project: FilmProject, user: User, input: Di
     case "lipsync": {
       // «👄 طابق الشفايف» was removed from the film maker (the owner's order, 24 October 2026): ElevenLabs voices only
       throw new UserError("مطابقة الشفايف انشالت من المشهد السينمائي.", 410);
+    }
+
+    case "range_edit_urls": {
+      const a = (await directorVideos(project.id)).find((x) => x.id === input.assetId);
+      if (!a?.storage_path) throw new UserError("ما لقينا الفيديو.", 404);
+      const up = await rangeEditUploads(project, a.id, Number(input.pieces), Array.isArray(input.pictures) ? input.pictures.map(String) : []);
+      return { jobId: null, uploads: up };
+    }
+
+    case "range_edit": {
+      const a = (await directorVideos(project.id)).find((x) => x.id === input.assetId);
+      if (!a) throw new UserError("ما لقينا الفيديو.", 404);
+      const { count } = await db().from("film_jobs").select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("operation", VIDEO_OP).eq("status", "running");
+      if ((count ?? 0) >= MAX_VIDEOS_AT_ONCE) throw new UserError(`فيه ${MAX_VIDEOS_AT_ONCE} فيديوهات تتولد الحين، انتظر واحد يخلص.`, 409);
+      // like «كمّل المقطع», it starts from the generation itself: its approved references (sheets) go with every piece
+      const v = versions.filter((x) => x.kind === "dir_generation" && x.ref_key === a.ref_key && x.status === "approved").at(-1);
+      let sheets: string[] = [];
+      if (v) {
+        try {
+          sheets = videoRefs(v, await referenceLibrary(project.id), "happy-wan").refs.map((r) => r.storage_path!).filter(Boolean);
+        } catch {
+          // a reference no longer in the library: the pieces go without the sheets
+        }
+      }
+      await startRangeEdit(project, user, a, { videoSec: Number(input.videoSec), keepSound: input.keepSound, edits: input.edits }, sheets);
+      return { jobId: null };
+    }
+
+    case "range_edit_splice_url": {
+      const a = (await directorVideos(project.id)).find((x) => x.id === input.assetId);
+      if (!a) throw new UserError("ما لقينا الفيديو.", 404);
+      return { jobId: null, upload: await rangeEditSpliceUrl(project, a) };
+    }
+
+    case "range_edit_splice_done": {
+      const a = (await directorVideos(project.id)).find((x) => x.id === input.assetId);
+      if (!a) throw new UserError("ما لقينا الفيديو.", 404);
+      await rangeEditSpliceDone(project, a, String(input.path ?? ""), input.failed ? String(input.failed) : undefined);
+      return { jobId: null };
     }
 
     case "montage_note": {
@@ -664,8 +729,17 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   // the dialogue from the voices only: the quoted Arabic lines leave the prompt (checked before the language rule)
   const own = !arabicInPrompt && useVoices ? { ...v, data: { ...v.data, prompt: withoutSpokenArabic(videoPrompt(v.data.prompt ?? "")) } } : v;
   const ready = readyForVideo(own, lib, model);
-  const { refs } = ready;
+  const refs = [...ready.refs];
   let prompt = ready.prompt;
+  // «📐 صورة التموضع» of this generation goes with it: in the place of a place's board the director named, else last
+  const board = approvedImages(await sheetAssets(project.id))[blockingKey(v.ref_key)];
+  if (board?.storage_path) {
+    const at = refs.findIndex((a) => isBlockingKey(a.ref_key));
+    if (at >= 0) refs[at] = board;
+    else if (refs.length < VIDEO_MODELS[model].maxImages) refs.push(board);
+    const n = refs.indexOf(board);
+    if (n >= 0) prompt += boardPromptNote(n + 1);
+  }
   let durationSec = Math.min(seconds ?? clampVideoSeconds(v.data.duration_sec ?? 10), VIDEO_MODELS[model].maxSeconds);
   // The spoken lines, made first, ride along as reference audio; the video is at least as long as they are
   let voiceTrack: string | null = null;
@@ -675,9 +749,9 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
     prompt += voiceTrackNote(t);
     durationSec = Math.min(VIDEO_MODELS[model].maxSeconds, Math.max(durationSec, Math.ceil(t.seconds) + 1));
   }
-  // «📣 إعلان» on Wan 3.0: the reference ad's own video goes with the generation, to be recreated shot for shot; its
+  // «📣 إعلان» on Wan 3.0 or HappyWan: the reference ad's own video goes with the generation, to be recreated shot for shot; its
   // seconds are charged like the video's own (fal's price), so they are in the reservation and the final cost
-  const refVideo = model === "wan-3.0" && projectKind(project) === "ad" ? await adReferenceVideo(project.id) : null;
+  const refVideo = isFalWan(model) && projectKind(project) === "ad" ? await adReferenceVideo(project.id) : null;
   // «لامحدود» everywhere: the payer's pass for this video model puts the video on its quality, so it is free
   if (!refVideo) {
     const passPayer = await payerOf(project.id, user).catch(() => user);
@@ -857,10 +931,17 @@ export async function checkVideos(project: FilmProject) {
   const { data } = await db().from("film_jobs").select("*").eq("project_id", project.id).eq("operation", VIDEO_OP).eq("status", "running");
   const jobs = (data ?? []) as FilmJob[];
   let running = 0;
+  // «✂️ عدّل قطعة»: its pieces are followed on their own (several HappyWan requests in one job)
+  const edits = await checkRangeEdits(project, jobs.filter((j) => Date.now() - new Date(j.started_at ?? j.created_at).getTime() <= VIDEO_STALE_MS)).catch(() => new Set<string>());
   for (const j of jobs) {
     if (Date.now() - new Date(j.started_at ?? j.created_at).getTime() > VIDEO_STALE_MS) {
       await failJob(j.id, "انتهى وقت التوليد قبل ما يكمل");
       if (j.asset_id) await db().from("film_assets").update({ status: "failed", error: "انتهى وقت التوليد" }).eq("id", j.asset_id);
+      continue;
+    }
+    if (edits.has(j.id)) {
+      const { data: still } = await db().from("film_jobs").select("status").eq("id", j.id).maybeSingle();
+      if (still?.status === "running") running++;
       continue;
     }
     if (j.provider_task_id && j.asset_id && !j.error) {

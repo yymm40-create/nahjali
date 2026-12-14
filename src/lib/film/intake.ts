@@ -3,11 +3,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { callClaudeJson, claudeCost, type ClaudePart } from "./anthropic";
 import { storyLink, storyPdf, storyUpload, isYoutubeLink } from "./story-link";
 import { LESSON_INTAKE_RULES, lessonFormat, type LessonFormat } from "@config/film-lesson";
-import { AD_INTAKE_RULES, adBrandLines, adBrandRole, type AdBrandRole } from "@config/film-ad";
+import { AD_FORMATS, AD_HOOKS, AD_INTAKE_RULES, AD_MOTIONS, AD_OBJECTIVES, adBrandLines, adBrandRole, adFormat, adHook, adMotion, adObjective, adStudioLines, type AdBrandRole, type AdFormat, type AdHook, type AdMotion, type AdObjective } from "@config/film-ad";
 import { listenToFiles, listenToLinks } from "@/lib/link-listen";
 import { isUuid, uploadViews, type UploadRow } from "@/lib/jawad/server/uploads";
 import { getOwnedProject } from "./access";
 import { requireSeries } from "./series";
+import { productPageLines, readProductPage } from "./product-link";
+import { brandKitFor } from "@/lib/jawad/server/taste";
 
 const db = () => createAdminClient();
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -42,6 +44,24 @@ export interface AdPlan {
   imitate: string;
   /** where the reference ad came from (a YouTube link or the name of the person's video); empty without one */
   reference: string;
+  /** «استوديو الإعلانات»: the ad's kind (config/film-ad.ts AD_FORMATS; "auto" = سجاد's pick was left open) */
+  format: AdFormat;
+  /** how it opens: the hook's style ("" = none said) and its line or shot */
+  hookStyle: AdHook | "";
+  hook: string;
+  /** the call at its end, its goal, the language it speaks, the offer as the person said it */
+  cta: string;
+  objective: AdObjective | "";
+  language: string;
+  offer: string;
+  /** the product's selling points (facts the person gave), and the product's camera moves (AD_MOTIONS) */
+  points: string[];
+  motions: AdMotion[];
+  /** «🔗 رابط المنتج»: the product page the facts came from ("" without one) */
+  productUrl: string;
+  /** «🎨 هويتي»: the brand's colours (hex) and its voice line, when the person brought his saved brand kit */
+  colors: string[];
+  voice: string;
 }
 
 /** A lesson's plan as سجاد understood it: its one question, its points in order, the students, and its visual shape. */
@@ -69,6 +89,13 @@ export interface JourneyIntakeBody {
   model?: unknown;
   /** «📣 إعلان»: the brand's pictures (the person's own image uploads) and what each one is */
   brand?: unknown;
+  /** «📣 إعلان»: the ad's kind and the product's camera moves the person picked (kept as they are) */
+  adFormat?: unknown;
+  adMotions?: unknown;
+  /** «🔗 رابط المنتج»: the product page as the page read it (lib/film/product-link) */
+  productPage?: unknown;
+  /** «🎨 هويتي»: bring the person's saved brand kit (its colours and voice; the logo comes as a brand picture) */
+  useKit?: unknown;
   /** the story given as a YouTube link (lib/film/story-link): the person's upload of the video's frames, when the page
    * could download it */
   youtube?: { sheetId?: unknown } | null;
@@ -117,11 +144,26 @@ const AD_SCHEMA = {
     ad: {
       type: "object",
       additionalProperties: false,
-      required: ["brand", "product", "message", "audience", "ending", "imitate"],
-      properties: { brand: string, product: string, message: string, audience: string, ending: string, imitate: string },
+      required: ["brand", "product", "message", "audience", "ending", "imitate", "format", "hookStyle", "hook", "cta", "objective", "language", "offer", "points", "motions"],
+      properties: {
+        brand: string, product: string, message: string, audience: string, ending: string, imitate: string,
+        format: { type: "string", enum: AD_FORMATS.map((f) => f.id) },
+        hookStyle: { type: "string", enum: ["", ...AD_HOOKS.map((h) => h.id)] },
+        hook: string,
+        cta: string,
+        objective: { type: "string", enum: ["", ...AD_OBJECTIVES.map((o) => o.id)] },
+        language: string,
+        offer: string,
+        points: { type: "array", items: string },
+        motions: { type: "array", items: { type: "string", enum: AD_MOTIONS.map((m) => m.id) } },
+      },
     },
   },
 } as const;
+
+/** The product's camera moves as given (known ones only, each once, at most 6). */
+export const readAdMotions = (value: unknown): AdMotion[] =>
+  [...new Set((Array.isArray(value) ? value : []).map((m) => adMotion(m)?.id).filter((m): m is AdMotion => !!m))].slice(0, 6);
 
 /** An ad plan as stored (null when there is none). */
 export function normalizeAdPlan(value: unknown): AdPlan | null {
@@ -135,6 +177,18 @@ export function normalizeAdPlan(value: unknown): AdPlan | null {
     ending: text(raw.ending, 500),
     imitate: text(raw.imitate, 6000),
     reference: text(raw.reference, 400),
+    format: adFormat(raw.format)?.id ?? "auto",
+    hookStyle: adHook(raw.hookStyle)?.id ?? "",
+    hook: text(raw.hook, 300),
+    cta: text(raw.cta, 200),
+    objective: adObjective(raw.objective)?.id ?? "",
+    language: text(raw.language, 80),
+    offer: text(raw.offer, 300),
+    points: (Array.isArray(raw.points) ? raw.points : []).map((p) => text(p, 200)).filter(Boolean).slice(0, 8),
+    motions: readAdMotions(raw.motions),
+    productUrl: /^https?:\/\//i.test(text(raw.productUrl, 600)) ? text(raw.productUrl, 600) : "",
+    colors: (Array.isArray(raw.colors) ? raw.colors : []).map((c) => text(c, 9)).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6),
+    voice: text(raw.voice, 200),
   };
 }
 
@@ -209,6 +263,20 @@ export async function understandJourney(user: { id: string; email?: string | nul
   const previous = body.previous && typeof body.previous === "object" ? JSON.stringify(body.previous).slice(0, 16000) : "{}";
   const lesson = kind === "lesson";
   const ad = kind === "ad";
+  // «استوديو الإعلانات»: the ad's kind and the product's moves the person picked go as they are
+  const pickedFormat = ad ? adFormat(body.adFormat) : null;
+  const pickedMotions = ad ? readAdMotions(body.adMotions) : [];
+  const adPicks = [
+    pickedFormat && pickedFormat.id !== "auto" ? `نوع الإعلان اللي اختاره: ${pickedFormat.id} (${pickedFormat.ar}) — ثابت` : "",
+    pickedMotions.length ? `حركات المنتج اللي اختارها: ${pickedMotions.join("، ")} — ثابتة` : "",
+  ].filter(Boolean).join("\n");
+  // «🔗 رابط المنتج» and «🎨 هويتي»: the product page's facts and the saved brand kit, said as what they are
+  const page = ad ? readProductPage(body.productPage) : null;
+  const kit = ad && body.useKit === true ? await brandKitFor(user.id) : null;
+  const sources = [
+    page ? productPageLines(page) : "",
+    kit && (kit.colors.length || kit.voice) ? ["## هويتي (هوية البراند المحفوظة عند صاحب الإعلان)", kit.colors.length ? `- ألوان البراند: ${kit.colors.join("، ")}` : "", kit.voice ? `- نبرة البراند: ${kit.voice}` : ""].filter(Boolean).join("\n") : "",
+  ].filter(Boolean).join("\n\n");
   const prompt = `نوع العمل: ${kind === "scene" ? "مشهد قصير مستقل" : kind === "film" ? "فيلم سينمائي كامل" : lesson ? "درس تعليمي لطلاب" : ad ? "إعلان لبراند" : "مسلسل كامل"}
 العنوان المبدئي: ${text(body.title, 80)}
 فكرة المستخدم/قصته: ${text(body.story, 20000)}
@@ -216,7 +284,7 @@ export async function understandJourney(user: { id: string; email?: string | nul
 المدة المقترحة: ${text(body.targetDurationSec, 20) || "غير محددة"}
 إجابات المستخدم على أسئلتك السابقة: ${answers}
 فهمك السابق الذي يجب تحديثه بدل البدء من الصفر: ${previous}
-${context ? `\n${context}` : ""}${lesson ? `\n\n${LESSON_INTAKE_RULES}` : ""}${ad ? `\n\n${AD_INTAKE_RULES}` : ""}`;
+${context ? `\n${context}` : ""}${lesson ? `\n\n${LESSON_INTAKE_RULES}` : ""}${ad ? `\n\n${AD_INTAKE_RULES}` : ""}${adPicks ? `\n\n${adPicks}` : ""}${sources ? `\n\n${sources}` : ""}`;
 
   // one plain call: the rules are the (cached) system, the reply's shape is enforced by the schema. The Managed Agent path
   // added the whole prompt + schema to a session that kept every earlier pass, was priced as Opus whatever the person
@@ -250,7 +318,17 @@ ${context ? `\n${context}` : ""}${lesson ? `\n\n${LESSON_INTAKE_RULES}` : ""}${a
     const upload = link ? null : storyUpload(story);
     const reference = link ? `رابط يوتيوب: ${link.url}` : upload?.video ? `فيديو من جهازه: «${upload.video.name}»` : "";
     const plan = intake.ad ?? normalizeAdPlan({})!;
-    intake.ad = { ...plan, reference, imitate: reference ? plan.imitate : "" };
+    intake.ad = {
+      ...plan,
+      reference,
+      imitate: reference ? plan.imitate : "",
+      // the person's picks win: his kind, and every move he chose (with any سجاد added)
+      format: pickedFormat && pickedFormat.id !== "auto" ? pickedFormat.id : plan.format,
+      motions: readAdMotions([...pickedMotions, ...plan.motions]),
+      productUrl: page?.url ?? "",
+      colors: kit?.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6) ?? [],
+      voice: kit?.voice.slice(0, 200) ?? "",
+    };
   } else delete intake.ad;
   return { intake, usd: claudeCost(r.usage) + (video?.usd ?? 0) };
 }
@@ -392,6 +470,7 @@ export function journeyIntakeText(intake: JourneyIntake) {
         a.message ? `- الرسالة: ${a.message}` : "",
         a.audience ? `- الجمهور: ${a.audience}` : "",
         a.ending ? `- النهاية: ${a.ending}` : "",
+        ...adStudioLines(a),
         a.reference ? `- الإعلان المرجعي: ${a.reference}` : "",
         a.imitate ? `- أسلوب الإعلان المرجعي اللي ننقله (اللقطات، الكاميرا، الإيقاع):\n${a.imitate}` : "",
       ].filter(Boolean).join("\n"),

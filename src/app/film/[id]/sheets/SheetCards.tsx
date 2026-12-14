@@ -304,3 +304,54 @@ export function OwnUpload({ projectId, sheetId, busy, send, label }: { projectId
     </>
   );
 }
+
+/**
+ * «📐 صورة التموضع» (optional; since 12 December 2026 on each of the director's generations, after its analysis): the same place simplified, every character a coloured shape
+ * where the screenplay puts him, and the camera positions with their view cones — it goes with the place to the director as
+ * a layout and camera reference only. Ticked: drawn (and redrawn on demand); unticked: it stops going with the place.
+ */
+export function BlockingBoard({ id, boards, busy, send, hint = "أشكال بسيطة تبيّن وين تقف كل شخصية ووين تتحرك، وزاوية الكاميرا أو زواياها — تنضاف مع هذا المكان للمخرج، للتموضع والكاميرا بس." }: { id: string; boards: Pick<CardAsset, "id" | "status" | "error" | "meta" | "url">[]; busy: boolean; send: Send; hint?: string }) {
+  // «✏️ صحّحها»: a correction in words, drawn on top of everything else in the next drawing
+  const [fixing, setFixing] = useState(false);
+  const [note, setNote] = useState("");
+  const generating = boards.some((b) => b.status === "generating");
+  const shown = [...boards].reverse().find((b) => b.status === "approved") ?? [...boards].reverse().find((b) => b.status === "failed");
+  const on = generating || boards.some((b) => b.status === "approved");
+  return (
+    <div className={`space-y-2 rounded-xl border p-2 ${on ? "border-[var(--film-blue)] bg-[var(--film-blue)]/5" : "border-line"}`}>
+      <label className="flex cursor-pointer items-start gap-2">
+        <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[var(--film-blue)]" checked={on} disabled={busy || generating} onChange={(e) => send({ action: "blocking", sheetId: id, on: e.target.checked })} />
+        <span className="text-xs font-extrabold leading-5">
+          📐 صورة التموضع (اختيارية)
+          <span className="block font-bold text-muted">{hint}</span>
+        </span>
+      </label>
+      {generating ? (
+        <div className="grid aspect-video place-items-center gap-1 rounded-lg bg-surface-2 text-xs font-bold"><Spinner /> نرسم صورة التموضع… (دقيقة إلى دقيقتين)</div>
+      ) : shown?.status === "failed" ? (
+        <p className="error-box">فشل رسمها: {shown.error}. ما انحسبت تكلفة.</p>
+      ) : shown ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL */}
+          <a href={shown.url} target="_blank" rel="noopener"><img src={shown.url} alt="صورة التموضع" className="w-full rounded-lg" /></a>
+          {typeof shown.meta.at_name === "string" && <p className="text-xs font-bold text-muted">{shown.meta.at_name}</p>}
+        </>
+      ) : null}
+      {on && !generating && !fixing && (
+        <div className="flex gap-2">
+          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={busy} onClick={() => send({ action: "blocking", sheetId: id, on: true })}>🔁 ارسمها من جديد · <Coined text={credits(SHEET_USD, "image")} /></button>
+          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={busy} onClick={() => setFixing(true)}>✏️ صحّحها</button>
+        </div>
+      )}
+      {on && !generating && fixing && (
+        <div className="space-y-2">
+          <textarea className="input min-h-20 w-full text-sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder="وش الغلط؟ مثلًا: A لازم يكون خلف النعش مب قدّامه، وB قدّام الكل" />
+          <div className="flex gap-2">
+            <button className="btn btn-primary min-h-9 flex-1 text-xs" disabled={busy || !note.trim()} onClick={() => { void send({ action: "blocking", sheetId: id, on: true, note }); setFixing(false); setNote(""); }}>🎨 ارسمها بالتصحيح · <Coined text={credits(SHEET_USD, "image")} /></button>
+            <button className="btn btn-ghost min-h-9 px-3 text-xs" onClick={() => setFixing(false)}>إلغاء</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -3,6 +3,7 @@ import Coined from "@/components/Coined";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireFilmUser, requireProject } from "@/lib/film/access";
+import { rangeEditOf } from "@/lib/film/range-edit-server";
 import { checkVideos, directorVersions, directorVideos, purgeOldVideos } from "@/lib/film/director";
 import { voiceReadiness } from "@/lib/film/voice-track";
 import { voicesReady } from "@/lib/film/voices";
@@ -86,6 +87,19 @@ export default async function VideosView({ id, base }: { id: string; base: strin
     links[v.id] = { url: watch[i]?.signedUrl ?? "", download: d.data?.signedUrl ?? "" };
   }
 
+  // «✂️ عدّل قطعة»: a take whose edited pieces are all back is put together in the browser: links to the original and the pieces
+  const splices: Record<string, { source: string; videoSec: number; keepSound: boolean; edits: { from: number; to: number; url: string }[]; error?: string }> = {};
+  for (const v of videos) {
+    const re = rangeEditOf(v);
+    if (!re?.splice || v.status !== "generating") continue;
+    const src = videos.find((x) => x.id === re.sourceId);
+    if (!src?.storage_path || re.edits.some((e) => !e.out)) continue;
+    const paths = [src.storage_path, ...re.edits.map((e) => e.out!)];
+    const signed = (await storage.from(FILM_BUCKET).createSignedUrls(paths, 3600)).data ?? [];
+    if (signed.length !== paths.length || signed.some((x) => !x.signedUrl)) continue;
+    splices[v.id] = { source: signed[0].signedUrl, videoSec: re.videoSec, keepSound: re.keepSound, edits: re.edits.map((e, i) => ({ from: e.from, to: e.to, url: signed[i + 1].signedUrl })), ...(re.spliceError ? { error: re.spliceError } : {}) };
+  }
+
   // «تجربة صانع الأفلام» (code ali14): the seconds of Wan 3.0 left in it, shown above the shots (null: no trial running)
   const trial = (await subsToday(user.id).catch(() => [])).find((x) => x.plan === FILM_TRIAL_PLAN.key && x.live);
   const trialSecondsLeft = trial && falReady() ? (trial.video?.fastLeft ?? 0) : null;
@@ -121,6 +135,8 @@ export default async function VideosView({ id, base }: { id: string; base: strin
           note: typeof v.meta?.montage_note === "string" ? (v.meta.montage_note as string) : "",
           edited: Boolean(v.meta?.edited),
           refVideoSec: Number(v.meta?.refVideoSec) || 0,
+          ...(splices[v.id] ? { splice: splices[v.id] } : {}),
+          rangeEdits: rangeEditOf(v)?.edits.map((e) => ({ from: e.from, to: e.to, note: e.note, padded: e.padded })) ?? undefined,
           heldUntil: typeof (v.meta?.held as { until?: unknown } | undefined)?.until === "string" ? String((v.meta!.held as { until: string }).until) : undefined,
         }))}
         // «لامحدود»: the person's running passes (the film's videos under one are free)
