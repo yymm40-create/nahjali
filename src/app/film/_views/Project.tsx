@@ -12,6 +12,8 @@ import ProjectEditor from "../[id]/ProjectEditor";
 import References from "../[id]/References";
 import AdConvert from "../[id]/AdConvert";
 import AdReferenceVideo from "../[id]/AdReferenceVideo";
+import AdStudioTools from "../[id]/AdStudioTools";
+import { normalizePrediction } from "@/lib/film/ad-variants";
 import { projectKind } from "@config/film";
 import { adBrandRole } from "@config/film-ad";
 import { adPlanOf, adReferenceVideo } from "@/lib/film/ad-brand";
@@ -47,6 +49,9 @@ export default async function ProjectView({ id, base }: { id: string; base: stri
   const kind = projectKind(project);
   const adPlan = adPlanOf(project);
   const refVideo = kind === "ad" ? await adReferenceVideo(project.id) : null;
+  // «🎬 استوديو الإعلان»: whether the ad has a screenplay (to score) and an approved one (to copy), and its last score
+  const { data: plays } = kind === "ad" ? await db.from("film_versions").select("status").eq("project_id", project.id).eq("kind", "screenplay") : { data: null };
+  const lastPrediction = kind === "ad" && project.intake && typeof project.intake === "object" && (project.intake as Record<string, unknown>).adPrediction ? normalizePrediction((project.intake as Record<string, unknown>).adPrediction) : null;
 
   const cost = await projectCost(project.id);
   const { count: messageCount } = await db.from("film_messages").select("id", { count: "exact", head: true }).eq("project_id", project.id);
@@ -103,6 +108,9 @@ export default async function ProjectView({ id, base }: { id: string; base: stri
 
       {/* «📼»: an ad's reference clip, sent with every Wan 3.0 generation (any step) */}
       {kind === "ad" && <AdReferenceVideo projectId={project.id} current={refVideo ? { seconds: refVideo.seconds, name: refVideo.name } : null} />}
+
+      {/* «🎬 استوديو الإعلان»: score the ad before generating, and copies that change one thing */}
+      {kind === "ad" && <AdStudioTools projectId={project.id} hasScreenplay={(plays ?? []).length > 0} approved={(plays ?? []).some((p) => p.status === "approved")} last={lastPrediction} />}
 
       <References projectId={project.id} initial={references} ad={kind === "ad"} />
 

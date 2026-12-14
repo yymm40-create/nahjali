@@ -155,6 +155,55 @@ export const AD_MOTIONS = [
 export type AdMotion = (typeof AD_MOTIONS)[number]["id"];
 export const adMotion = (v: unknown) => AD_MOTIONS.find((m) => m.id === v) ?? null;
 
+/**
+ * «🔁 نسخة من إعلانك» (a marketing studio's «ad multiplier» / «hook multiplier»): a new project copied from the ad up to
+ * its approved screenplay, where the screenwriter changes ONE thing and keeps everything else (the shots, their order,
+ * the rhythm, the product and the logo, the length). `note`: what the person must say (a language, an offer, a market).
+ */
+export const AD_VARIANTS = [
+  { id: "hook", icon: "🪝", ar: "هوك جديد", how: "غيّر أول ١–٣ ثواني بس: هوك بأسلوب ثاني يشد أكثر", note: false },
+  { id: "cta", icon: "👉", ar: "دعوة ثانية", how: "غيّر الدعوة في النهاية بس", note: false },
+  { id: "cast", icon: "🧑", ar: "شخصية ثانية", how: "نفس الدور ونفس الكلام بشخصية شكلها مختلف (عمر أو شكل أو لبس ثاني)", note: false },
+  { id: "place", icon: "🏠", ar: "مكان ثاني", how: "نفس اللقطات والحركة في مكان ثاني يناسب المنتج", note: false },
+  { id: "language", icon: "🌐", ar: "لغة أو لهجة ثانية", how: "نفس الإعلان بالضبط، وكل الكلام المنطوق باللغة أو اللهجة المكتوبة تحت", note: true },
+  { id: "audience", icon: "👥", ar: "جمهور أو سوق ثاني", how: "نفس المنتج والرسالة لجمهور ثاني: الشخصيات والمكان والكلام يناسبونه", note: true },
+  { id: "offer", icon: "💰", ar: "عرض ثاني", how: "نفس الإعلان بالعرض أو السعر المكتوب تحت بالضبط", note: true },
+  { id: "format", icon: "🎬", ar: "نوع إعلان ثاني", how: "نفس المنتج والرسالة بنوع إعلان ثاني (المكتوب تحت أو الأنسب)", note: false },
+  { id: "free", icon: "✍️", ar: "تغيير حر", how: "غيّر اللي مكتوب تحت بس", note: true },
+] as const;
+export type AdVariant = (typeof AD_VARIANTS)[number]["id"];
+export const adVariant = (v: unknown) => AD_VARIANTS.find((x) => x.id === v) ?? null;
+
+/** The screenwriter's order in the copy (sent as a new direction on the approved screenplay). */
+export function adVariantOrder(change: NonNullable<ReturnType<typeof adVariant>>, note: string, from: string): string {
+  return [
+    `🔁 نسخة جديدة من الإعلان المعتمد «${from}» — ${change.ar}.`,
+    `المطلوب: ${change.how}.${note ? ` (${note})` : ""}`,
+    "خل كل شي ثاني نفس السيناريو المعتمد بالضبط: اللقطات وترتيبها، الإيقاع، المنتج والشعار، المدة، الستايل. سلّم السيناريو المعدّل للاعتماد، وبعد «اعتمد» سلّم التسليم من جديد.",
+  ].join("\n");
+}
+
+/**
+ * «🔮 توقّع أداء الإعلان» (a marketing studio's «virality predictor»): Claude reads the ad's screenplay and plan and
+ * scores what makes an ad work on social media — never a promise of results.
+ */
+export const AD_PREDICT_PARTS = [
+  { id: "hook", ar: "الهوك (أول ٣ ثواني)" },
+  { id: "product", ar: "وضوح المنتج" },
+  { id: "message", ar: "وضوح الرسالة" },
+  { id: "rhythm", ar: "الإيقاع والطول" },
+  { id: "cta", ar: "الدعوة في النهاية" },
+  { id: "platform", ar: "مناسب للمنصة (عمودي، بدون صوت)" },
+] as const;
+
+export const AD_PREDICT_RULES = `أنت خبير إعلانات سوشال ميديا (تيك توك، سناب، انستقرام، ريلز). اقرأ سيناريو الإعلان وخطته وقيّمه بأمانة قبل ما يتولّد:
+- score من 0 إلى 100: فرصة الإعلان يوقف الإصبع ويوصل رسالته ويدفع للفعل. لا تجامل: إعلان عادي = 50–65.
+- parts: لكل جزء (${AD_PREDICT_PARTS.map((p) => `${p.id}: ${p.ar}`).join("، ")}) score من 0 إلى 10 وسطر واحد ليش.
+- risks: مخاطر حقيقية بس — ادعاءات صحية أو أرقام ما تنثبت، مقارنة بمنافس باسمه، كتابة على الشاشة يخربها المولّد، منتج ما يبين، بداية بطيئة، مخالفات للمنصات. فاضية إذا ما فيه.
+- fixes: ٣ إلى ٥ تعديلات محددة على السيناريو نفسه (وش يتغير بالضبط وفين)، الأهم أول.
+- verdict: سطر واحد بالعربي البسيط.
+هذا توقّع مو ضمان: لا تعد بأرقام مشاهدات أو مبيعات.`;
+
 /** The ad's kind, opening, goal, language, offer, selling points and product moves as lines (the approved plan). */
 export function adStudioLines(plan: { format?: string; hookStyle?: string; hook?: string; cta?: string; objective?: string; language?: string; offer?: string; points?: string[]; motions?: string[]; productUrl?: string; colors?: string[]; voice?: string }): string[] {
   const f = adFormat(plan.format);

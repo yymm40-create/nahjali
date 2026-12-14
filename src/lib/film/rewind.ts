@@ -130,7 +130,14 @@ export async function forkProject(project: FilmProject, toRaw: unknown) {
     : {};
   const { data: created, error } = await db()
     .from("film_projects")
-    .insert({ user_id: project.user_id, title, story: project.story, fixed_facts: project.fixed_facts, target_duration_sec: project.target_duration_sec, stage: to, video_model: project.video_model, ...scene })
+    .insert({
+      user_id: project.user_id, title, story: project.story, fixed_facts: project.fixed_facts, target_duration_sec: project.target_duration_sec, stage: to, video_model: project.video_model, ...scene,
+      // the copy stays what it was (an ad stays an ad, a lesson a lesson): its journey's plan and shape go with it
+      ...(project.intake ? { intake: project.intake } : {}),
+      ...(project.workflow_version ? { workflow_version: project.workflow_version } : {}),
+      ...(project.kind ? { kind: project.kind } : {}),
+      ...(project.research ? { research: project.research } : {}),
+    })
     .select("*")
     .single();
   if (error) throw error;
