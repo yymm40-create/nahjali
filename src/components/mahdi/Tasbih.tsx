@@ -11,6 +11,7 @@ import { fmtNum, t } from "@/lib/mahdi/i18n";
 import Icon from "./Icon";
 import { useMahdi } from "./Provider";
 import Sheet from "./Sheet";
+import TurbaMisbaha from "./TurbaMisbaha";
 
 const KEY = (user: string) => `mahdi:tasbih:${user}`;
 interface Saved {
@@ -55,7 +56,6 @@ function Tasbih() {
   const [saved, setSaved] = useState<Saved>(() => load(user));
   const [confirmReset, setConfirmReset] = useState(false);
   const [addNow, setAddNow] = useState(false);
-  const [bump, setBump] = useState(0);
 
   useEffect(() => {
     try {
@@ -93,7 +93,6 @@ function Tasbih() {
   const add = () => {
     const n = saved.count + 1;
     setSaved((s) => ({ ...s, count: s.count + 1 }));
-    setBump((b) => b + 1);
     buzz(n % 33 === 0 ? 70 : 12);
     if (linked) logToday(linked.inst.itemId, 1, linked.inst.measure);
   };
@@ -122,24 +121,7 @@ function Tasbih() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col items-center gap-5">
-        <button
-          type="button"
-          onClick={add}
-          aria-label={`${t.tasbih.add} — ${t.tasbih.count(fmtNum(saved.count))}`}
-          className="relative grid size-56 select-none place-items-center rounded-full transition-transform active:scale-95"
-          style={{
-            background: "radial-gradient(circle at 35% 30%, var(--m-gold-2), var(--m-gold))",
-            color: "var(--m-gold-ink)",
-            boxShadow: "0 18px 40px -16px color-mix(in srgb, var(--m-gold) 70%, transparent), inset 0 2px 0 rgb(255 255 255 / 0.35)",
-            touchAction: "manipulation",
-            WebkitTapHighlightColor: "transparent",
-          }}
-        >
-          <span className="flex flex-col items-center leading-none">
-            <span key={bump} className="m-num text-6xl font-bold" aria-live="polite">{fmtNum(saved.count)}</span>
-            <Icon name="plus" size={26} strokeWidth={2.4} className="mt-3 opacity-80" />
-          </span>
-        </button>
+        <TurbaMisbaha count={saved.count} onTap={add} label={`${t.tasbih.add} — ${t.tasbih.count(fmtNum(saved.count))}`} sub={t.tasbih.add} />
         <div className="flex items-center gap-3">
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={minus} disabled={saved.count <= 0} aria-label={t.tasbih.minus}>
             <Icon name="minus" size={18} /> {t.tasbih.minus}
