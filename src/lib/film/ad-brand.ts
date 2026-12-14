@@ -185,7 +185,7 @@ export async function makeAd(project: FilmProject, o: { imitate?: string; refere
     if (parts.some(Boolean)) await addMessage(project.id, stage, parts.filter(Boolean).join("\n\n"));
   } else if (!was) {
     // the sheet maker: the brand's pictures and where they go (the reference ad is the director's)
-    await addMessage(project.id, stage, `${AD_CONVERT_NOTE.replace("كمّل من حيث وصلت بنفس الشغل", "كمّل من حيث وصلت بنفس الشغل (إذا الخريطة انعرضت، عدّلها بس إذا طلبت)")}\n\n${adSheetsNote(await brandText(project.id))}`);
+    await addMessage(project.id, stage, `${AD_CONVERT_NOTE.replace("كمّل من حيث وصلت بنفس الشغل", "كمّل من حيث وصلت بنفس الشغل (إذا الخريطة انعرضت، عدّلها بس إذا طلبت)")}\n\n${adSheetsNote(await brandText(project.id), plan)}`);
   }
   return plan;
 }

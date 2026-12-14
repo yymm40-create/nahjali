@@ -10,6 +10,170 @@
 /** An ad's length (seconds). */
 export const AD_SECONDS = { min: 5, best: 30, max: 120 } as const;
 
+// «استوديو الإعلانات» (the owner, 14 Dec 2026: «خذ من صانعة الإعلانات في هقزفيلد كل شي وضيفه في صانع الإعلانات»): the
+// kinds of ad a marketing studio makes (UGC, review, unboxing, tutorial, try-on, hyper motion, TV spot, micro drama,
+// a talking product, inside the product, a jingle, motion from the logo, free), the hook styles, the ad's goal and the
+// product's camera moves — written in our own words. سجاد reads the kind from the person's words (or keeps the one he
+// picked), and its rules reach the screenwriter (the plan), the sheet maker (who is in it) and the director (the camera).
+
+/** What kind of ad it is: its shape for the screenwriter and the director, and who is in it for the sheet maker. */
+export const AD_FORMATS = [
+  { id: "auto", icon: "🤖", ar: "سجاد يختار", hint: "يختار النوع الأنسب من فكرتك وصورك", cast: "", rules: "" },
+  {
+    id: "hypermotion", icon: "🌀", ar: "هايبر موشن", hint: "المنتج هو البطل: ماكرو، سرعة متغيرة، ودخول جوا المنتج — بدون ناس ولا كلام",
+    cast: "بدون شخصيات: المنتج وحده (وأي سوائل أو جزيئات أو أجزاء منه).",
+    rules: "إعلان منتج سينمائي بتصوير حاسوبي (CGI) فائق الواقعية: المنتج بطل كل لقطة، لقطات ماكرو قريبة جدًا لخاماته وتفاصيله، تسارع وتباطؤ في نفس اللقطة (speed ramp)، حركات كاميرا مستحيلة (الدخول جوا المنتج، الطيران حوله، المرور خلال أجزائه)، سوائل وجزيئات وضوء تتحرك حوله، إيقاع سريع على ضربات الموسيقى. بدون ناس وبدون كلام ولا تعليق صوتي إلا إذا طلبه. النهاية لقطة بطل نظيفة للمنتج كامل.",
+  },
+  {
+    id: "ugc", icon: "🤳", ar: "يوجي سي (شخص يكلّم الكاميرا)", hint: "شخص عادي يصوّر نفسه بالجوال ويكلّمك عن المنتج",
+    cast: "شخصية واحدة (المقدّم): شكل عادي طبيعي كأنه زبون، ولبسه يومي.",
+    rules: "شكل فيديو جوال حقيقي (UGC): شخص يمسك الجوال أو يحطه قدامه ويكلّم الكاميرا مباشرة في مكان عادي (بيت، سيارة، مطبخ)، إضاءة طبيعية، كاميرا يدوية فيها اهتزاز خفيف، قطعات سريعة. أول ثانيتين: جملة الهوك وهو ينظر للكاميرا. بعدها يوري المنتج بيده ويستخدمه، وينهي بالدعوة. الكلام عفوي قصير بلغة الإعلان. هو ممثل يقدّم المنتج: لا تخليه يدّعي إنه زبون حقيقي ولا يذكر أرقام أو نتائج ما قالها صاحب البراند.",
+  },
+  {
+    id: "review", icon: "⭐", ar: "مراجعة منتج", hint: "تجربة صادقة: المشكلة، يجرّب المنتج، النتيجة",
+    cast: "شخصية واحدة (المجرّب).",
+    rules: "مراجعة منتج: شخص يوري المشكلة اللي عنده، يفتح المنتج ويجرّبه قدام الكاميرا، ويوري النتيجة بعينه (مو بأرقام). لقطات قريبة لليد والمنتج وقت الاستخدام، ولقطة وجه لردة الفعل. لا شهادات مزيفة ولا تقييمات بنجوم ولا أرقام ما قالها صاحب البراند.",
+  },
+  {
+    id: "unboxing", icon: "📦", ar: "فتح الصندوق", hint: "اليد تفتح العلبة، تكشف المنتج، وأول استخدام",
+    cast: "يدين فقط (بدون وجه) إلا إذا طلب شخصًا.",
+    rules: "فتح صندوق: لقطات قريبة من فوق أو بزاوية ٣/٤ ليدين تفتح العلبة بتشويق، تطلّع المنتج وتلفّه قدام الكاميرا، تفاصيل الخامة والقطع، ثم أول استخدام. أصوات الكرتون والورق والنقرات واضحة (ASMR). إيقاع هادي يتسارع عند الكشف.",
+  },
+  {
+    id: "tutorial", icon: "🧭", ar: "شرح الاستخدام", hint: "خطوة ١، ٢، ٣: كيف تركّبه أو تستخدمه",
+    cast: "يدين أو شخص واحد يشرح.",
+    rules: "شرح خطوات: كل خطوة لقطة واضحة قريبة لليد والمنتج بالترتيب (ركّب، شغّل، استخدم، النتيجة)، كاميرا ثابتة أو من فوق، بدون زحمة. عدد الخطوات ٣ إلى ٥. أرقام الخطوات تنضاف في المونتاج، مو داخل التوليد.",
+  },
+  {
+    id: "beforeafter", icon: "🔄", ar: "قبل وبعد", hint: "الحال قبل المنتج، وبعده",
+    cast: "حسب الفكرة (أحيانًا بدون ناس).",
+    rules: "قبل وبعد: نفس المكان ونفس الزاوية مرتين — قبل (المشكلة واضحة، ألوان باهتة باردة) ثم بعد (نفس الشي محلول، ألوان صافية دافية)، والانتقال بينهم قطع على ضربة أو مسحة. النتيجة تنعرض بالصورة مو بادعاء، ولا تبالغ بنتيجة ما قالها صاحب البراند.",
+  },
+  {
+    id: "problem", icon: "😣", ar: "مشكلة وحل", hint: "مشكلة يعرفها الكل، والمنتج هو الحل",
+    cast: "شخصية واحدة غالبًا.",
+    rules: "مشكلة وحل: أول ٣ ثواني المشكلة بشكل مبالغ فيه شوي ويضحك أو يزعّج (يعرفها الجمهور على طول)، ثم دخول المنتج كلحظة تحوّل، ثم الحياة بعده أسهل، ونهاية بالمنتج والدعوة.",
+  },
+  {
+    id: "versus", icon: "⚔️", ar: "مقارنة", hint: "الطريقة القديمة ضد المنتج",
+    cast: "حسب الفكرة.",
+    rules: "مقارنة: شاشة مقسومة أو قطعات متبادلة بين الطريقة القديمة (متعبة، مكلفة، فوضوية) والمنتج (سهل ونظيف) في نفس الموقف. لا تذكر اسم منافس ولا تظهر شعاره، والمقارنة بالصورة لا بادعاءات أو أرقام ما قالها صاحب البراند.",
+  },
+  {
+    id: "tryon", icon: "👕", ar: "تجربة لبس", hint: "للملابس والإكسسوارات: يلبسها ويتحرك فيها",
+    cast: "شخصية واحدة تلبس المنتج.",
+    rules: "تجربة لبس: الشخص يلبس المنتج قدام المراية أو الكاميرا، يلف ويتحرك فيه، لقطات قريبة للقماش والتفاصيل والقصّة، ولقطة كاملة للإطلالة. المنتج بنفس لونه وقصّته بالضبط.",
+  },
+  {
+    id: "tvspot", icon: "📺", ar: "إعلان تلفزيوني", hint: "قصة سينمائية قصيرة بشخصيات وتحوّل ونهاية بالبراند",
+    cast: "شخصية أو شخصيتين حسب القصة.",
+    rules: "إعلان تلفزيوني سينمائي: قصة قصيرة كاملة (بداية، تحوّل، ذروة، نهاية) بشخصيات وإضاءة وكاميرا أفلام، المنتج يدخل في لحظة التحوّل بشكل طبيعي، والنهاية لقطة البراند. صوت ومؤثرات وموسيقى سينمائية.",
+  },
+  {
+    id: "drama", icon: "🎭", ar: "دراما قصيرة", hint: "شخصية، مشكلة، والمنتج يقلب الموقف (ميكرو دراما)",
+    cast: "٢ إلى ٣ شخصيات بالكثير.",
+    rules: "ميكرو دراما: موقف درامي أو كوميدي سريع (خلاف، مفاجأة، إحراج) يمسك المشاهد من أول ثانية، والمنتج هو اللي يقلب الموقف في النقطة الحاسمة، ونهاية فيها ضحكة أو راحة. حوار قصير واضح بلغة الإعلان. الشكل (واقعي، كرتون، صلصال، دمى، كروشيه، ورق…) يجي من ستايل صانع الأفلام.",
+  },
+  {
+    id: "talking", icon: "🗣️", ar: "المنتج يتكلم", hint: "المنتج يصير شخصية حية ويكلّمك",
+    cast: "المنتج نفسه شخصية: شيته يحافظ على شكله الحقيقي بالضبط ويضيف عيون وفم وتعابير فقط.",
+    rules: "منتج يتكلم: المنتج يصحى ويصير شخصية (عيون وفم وتعابير بدون ما يتغير شكله أو ألوانه أو كتابته)، يكلّم المشاهد عن نفسه وعن مشكلة يحلها، بحركة كرتونية لطيفة. صوته واضح ومميز بلغة الإعلان.",
+  },
+  {
+    id: "inside", icon: "🔬", ar: "رحلة من الداخل", hint: "الكاميرا تدخل جوا المنتج أو الجسم وتوري كيف يشتغل",
+    cast: "بدون شخصيات غالبًا (أجزاء المنتج وما يمر فيه).",
+    rules: "رحلة من الداخل: الكاميرا تصغر وتدخل جوا المنتج (أو المكان اللي يشتغل فيه) وتمشي مع اللي يمر فيه مرحلة مرحلة — كل مرحلة لقطة ماكرو فيها حدث واضح يبين وش تسوي — ثم تطلع وتكشف المنتج كامل. علمي ومشوّق، بدون ادعاءات صحية أو أرقام ما قالها صاحب البراند.",
+  },
+  {
+    id: "singing", icon: "🎵", ar: "إعلان مغنّى", hint: "جنقل قصير يعلق في الراس",
+    cast: "حسب الفكرة (مغنّي، شخصيات، أو المنتج نفسه).",
+    rules: "إعلان مغنّى (جنقل): كلمات قصيرة بقافية سهلة بلغة الإعلان تتكرر فيها جملة البراند، والصورة تتحرك على الإيقاع (قطعات على الضربات). المغني أو الشخصيات يغنون بتزامن شفاه واضح.",
+  },
+  {
+    id: "motion", icon: "✨", ar: "موشن من الشعار", hint: "بدون منتج ملموس: الشعار والألوان والأشكال تتحرك",
+    cast: "بدون شخصيات: الشعار وألوان البراند وأشكال بسيطة.",
+    rules: "موشن جرافيك بدون منتج ملموس: الشعار وألوان البراند وأشكال وخطوط تتحرك وتتحول بسلاسة (لا كتابة يولّدها المولّد؛ الكلام والأرقام تنضاف في المونتاج)، إيقاع على الموسيقى، ونهاية بالشعار ثابت.",
+  },
+  {
+    id: "free", icon: "🃏", ar: "حر", hint: "أنت توصف الفكرة، والمخرج يخرجها كما يشوف",
+    cast: "حسب الفكرة.",
+    rules: "حر: نفّذ وصف صاحب البراند كما هو، والمخرج يختار الأنسب للكاميرا والإيقاع.",
+  },
+] as const;
+export type AdFormat = (typeof AD_FORMATS)[number]["id"];
+export const adFormat = (v: unknown) => AD_FORMATS.find((f) => f.id === v) ?? null;
+
+/** How the ad opens (its first 1–3 seconds). Social proof and numbers only when the person gave them. */
+export const AD_HOOKS = [
+  { id: "question", ar: "سؤال", how: "سؤال مباشر يمس المشاهد" },
+  { id: "problem", ar: "مشكلة", how: "المشكلة واضحة من أول لقطة" },
+  { id: "visual", ar: "صورة تشد", how: "لقطة غريبة أو جميلة توقف الإصبع" },
+  { id: "demo", ar: "عرض مباشر", how: "المنتج يشتغل قدامك من أول ثانية" },
+  { id: "curiosity", ar: "فضول", how: "شي ناقص يخلي المشاهد يكمل" },
+  { id: "offer", ar: "عرض", how: "العرض أو السعر أول شي (إذا قاله صاحب البراند)" },
+  { id: "proof", ar: "ثقة", how: "رقم أو شهادة أو عدد زبائن (إذا قالها صاحب البراند فقط)" },
+] as const;
+export type AdHook = (typeof AD_HOOKS)[number]["id"];
+export const adHook = (v: unknown) => AD_HOOKS.find((h) => h.id === v) ?? null;
+
+/** What the ad is for. */
+export const AD_OBJECTIVES = [
+  { id: "sales", ar: "مبيعات" },
+  { id: "leads", ar: "تواصل ورسائل" },
+  { id: "traffic", ar: "زيارة المتجر أو الموقع" },
+  { id: "awareness", ar: "تعريف بالبراند" },
+  { id: "engagement", ar: "تفاعل" },
+] as const;
+export type AdObjective = (typeof AD_OBJECTIVES)[number]["id"];
+export const adObjective = (v: unknown) => AD_OBJECTIVES.find((o) => o.id === v) ?? null;
+
+/**
+ * The product's camera moves (a marketing studio's motion presets, in our words): each one an Arabic name for the person
+ * and the move as the director writes it into the generation (English, like the rest of the prompt).
+ */
+export const AD_MOTIONS = [
+  { id: "liquid-wrap", ar: "سائل يلف المنتج", en: "a ribbon of liquid wraps around the product in a spiral and splashes off, slow motion" },
+  { id: "splash-crown", ar: "تاج ماء", en: "the product drops or lands and a crown of crystal-clear water splashes up around it, frozen at its peak" },
+  { id: "macro-glide", ar: "انزلاق ماكرو", en: "an extreme macro lens glides slowly across the product's surface, textures and details in razor focus" },
+  { id: "light-sweep", ar: "مسحة ضوء", en: "a bright light streak sweeps across the product in the dark, revealing its shape and edges" },
+  { id: "product-spin", ar: "لفّة المنتج", en: "the product spins once on a turntable, then stops facing the lens" },
+  { id: "half-turn", ar: "نص لفّة", en: "the camera arcs half a turn around the product at its height" },
+  { id: "crane-reveal", ar: "كشف من فوق", en: "the camera cranes down from above and settles on the product in a hero frame" },
+  { id: "push-in", ar: "اقتراب", en: "a slow steady push-in towards the product's key detail" },
+  { id: "pull-back", ar: "ابتعاد يكشف", en: "starting close on a detail, the camera pulls back to reveal the whole product in its place" },
+  { id: "topdown-dive", ar: "غطسة من فوق", en: "a top-down view that dives straight down towards the product" },
+  { id: "fly-through", ar: "دخول جوا المنتج", en: "the camera shrinks and flies inside the product, travelling through its parts, then exits to a full view" },
+  { id: "speed-ramp", ar: "سرعة متغيرة", en: "speed ramps inside one move: fast, then slow motion at the key moment, then fast again" },
+  { id: "impact", ar: "ضربة نزول", en: "the product drops into frame and lands with a punchy impact, dust or droplets bursting out" },
+  { id: "floating-roll", ar: "طفو ولفّ", en: "the product floats weightless and rolls slowly in the air" },
+  { id: "whip-pan", ar: "تحويلة سريعة", en: "a fast whip-pan transition into the next view of the product" },
+  { id: "texture-track", ar: "تتبع الخامة", en: "the camera tracks along the product's material close up, following its lines" },
+  { id: "label-trace", ar: "مرور على الكتابة", en: "the camera traces slowly along the product's label and printed details, keeping them sharp and exact" },
+  { id: "sunrise-pass", ar: "من الظلمة للنور", en: "the scene passes from darkness into warm light that slowly reveals the product" },
+  { id: "shadow-play", ar: "لعب الظل", en: "moving shadows (leaves, blinds) slide across the product in soft light" },
+] as const;
+export type AdMotion = (typeof AD_MOTIONS)[number]["id"];
+export const adMotion = (v: unknown) => AD_MOTIONS.find((m) => m.id === v) ?? null;
+
+/** The ad's kind, opening, goal, language, offer, selling points and product moves as lines (the approved plan). */
+export function adStudioLines(plan: { format?: string; hookStyle?: string; hook?: string; cta?: string; objective?: string; language?: string; offer?: string; points?: string[]; motions?: string[] }): string[] {
+  const f = adFormat(plan.format);
+  const h = adHook(plan.hookStyle);
+  const o = adObjective(plan.objective);
+  const moves = (plan.motions ?? []).map(adMotion).filter((m): m is NonNullable<typeof m> => !!m);
+  return [
+    f && f.id !== "auto" ? `- نوع الإعلان: ${f.icon} ${f.ar} — ${f.rules}` : "",
+    f && f.cast ? `- مين في الإعلان: ${f.cast}` : "",
+    h || plan.hook ? `- الهوك (أول ١–٣ ثواني)${h ? ` — ${h.ar}: ${h.how}` : ""}${plan.hook ? `: «${plan.hook}»` : ""}` : "",
+    plan.cta ? `- الدعوة في النهاية: ${plan.cta}` : "",
+    o ? `- هدف الإعلان: ${o.ar}` : "",
+    plan.language ? `- لغة الكلام في الإعلان: ${plan.language}` : "",
+    plan.offer ? `- العرض أو السعر (كما قاله صاحب البراند بالضبط): ${plan.offer}` : "",
+    plan.points?.length ? `- نقاط البيع (تنعرض بالصورة):\n${plan.points.map((p) => `  • ${p}`).join("\n")}` : "",
+    moves.length ? `- حركات المنتج المطلوبة:\n${moves.map((m) => `  • ${m.ar} (${m.en})`).join("\n")}` : "",
+  ].filter(Boolean);
+}
+
 /** What a brand picture is (chosen by the person when it is uploaded). */
 export const AD_BRAND_ROLES = [
   { id: "logo", icon: "🏷️", ar: "الشعار", max: 2 },
@@ -45,6 +209,14 @@ export const AD_INTAKE_RULES = `## هذا إعلان (مسار «📣 إعلان
 - ad.brand: اسم البراند كما كتبه أو كما في الشعار. ad.product: المنتج كما في كلامه وصوره. ad.message: الرسالة أو الإحساس اللي يبيه من الإعلان (من كلامه). ad.audience: الجمهور إذا ذكره، وإلا فاضي. ad.ending: نهاية الإعلان اللي طلبها (الشعار، جملة، دعوة) إذا ذكرها، وإلا فاضي.
 - ad.imitate: إذا أعطاك إعلانًا مرجعيًا: وصف دقيق لأسلوبه عشان المخرج يقلده على هذا البراند — اللقطات بالترتيب مع وقت كل وحدة تقريبًا، نوع كل لقطة (قريبة جدًا، متوسطة، من فوق…)، حركة الكاميرا (ثابتة، دوللي، بان، تتبّع، زوم…)، طريقة القطع والانتقالات، الإيقاع والسرعة (بطيء، سريع، على الموسيقى)، الإضاءة والألوان والجو، وش يظهر (أيدي فقط، أشخاص، منتج على خلفية…). بدون إعلان مرجعي: فاضي.
 - طلبه يمشي دايمًا: أي شي حدده (المدة، المولّد أو طول التوليد، عدد الشخصيات، الشكل) تنفّذه كما هو ولا تسأل عنه ولا تغيّره.
+- ad.format: نوع الإعلان من القائمة: ${AD_FORMATS.filter((f) => f.id !== "auto").map((f) => `${f.id} (${f.ar}: ${f.hint})`).join("، ")}. إذا اختار نوعًا (مكتوب تحت «نوع الإعلان اللي اختاره») خلّه كما هو. غير كذا اختر الأنسب لفكرته ومنتجه (منتج بدون ناس ولا كلام = hypermotion؛ شرح طريقة الشغل من جوا = inside؛ بدون منتج ملموس = motion)، وإذا ما يبين: auto.
+- ad.hookStyle وad.hook: كيف يبدأ الإعلان (أول ١–٣ ثواني): نوع الهوك من ${AD_HOOKS.map((h) => `${h.id} (${h.ar})`).join("، ")}، وad.hook جملة الهوك أو وصف لقطته (من كلامه، أو اقترح أنت جملة قصيرة صادقة بدون أرقام أو وعود ما قالها). offer وproof فقط إذا ذكر عرضًا أو شهادة.
+- ad.cta: الدعوة في النهاية كما قالها (اطلب الحين، كلمنا واتساب، زور الفرع…)؛ ما قالها: فاضي.
+- ad.objective: هدف الإعلان من ${AD_OBJECTIVES.map((o) => `${o.id} (${o.ar})`).join("، ")} إذا يبين من كلامه، وإلا فاضي.
+- ad.language: لغة الكلام في الإعلان (العربية الفصحى، لهجة خليجية، الإنجليزية…) كما طلبها أو كما يبين من كلامه؛ إعلان بدون كلام: فاضي.
+- ad.offer: العرض أو السعر أو الخصم بالضبط كما قاله (والعملة)؛ ما قاله: فاضي. لا تخترع رقمًا.
+- ad.points: نقاط البيع من كلامه وصوره (وصفحة المنتج إن أعطاها) — حقائق عن المنتج بس، بدون ادعاءات صحية أو أرقام ما قالها. ٢ إلى ٦ نقاط.
+- ad.motions: حركات المنتج من القائمة (${AD_MOTIONS.map((m) => m.id).join("، ")}) — اللي اختارها (مكتوبة تحت «حركات المنتج اللي اختارها») كلها، وإذا النوع hypermotion أو inside وما اختار شي: اختر ٢ إلى ٤ تناسب منتجه. غير كذا فاضية.
 - targetDurationSec: المدة اللي طلبها بالضبط (من 5 إلى 120 ثانية). إذا ما ذكر مدة: مدة الإعلان المرجعي إن وجد، وإلا 30.
 - characters وplaces: اللي يحتاجها الإعلان فقط (المنتج نفسه ما يُكتب شخصية).
 - scenePlan: عنصر واحد (الإعلان مشهد واحد متصل).
@@ -58,32 +230,43 @@ export const AD_BRIEF = `هذا إعلان لبراند صاحبه، وصاحب�
 - لا تخترع شي: لا اسم ولا سعر ولا عرض ولا شعار لفظي ما قاله صاحب البراند. معلومة ناقصة غير مانعة: اختر الأنسب واكتبه في notes «(اختيار المساعد)».
 - صور البراند (إن وجدت) ثابتة: المنتج والشعار يظهرون كما هم بالضبط، ولا تكتب على الشاشة شي (مولدات الفيديو تخرب الكتابة؛ الكتابة والشعار ينضافون في المونتاج إذا طلبها).
 - إذا فيه إعلان مرجعي: انقل تسلسل لقطاته وإيقاعه وحركة كاميرته وجوّه كما وصفه سجاد، على هذا البراند والمنتج.
+- نوع الإعلان (في الخطة المعتمدة تحت): ابنِ الإعلان على قواعد نوعه بالضبط (مين يظهر، الكلام، الكاميرا، البنية). الهوك في أول ١–٣ ثواني، والدعوة في آخره، ونقاط البيع تنعرض بالصورة، وحركات المنتج المطلوبة تنكتب في لقطاتها، والكلام (إن وجد) بلغة الإعلان المعتمدة.
 - المدة وأي طلب في المولّد أو طول التوليد: كما اعتمده صاحب البراند بالضبط، واكتبه في «قرارات الإخراج».
 التسليم (المرحلة 6):
 - «# قرارات التصميم»: الشخصيات والأماكن اللي يحتاجها الإعلان فقط، والمنتج والشعار من صور البراند كما هم (ما ينرسمون من جديد).
 - «# قرارات الإخراج»: أسلوب الإعلان المرجعي (اللقطات والكاميرا والإيقاع) إن وجد، ومصدر الحوار أو التعليق الصوتي إن وجد.`;
 
 /** The sheet maker's note for an ad (sent with the screenwriter's handoff), with the brand's pictures. */
-export function adSheetsNote(brand: string): string {
+export function adSheetsNote(brand: string, plan?: { format?: string } | null): string {
+  const f = adFormat(plan?.format);
   return [
     `## إعلان (مسار «📣 إعلان»)
 - صور البراند تحت مرفقة (رفعها صاحب الإعلان). شفها وافهمها: المنتج والشعار ينقلون كما هم بالضبط.
 - في الخريطة: الشعار عنصر بالمعرّف LOG-01 (نوعه environment)، وكل منتج عنصر بالمعرّف PRD-01 ثم PRD-02… (نوعه environment، بنفس ترتيب صور المنتج). هذي العناصر تنحط عليها صور البراند نفسها «كما هي» وتروح مرجعًا مع التوليد، فلا تكتب لها برومبت ولا تحطها في دفعة البرومبتات إلا إذا طلب صاحب الإعلان.
 - الماستر STY-00: إذا فيه صورة ألوان أو شعار، ألوان الماستر من ألوان البراند.
-- باقي الخريطة: الشخصيات والأماكن اللي يحتاجها الإعلان فقط.`,
+- باقي الخريطة: الشخصيات والأماكن اللي يحتاجها الإعلان فقط.${f && f.cast ? `\n- نوع الإعلان «${f.ar}»: ${f.cast}` : ""}`,
     brand,
   ].filter(Boolean).join("\n\n");
 }
 
-/** The director's note for an ad: the brand's pictures and the reference ad to follow (its frames and سجاد's reading). */
-export function adDirectorNote(o: { imitate: string; frames: string[]; source: string }): string {
-  if (!o.imitate && !o.frames.length) return "";
+/**
+ * The director's note for an ad: its kind's camera and rules, its opening and product moves (the approved plan), and the
+ * reference ad to follow (its frames and سجاد's reading). Empty when the ad has none of these.
+ */
+export function adDirectorNote(o: { imitate: string; frames: string[]; source: string; plan?: Parameters<typeof adStudioLines>[0] | null }): string {
+  const studio = o.plan ? adStudioLines(o.plan) : [];
+  if (!o.imitate && !o.frames.length && !studio.length) return "";
   return [
-    `## إعلان على أسلوب إعلان مرجعي (${o.source || "أعطاه صاحب البراند"})
-صاحب البراند يبي إعلانه يشابه هذا الإعلان المرجعي: نفس تسلسل اللقطات وأنواعها، ونفس حركة الكاميرا والقطع والانتقالات، ونفس الإيقاع والسرعة والجو والإضاءة — على برانده ومنتجه هو (صور البراند المعتمدة فوق). لا تنسخ شعار أو منتج أو كتابة الإعلان المرجعي.`,
+    studio.length
+      ? `## خطة الإعلان المعتمدة (نوعه وبدايته ونهايته وحركات المنتج)\n${studio.join("\n")}\nفي كل توليد: طبّق قواعد نوع الإعلان، والهوك في أول ثواني التوليد الأول، والدعوة في آخر توليد، واكتب حركات المنتج المطلوبة بالإنجليزي كما هي في لقطاتها. لا كتابة على الشاشة.`
+      : "",
+    o.imitate || o.frames.length
+      ? `## إعلان على أسلوب إعلان مرجعي (${o.source || "أعطاه صاحب البراند"})
+صاحب البراند يبي إعلانه يشابه هذا الإعلان المرجعي: نفس تسلسل اللقطات وأنواعها، ونفس حركة الكاميرا والقطع والانتقالات، ونفس الإيقاع والسرعة والجو والإضاءة — على برانده ومنتجه هو (صور البراند المعتمدة فوق). لا تنسخ شعار أو منتج أو كتابة الإعلان المرجعي.`
+      : "",
     o.frames.length ? `لقطات من الإعلان المرجعي مرتبة بالوقت (الوقت مكتوب على كل لقطة): ${o.frames.map((id) => `[[image:${id}]]`).join(" ")}` : "",
     o.imitate ? `قراءة سجاد للإعلان المرجعي:\n${o.imitate}` : "",
-    "في كل توليد: اكتب حركة الكاميرا ونوع اللقطة والإيقاع كما في اللقطة المقابلة من المرجعي.",
+    o.imitate || o.frames.length ? "في كل توليد: اكتب حركة الكاميرا ونوع اللقطة والإيقاع كما في اللقطة المقابلة من المرجعي." : "",
   ].filter(Boolean).join("\n\n");
 }
 

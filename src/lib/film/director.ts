@@ -231,12 +231,12 @@ export const readChoice = (c: VideoChoice) => ({
   model: videoModelOf(c),
 });
 
-/** «📣 إعلان»: the reference ad the director follows (its frame sheets and سجاد's reading), as message parts. */
+/** «📣 إعلان»: the ad's approved plan (its kind, opening, call and product moves) and the reference ad the director follows (its frame sheets and سجاد's reading), as message parts. */
 async function adReferenceNote(project: FilmProject): Promise<string[]> {
   if (projectKind(project) !== "ad") return [];
   const plan = adPlanOf(project);
   const { frames } = await projectBrand(project.id);
-  const note = adDirectorNote({ imitate: plan?.imitate ?? "", frames, source: plan?.reference ?? "" });
+  const note = adDirectorNote({ imitate: plan?.imitate ?? "", frames, source: plan?.reference ?? "", plan });
   return note ? ["---", note] : [];
 }
 

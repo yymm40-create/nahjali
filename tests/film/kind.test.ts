@@ -97,7 +97,7 @@ describe("what is being made", () => {
 
   it("an ad plan keeps only what was given, and the brand's pictures only with a known role", () => {
     expect(normalizeAdPlan(null)).toBeNull();
-    expect(normalizeAdPlan({ brand: " ب " })).toEqual({ brand: "ب", product: "", message: "", audience: "", ending: "", imitate: "", reference: "" });
+    expect(normalizeAdPlan({ brand: " ب " })).toEqual({ brand: "ب", product: "", message: "", audience: "", ending: "", imitate: "", reference: "", format: "auto", hookStyle: "", hook: "", cta: "", objective: "", language: "", offer: "", points: [], motions: [] });
     expect(readBrand([{ fileId: "11111111-1111-4111-8111-111111111111", role: "logo" }, { fileId: "nope", role: "logo" }, { fileId: "22222222-2222-4222-8222-222222222222", role: "hat" }])).toEqual([{ fileId: "11111111-1111-4111-8111-111111111111", role: "logo", name: "" }]);
   });
 });

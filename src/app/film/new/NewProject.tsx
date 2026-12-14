@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { postJson } from "@/lib/fetch";
 import { prepareLinkFrames } from "../prepare-link";
 import BrandPictures, { type BrandPick } from "../BrandPictures";
+import AdStudioPicker from "../AdStudioPicker";
+import type { AdFormat, AdMotion } from "@config/film-ad";
 import { isYoutubeLink, storyLink, storyPdf, storyUpload } from "@/lib/film/story-link";
 import { useClaudeModel } from "@/components/robots/claude-model";
 import { FILM_KINDS, type FilmKind } from "@config/film";
@@ -33,6 +35,9 @@ export default function NewProject() {
   const ad = kind === "ad";
   const short = lesson || ad;
   const [brand, setBrand] = useState<BrandPick[]>([]);
+  // «استوديو الإعلانات»: the ad's kind and the product's camera moves (both optional; سجاد keeps what is picked)
+  const [adFormat, setAdFormat] = useState<AdFormat>("auto");
+  const [adMotions, setAdMotions] = useState<AdMotion[]>([]);
   const chooseKind = (k: FilmKind) => {
     setKind(k);
     setIntake(null);
@@ -118,7 +123,7 @@ export default function NewProject() {
       if (link || upload) setStep("👂 سجاد يشوف الفيديو ويسمعه…");
       else if (pdf) setStep("📖 سجاد يقرا ملف الدرس…");
       if (ad && !link && !upload && brand.length) setStep("👀 سجاد يشوف صور براندك…");
-      const result = await postJson<{ intake: JourneyIntake }>("/api/film/intake", { draftId: draftId.current, kind, title: values.title, story: values.story, fixedFacts: values.fixedFacts, targetDurationSec: values.targetDurationSec, answers, previous: intake, model: claude.id, journey, ...(link ? { youtube: { sheetId } } : {}), ...(ad ? { brand: brandBody() } : {}) });
+      const result = await postJson<{ intake: JourneyIntake }>("/api/film/intake", { draftId: draftId.current, kind, title: values.title, story: values.story, fixedFacts: values.fixedFacts, targetDurationSec: values.targetDurationSec, answers, previous: intake, model: claude.id, journey, ...(link ? { youtube: { sheetId } } : {}), ...(ad ? { brand: brandBody(), adFormat, adMotions } : {}) });
       setIntake(result.intake);
     } catch (e) {
       setError((e as Error).message);
@@ -190,6 +195,7 @@ export default function NewProject() {
         </section>}
 
         {!intake && ad && <BrandPictures value={brand} onChange={(next) => { setBrand(next); setIntake(null); }} disabled={busy} />}
+        {!intake && ad && <AdStudioPicker format={adFormat} motions={adMotions} onFormat={(f) => { setAdFormat(f); setIntake(null); }} onMotions={(m) => { setAdMotions(m); setIntake(null); }} disabled={busy} />}
         {!intake && <ProjectFields key={`${lesson ? "lesson" : ad ? "ad" : "story"}-${startOnMap ? "map" : "free"}`} startOnMap={startOnMap} withLink kind={kind} values={values} onChange={(next) => { setValues(next); setIntake(null); }} />}
         {/* a lesson or an ad asks no research question (it is built on the person's own lesson / brand) */}
         {!short && <ResearchChoice value={research} onChange={setResearch} />}

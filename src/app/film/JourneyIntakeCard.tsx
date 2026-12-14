@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { JourneyIntake } from "@/lib/film/intake";
 import RobotFace from "@/components/RobotFace";
 import { lessonFormat } from "@config/film-lesson";
+import { adFormat, adHook, adMotion, adObjective } from "@config/film-ad";
 
 export default function JourneyIntakeCard({ intake, busy, confirmLabel = "صح، اعتمد وابدأ الرحلة", onRecheck, onConfirm, onEdit }: { intake: JourneyIntake; busy: boolean; confirmLabel?: string; onRecheck: (answers: Record<string, string>) => void; onConfirm: () => void; onEdit: () => void }) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -76,6 +77,10 @@ function LessonPlanCard({ plan }: { plan: NonNullable<JourneyIntake["lesson"]> }
 
 /** «📣 إعلان»: the ad as سجاد understood it — only what the person said and showed, and the reference ad's style. */
 function AdPlanCard({ plan }: { plan: NonNullable<JourneyIntake["ad"]> }) {
+  const f = adFormat(plan.format);
+  const hook = adHook(plan.hookStyle);
+  const goal = adObjective(plan.objective);
+  const moves = (plan.motions ?? []).map(adMotion).filter((m): m is NonNullable<ReturnType<typeof adMotion>> => !!m);
   return (
     <div className="space-y-1.5 rounded-xl bg-[var(--film-soft)] p-3 text-sm font-bold leading-7">
       <p className="font-black">📣 خطة الإعلان</p>
@@ -84,6 +89,14 @@ function AdPlanCard({ plan }: { plan: NonNullable<JourneyIntake["ad"]> }) {
       {plan.message && <p>💬 الرسالة: {plan.message}</p>}
       {plan.audience && <p>👥 الجمهور: {plan.audience}</p>}
       {plan.ending && <p>🎬 النهاية: {plan.ending}</p>}
+      {f && f.id !== "auto" && <p>{f.icon} النوع: {f.ar}</p>}
+      {(plan.hook || hook) && <p>🪝 الهوك{hook ? ` (${hook.ar})` : ""}{plan.hook ? `: ${plan.hook}` : ""}</p>}
+      {plan.cta && <p>👉 الدعوة: {plan.cta}</p>}
+      {goal && <p>🎯 الهدف: {goal.ar}</p>}
+      {plan.language && <p>🗣️ لغة الكلام: {plan.language}</p>}
+      {plan.offer && <p>💰 العرض: {plan.offer}</p>}
+      {plan.points.length > 0 && <div><p>✅ نقاط البيع:</p><ul className="list-inside list-disc text-xs">{plan.points.map((p) => <li key={p}>{p}</li>)}</ul></div>}
+      {moves.length > 0 && <p>🎥 حركات المنتج: {moves.map((m) => m.ar).join("، ")}</p>}
       {plan.reference && <p>🔁 الإعلان المرجعي: {plan.reference}</p>}
       {plan.imitate && (
         <details className="text-xs">
