@@ -21,6 +21,8 @@ const COIN_LABELS: Record<string, string> = {
   voice_line: "صوت جملة (ElevenLabs)",
   voice_diction: "النطق الدقيق لجمل الفيلم",
   sajjad: "سؤال لسجاد",
+  ad_music: "موسيقى الإعلان (ElevenLabs)",
+  ad_layer_image: "صورة عنصر في الإعلان",
 };
 import type { FilmJob, FilmService } from "./types";
 

@@ -8,6 +8,8 @@ import { storage } from "@/lib/storage";
 import OpenEdit from "../[id]/edit/OpenEdit";
 import SaveScene from "../[id]/edit/SaveScene";
 import MontagePanel from "../stage/MontagePanel";
+import AdFinish from "../[id]/edit/AdFinish";
+import { projectKind } from "@config/film";
 
 /** «المونتاج»: the film's chosen videos in the director's order, then «حيدرة كت» puts them together. */
 export default async function EditView({ id, base }: { id: string; base: string }) {
@@ -40,6 +42,8 @@ export default async function EditView({ id, base }: { id: string; base: string 
           scene={scene ? { url: scene.url } : null}
           takes={cut.map((c, i) => ({ genId: c.genId, name: c.name, videoId: c.video?.id ?? null, url: paths[i] ? (url[paths[i]!] ?? "") : "", note: c.video?.note ?? "", durationSec: c.video?.durationSec ?? c.plannedSec, approved: Boolean(c.video?.approved), removed: c.removed }))}
         />
+        {/* «📣 إعلان»: the last, optional touches on the finished ad (voice-over, music, logo, price, BNPL…) */}
+        {projectKind(project) === "ad" && ready.length > 0 && <AdFinish filmId={id} />}
       </div>
     );
   }

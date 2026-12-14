@@ -909,7 +909,8 @@ export async function purgeOldVideos(project: FilmProject) {
     .eq("project_id", project.id)
     .eq("kind", "video")
     // «المشهد الناجح» is kept: it is the film's finished scene, not a take
-    .neq("ref_key", "SCENE")
+    // (and «✨ لمسات الإعلان»'s final video, the ad itself)
+    .not("ref_key", "in", '("SCENE","AD-FINAL")')
     .not("storage_path", "is", null)
     .lt("created_at", cutoff);
   const found = (data ?? []) as Pick<FilmAsset, "id" | "storage_path" | "meta">[];

@@ -21,6 +21,7 @@ import { failJob, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
 
 import { storage } from "@/lib/storage";
+import { FAULT_787, isPlatformFault, maskPlatformFault } from "@/lib/platform-fault";
 const db = () => createAdminClient();
 const MODEL = "eleven_v4";
 // If the account's ElevenLabs plan does not have the newest model yet, the line is spoken with the one before it
@@ -377,4 +378,36 @@ export async function describeVoice(project: FilmProject, speaker: unknown, hint
   });
   const pad = (t: string) => (t.length >= 100 ? t : `${t} ${lines.map((l) => l.line).join(" ")}`.slice(0, 1000));
   return { description: r.data.description.trim().slice(0, 1000), sample: pad(r.data.sample.trim()).slice(0, 1000) };
+}
+
+/**
+ * «✨ لمسات الإعلان»: one line of the ad's voice-over, said by the voice picked there — the same ElevenLabs speech and the
+ * same paid job as a film line («voice_line»). `say` is what the voice reads (brand names spelled for it, e.g.
+ * «البُو خِضِرْ»); the person's own spelling is spoken as written, without «النطق الدقيق». Returns the file.
+ */
+export async function speakAdLine(project: FilmProject, user: { id: string; email?: string | null }, o: { say: unknown; voice: unknown; idempotencyKey: unknown }) {
+  if (!voicesReady()) throw new UserError("أصوات ElevenLabs غير متاحة حاليًا.", 503);
+  const k = String(o.idempotencyKey ?? "");
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(k)) throw new UserError("طلب غير صحيح.", 400);
+  const text = String(o.say ?? "").replace(/\s+/g, " ").trim().slice(0, 600);
+  if (!text) throw new UserError("اكتب الجملة.", 400);
+  const voice = String(o.voice ?? "");
+  if (!ANY_VOICE.test(voice)) throw new UserError("اختر صوتًا.", 400);
+  const resolved = await resolveVoice(user.id, voice);
+  if (!resolved.ok) throw new UserError(resolved.reason, 400);
+  if (resolved.provider !== "elevenlabs") throw new UserError(ONLY_ELEVEN, 400);
+  const { job } = await startJob({ projectId: project.id, user, service: "elevenlabs", operation: "voice_line", idempotencyKey: `advo:${project.id}:${k}`, estimateUsd: (text.length / 1000) * ELEVEN_PRICE.v4PerKChars, units: text.length, unit: "character" });
+  try {
+    const { audio } = await speak({ voiceId: resolved.voiceId, text, languageCode: mostlyArabic(text) ? "ar" : undefined });
+    const path = `${projectDir(project)}/ad-finish/vo-${Date.now()}-${k.slice(0, 12)}.mp3`;
+    const up = await storage.from(FILM_BUCKET).upload(path, audio, { contentType: "audio/mpeg", upsert: true });
+    if (up.error) throw new Error(`storage: ${up.error.message}`);
+    await succeedJob(job.id, { costUsd: (text.length / 1000) * ELEVEN_PRICE.v4PerKChars, units: text.length });
+    return { path, durationSec: (audioDurationMs(audio) ?? 0) / 1000 };
+  } catch (e) {
+    console.error("ad voice-over line failed", e);
+    await failJob(job.id, e instanceof ProviderError ? e.detail : e);
+    const why = voiceFailure(e, user.email);
+    throw new UserError(isAdmin(user.email) ? why : maskPlatformFault(isPlatformFault(e instanceof ProviderError ? e.detail : String(e)) ? FAULT_787 : why), 502);
+  }
 }
