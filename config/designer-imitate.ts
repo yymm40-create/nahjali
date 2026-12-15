@@ -114,6 +114,13 @@ export const READ_USD = 0.02;
 export const editUsd = Math.ceil((nb3PictureUsd("2K") + NB3_REF_USD) * 10_000) / 10_000;
 /** Writing new words in the old hand thinks harder (thinking = high), so its ceiling carries that allowance too. */
 export const retextUsd = Math.ceil((nb3PictureUsd("2K") + NB3_REF_USD + NB3_THINKING_ALLOWANCE_USD) * 10_000) / 10_000;
+/** A title is written in this many tries and Claude picks the one closest to the old hand (the other layers: one try). */
+export const TITLE_TRIES = 3;
+/** The judge's reading of the tries (a ceiling: the reference and the tries in, one number out). */
+export const JUDGE_USD = 0.03;
+export const retextTries = (kind: string) => (kind === "title" ? TITLE_TRIES : 1);
+/** What writing new words costs at most, by how many tries it makes (and the judge when there are several). */
+export const retextCeilingUsd = (tries: number) => Math.ceil((tries * nb3PictureUsd("2K") + NB3_REF_USD + NB3_THINKING_ALLOWANCE_USD + (tries > 1 ? JUDGE_USD : 0)) * 10_000) / 10_000;
 
 /** The nearest aspect NB3 takes for a picture's own shape. */
 export function nearestNb3Aspect(w: number, h: number): string {
@@ -243,4 +250,24 @@ export function recolor(rgba: Buffer, ink: [number, number, number]): Buffer {
     out[p + 2] = ink[2];
   }
   return out;
+}
+
+/**
+ * The colour a design's words were drawn in: the average of the strongly coloured pixels of a region (raw RGBA) — the
+ * words, not the pale decoration or the white around them. null when there are too few (white words, a photo): the caller
+ * keeps the ink it already has.
+ */
+export function dominantInk(rgba: Buffer): [number, number, number] | null {
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let p = 0; p < rgba.length; p += 4) {
+    const R = rgba[p], G = rgba[p + 1], B = rgba[p + 2];
+    if (Math.max(R, G, B) - Math.min(R, G, B) > 60 && Math.max(R, G, B) < 235) { r += R; g += G; b += B; n++; }
+  }
+  return n >= 200 ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)] : null;
+}
+
+/** Claude's choice among the tries (1-based) as an index into the list, 0 when the answer is not usable. */
+export function readBest(raw: unknown, tries: number): number {
+  const v = Number((raw as { best?: unknown } | null)?.best);
+  return Number.isInteger(v) && v >= 1 && v <= tries ? v - 1 : 0;
 }
