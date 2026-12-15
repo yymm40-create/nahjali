@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_PLAN, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
+import { ACTIONS, DEFAULT_PLAN, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
 import { nb3PictureUsd } from "@config/jawad/nano-banana-3";
 import { readDesign, readImageLayer } from "@/lib/designer/layers";
 
@@ -34,6 +34,18 @@ describe("«قلّد تصميم»: the plan of layers", () => {
     expect(ACTIONS.title).toContain("retext");
     expect(ACTIONS.people).not.toContain("retext");
     expect(ACTIONS.background).toEqual(["replace"]);
+  });
+});
+
+describe("«قلّد تصميم»: which of fal's layers is the background", () => {
+  it("the layer that covers the canvas, wherever fal puts it (it came back last in the first real run)", () => {
+    expect(pickBackground([0.03, 0.02, 0.01, 0.06, 0.03, 1])).toBe(5);
+    expect(pickBackground([1, 0.1, 0.2])).toBe(0);
+    expect(pickBackground([0.2, 0.97, 0.1])).toBe(1);
+  });
+  it("with no layer that covers the canvas, the first stands in", () => {
+    expect(pickBackground([0.3, 0.5, 0.2])).toBe(0);
+    expect(pickBackground([])).toBe(0);
   });
 });
 

@@ -80,6 +80,17 @@ export const DEFAULT_PLAN: PlanLayer[] = [
   { kind: "text", name: "باقي الكلام", what: "all the other words, lines, badges and small texts, exactly as they are" },
 ];
 
+/**
+ * Which of fal's layers is the clean background: the one that covers the most of the canvas (the mean of its alpha, 0–1).
+ * fal's docs say index 0, but in practice it comes back LAST (checked 2026-12-15, a 6-layer poster); a layer that is not
+ * (nearly) full is never taken for it, and with no clear one the first stands in.
+ */
+export function pickBackground(coverage: number[]): number {
+  let best = 0;
+  coverage.forEach((c, i) => { if (c > coverage[best]) best = i; });
+  return coverage[best] >= 0.9 ? best : 0;
+}
+
 /** What fal gets as the layer descriptions: line 1 is the clean background. */
 export const planDescriptions = (plan: PlanLayer[]) => plan.map((l) => l.what);
 
