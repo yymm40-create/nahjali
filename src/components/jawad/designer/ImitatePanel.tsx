@@ -10,7 +10,7 @@ import { useRef, useState } from "react";
 import { postJson } from "@/lib/fetch";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
 import { ACTIONS, IMITATE, KIND_ICON, actionLabel, isImitateKind, isWordKind, type ImitateAction, type ImitateKind } from "@config/designer-imitate";
-import { renderDesign, type DesignView } from "./LayerEditor";
+import type { DesignView } from "./LayerEditor";
 
 type Open = { layer: string; action: "retext" | "replace" } | null;
 
@@ -112,11 +112,10 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
     setBusy("save");
     setError("");
     try {
-      const blob = await renderDesign(design, []);
-      const form = new FormData();
-      form.set("chatId", chatId);
-      form.set("file", blob, "design.png");
-      await fetch("/api/designer/final", { method: "POST", body: form }).catch(() => null);
+      // the layers are put together on the server (the page cannot save pictures drawn from the storage)
+      const res = await fetch("/api/designer/imitate/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId }) });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "تعذّر تركيب الصورة.");
+      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
