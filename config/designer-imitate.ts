@@ -188,3 +188,17 @@ export function softKeyWhite(rgba: Buffer): Buffer {
   }
   return out;
 }
+
+/** «تكبير / تصغير / تحريك»: a layer's place and size changed by a step (percent of the design), kept inside the design. */
+export interface PlaceStep {
+  dx?: number;
+  dy?: number;
+  /** a multiplier of the width (1.1 = ten percent larger) */
+  scale?: number;
+}
+export function placeLayer(l: { x: number; y: number; w: number }, step: PlaceStep): { x: number; y: number; w: number } {
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const r = (n: number) => Math.round(n * 100) / 100;
+  const scale = Number.isFinite(step.scale) && step.scale ? clamp(step.scale, 0.5, 2) : 1;
+  return { x: r(clamp(l.x + (Number.isFinite(step.dx) ? step.dx! : 0), 0, 100)), y: r(clamp(l.y + (Number.isFinite(step.dy) ? step.dy! : 0), 0, 100)), w: r(clamp(l.w * scale, 2, 200)) };
+}

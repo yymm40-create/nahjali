@@ -270,3 +270,6 @@
 .im-acts .dz-mini[aria-pressed="true"] { outline: 2px solid currentColor; }
 .im-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .im-form textarea { width: 100%; border-radius: 10px; padding: 10px; font: inherit; border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .25); color: inherit; resize: vertical; }
+
+.im-place { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.im-place .dz-mini { min-width: 34px; padding-inline: 6px; }
