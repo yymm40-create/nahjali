@@ -85,7 +85,7 @@ export async function falFile(u: string) {
 }
 
 /** A picture model of fal (Google's Nano Banana family): its images, downloaded. `refs` → its edit endpoint. */
-export async function falImages(o: { model: string; editModel?: string; prompt: string; aspect: string; resolution?: string; count: number; refs: string[] }) {
+export async function falImages(o: { model: string; editModel?: string; prompt: string; aspect: string; resolution?: string; count: number; refs: string[]; /** inputs of one model alone (Nano Banana 3: background, file format), after the common ones */ extra?: Record<string, unknown> }) {
   const edit = o.refs.length > 0 && o.editModel;
   // each family names its inputs its own way: Nano Banana (aspect_ratio, resolution), FLUX 2 (image_size, one picture),
   // Ideogram 3 (image_size, rendering_speed, image_urls as style references)
@@ -101,6 +101,7 @@ export async function falImages(o: { model: string; editModel?: string; prompt: 
           output_format: "png",
           ...(o.resolution ? { resolution: o.resolution } : {}),
           ...(edit ? { image_urls: o.refs } : {}),
+          ...(o.extra ?? {}),
         };
   const out = await falRun<{ images?: { url: string; content_type?: string; width?: number; height?: number }[] }>(edit ? o.editModel! : o.model, input, 270_000).catch((e) => {
     if (e instanceof ProviderError && /الفصل/.test(e.userMessage)) throw new ProviderError(e.outcome, e.outcome === "unknown" ? "التوليد أخذ وقت أطول من المتوقع؛ جرّب مرة ثانية." : "تعذّر التوليد عند المزوّد؛ جرّب مرة ثانية.", e.detail);

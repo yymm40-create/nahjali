@@ -46,6 +46,8 @@ import { kling4EditRequest, kling4Request } from "./kling4";
 import { falImages, falSubmit, falTask } from "./providers/fal";
 import { runImageTool } from "./image-tools";
 import { isImageTool } from "@config/jawad/image-tools";
+import { isNb3Tool, NB3_ID } from "@config/jawad/nano-banana-3";
+import { nb3MainExtra, runNb3Tool } from "./nano-banana-3";
 import { isVoiceTool, LIPSYNC_ID, VOICE_CHANGE_ID } from "@config/jawad/voice-tools";
 import { asyncVoiceTool, runVoiceChange, submitVoiceTool, voiceToolState, type VoiceToolInputs } from "./voice-tools";
 import sharp from "sharp";
@@ -500,7 +502,7 @@ async function runSimpleImage(job: JobRow, def: GeneratorDef, refs: UploadRow[])
   let images: { bytes: Buffer; mime: string }[];
   if (def.provider.id === "fal") {
     const editModel = def.api.endpoint.split(" · POST ")[1];
-    images = await falImages({ model: def.model.id, editModel, prompt, aspect: String(s.aspect), resolution: def.options.some((o) => o.key === "resolution") ? String(s.resolution) : undefined, count, refs: links });
+    images = await falImages({ model: def.model.id, editModel, prompt, aspect: String(s.aspect), resolution: def.options.some((o) => o.key === "resolution") ? String(s.resolution) : undefined, count, refs: links, ...(def.id === NB3_ID ? { extra: nb3MainExtra(s) } : {}) });
   } else {
     const size = SEEDREAM_SIZES[String(s.aspect)] ?? SEEDREAM_SIZES["1:1"];
     // one picture per call: the calls side by side
@@ -515,6 +517,14 @@ async function runSimpleImage(job: JobRow, def: GeneratorDef, refs: UploadRow[])
   }
   if (job.inputs.library) await keepMadeItem(job).catch((e) => event(job.id, "library_keep_failed", { error: String(e instanceof Error ? e.message : e).slice(0, 300) }));
   await finishJob(job, "succeeded", { costUsd: def.costUsd({ settings: s, prompt, refs: [] } as never, def.modes[0]) ?? undefined, units: { images: images.length } });
+}
+
+/** Nano Banana 3's tools: each result file kept as its own output (the layers in order, the SVG beside its preview). */
+async function runNb3ToolJob(job: JobRow, refs: UploadRow[]) {
+  const r = await runNb3Tool({ id: job.id, userId: job.user_id, generatorId: job.generator_id, settings: job.inputs.settings, prompt: job.inputs.modelPrompt ?? job.prompt, instructions: job.inputs.instructions }, refs);
+  await db().from("jawad_jobs").update({ status: "saving", lease_until: later(LEASE_MS) }).eq("id", job.id);
+  for (const [i, f] of r.files.entries()) await saveOutput(job, i, f.bytes, f.mime, f.ext, { width: f.width, height: f.height });
+  await finishJob(job, "succeeded", { costUsd: r.costUsd, units: r.units });
 }
 
 /** «أدوات الصورة» (امسح بالفرشاة · وسّع الصورة · ارفع الدقة): the edited picture kept as a NEW result; the original stays. */
@@ -547,6 +557,8 @@ async function runSync(job: JobRow, def: GeneratorDef, refs: UploadRow[]) {
 
   // «أدوات الصورة»: one picture edited (a part painted over, expanded, or upscaled)
   if (isImageTool(def.id)) return runImageToolJob(job, refs);
+  // Nano Banana 3's tools (upscale · layers · SVG · cutouts · depth maps · picture from a video)
+  if (isNb3Tool(def.id)) return runNb3ToolJob(job, refs);
   // «غيّر الصوت»: the same words in another voice (and, for a video, the video with it)
   if (def.id === VOICE_CHANGE_ID) {
     const r = await runVoiceChange(job, refs, download);
