@@ -33,6 +33,37 @@ import {
   type UpscaleEngine,
 } from "./image-tools";
 import {
+  cutoutObjects,
+  layerCount,
+  NB3_ASPECTS,
+  NB3_CHECKED,
+  NB3_CUTOUT_ID,
+  NB3_DEPTH_ID,
+  NB3_DEPTH_LABEL,
+  NB3_DEPTH_TASKS,
+  NB3_ID,
+  NB3_LAYER_MAX,
+  NB3_LAYER_MIN,
+  NB3_LAYERS_ID,
+  NB3_MODELS,
+  NB3_REF_USD,
+  NB3_SVG_CODE_USD,
+  NB3_SVG_ID,
+  NB3_SVG_MAX_REFS,
+  NB3_TEXT_ALLOWANCE_USD,
+  NB3_THINKING_ALLOWANCE_USD,
+  NB3_TIERS,
+  NB3_UPSCALE_ID,
+  NB3_UPSCALE_MAX_IMAGES,
+  NB3_VIDEO_ID,
+  NB3_VIDEO_IN_USD,
+  NB3_VIDEO_MAX_BYTES,
+  NB3_VIDEO_MAX_REFS,
+  nb3PictureUsd,
+  nb3ToolUsd,
+  type Nb3DepthTask,
+} from "./nano-banana-3";
+import {
   billedSeconds,
   CONSENT_FACE,
   CONSENT_KEY,
@@ -499,11 +530,13 @@ export interface SimpleImageSpec {
   tierLabel?: string;
   /** the prompt's language: Arabic is understood (default true) */
   arabic?: boolean;
+  /** options of this model alone (e.g. Nano Banana 3's transparent background), before «عدد الصور» */
+  extraOptions?: GeneratorDef["options"];
   sources: GeneratorDef["sources"];
   verification: GeneratorDef["verification"];
 }
 
-const ASPECT_HINT: Record<string, string> = { "1:1": "مربع", "16:9": "أفقي", "9:16": "عمودي", "3:2": "أفقي", "2:3": "عمودي", "4:3": "أفقي", "3:4": "عمودي", "21:9": "سينمائي عريض", "4:5": "عمودي", "5:4": "أفقي" };
+const ASPECT_HINT: Record<string, string> = { "1:1": "مربع", "16:9": "أفقي", "9:16": "عمودي", "3:2": "أفقي", "2:3": "عمودي", "4:3": "أفقي", "3:4": "عمودي", "21:9": "سينمائي عريض", "4:5": "عمودي", "5:4": "أفقي", "4:1": "شريط أفقي عريض", "1:4": "شريط عمودي طويل", "8:1": "لافتة طويلة جدًا", "1:8": "لافتة عمودية طويلة جدًا" };
 
 /** A picture generator sold per image (fal's Nano Banana family, ModelArk's Seedream). */
 export function simpleImage(spec: SimpleImageSpec): GeneratorDef {
@@ -528,6 +561,7 @@ export function simpleImage(spec: SimpleImageSpec): GeneratorDef {
     options: [
       { key: "aspect", label: "نسبة الأبعاد", kind: "choice", ltr: true, default: "1:1", values: spec.aspects.map((a) => ({ value: a, label: a, ...(ASPECT_HINT[a] ? { hint: ASPECT_HINT[a] } : {}) })) },
       ...(spec.tiers.length > 1 ? [{ key: "resolution", label: spec.tierLabel ?? "الدقة", kind: "choice" as const, ltr: !spec.tierLabel, default: spec.tiers[0].value, values: spec.tiers.map((t) => ({ value: t.value, label: t.label })) }] : []),
+      ...(spec.extraOptions ?? []),
       { key: "count", label: "عدد الصور", kind: "int", min: 1, max: spec.maxCount, default: 1, unit: "صورة" },
     ],
     files: { image: IMAGE_FILE },
@@ -645,6 +679,70 @@ const nanoBananaPro = simpleImage({
     falRefsNote,
   ],
 });
+
+// ───────────────────────────── Nano Banana 3 (fal.ai, 2026-12-08) ─────────────────────────────
+// The main generator: text → picture, and the same model's edit endpoint when pictures are attached. Up to 8K, a
+// transparent background, 14 aspect ratios (4:1 · 1:4 · 8:1 · 1:8 included). Its tools (upscale, layers, SVG, cutouts,
+// depth maps, picture from a video) are separate generators below. Billed by token: see config/jawad/nano-banana-3.ts.
+
+const nb3Sources = (slug: string) => [
+  { label: `fal.ai — ${slug} (schema)`, url: `https://fal.ai/models/${slug}/api`, checked: NB3_CHECKED },
+  { label: `fal.ai — ${slug} (price: by token)`, url: `https://fal.ai/models/${slug}`, checked: NB3_CHECKED },
+];
+const nb3PriceNote = { item: "السعر", status: "verified" as const, note: "fal يحاسب بالتوكن: دخل $1.764 للمليون، وخرج الصورة $35.294 للمليون؛ عدد توكنات الصورة (عدّ Google): 1K = 1,120 · 2K = 1,680 · 4K = 3,780 · 8K = 11,340 (صفحة fal «How to use Nano Banana 3»)." };
+const nb3AllowanceNote = { item: "بدل التفكير والنص", status: "unverified" as const, note: `تفكير النموذج ونصوصه يزيدون على الصورة؛ نضيف بدلًا ثابتًا $${NB3_TEXT_ALLOWANCE_USD} للصورة (٤٠٠ توكن نص؛ مثال fal يعرض ٢٠٠) فيكون سعرنا سقفًا لا ينقص عن فاتورة fal.` };
+
+const nanoBanana3 = simpleImage({
+  id: NB3_ID,
+  name: "Nano Banana 3",
+  provider: { id: "fal", label: "Google (fal.ai)" },
+  model: { id: NB3_MODELS.text, family: "Nano Banana 3", version: "fal" },
+  editModel: NB3_MODELS.edit,
+  aspects: NB3_ASPECTS,
+  tiers: NB3_TIERS.map((t) => ({ value: t, label: t, usd: nb3PictureUsd(t) })),
+  maxRefs: 14,
+  maxCount: 4,
+  promptMax: 5000,
+  refUsd: NB3_REF_USD,
+  extraOptions: [
+    {
+      key: "background",
+      label: "الخلفية",
+      kind: "choice",
+      default: "auto",
+      values: [
+        { value: "auto", label: "تلقائي" },
+        { value: "transparent", label: "شفافة", hint: "PNG حقيقي بدون خلفية (حتى 4K)" },
+      ],
+    },
+  ],
+  sources: nb3Sources(NB3_MODELS.text),
+  verification: [
+    { item: "النسب", status: "verified", note: "aspect_ratio: auto · 21:9 · 16:9 · 3:2 · 4:3 · 5:4 · 1:1 · 4:5 · 3:4 · 2:3 · 9:16 · 4:1 · 1:4 · 8:1 · 1:8." },
+    { item: "الدقة", status: "verified", note: "resolution: 1K · 2K · 4K · 8K بمساحة البكسلات (8K بنسبة 16:9 = 10880×6120)؛ ملف 8K بصيغة png حوالي 100 ميجابايت." },
+    { item: "الخلفية الشفافة", status: "verified", note: "background = transparent يتطلب output_format = png ويرجّع RGBA حقيقيًا؛ نمنعها مع 8K لأن الملف ضخم." },
+    nb3PriceNote,
+    nb3AllowanceNote,
+    { item: "عدد الصور المرجعية", status: "unverified", note: "نقطة التعديل تقبل image_urls بلا حد منشور؛ نسمح بـ١٤ (حد نقطة SVG)." },
+    { item: "الصورة الثابتة بالتفكير العالي", status: "unverified", note: "نرسل thinking_level = medium دائمًا؛ Google تقول إن 4K و8K مع high قد تأخذ دقائق." },
+    { item: "الدقة 8K والمهلة", status: "unverified", note: "ننتظر الطلب حتى ٢٧٠ ثانية؛ إن أخذ 8K أطول يرجع «أخذ وقت أطول» وما يُخصم." },
+  ],
+});
+{
+  const base = nanoBanana3.rules;
+  nanoBanana3.rules = (d, mode) => {
+    const r = base(d, mode);
+    const at8k = d.settings.resolution === "8K";
+    const issues = [...r.issues];
+    if (at8k && d.settings.background === "transparent") issues.push({ field: "background", message: "الخلفية الشفافة حتى 4K (ملف 8K بصيغة PNG ضخم)؛ اختر 4K أو خلفية تلقائية." });
+    return {
+      ...r,
+      options: r.options.map((o) => (o.key === "background" && at8k ? { ...o, disabledValues: { transparent: "حتى 4K" } } : o)),
+      issues,
+      notes: [...r.notes, "8K ملفه كبير ويأخذ وقتًا أطول؛ جرّب 1K أو 2K أولًا ثم كبّر ما يعجبك."],
+    };
+  };
+}
 
 // ───────────────────────────── FLUX 2 Pro · Ideogram 3 (fal.ai) ─────────────────────────────
 // Checked on 2026-10-10: fal's model pages (prices) and OpenAPI schemas. Neither takes an aspect ratio: their image_size
@@ -2795,6 +2893,273 @@ const imageUpscale: GeneratorDef = {
   notes: ["طلب متزامن: يرجع بالصورة المكبّرة ونحفظها في «أعمالي» كنتيجة جديدة."],
 };
 
+// ───────────── Nano Banana 3 · its tools: upscale · layers · SVG · cutouts · depth maps · picture from a video ─────────────
+// One generator each (the same job, price, hold/refund and «أعمالي» as any generation); the request each sends is built in
+// src/lib/jawad/server/nano-banana-3.ts. Every price is the token bill of config/jawad/nano-banana-3.ts: a picture at the
+// tier asked, plus the stated allowances (reasoning, an SVG's code, a video read as input).
+
+type Nb3Draft = Parameters<GeneratorDef["price"]>[0];
+type Nb3Part = { key: string; label: string; n: number };
+type Nb3ExtraKey = "ref" | "think" | "svg" | "videoin";
+
+const NB3_EXTRA_KEYS: Record<Nb3ExtraKey, { label: string; usd: number; basis: string }> = {
+  ref: { label: "كل صورة أو مرجع داخل", usd: NB3_REF_USD, basis: "دخل fal $1.764 للمليون توكن؛ بدل ١٢٠٠ توكن للصورة الداخلة (بدل لا رقم منشور)" },
+  think: { label: "التفكير العميق (thinking = high)", usd: NB3_THINKING_ALLOWANCE_USD, basis: "خرج النص والتفكير $8.823 للمليون توكن؛ بدل ٢٥٠٠ توكن (بدل لا رقم منشور)" },
+  svg: { label: "كود ملف SVG", usd: NB3_SVG_CODE_USD, basis: "خرج النص $8.823 للمليون توكن؛ بدل ٢٠٬٠٠٠ توكن لملف SVG بطبقات ونص حي (بدل لا رقم منشور)" },
+  videoin: { label: "قراءة الفيديو", usd: NB3_VIDEO_IN_USD, basis: "دخل fal $1.764 للمليون توكن؛ بدل ١٨٬٠٠٠ توكن لفيديو حتى ١٥ ميجابايت (بدل لا رقم منشور)" },
+};
+
+const nb3Tier = (d: Nb3Draft, fallback: string) => (NB3_TIERS as readonly string[]).includes(String(d.settings.resolution)) ? String(d.settings.resolution) : fallback;
+const nb3Images = (d: Nb3Draft) => d.refs.filter((r) => r.kind === "image").length;
+
+function nb3Tool(spec: {
+  id: string;
+  name: string;
+  model: string;
+  family: string;
+  mode: ModeDef;
+  options: GeneratorDef["options"];
+  files: GeneratorDef["files"];
+  prompt: GeneratorDef["prompt"];
+  extraText?: GeneratorDef["extraText"];
+  tiers: readonly string[];
+  extras: Nb3ExtraKey[];
+  /** what the request is made of, or why it cannot be priced yet */
+  parts: (d: Nb3Draft) => Nb3Part[] | string;
+  usd: (d: Nb3Draft) => number;
+  check?: (d: Nb3Draft) => Issue[];
+  notes: string[];
+  verification: GeneratorDef["verification"];
+}): GeneratorDef {
+  const def: GeneratorDef = {
+    id: spec.id,
+    name: spec.name,
+    output: "image",
+    defaultSection: "images",
+    provider: { id: "fal", label: "Google (fal.ai)" },
+    model: { id: spec.model, family: spec.family, version: "fal" },
+    api: { name: "fal.ai queue", endpoint: `POST ${spec.model}`, tracking: "sync", progress: "none", cancel: "none" },
+    modes: [spec.mode],
+    options: spec.options,
+    files: spec.files,
+    prompt: spec.prompt,
+    ...(spec.extraText ? { extraText: spec.extraText } : {}),
+    priceKeys: [
+      ...spec.tiers.map((t) => ({ key: `pic:${t}`, label: `صورة ناتجة · ${t}`, defaultCenti: centiFor(nb3PictureUsd(t)), basis: `خرج الصورة $35.294 للمليون توكن (${t}) + بدل نص $${NB3_TEXT_ALLOWANCE_USD}` })),
+      ...spec.extras.map((k) => ({ key: k, label: NB3_EXTRA_KEYS[k].label, defaultCenti: centiFor(NB3_EXTRA_KEYS[k].usd), basis: NB3_EXTRA_KEYS[k].basis })),
+    ],
+    modeFor: () => spec.mode,
+    rules: (d) => ({ options: opt(def.options), issues: spec.check?.(d) ?? [], notes: spec.notes }),
+    price(d, _mode, table) {
+      const parts = spec.parts(d);
+      if (typeof parts === "string") return { ok: false, reason: parts };
+      const lines: { label: string; centi: number }[] = [];
+      for (const p of parts) {
+        if (p.n <= 0) continue;
+        const per = table[p.key];
+        if (per == null) return { ok: false, reason: "سعر هذا الإعداد غير محدد بعد." };
+        lines.push({ label: p.label, centi: p.n * per });
+      }
+      return total(lines, spec.usd(d));
+    },
+    costUsd: (d) => spec.usd(d),
+    sources: nb3Sources(spec.model),
+    verification: [{ item: "السعر", status: "verified", note: "fal يحاسب بالتوكن: دخل $1.764 للمليون، خرج الصورة $35.294، خرج النص والتفكير $8.823؛ عدد توكنات الصورة 1K = 1,120 · 2K = 1,680 · 4K = 3,780 · 8K = 11,340." }, ...spec.verification],
+    notes: ["طلب متزامن: يرجع بالنتيجة ونحفظها في «أعمالي» كنتيجة جديدة؛ الأصل يبقى."],
+  };
+  return def;
+}
+
+const nb3Resolution = (values: readonly string[], dflt: string): GeneratorDef["options"][number] => ({ key: "resolution", label: "الدقة", kind: "choice", ltr: true, default: dflt, values: values.map((v) => ({ value: v, label: v })) });
+const nb3AspectAuto = (dflt: string): GeneratorDef["options"][number] => ({ key: "aspect", label: "نسبة الأبعاد", kind: "choice", ltr: true, default: dflt, values: ["auto", ...NB3_ASPECTS].map((a) => ({ value: a, label: a === "auto" ? "تلقائي" : a, ...(ASPECT_HINT[a] ? { hint: ASPECT_HINT[a] } : {}) })) });
+const NB3_NO_PROMPT = { label: "—", placeholder: "", max: 0, arabic: false };
+const nb3ImageOnly = (id: string, label: string, max: number): ModeDef => ({ id, label, refStyle: "references", refs: { image: { min: 1, max } }, promptRequired: false });
+
+// ① ارفع الدقة (upsample): 1–14 pictures, 2K · 4K · 8K, one result per picture in order
+const nb3UpscaleMode = nb3ImageOnly("nb3_upscale", "كبّر الصور", NB3_UPSCALE_MAX_IMAGES);
+const nb3Upscale = nb3Tool({
+  id: NB3_UPSCALE_ID,
+  name: "كبّر الصور · Nano Banana 3",
+  model: NB3_MODELS.upsample,
+  family: "Nano Banana 3 Upsample",
+  mode: nb3UpscaleMode,
+  options: [nb3Resolution(["2K", "4K", "8K"], "2K")],
+  files: { image: TOOL_IMAGE_FILE },
+  prompt: NB3_NO_PROMPT,
+  tiers: ["2K", "4K", "8K"],
+  extras: ["ref"],
+  parts: (d) => {
+    const n = nb3Images(d);
+    if (!n) return "أضف الصور أولًا.";
+    const t = nb3Tier(d, "2K");
+    return [{ key: `pic:${t}`, label: `${n} × صورة مكبّرة ${t}`, n }, { key: "ref", label: `${n} × صورة داخلة`, n }];
+  },
+  usd: (d) => nb3ToolUsd(NB3_UPSCALE_ID, d.settings, { images: nb3Images(d) || 1 }),
+  check: (d) => (d.settings.resolution === "8K" && d.refs.some((r) => r.kind === "image" && r.width && r.height && r.width * r.height < 3_000_000) ? [{ field: "refs", message: "8K يحتاج صورة بدقة 2K على الأقل (حوالي ٤ ميجابكسل)؛ اختر 2K أو 4K للصور الصغيرة." }] : []),
+  notes: ["يكبّر الصورة ويوضّح تفاصيلها وملمسها مع الحفاظ على تكوينها ونسبتها.", "تقدر ترفع حتى ١٤ صورة بطلب واحد، وتطلع النتائج بنفس ترتيبها.", "8K ملفه ضخم؛ 4K يكفي أغلب الاستخدام."],
+  verification: [
+    { item: "المدخلات", status: "verified", note: "image_urls (١–١٤) + resolution (2K · 4K · 8K) + output_format (png)؛ ناتج واحد لكل صورة بالترتيب." },
+    { item: "حد 8K", status: "verified", note: "8K يتطلب صورة مدخلة بمستوى 2K على الأقل." },
+    { item: "عتبة «2K»", status: "unverified", note: "fal لا ينشر عدد البكسلات للمستوى؛ نحذّر تحت ٣ ميجابكسل (مساحة 2K ≈ ٤ ميجابكسل)." },
+    nb3AllowanceNote,
+  ],
+});
+
+// ② افصل الطبقات (layer-decomposition): 3–6 aligned PNG layers, the clean background first
+const nb3LayersMode: ModeDef = { ...nb3ImageOnly("nb3_layers", "افصل الطبقات", 1), prompt: { label: "تعليمات إضافية (اختياري)", placeholder: "مثال: لا تدخل النصوص في طبقات العناصر" } };
+const nb3Layers = nb3Tool({
+  id: NB3_LAYERS_ID,
+  name: "افصل الصورة طبقات · Nano Banana 3",
+  model: NB3_MODELS.layers,
+  family: "Nano Banana 3 Layer Decomposition",
+  mode: nb3LayersMode,
+  options: [
+    { key: "layers", label: "عدد الطبقات", kind: "int", min: NB3_LAYER_MIN, max: NB3_LAYER_MAX, default: 4, unit: "طبقات" },
+    nb3Resolution(NB3_TIERS, "2K"),
+  ],
+  files: { image: TOOL_IMAGE_FILE },
+  prompt: { label: "تعليمات إضافية (اختياري)", placeholder: "مثال: لا تدخل النصوص في طبقات العناصر", max: 1000, arabic: true },
+  extraText: { key: "instructions", label: "أوصاف الطبقات (اختياري، كل سطر طبقة)", placeholder: "السطر الأول: الخلفية فقط\nالثاني: الشخص\nالثالث: النص\n(من ٣ إلى ٦ أسطر)", max: 600 },
+  tiers: NB3_TIERS,
+  extras: ["ref", "think"],
+  parts: (d) => {
+    if (!nb3Images(d)) return "أضف الصورة أولًا.";
+    const t = nb3Tier(d, "2K");
+    const n = layerCount(d.settings, d.instructions);
+    return [{ key: `pic:${t}`, label: `${n} × طبقة ${t}`, n }, { key: "ref", label: "الصورة الداخلة", n: 1 }, { key: "think", label: "التفكير العميق", n: 1 }];
+  },
+  usd: (d) => nb3ToolUsd(NB3_LAYERS_ID, d.settings, { instructions: d.instructions }),
+  check: (d) => {
+    const lines = (d.instructions ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    return lines.length && (lines.length < NB3_LAYER_MIN || lines.length > NB3_LAYER_MAX) ? [{ field: "instructions", message: `أوصاف الطبقات من ${NB3_LAYER_MIN} إلى ${NB3_LAYER_MAX} أسطر (السطر الأول الخلفية)؛ أو اتركها فاضية واختر العدد.` }] : [];
+  },
+  notes: ["يفصل الصورة لطبقات PNG شفافة بنفس المقاس: الخلفية نظيفة في الطبقة الأولى ثم كل عنصر بطبقته.", "تقدر تكتب وصف كل طبقة بالترتيب (السطر الأول الخلفية)، أو تحدد العدد وتتركه يقرر.", "الطبقات صور وليست متجهات؛ راجع ترتيبها قبل التركيب، وخلفية الطبقة الأولى قد تختلف عن الأصل."],
+  verification: [
+    { item: "المدخلات", status: "verified", note: "image_url + num_layers (٣–٦، الافتراضي ٤) أو layers (أوصاف مرتبة ٣–٦ تتجاوز العدد) + prompt + resolution (الافتراضي 2K) + thinking_level (الافتراضي high)." },
+    { item: "المخرجات", status: "verified", note: "layers: صور PNG بمقاس الصورة كاملًا بترتيب z (الفهرس ٠ = الخلفية المرمّمة، والباقي RGBA شفاف)." },
+    { item: "سعر الطبقات", status: "unverified", note: "fal لا يوضح هل تُحسب كل طبقة صورة خرج مستقلة؛ نحسب كل طبقة بسعر صورة بالمستوى المختار + بدل تفكير عميق (سقف)." },
+  ],
+});
+
+// ③ SVG بطبقات (svg-layering): an editable SVG with live text, plus a flat PNG preview
+const nb3SvgMode: ModeDef = { id: "nb3_svg", label: "صمّم SVG بطبقات", refStyle: "references", refs: { image: { min: 0, max: NB3_SVG_MAX_REFS } }, promptRequired: true };
+const nb3Svg = nb3Tool({
+  id: NB3_SVG_ID,
+  name: "تصميم SVG بطبقات · Nano Banana 3",
+  model: NB3_MODELS.svg,
+  family: "Nano Banana 3 SVG Layering",
+  mode: nb3SvgMode,
+  options: [nb3AspectAuto("1:1"), nb3Resolution(NB3_TIERS, "1K")],
+  files: { image: IMAGE_FILE },
+  prompt: { label: "وصف التصميم", placeholder: "مثال: بوستر لمهرجان جاز بألوان دافئة، والعنوان «ليالي الجاز»…", max: 5000, arabic: true },
+  tiers: NB3_TIERS,
+  extras: ["svg", "ref"],
+  parts: (d) => {
+    const t = nb3Tier(d, "1K");
+    return [{ key: `pic:${t}`, label: `معاينة PNG ${t}`, n: 1 }, { key: "svg", label: "ملف SVG بطبقاته", n: 1 }, { key: "ref", label: `${nb3Images(d)} × مرجع`, n: nb3Images(d) }];
+  },
+  usd: (d) => nb3ToolUsd(NB3_SVG_ID, d.settings, { refs: nb3Images(d) }),
+  notes: ["يصمّم بوسترًا أو شعارًا أو بانرًا بملف SVG تعدّل كل عنصر فيه والنص يبقى نصًا حيًا تغيّره وتترجمه بدون إعادة توليد.", "يرجع ملف SVG ومعه معاينة PNG مسطحة، ونحفظ الاثنين.", "أضف حتى ١٤ صورة مرجعية لتوجيه الشكل."],
+  verification: [
+    { item: "المدخلات", status: "verified", note: "prompt + image_urls (حتى ١٤) + aspect_ratio + resolution (الافتراضي 1K) + thinking_level (medium) + system_prompt." },
+    { item: "المخرجات", status: "verified", note: "svg: ملف مكتفٍ بنفسه (image/svg+xml)، و preview_image: PNG مسطح." },
+    { item: "كود الـSVG", status: "unverified", note: `طول الكود يتغير بالتصميم؛ نضيف بدل ${NB3_SVG_CODE_USD}$ (٢٠٬٠٠٠ توكن نص) سقفًا.` },
+  ],
+});
+
+// ④ قصّ العناصر (segment): transparent PNG cutouts of what is named
+const nb3CutoutMode: ModeDef = { ...nb3ImageOnly("nb3_cutout", "قصّ العناصر", 1), prompt: { label: "وش تقص؟ (اختياري)", placeholder: "كل سطر عنصر: الشخص · الكرسي · الكلب. اتركه فاضي ويقص العنصر الرئيسي." } };
+const nb3Cutout = nb3Tool({
+  id: NB3_CUTOUT_ID,
+  name: "قصّ العناصر بخلفية شفافة · Nano Banana 3",
+  model: NB3_MODELS.segment,
+  family: "Nano Banana 3 Segment",
+  mode: nb3CutoutMode,
+  options: [
+    { key: "placement", label: "مكان العنصر في الصورة الناتجة", kind: "choice", default: "original", values: [{ value: "original", label: "مكانه الأصلي", hint: "نفس موضعه في الصورة" }, { value: "centered", label: "بالنص", hint: "العنصر في وسط الصورة" }] },
+    nb3Resolution(NB3_TIERS, "2K"),
+  ],
+  files: { image: TOOL_IMAGE_FILE },
+  prompt: { label: "وش تقص؟ (اختياري)", placeholder: "كل سطر عنصر: الشخص · الكرسي · الكلب", max: 1000, arabic: true },
+  tiers: NB3_TIERS,
+  extras: ["ref", "think"],
+  parts: (d) => {
+    if (!nb3Images(d)) return "أضف الصورة أولًا.";
+    const t = nb3Tier(d, "2K");
+    const n = Math.max(1, cutoutObjects(d.prompt).length);
+    return [{ key: `pic:${t}`, label: `${n} × قصّة ${t}`, n }, { key: "ref", label: "الصورة الداخلة", n: 1 }, { key: "think", label: "التفكير العميق", n: n > 1 ? 1 : 0 }];
+  },
+  usd: (d) => nb3ToolUsd(NB3_CUTOUT_ID, d.settings, { prompt: d.prompt }),
+  notes: ["يقص العناصر اللي تسميها (حتى ١٢) كصور PNG شفافة، واحدة لكل عنصر.", "اتركه فاضي ويقص العنصر الرئيسي في الصورة."],
+  verification: [
+    { item: "المدخلات", status: "verified", note: "image_url + objects (أسماء العناصر) أو prompt + placement (original · centered) + resolution (الافتراضي 2K) + thinking_level." },
+    { item: "المخرجات", status: "verified", note: "images: قصّات PNG شفافة." },
+    { item: "الصورة المعلّمة", status: "unverified", note: "نقطة fal تقبل marked_image_url (صورة معلّم عليها)؛ لم نضف رفعها، والتحديد يتم بالأسماء." },
+    { item: "عدد القصّات", status: "unverified", note: "نفترض قصّة لكل عنصر مسمّى (وإلا قصّة واحدة) ونحسب كلًا بسعر صورة بالمستوى المختار." },
+  ],
+});
+
+// ⑤ خرائط العمق والاتجاهات (dense-perception): one map aligned 1:1 with the picture
+const nb3DepthMode: ModeDef = { ...nb3ImageOnly("nb3_depth", "خريطة من الصورة", 1), prompt: { label: "العنصر المطلوب (اختياري)", placeholder: "للفصل بالألوان: مثال «السيارات»" } };
+const nb3Depth = nb3Tool({
+  id: NB3_DEPTH_ID,
+  name: "خرائط العمق والاتجاهات · Nano Banana 3",
+  model: NB3_MODELS.perception,
+  family: "Nano Banana 3 Dense Perception",
+  mode: nb3DepthMode,
+  options: [
+    { key: "task", label: "نوع الخريطة", kind: "choice", default: "metric_depth", values: NB3_DEPTH_TASKS.map((t) => ({ value: t, label: NB3_DEPTH_LABEL[t as Nb3DepthTask] })) },
+    nb3Resolution(NB3_TIERS, "2K"),
+  ],
+  files: { image: TOOL_IMAGE_FILE },
+  prompt: { label: "العنصر المطلوب (اختياري)", placeholder: "للفصل بالألوان: مثال «السيارات»", max: 500, arabic: true },
+  tiers: NB3_TIERS,
+  extras: ["ref", "think"],
+  parts: (d) => {
+    if (!nb3Images(d)) return "أضف الصورة أولًا.";
+    const t = nb3Tier(d, "2K");
+    return [{ key: `pic:${t}`, label: `خريطة ${t}`, n: 1 }, { key: "ref", label: "الصورة الداخلة", n: 1 }, { key: "think", label: "التفكير العميق", n: 1 }];
+  },
+  usd: (d) => nb3ToolUsd(NB3_DEPTH_ID, d.settings),
+  notes: ["يطلّع خريطة بنفس مقاس صورتك: عمق، أو اتجاه الأسطح، أو فصل كل عنصر بلون.", "تنفع للمؤثرات والتحرير: ضبابية عمق، إضاءة، فصل عناصر."],
+  verification: [
+    { item: "المدخلات", status: "verified", note: "image_url + task (metric_depth · surface_normals · instance_segmentation) + target + prompt + resolution (الافتراضي 2K) + thinking_level (high)." },
+    { item: "المخرجات", status: "verified", note: "image: خريطة PNG واحدة مطابقة 1:1 للمدخل." },
+  ],
+});
+
+// ⑥ صورة من فيديو (video-to-image): a picture built from a clip (and pictures), prompt required
+const nb3VideoMode: ModeDef = { id: "nb3_video", label: "صورة من فيديو", refStyle: "references", refs: { video: { min: 1, max: 1 }, image: { min: 0, max: NB3_VIDEO_MAX_REFS } }, promptRequired: true };
+const nb3Video = nb3Tool({
+  id: NB3_VIDEO_ID,
+  name: "صورة من فيديو · Nano Banana 3",
+  model: NB3_MODELS.video,
+  family: "Nano Banana 3 Video to Image",
+  mode: nb3VideoMode,
+  options: [
+    nb3AspectAuto("auto"),
+    nb3Resolution(NB3_TIERS, "1K"),
+    { key: "count", label: "عدد الصور", kind: "int", min: 1, max: 4, default: 1, unit: "صورة" },
+  ],
+  files: { video: { mimes: ["video/mp4", "video/quicktime"], maxBytes: NB3_VIDEO_MAX_BYTES, minMs: 500, maxMs: 120_000 }, image: IMAGE_FILE },
+  prompt: { label: "وش تبي من الفيديو؟", placeholder: "مثال: ارسم دليل ألوان للمنتج الظاهر في الفيديو، أو لقطة غلاف…", max: 5000, arabic: true },
+  tiers: NB3_TIERS,
+  extras: ["videoin", "ref"],
+  parts: (d) => {
+    if (!d.refs.some((r) => r.kind === "video")) return "أضف الفيديو أولًا.";
+    const t = nb3Tier(d, "1K");
+    const n = Math.max(1, Math.min(4, Math.round(Number(d.settings.count) || 1)));
+    return [{ key: `pic:${t}`, label: `${n} × صورة ${t}`, n }, { key: "videoin", label: "قراءة الفيديو", n: 1 }, { key: "ref", label: `${nb3Images(d)} × مرجع`, n: nb3Images(d) }];
+  },
+  usd: (d) => nb3ToolUsd(NB3_VIDEO_ID, d.settings, { refs: nb3Images(d) }),
+  notes: ["يشوف الفيديو (حتى ١٥ ميجابايت) ويسوي لك صورة منه: لقطة غلاف، دليل منتج، رسم مبني على اللي صار فيه.", "تقدر تضيف حتى ١٤ صورة مرجعية تساعده."],
+  verification: [
+    { item: "المدخلات", status: "verified", note: "prompt + video_url (حتى ١٥ ميجابايت) + image_urls (حتى ١٤) + aspect_ratio + resolution (الافتراضي 1K) + num_images (١–٤) + thinking_level (medium)." },
+    { item: "مدة الفيديو", status: "unverified", note: "fal يحدد الحجم (١٥ ميجابايت) لا المدة؛ نقبل حتى دقيقتين." },
+    { item: "قراءة الفيديو", status: "unverified", note: `عدد توكنات الفيديو يختلف بطوله؛ نضيف بدل ${NB3_VIDEO_IN_USD}$ (١٨٬٠٠٠ توكن دخل) سقفًا.` },
+  ],
+});
+
 // ───────────── «أدوات الصوت»: دبلجة · غيّر الصوت · حرّك الشفايف (ElevenLabs · fal.ai) ─────────────
 // Generators of the «صوت» kind that work on the person's own file (a video, a recording, or a photo with a sound):
 // the same job, price, hold/refund and «أعمالي» as any generation, priced by the file's real length before anything
@@ -3020,7 +3385,8 @@ const lipsync: GeneratorDef = {
   notes: ["لا يُحرّك وجه شخص إلا بإذنه، ولا وجوه مشاهير."],
 };
 
-export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, dubbing, voiceChanger, lipsync];
+export { NB3_ID, NB3_UPSCALE_ID, NB3_LAYERS_ID, NB3_SVG_ID, NB3_CUTOUT_ID, NB3_DEPTH_ID, NB3_VIDEO_ID };
+export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBanana3, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, nb3Upscale, nb3Layers, nb3Svg, nb3Cutout, nb3Depth, nb3Video, dubbing, voiceChanger, lipsync];
 export const generatorById = (id: string) => GENERATORS.find((g) => g.id === id);
 
 /** The settings a generator starts with. */
