@@ -14,6 +14,7 @@ import type { Run } from "./Inspector";
 import type { PlayerLike } from "./Timeline";
 import { saveFile } from "./package";
 import { copyGrade, pasteableGrade } from "./clipboard";
+import SavedGrades from "./SavedGrades";
 import { pasteGradeCommands } from "@/lib/editor/grade-paste";
 import { track } from "@/lib/feature-track";
 
@@ -726,6 +727,8 @@ export default function GradePanel({ clip, thumb, locked, run, flash, player, me
           <Slider label="التشبع" value={Math.round(g.saturation * 100)} min={0} max={250} step={1} disabled={D} onChange={(v) => set({ saturation: v / 100 }, "saturation")} format={pct0} />
           <Slider label="الحيوية" value={Math.round(g.vibrance * 100)} min={-100} max={100} step={1} disabled={D} onChange={(v) => set({ vibrance: v / 100 }, "vibrance")} format={signed} center />
         </Section>
+
+        <SavedGrades clip={clip} run={run} flash={flash} locked={locked} />
 
         <Section id="creative" title="إبداعي (لوكات و LUT)" hint="لوكات جاهزة، ملف LUT، تلوين الظلال والأضواء" open={open.includes("creative")} onToggle={toggle} badge={!!g.look || !!g.lut || !isOff(g, ["split"])} onReset={() => resetKeys(["look", "lut", "lutAmount", "split", "sharpen"])}>
           <div className="flex flex-wrap gap-1">
