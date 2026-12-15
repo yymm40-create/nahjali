@@ -63,6 +63,7 @@ import {
   nb3ToolUsd,
   type Nb3DepthTask,
 } from "./nano-banana-3";
+import { PV7_BASE, PV7_CHECKED, PV7_ID, PV7_MAX_S, PV7_MIN_S, PV7_PROMPT_BYTES, PV7_RATIOS, PV7_RES_LABEL, PV7_RESOLUTIONS, PV7_SECOND_USD, pv7BilledSec, pv7PromptBytes, pv7RefName, pv7Res, pv7Sec, pv7Usd } from "./pixverse-v7";
 import {
   billedSeconds,
   CONSENT_FACE,
@@ -1446,6 +1447,103 @@ const wan3: GeneratorDef = {
     { item: "النسب", status: "verified", note: "16:9 · 4:3 · 1:1 · 3:4 · 9:16 (و adaptive في الإطارات)." },
     { item: "الصوت المرجعي", status: "unverified", note: "التوثيق يذكر الحقل وحدوده فقط، لا يقول هل يطابق الشفاه أو يستخدم الصوت إيقاعًا؛ تُجرَّب أولًا." },
     { item: "السعر", status: "verified", note: "$0.05 · $0.10 · $0.20 للثانية (480p · 720p · 1080p)، وثواني الفيديو المرجعي تُحسب زيادة (صفحة fal)." },
+    { item: "الإلغاء", status: "verified", note: "لا نلغي طلبًا أُرسل؛ نتابعه حتى ينتهي." },
+  ],
+  notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
+};
+
+// ───────────────────────────── PixVerse V7 (on fal.ai, 2026-12-15) ─────────────────────────────
+// Checked on 2026-12-15: fal's schemas and prices of pixverse/v7/{text,image,reference}-to-video (see config/jawad/pixverse-v7.ts).
+// 3–60 s in one pass, 480p · 720p · 1080p · 2K, sound included in the price, timing cues down to a tenth of a second in the
+// prompt, references named «@image1» / «@video1» / «@audio1». A task on fal's queue, followed like Wan 3.0's. Live for everyone.
+
+const pv7Modes: ModeDef[] = [
+  { id: "text_to_video", label: "من النص", refStyle: "none", refs: {}, promptRequired: true },
+  { id: "first_frame", label: "من صورة", refStyle: "frames", refs: { image: { min: 1, max: 1 } }, roles: ["first_frame"], promptRequired: false, prompt: { label: "وش يتحرك؟ (اختياري)", placeholder: "مثال: الكاميرا تقرّب ببطء والشخص يبتسم" } },
+  {
+    id: "omni_reference",
+    label: "مراجع (صور، فيديو، صوت)",
+    refStyle: "references",
+    refs: { image: { min: 0, max: 30 }, video: { min: 0, max: 5, totalMaxMs: 30_000 }, audio: { min: 0, max: 5, totalMaxMs: 30_000 } },
+    needsOneOf: ["image", "video"],
+    promptRequired: true,
+  },
+];
+const pv7Files: GeneratorDef["files"] = {
+  image: { mimes: ["image/png", "image/jpeg", "image/webp"], maxBytes: 10 * MB, minSide: 300, maxSide: 8192, minAspect: 0.4, maxAspect: 2.5 },
+  video: { mimes: ["video/mp4", "video/quicktime"], maxBytes: 100 * MB, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5, minMs: 3000, maxMs: 30_000 },
+  audio: { mimes: ["audio/mpeg", "audio/wav"], maxBytes: 15 * MB, minMs: 3000, maxMs: 30_000 },
+};
+const pv7Sources = ["text-to-video", "image-to-video", "reference-to-video"].flatMap((p) => [
+  { label: `fal.ai — pixverse/v7/${p} (schema)`, url: `https://fal.ai/models/pixverse/v7/${p}/api`, checked: PV7_CHECKED },
+  { label: `fal.ai — pixverse/v7/${p} (price)`, url: `https://fal.ai/models/pixverse/v7/${p}`, checked: PV7_CHECKED },
+]);
+const pixverseV7: GeneratorDef = {
+  id: PV7_ID,
+  name: "PixVerse V7",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "fal", label: "PixVerse (fal.ai)" },
+  model: { id: `${PV7_BASE}/text-to-video`, family: "PixVerse V7", version: "7" },
+  api: { name: "fal.ai queue", endpoint: `POST ${PV7_BASE}/text-to-video · image-to-video · reference-to-video`, tracking: "async", progress: "none", cancel: "none" },
+  modes: pv7Modes,
+  options: [
+    { key: "ratio", label: "نسبة الأبعاد", kind: "choice", ltr: true, default: "16:9", values: PV7_RATIOS.map((r) => ({ value: r, label: r, ...(ASPECT_HINT[r] ? { hint: ASPECT_HINT[r] } : {}) })) },
+    { key: "resolution", label: "الدقة", kind: "choice", ltr: true, default: "720p", values: PV7_RESOLUTIONS.map((r) => ({ value: r, label: PV7_RES_LABEL[r] })) },
+    { key: "duration", label: "المدة", kind: "int", min: PV7_MIN_S, max: PV7_MAX_S, default: 5, unit: "ثانية" },
+    { key: "audio", label: "صوت متزامن مع الفيديو", kind: "bool", default: true, hint: "موسيقى ومؤثرات وكلام يولّدها النموذج (بدون سعر زيادة)" },
+  ],
+  files: pv7Files,
+  prompt: {
+    label: "البرومبت",
+    placeholder: "صف المشهد والحركة والكاميرا… وتقدر تحدد التوقيت: «عند الثانية 2.3 الكاميرا تقرّب» (مع المراجع: «الشخص في @image1 يمشي»)",
+    max: PV7_PROMPT_BYTES,
+    arabic: true,
+    arabicNote: "حد الوصف عند PixVerse ٢٠٤٨ بايت: الحرف العربي بايتان، فيكفي حوالي ١٠٠٠ حرف.",
+  },
+  priceKeys: PV7_RESOLUTIONS.map((r) => ({ key: `sec:${r}`, label: `كل ثانية · ${PV7_RES_LABEL[r]}`, defaultCenti: centiFor(PV7_SECOND_USD[r]), basis: `سعر fal المنشور: $${PV7_SECOND_USD[r]} للثانية (${PV7_RES_LABEL[r]})، والصوت داخل السعر` })),
+  modeFor(style, refs) {
+    if (!refs.length) return pv7Modes[0];
+    return style === "references" ? pv7Modes[2] : pv7Modes[1];
+  },
+  rules(d, mode) {
+    const notes: string[] = ["من ٣ إلى ٦٠ ثانية بلقطة وحدة (الـ٦٠ ثانية للحين تجريبية عند PixVerse).", "تقدر تكتب التوقيت داخل الوصف لين عُشر الثانية."];
+    const issues: Issue[] = [];
+    const states: Partial<Record<string, Partial<OptionState>>> = {};
+    if (mode.refStyle === "frames") {
+      states.ratio = { fixed: { value: "auto", reason: "النسبة تتبع الصورة" } };
+      notes.push("في وضع الصورة يتبع الفيديو نسبة الصورة.");
+    }
+    if (mode.id === "omni_reference") {
+      notes.push("في المراجع، اكتب في البرومبت @image1 و@video1 و@audio1 بترتيب رفعها لتحدد دور كل مرجع.");
+      if (d.refs.some((r) => r.kind === "video")) notes.push("⚠️ ثواني الفيديوهات المرجعية تُحسب على السعر زيادة عن ثواني الناتج (الصور والأصوات المرجعية مجانًا).");
+    }
+    if (pv7PromptBytes(d.prompt) > PV7_PROMPT_BYTES) issues.push({ field: "prompt", message: `الوصف أطول من حد PixVerse (${PV7_PROMPT_BYTES} بايت، والحرف العربي بايتان)؛ اختصره.` });
+    return { options: opt(pixverseV7.options, states), issues, notes };
+  },
+  price(d, mode, table) {
+    const res = pv7Res(d.settings.resolution);
+    const per = table[`sec:${res}`];
+    if (per == null) return { ok: false, reason: "سعر هذه الدقة غير محدد بعد." };
+    const references = mode.id === "omni_reference";
+    const out = pv7Sec(d.settings);
+    const lines = [{ label: `${out} ث · ${PV7_RES_LABEL[res]}`, centi: per * out }];
+    const extra = pv7BilledSec(d.settings, d.refs, references) - out;
+    if (extra > 0) lines.push({ label: `فيديو مرجعي ${extra} ث`, centi: per * extra });
+    return total(lines, pixverseV7.costUsd(d, mode));
+  },
+  costUsd: (d, mode) => pv7Usd(d.settings, d.refs, mode.id === "omni_reference"),
+  refLabel: (kind, n) => `@${pv7RefName(kind, n)}`,
+  sources: pv7Sources,
+  verification: [
+    { item: "الأوضاع", status: "verified", note: "نص (text-to-video) · صورة (image-to-video: image_url، والنسبة من الصورة) · مراجع (reference-to-video: image_references و video_references و audio_references بأسماء ref_name تُذكر @name في الوصف؛ مطلوب مرجع صورة أو فيديو واحد على الأقل)." },
+    { item: "الدقة والمدة", status: "verified", note: "480p · 720p · 1080p · 2k؛ من 3 إلى 60 ثانية؛ generate_audio_switch يشغّل الصوت (موسيقى ومؤثرات وكلام)." },
+    { item: "النسب", status: "verified", note: "16:9 · 4:3 · 3:2 · 21:9 · 1:1 · 9:16 · 3:4 · 2:3." },
+    { item: "حد الوصف", status: "verified", note: "٢٠٤٨ بايت UTF-8؛ الحرف العربي بايتان." },
+    { item: "السعر", status: "verified", note: "$0.03552 · $0.07104 · $0.14208 · $0.26640 للثانية (480p · 720p · 1080p · 2K)؛ الصوت والصور والأصوات المرجعية بلا زيادة؛ في المراجع تُحسب ثواني الفيديو المرجعي مع الناتج والمجموع يُقرّب للأعلى (صفحات fal)." },
+    { item: "عدد المراجع", status: "unverified", note: "fal لا ينشر حدًا للصور؛ نسمح بـ٣٠ صورة و٥ فيديوهات و٥ أصوات حسب ما تذكره PixVerse، وكل فيديو أو صوت ٣–٣٠ ث ومجموعها ≤ ٣٠ ث." },
+    { item: "٦٠ ثانية", status: "unverified", note: "مصادر تذكر أن ٦٠ ثانية للحين تجريبية والمستقر ٣٠؛ إن فشل طلب طويل لا يُخصم." },
+    { item: "الصوت المرجعي", status: "unverified", note: "التوثيق يقول إنه يضبط الإيقاع والحركة؛ لا يقول هل يطابق الشفاه؛ يُجرَّب أولًا." },
     { item: "الإلغاء", status: "verified", note: "لا نلغي طلبًا أُرسل؛ نتابعه حتى ينتهي." },
   ],
   notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
@@ -3385,8 +3483,9 @@ const lipsync: GeneratorDef = {
   notes: ["لا يُحرّك وجه شخص إلا بإذنه، ولا وجوه مشاهير."],
 };
 
+export { PV7_ID };
 export { NB3_ID, NB3_UPSCALE_ID, NB3_LAYERS_ID, NB3_SVG_ID, NB3_CUTOUT_ID, NB3_DEPTH_ID, NB3_VIDEO_ID };
-export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBanana3, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, nb3Upscale, nb3Layers, nb3Svg, nb3Cutout, nb3Depth, nb3Video, dubbing, voiceChanger, lipsync];
+export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBanana3, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, pixverseV7, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, nb3Upscale, nb3Layers, nb3Svg, nb3Cutout, nb3Depth, nb3Video, dubbing, voiceChanger, lipsync];
 export const generatorById = (id: string) => GENERATORS.find((g) => g.id === id);
 
 /** The settings a generator starts with. */
