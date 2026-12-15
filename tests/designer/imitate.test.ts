@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { ACTIONS, DEFAULT_PLAN, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
+import { nb3PictureUsd } from "@config/jawad/nano-banana-3";
+import { readDesign, readImageLayer } from "@/lib/designer/layers";
+
+const layer = (kind: string, name: string, what: string) => ({ kind, name, what });
+
+describe("«قلّد تصميم»: the plan of layers", () => {
+  it("keeps 3 to 6 layers, the first one the background and only the first", () => {
+    const plan = readPlan({ layers: [layer("scene", "القبة", "the dome"), layer("background", "الخلفية", "clean sky"), layer("title", "العنوان", "the title"), layer("text", "الكلام", "the lines")] });
+    expect(plan).toHaveLength(4);
+    expect(plan[0].kind).toBe("background");
+    expect(plan.slice(1).every((l) => l.kind !== "background")).toBe(true);
+    const many = readPlan({ layers: Array.from({ length: 10 }, (_, i) => layer("other", `ط${i}`, `thing ${i}`)) });
+    expect(many).toHaveLength(IMITATE.maxLayers);
+  });
+
+  it("refuses a plan with fewer than 3 usable layers or junk, and the default plan stands in", () => {
+    expect(readPlan({ layers: [layer("title", "العنوان", "t"), layer("text", "كلام", "x")] })).toEqual([]);
+    expect(readPlan({ layers: [layer("title", "", "t"), { nonsense: 1 }, null, layer("text", "كلام", "")] })).toEqual([]);
+    expect(readPlan(null)).toEqual([]);
+    expect(DEFAULT_PLAN.length).toBeGreaterThanOrEqual(IMITATE.minLayers);
+    expect(DEFAULT_PLAN[0].kind).toBe("background");
+    expect(planDescriptions(DEFAULT_PLAN)).toHaveLength(DEFAULT_PLAN.length);
+  });
+
+  it("an unknown kind becomes «other»", () => {
+    const plan = readPlan({ layers: [layer("background", "الخلفية", "bg"), layer("weird", "شي", "x"), layer("title", "العنوان", "t")] });
+    expect(plan[1].kind).toBe("other");
+  });
+
+  it("every kind has buttons, and the words only change on layers that are words", () => {
+    for (const k of IMITATE_KINDS) expect(ACTIONS[k].length).toBeGreaterThan(0);
+    expect(ACTIONS.title).toContain("retext");
+    expect(ACTIONS.people).not.toContain("retext");
+    expect(ACTIONS.background).toEqual(["replace"]);
+  });
+});
+
+describe("«قلّد تصميم»: what it costs, and the prompts", () => {
+  it("the split is the layers at 2K plus thinking; a change is one picture at 2K; both never under fal's bill", () => {
+    expect(splitUsd(6)).toBeGreaterThan(6 * nb3PictureUsd("2K"));
+    expect(splitUsd(4)).toBeLessThan(splitUsd(6));
+    expect(editUsd).toBeGreaterThan(nb3PictureUsd("2K"));
+    expect(editUsd).toBeLessThan(0.2);
+  });
+
+  it("the nearest aspect follows the picture's shape", () => {
+    expect(nearestNb3Aspect(1066, 1600)).toBe("2:3");
+    expect(nearestNb3Aspect(1920, 1080)).toBe("16:9");
+    expect(nearestNb3Aspect(1000, 1000)).toBe("1:1");
+    expect(nearestNb3Aspect(5632, 704)).toBe("8:1");
+  });
+
+  it("the retext prompt carries the person's words (without stray guillemets), the replace prompt keeps the rest as it is", () => {
+    expect(retextPrompt("«وليد الكعبة»")).toContain("«وليد الكعبة»");
+    expect(retextPrompt("a «b» c")).not.toContain("««");
+    const r = replacePrompt("replace the dome with Imam Ali's shrine", false);
+    expect(r).toContain("Keep everything else exactly as it is");
+    expect(replacePrompt("x", true)).toContain("transparent");
+    expect(replacePrompt("x", false)).not.toContain("transparent");
+  });
+});
+
+describe("«قلّد تصميم»: keying a white background out", () => {
+  const px = (r: number, g: number, b: number, a = 255) => [r, g, b, a];
+  it("finds real transparency, and the ink of solid pixels", () => {
+    const solid = Buffer.from([...px(10, 20, 30), ...px(10, 20, 30)]);
+    expect(hasRealAlpha(solid)).toBe(false);
+    const soft = Buffer.from([...px(0, 0, 0, 0), ...px(0, 0, 0, 0), ...px(10, 20, 30)]);
+    expect(hasRealAlpha(soft)).toBe(true);
+    expect(inkOf(Buffer.from([...px(156, 105, 16), ...px(156, 105, 16), ...px(255, 255, 255, 0)]))).toEqual([156, 105, 16]);
+    expect(inkOf(Buffer.alloc(0))).toEqual([0, 0, 0]);
+  });
+
+  it("white becomes transparent and the ink becomes solid, painted in the ink's colour", () => {
+    const ink: [number, number, number] = [156, 105, 16];
+    const rgb = Buffer.from([255, 255, 255, 156, 105, 16, 205, 180, 135]);
+    const out = keyWhite(rgb, 3, ink);
+    expect(out.length).toBe(12);
+    expect(out[3]).toBe(0);
+    expect(out[7]).toBe(255);
+    expect(out[8]).toBe(156);
+    expect(out[11]).toBeGreaterThan(0);
+    expect(out[11]).toBeLessThan(255);
+    // four channels in (RGBA) work the same
+    const rgba = Buffer.from([255, 255, 255, 255, 156, 105, 16, 255]);
+    expect(Array.from(keyWhite(rgba, 4, ink)).filter((_, i) => i % 4 === 3)).toEqual([0, 255]);
+  });
+});
+
+describe("«قلّد تصميم»: what a design keeps of a layer", () => {
+  it("a layer keeps its name, its kind and whether it is hidden; the design keeps what it imitates", () => {
+    const l = readImageLayer({ kind: "image", fileId: "f1", x: 50, y: 40, w: 60, name: "العنوان", ikind: "title", hidden: true });
+    expect(l).toMatchObject({ name: "العنوان", ikind: "title", hidden: true });
+    const plain = readImageLayer({ kind: "image", fileId: "f1" });
+    expect(plain).not.toHaveProperty("hidden");
+    expect(plain).not.toHaveProperty("name");
+    const d = readDesign({ id: "d1", aspect: "2:3", width: 1662, height: 2496, artwork: "a1", layers: [{ kind: "image", fileId: "f1", name: "ط" }], state: "ready", imitateOf: "ref1", splitOf: "u1" });
+    expect(d?.imitateOf).toBe("ref1");
+    expect(d?.layers[0]).toMatchObject({ name: "ط" });
+  });
+});

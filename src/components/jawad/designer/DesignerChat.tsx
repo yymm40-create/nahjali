@@ -21,6 +21,7 @@ import { decisionsOf, fontAnswer, paletteAnswer, stripMarks } from "@config/desi
 import { FontList, PaletteGrid } from "./Pickers";
 import { JAWAD_ATTACHMENT_LIMIT } from "@config/jawad/limits";
 import { renderDesign, type DesignView, type FontDef } from "./LayerEditor";
+import ImitatePanel from "./ImitatePanel";
 import MajlisPicker, { type MajlisDone } from "./MajlisPicker";
 import TemplateMaker from "./TemplateMaker";
 import { downloadPrint, downloadSize, printDpi, PRINTS, SIZES } from "./exports";
@@ -210,6 +211,8 @@ export default function DesignerChat({ name, persona, loginHref, owner, photo, i
   const [majlis, setMajlis] = useState(false);
   /** «قوالب المصممين»: a designer uploads a template (the owner approves it here too) */
   const [maker, setMaker] = useState(false);
+  /** «🎯 قلّد تصميم»: the panel that takes a design the person likes apart into layers is open */
+  const [imitate, setImitate] = useState(false);
   /** one drawing loop per conversation (opening it again must not start a second, paid one) */
   const drawingFor = useRef<string | null>(null);
   useEffect(() => setVerbose(store.get(VERBOSE_KEY) === "1"), []);
@@ -381,6 +384,7 @@ export default function DesignerChat({ name, persona, loginHref, owner, photo, i
     }
   }
 
+  const imitating = imitate || Boolean(msgs.filter((m) => m.design).at(-1)?.design?.imitateOf);
   const [claude] = useClaudeModel();
   useEffect(() => {
     claudeId.current = claude.id;
@@ -509,7 +513,8 @@ export default function DesignerChat({ name, persona, loginHref, owner, photo, i
               <div className="dz-title">{name}</div>
               <div className="dz-muted" style={{ fontSize: 12 }}>تكلّم مع {persona} · حيدرا ماكس يصمم والكلام بخطك، وأي كلمة تتعدّل بطلب</div>
             </div>
-            {!loginHref && <button type="button" className="dz-mini" disabled={!!busy} onClick={() => { fresh(); setMajlis(false); setMaker(true); }} title="للمصممين: ارفع قالبك وحدّد مكان الصور والكلام">🧩 ارفع قالبك</button>}
+            {!loginHref && <button type="button" className="dz-mini" disabled={!!busy} onClick={() => { fresh(); setMajlis(false); setMaker(false); setImitate(true); }} title="ارفع تصميمًا عجبك وسوّه على كيفك: نفكّكه لطبقات تغيّر فيها">🎯 قلّد تصميم</button>}
+            {!loginHref && <button type="button" className="dz-mini" disabled={!!busy} onClick={() => { fresh(); setMajlis(false); setImitate(false); setMaker(true); }} title="للمصممين: ارفع قالبك وحدّد مكان الصور والكلام">🧩 ارفع قالبك</button>}
           </header>
 
           {!loginHref && decisions.length > 0 && (
@@ -538,6 +543,14 @@ export default function DesignerChat({ name, persona, loginHref, owner, photo, i
               <TemplateMaker onClose={() => setMaker(false)} />
             ) : majlis ? (
               <MajlisPicker chatId={chatId} onClose={() => setMajlis(false)} onDone={(r) => void majlisDone(r)} />
+            ) : imitating ? (
+              <ImitatePanel
+                chatId={chatId}
+                design={msgs.filter((m) => m.design).at(-1)?.design?.imitateOf ? msgs.filter((m) => m.design).at(-1)!.design! : null}
+                onStarted={(id, d) => { setChatId(id); setMsgs([{ role: "user", text: "🎯 أبي أقلّد هذا التصميم" }, { role: "assistant", text: "", design: d }]); store.set(OPEN_KEY, id); void refresh(); }}
+                onDesign={(d) => putDesign(() => d)}
+                onClose={() => { setImitate(false); fresh(); }}
+              />
             ) : msgs.length === 0 ? (
               <>
                 <div className="dz-msg bot">

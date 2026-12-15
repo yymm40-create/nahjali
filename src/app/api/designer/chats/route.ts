@@ -29,6 +29,7 @@ export const GET = handle(async (req: Request) => {
       ? {
           ...m.design,
           artworkUrl: m.design.artwork ? links.get(m.design.artwork) ?? null : null,
+          imitateUrl: m.design.imitateOf ? links.get(m.design.imitateOf) ?? null : null,
           finalUrl: m.design.final ? downloads.get(m.design.final) ?? null : null,
           layers: m.design.layers.map((l) => (l.kind === "image" ? { ...l, url: links.get(l.fileId) ?? null } : l)),
           ...(isAdmin(user.email) ? {} : { detail: undefined }),
