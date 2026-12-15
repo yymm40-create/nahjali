@@ -139,9 +139,13 @@ Every Arabic letter must be correct, readable and connected, and carry ALL its d
 Output only the calligraphy: flat color on a plain white background, no decoration, no shadow, no extra words.`;
 }
 
-/** The prompt that replaces something in a layer, the rest staying as it is (the layer rides along as @image1). */
-export function replacePrompt(ask: string, transparent: boolean): string {
-  return `Edit @image1: ${ask.trim()}. Keep everything else exactly as it is: the same size, position, composition, lighting, colors and style. No text unless asked, no extra objects.${transparent ? " Keep the background transparent." : ""}`;
+/**
+ * The prompt that replaces something in a layer, the rest staying as it is (the layer rides along as @image1). With
+ * `original`, @image2 is the design as it was before any change, only to bring something back from (a decoration a
+ * change lost): it is never to be copied whole.
+ */
+export function replacePrompt(ask: string, transparent: boolean, original = false): string {
+  return `Edit @image1: ${ask.trim()}. Keep everything else exactly as it is: the same size, position, composition, lighting, colors and style. No text unless asked, no extra objects.${transparent ? " Keep the background transparent." : ""}${original ? " @image2 is the ORIGINAL design before any change: use it only as a reference if the request asks to bring something back from it (its decorations, shapes or bands, at the same places and in the same colors); never copy it whole and keep every other change that @image1 already has." : ""}`;
 }
 
 // ───────────── keying a white background out of a flat-colour picture (raw pixel buffers) ─────────────
@@ -227,4 +231,16 @@ export function layerBox(l: { x: number; y: number; w: number }, design: { width
   const width = Math.max(1, Math.round((l.w / 100) * design.width));
   const height = Math.max(1, Math.round(width * (picture.height / picture.width)));
   return { width, height, left: Math.round((l.x / 100) * design.width - width / 2), top: Math.round((l.y / 100) * design.height - height / 2) };
+}
+
+/** Every visible pixel painted in one colour, its transparency kept (words drawn in the old words' own ink, raw RGBA). */
+export function recolor(rgba: Buffer, ink: [number, number, number]): Buffer {
+  const out = Buffer.from(rgba);
+  for (let p = 0; p < out.length; p += 4) {
+    if (out[p + 3] === 0) continue;
+    out[p] = ink[0];
+    out[p + 1] = ink[1];
+    out[p + 2] = ink[2];
+  }
+  return out;
 }

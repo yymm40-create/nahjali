@@ -14,7 +14,7 @@ import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { storage } from "@/lib/storage";
 import { NB3_MODELS } from "@config/jawad/nano-banana-3";
-import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, retextUsd, hasRealAlpha, inkOf, keyWhite, fitInto, layerBox, placeLayer, type PlaceStep, isImitateKind, isWordKind, nearestNb3Aspect, pickBackground, readWants, softKeyWhite, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
+import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, retextUsd, hasRealAlpha, inkOf, keyWhite, recolor, fitInto, layerBox, placeLayer, type PlaceStep, isImitateKind, isWordKind, nearestNb3Aspect, pickBackground, readWants, softKeyWhite, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
 import { deleteChat, getChat, lastDesignAt, saveChat, type Turn } from "./chats";
 import { addFile, fileBytes, fileLinks, uploadBytes } from "./files";
 import { layerId, type Design, type ImageLayer } from "./layers";
@@ -75,18 +75,25 @@ async function planOf(jpegB64: string, email: string | null, wants: string): Pro
 
 // ───────────── fal needs the picture by a link: kept for a short while, then removed ─────────────
 
-async function withLink<T>(userId: string, bytes: Buffer, run: (url: string) => Promise<T>): Promise<T> {
-  const path = `designer/${userId}/tmp/${randomUUID()}.png`;
-  const up = await storage.from(JAWAD_BUCKET).upload(path, bytes, { contentType: "image/png", upsert: false });
-  if (up.error) throw new UserError("ما قدرنا نجهّز الصورة للإرسال؛ جرّب مرة ثانية.", 500);
+async function withLinks<T>(userId: string, files: Buffer[], run: (urls: string[]) => Promise<T>): Promise<T> {
+  const paths: string[] = [];
   try {
-    const { data, error } = await storage.from(JAWAD_BUCKET).createSignedUrl(path, 1800);
-    if (error || !data) throw new UserError("ما قدرنا نجهّز الصورة للإرسال؛ جرّب مرة ثانية.", 500);
-    return await run(data.signedUrl);
+    const urls: string[] = [];
+    for (const bytes of files) {
+      const path = `designer/${userId}/tmp/${randomUUID()}.png`;
+      const up = await storage.from(JAWAD_BUCKET).upload(path, bytes, { contentType: "image/png", upsert: false });
+      if (up.error) throw new UserError("ما قدرنا نجهّز الصورة للإرسال؛ جرّب مرة ثانية.", 500);
+      paths.push(path);
+      const { data, error } = await storage.from(JAWAD_BUCKET).createSignedUrl(path, 1800);
+      if (error || !data) throw new UserError("ما قدرنا نجهّز الصورة للإرسال؛ جرّب مرة ثانية.", 500);
+      urls.push(data.signedUrl);
+    }
+    return await run(urls);
   } finally {
-    await storage.from(JAWAD_BUCKET).remove([path]).catch(() => null);
+    if (paths.length) await storage.from(JAWAD_BUCKET).remove(paths).catch(() => null);
   }
 }
+const withLink = <T,>(userId: string, bytes: Buffer, run: (url: string) => Promise<T>) => withLinks(userId, [bytes], (urls) => run(urls[0]));
 
 const friendly = (e: unknown, what: string) => (e instanceof UserError ? e : new UserError(e instanceof ProviderError && e.outcome !== "unknown" ? `${what}: تعذّر التنفيذ عند المزوّد؛ جرّب مرة ثانية.` : `${what} أخذ وقت أطول من المتوقع؛ جرّب مرة ثانية.`, 502));
 
@@ -264,7 +271,8 @@ export async function imitateEdit(user: { id: string; email?: string | null }, c
         }
       });
       const { data, info } = await sharp(drawn).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-      const rgba = hasRealAlpha(data) ? data : keyWhite(data, 4, ink);
+      // the words come back in the OLD words' own colour (the model drifts to a nearby shade)
+      const rgba = recolor(hasRealAlpha(data) ? data : keyWhite(data, 4, ink), ink);
       const trimmed = await sharp(rgba, { raw: { width: info.width, height: info.height, channels: 4 } }).png().trim({ threshold: 6 }).toBuffer({ resolveWithObject: true }).catch(() => null);
       if (!trimmed || trimmed.info.width < 8) throw new UserError("ما طلعت كتابة واضحة؛ جرّب مرة ثانية أو بكلام ثاني.", 502);
       const f = await addFile({ userId: user.id, chatId, bytes: trimmed.data, name: `words-${layer.id}`, role: "cutout", width: trimmed.info.width, height: trimmed.info.height, meta: { retext: layer.id, words } });
@@ -278,9 +286,11 @@ export async function imitateEdit(user: { id: string; email?: string | null }, c
     if (!request) throw new UserError("اكتب وش تبي يصير مكانها.", 400);
     const transparent = layer !== null;
     const ref = await sharp(bytes).flatten({ background: "#ffffff" }).png().toBuffer();
-    const made = await withLink(user.id, ref, async (url) => {
+    // the background also gets the ORIGINAL design (@image2) to bring back from what a change lost (swirls, a band)
+    const original = !layer && design.imitateOf ? await fileBytes(user.id, design.imitateOf) : null;
+    const made = await withLinks(user.id, original ? [ref, await sharp(original).flatten({ background: "#ffffff" }).png().toBuffer()] : [ref], async (urls) => {
       try {
-        const out = await falRun<{ images?: { url?: string }[] }>(NB3_MODELS.edit, { prompt: replacePrompt(request, transparent), image_urls: [url], aspect_ratio: nearestNb3Aspect(w, h), resolution: "2K", num_images: 1, output_format: "png", background: transparent ? "transparent" : "auto", thinking_level: "medium" }, 270_000);
+        const out = await falRun<{ images?: { url?: string }[] }>(NB3_MODELS.edit, { prompt: replacePrompt(request, transparent, urls.length > 1), image_urls: urls, aspect_ratio: nearestNb3Aspect(w, h), resolution: "2K", num_images: 1, output_format: "png", background: transparent ? "transparent" : "auto", thinking_level: "medium" }, 270_000);
         const u = out.images?.[0]?.url;
         if (!u) throw new UserError("ما رجعت النتيجة؛ جرّب مرة ثانية.", 502);
         return await falFile(u);
