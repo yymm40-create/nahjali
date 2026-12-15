@@ -1,4 +1,4 @@
-// «المؤثرات»: 100 effects on a clip itself (not between clips): it moves a certain way, turns into an old TV, gets
+// «المؤثرات»: 124 effects on a clip itself (not between clips): it moves a certain way, turns into an old TV, gets
 // light leaks, rain, a mirror… Each is a preset of one of ~45 drawing recipes (components/jawad/editor/fx.ts), with
 // its own numbers. Shared by the server (to accept an effect) and the page (to draw it, in the preview and the file).
 
@@ -126,6 +126,31 @@ const ROWS: Row[] = [
   ["bleach", "باهت سينمائي", "cinema", "tone", { filter: "saturate(0.45) contrast(1.35) brightness(1.03)" }],
   ["noir", "نوار", "cinema", "tone", { filter: "grayscale(1) contrast(1.5) brightness(0.95)", vignette: 0.85, grain: 0.15 }],
   ["blockbuster", "بلوكبستر", "cinema", "tone", { filter: "saturate(1.2) contrast(1.2)", tint2: 1, letterbox: 2.39, bloom: 1 }],
+  // colour only, no grain or movement (the owner, 15 Dec 2026: «سينمائي حيل حلو تلوينه… اللوت يعفس الدنيا… قدرة تلوينية بدون افكتات متحركة وتزيدهم»)
+  ["gradeGoldenHour", "ساعة ذهبية", "cinema", "tone", { filter: "saturate(1.12) contrast(1.06) sepia(0.12)", tint: "rgba(255,170,70,0.32)", vignette: 0.3 }],
+  ["gradeWarmFilm", "فيلم دافئ", "cinema", "tone", { filter: "saturate(0.95) contrast(1.1) sepia(0.18) brightness(1.02)", tint: "rgba(255,190,120,0.22)", vignette: 0.35 }],
+  ["gradeKodak", "كوداك ناعم", "cinema", "tone", { filter: "saturate(1.08) contrast(1.08) brightness(1.02)", tint: "rgba(255,200,150,0.18)", vignette: 0.25 }],
+  ["gradeFujiCool", "فوجي بارد", "cinema", "tone", { filter: "saturate(0.92) contrast(1.06) hue-rotate(-6deg)", tint: "rgba(120,200,190,0.16)", vignette: 0.25 }],
+  ["gradeMoonlight", "ليل أزرق", "cinema", "tone", { filter: "saturate(0.8) contrast(1.15) brightness(0.88)", tint: "rgba(60,110,220,0.35)", vignette: 0.45 }],
+  ["gradeMidnight", "منتصف الليل", "cinema", "tone", { filter: "saturate(0.7) contrast(1.25) brightness(0.8)", tint: "rgba(30,60,150,0.4)", vignette: 0.55 }],
+  ["gradeDesert", "صحراء", "cinema", "tone", { filter: "saturate(1.05) contrast(1.12) sepia(0.28)", tint: "rgba(230,140,60,0.3)", vignette: 0.35 }],
+  ["gradeAmberNight", "عنبري ليلي", "cinema", "tone", { filter: "saturate(1.1) contrast(1.18) brightness(0.9)", tint: "rgba(255,140,40,0.3)", vignette: 0.5 }],
+  ["gradeCrimson", "قرمزي درامي", "cinema", "tone", { filter: "saturate(1.05) contrast(1.25) brightness(0.92)", tint: "rgba(190,30,50,0.28)", vignette: 0.5 }],
+  ["gradeRoyalGold", "ذهبي ملكي", "cinema", "tone", { filter: "saturate(1.15) contrast(1.15) brightness(0.98)", tint: "rgba(240,180,40,0.26)", vignette: 0.4 }],
+  ["gradeSteel", "فولاذي بارد", "cinema", "tone", { filter: "saturate(0.6) contrast(1.22) brightness(0.96)", tint: "rgba(110,150,190,0.25)", vignette: 0.4 }],
+  ["gradeMatte", "مطفي حديث", "cinema", "tone", { filter: "saturate(0.85) contrast(0.88) brightness(1.06)", vignette: 0.2 }],
+  ["gradeMorningMist", "ضباب الصباح", "cinema", "tone", { filter: "saturate(0.8) contrast(0.85) brightness(1.1)", tint: "rgba(220,230,255,0.2)" }],
+  ["gradePastel", "باستيل ناعم", "cinema", "tone", { filter: "saturate(0.75) contrast(0.9) brightness(1.08)", tint: "rgba(255,200,220,0.16)" }],
+  ["gradeHighDrama", "تباين درامي", "cinema", "tone", { filter: "saturate(0.9) contrast(1.45) brightness(0.95)", vignette: 0.5 }],
+  ["gradeVivid", "حيوي لامع", "cinema", "tone", { filter: "saturate(1.35) contrast(1.12) brightness(1.03)" }],
+  ["gradeSunset", "غروب", "cinema", "tone", { filter: "saturate(1.15) contrast(1.08)", tint: "rgba(255,110,90,0.28)", vignette: 0.35 }],
+  ["gradeTealNight", "تيل ليلي", "cinema", "tone", { filter: "saturate(0.9) contrast(1.2) brightness(0.9)", tint: "rgba(20,140,150,0.3)", vignette: 0.45 }],
+  ["gradeSepiaSoft", "سيبيا هادئ", "cinema", "tone", { filter: "sepia(0.6) saturate(0.9) contrast(1.05)", vignette: 0.35 }],
+  ["gradeMonoSoft", "أبيض وأسود ناعم", "cinema", "tone", { filter: "grayscale(1) contrast(1.1) brightness(1.03)", vignette: 0.3 }],
+  ["gradeMonoHard", "أبيض وأسود قاسي", "cinema", "tone", { filter: "grayscale(1) contrast(1.6) brightness(0.95)", vignette: 0.6 }],
+  ["gradeDocumentary", "وثائقي واقعي", "cinema", "tone", { filter: "saturate(0.85) contrast(1.1) brightness(0.98)", tint: "rgba(200,190,170,0.12)", vignette: 0.25 }],
+  ["gradeThriller", "إثارة", "cinema", "tone", { filter: "saturate(0.75) contrast(1.3) brightness(0.9) hue-rotate(8deg)", tint: "rgba(90,140,80,0.18)", vignette: 0.55 }],
+  ["gradeDreamWarm", "حلم دافئ", "cinema", "tone", { filter: "saturate(1.05) contrast(0.92) brightness(1.08)", tint: "rgba(255,200,160,0.25)", vignette: 0.2 }],
   // ── occasions (6)
   ["goldSparkle", "لمعة ذهبية", "occasion", "sparkle", { n: 60, color: "#ffd65c" }],
   ["starryNight", "ليل ونجوم", "occasion", "sparkle", { n: 110, color: "#ffffff", small: 1, night: 1 }],

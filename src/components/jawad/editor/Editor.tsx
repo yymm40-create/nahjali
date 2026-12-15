@@ -162,7 +162,7 @@ const RAIL: { id: string; label: string; icon: string; tab?: InspectorTab; hint:
   { id: "media", label: "الوسائط", icon: "folder", hint: "ملفاتك: ارفع، اسحب للتايملاين" },
   { id: "edit", label: "تعديل", icon: "settings", tab: "basic", hint: "النص، الصوت، السرعة، الملاءمة" },
   { id: "crop", label: "القص", icon: "ratio", tab: "crop", hint: "قص الصورة من فوق وتحت ويمين ويسار (مثل بريمير)، وتقسيم الشاشة" },
-  { id: "fx", label: "مؤثرات", icon: "burst", tab: "fx", hint: "١٠٠ مؤثر على المقطع: تلفزيون قديم، قلتش، ضوء، مطر، مرايا…" },
+  { id: "fx", label: "مؤثرات", icon: "burst", tab: "fx", hint: "١٢٤ مؤثر على المقطع: تلفزيون قديم، قلتش، ضوء، مطر، مرايا…" },
   { id: "motion", label: "حركة", icon: "diamond", tab: "motion", hint: "المكان والحجم والدوران ونقاط الحركة (كي فريم)" },
   { id: "opacity", label: "شفافية", icon: "layers", tab: "opacity", hint: "الشفافية، أوضاع الدمج، الكي (شاشة خضراء ولوما)" },
   { id: "anim", label: "دخول/خروج", icon: "wand", tab: "anim", hint: "حركات الدخول والخروج" },

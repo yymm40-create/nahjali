@@ -7,10 +7,10 @@ import { lib, main, sound, video } from "./helpers";
 
 const assets = lib(video("v", 4000), sound("m", 4000));
 
-describe("the 100 effects", () => {
+describe("the 124 effects", () => {
   it("are 100, unique, in the ten groups, each drawable", () => {
-    expect(FX_LIST).toHaveLength(100);
-    expect(new Set(FX_LIST.map((f) => f.id)).size).toBe(100);
+    expect(FX_LIST).toHaveLength(124);
+    expect(new Set(FX_LIST.map((f) => f.id)).size).toBe(124);
     expect(new Set(FX_LIST.map((f) => f.cat))).toEqual(new Set(Object.keys(FX_CATS)));
     // every recipe answers (motion, a filter, a way of drawing, or something over the picture)
     for (const f of FX_LIST) {
