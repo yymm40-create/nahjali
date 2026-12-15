@@ -7,7 +7,7 @@ import { PASS, RUBRIC } from "./skill";
 export const PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["understanding", "variety", "title", "idea", "hook", "format", "wow", "intensity", "seconds", "bpm", "palette", "fonts", "shots", "assets", "pictures", "music", "narration", "skillRefs", "say"],
+  required: ["understanding", "variety", "title", "idea", "hook", "format", "wow", "intensity", "seconds", "bpm", "palette", "fonts", "shots", "cameraCuts", "assets", "pictures", "music", "narration", "skillRefs", "say"],
   properties: {
     // written FIRST (the owner: «كلاود كود هو الحاكم»): the request understood before any recipe, format or reference is chosen
     understanding: {
@@ -41,6 +41,11 @@ export const PLAN_SCHEMA = {
         required: ["from", "to", "what", "motion", "camera", "text", "transition", "sound", "frame"],
         properties: { from: { type: "number" }, to: { type: "number" }, what: { type: "string" }, motion: { type: "string" }, camera: { type: "string" }, text: { type: "string" }, transition: { type: "string" }, sound: { type: "string" }, frame: { type: "string", description: "ONLY when the piece is built on the person's video: how it sits in this shot — full | card | split | corner | away | over; otherwise empty" } },
       },
+    },
+    cameraCuts: {
+      type: "array",
+      description: "ONLY when the piece is built on the person's own video: the CAMERA — hard cuts between three sizes (wide zoom 1.0–1.15, medium 1.3–1.5, close 1.8–2.2) on their sentences, about one every 2–3 s, never the same size twice in a row, the first at 0; each starts at `at` (seconds, on a word boundary) at `zoom` and drifts to `push` before the next cut (a barely-felt push-in, e.g. 1.30 → 1.45; a fast zoom-out is zoom 1.45 → push 1.0 on a short shot). They become real keyframes on their clips in the timeline, not part of the scene. Otherwise [].",
+      items: { type: "object", additionalProperties: false, required: ["at", "zoom", "push"], properties: { at: { type: "number" }, zoom: { type: "number" }, push: { type: "number" } } },
     },
     assets: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "use"], properties: { id: { type: "string" }, use: { type: "string" } } } },
     pictures: {

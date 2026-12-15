@@ -18,7 +18,7 @@ import SequenceTabs from "./SequenceTabs";
 import { DEFAULT_LAYOUT, firstRect, onScreen, PANELS, readLayout, saveLayout, type Layout, type PanelId, type Rect } from "./layout";
 import { ATTRS, copyClips, pasteable, type Attr } from "./clipboard";
 import { gradeView, setGradeView } from "./grade-gl";
-import { allTracks, flatten, clipEnd, duration, findClip, formatTime, mainTrack, type AssetInfo, type CaptionStyle, type Clip, type Timeline as TL, type TrackKind } from "@/lib/editor/model";
+import { allTracks, flatten, clipEnd, duration, findClip, formatTime, mainTrack, type AssetInfo, type CaptionStyle, type Clip, type Key, type Timeline as TL, type TrackKind } from "@/lib/editor/model";
 import { api, postJson } from "@/lib/fetch";
 import Icon, { type IconName } from "../Icon";
 import AssistantPanel from "./AssistantPanel";
@@ -1334,7 +1334,7 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
     const a = assets.find((x) => x.id === assetId);
     if (a?.rmt) setTplWin({ start: a.rmt as TplSource, replaceAssetId: assetId });
   };
-  const placeFilm = async (film: File, cues: Cue[], music: { prompt: string; ms: number } | null, place?: { at: number; muteClipIds: string[] }, labOf?: { source: LabSource; replaceAssetId: string | null }): Promise<string | null> => {
+  const placeFilm = async (film: File, cues: Cue[], music: { prompt: string; ms: number } | null, place?: { at: number; muteClipIds: string[]; camera?: { clipId: string; keys: Key[] }[] }, labOf?: { source: LabSource; replaceAssetId: string | null }): Promise<string | null> => {
     const at = Math.round(place?.at ?? player?.ms ?? 0);
     const key = Math.random().toString(36).slice(2);
     // the film's file once it is on the timeline (or null when its upload failed)
@@ -1347,6 +1347,9 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
     // voice is inside the piece already); a film opened again from the timeline takes the old one's place instead
     uploads.add([film], [{ at, trackId: place ? "new" : null, mode: "one", group: `lab:${key}`, first: true }]);
     for (const m of muted) run({ type: "update_clip", clipId: m.clipId, patch: { volume: 0 } }, { label: "مختبر الموشن على فيديوك", by: "haidara" });
+    // the camera of a piece on their own clips: its zooms and cuts as real keyframes on those clips (one undo, editable by hand)
+    const cams = (place?.camera ?? []).filter((c) => findClip(tlRef.current, c.clipId));
+    if (cams.length) run(cams.map((c) => ({ type: "set_keys" as const, clipId: c.clipId, keys: c.keys })), { label: "كاميرا حيدرا ماكس على مقاطعك", by: "haidara" });
     flash(labOf?.replaceAssetId ? "🎬 نرفع النسخة الجديدة ونبدّلها في التايملاين…" : "🎬 نرفع المقطع وننزّله عند مؤشر الوقت…");
     if (cues.length) {
       try {

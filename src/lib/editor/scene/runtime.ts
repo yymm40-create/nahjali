@@ -69,6 +69,7 @@ export const SCENE_RUNTIME_JS = String.raw`
     if (typeof ctx.reset === "function") ctx.reset(); else for (var guard = 0; guard < 64; guard++) ctx.restore();
     K.reset(ctx); ctx.clearRect(0, 0, K.W, K.H);
     if (def.background) { ctx.fillStyle = def.background; ctx.fillRect(0, 0, K.W, K.H); }
+    if (K.footage && K.footage.overlay && K.footage.backdrop) K.footage.paintCamera(ctx, t);
     def.draw(K, t, ctx);
   }
   async function load(m) {
@@ -113,6 +114,7 @@ export const SCENE_RUNTIME_JS = String.raw`
       if (m.video) { if (K.footage.frame && K.footage.frame !== m.video && K.footage.frame.close) K.footage.frame.close(); K.footage.frame = m.video; }
       if (m.person) { if (K.footage.personFrame && K.footage.personFrame !== m.person && K.footage.personFrame.close) K.footage.personFrame.close(); K.footage.personFrame = m.person; }
       K.footage.t = m.t;
+      K.footage.backdrop = m.backdrop !== false;
     }
     var n = Math.max(1, Math.min(8, Math.round(m.sub || 1))), shutter = Math.max(0, Math.min(1, def.blur === undefined ? (m.shutter || 0) : Number(def.blur))), out = canvas;
     if (n > 1 && shutter > 0) {

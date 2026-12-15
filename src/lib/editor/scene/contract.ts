@@ -5,6 +5,7 @@ import { FONT_BY_ID, FONT_LIST } from "@/lib/editor/fonts";
 import { readChoices, type LabChoices } from "@config/editor/lab-options";
 import { CUE_SFX, PASS, RUBRIC, type RubricId } from "./skill";
 import { FRAMES, type FootageFrame } from "./footage";
+import { readCuts, type CameraCut } from "./camera";
 
 export const SECONDS = { min: 3, max: Number.POSITIVE_INFINITY } as const;
 
@@ -88,6 +89,8 @@ export interface LabPlan {
   palette: { bg: string; ink: string; accent: string; second: string; muted: string };
   fonts: { head: string; body: string };
   shots: Shot[];
+  /** on the person's own video: the camera's hard cuts and slow zooms, which land on their clips as real keyframes (never drawn by the scene) */
+  cameraCuts?: CameraCut[];
   assets: { id: string; use: string }[];
   music: string;
   /** the files of the owner's Higgsfield skills حيدرا ماكس asked to have open while writing and reviewing (catalogue ids) */
@@ -140,6 +143,7 @@ export function readPlan(raw: unknown, seconds: number, assetIds: string[] = [],
     palette: { bg: hex(pal.bg, "#0b0b10"), ink: hex(pal.ink, "#f2f0eb"), accent: hex(pal.accent, "#d78d45"), second: hex(pal.second, "#493cca"), muted: hex(pal.muted, "#726d68") },
     fonts: { head: font(fo.head, "alexandria"), body: font(fo.body, "ibm-plex-sans-arabic") },
     shots,
+    ...(readCuts(o.cameraCuts, secs).length ? { cameraCuts: readCuts(o.cameraCuts, secs) } : {}),
     assets: (Array.isArray(o.assets) ? o.assets : []).map((a) => ({ id: str((a as Record<string, unknown>)?.id, 80), use: str((a as Record<string, unknown>)?.use, 200) })).filter((a) => assetIds.includes(a.id)).slice(0, 12),
     music: str(o.music, 400),
     skillRefs: (Array.isArray(o.skillRefs) ? o.skillRefs : []).map((v) => String(v ?? "").trim()).filter((v) => /^higgsfield-motion(-saas)?\/[\w./#-]+$/.test(v)).slice(0, 12),

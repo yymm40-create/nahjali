@@ -268,7 +268,8 @@ export async function labWrite(p: EditorProject, who: Who, b: Record<string, unk
   // tokens instead of the whole program again; after a patch that failed the page asks again without it (the whole program)
   const patch = Boolean(previous) && b.patch === true;
   // «خلفية شفافة»: the person wants the subject alone, to composite over something else — no fill at all
-  const transparent = b.transparent === true;
+  // a piece on the person's own video is always the transparent layer over their clips
+  const transparent = b.transparent === true || Boolean(footageOf(b));
   // the references go with a first write too: the plan says what was taken, the pictures show how it looks
   const refs = previous ? [] : readRefs(b);
   // a first write sees the person's recent pieces too (its layouts must not echo them); a fix does not need them

@@ -137,6 +137,19 @@ THE EDIT (how the owner's best reels were cut — do THIS, not panels that hide 
 • SOUND on EVERY piece: a short hit on a cut to close, a fast whoosh starting 0.1 s before a cut to wide/medium, a low boom on a fast zoom-out, a sparkle on a "magic" word, whoosh + soft UI pop for each card, a glass shimmer after the last card, a riser into the hook's hit and a cinematic hit on it — always under the voice.
 • NO dimming of the video, no heavy filters: the picture stays clean and bright as filmed. Never text on the face (except cards during the list).`;
 
+/**
+ * «طبقة فوق مقطعك» (the owner, 15 Dec 2026: «ما ينزله فالمونتاج… كل شي بحيدرا ماكس»): the piece on the person's own video
+ * is NOT a re-rendered film with them inside. It is a transparent layer of graphics that lands over their clips, and the
+ * camera is real keyframes on those clips. This OVERRIDES the "frames" craft above wherever they differ.
+ */
+export const FOOTAGE_OVERLAY = `THE PIECE IS A TRANSPARENT LAYER OVER THE PERSON'S CLIPS (this OVERRIDES the "frame" rules above wherever they differ):
+• You DO NOT draw the person. Their clips stay in the timeline UNDER your piece, and the CAMERA (the jump cuts between wide / medium / close and the slow push-ins) is NOT drawn by you either: you PLAN it in the plan's "cameraCuts" (hard cuts at word boundaries: wide zoom 1.0–1.15, medium 1.3–1.5, close 1.8–2.2, about one every 2–3 s, never the same size twice in a row, the first at 0; each drifts from "zoom" to "push" until the next cut, a fast zoom-out is a short shot 1.45 → 1.0) and it becomes real keyframes on their clips, editable by hand. The scene program never zooms or moves the person.
+• Your canvas is EMPTY and transparent: no background colour, no scene({ background }), no fill, gradient or vignette across the frame, no dimming of them. Draw only graphics: their key words, cards, counters, glass panels, arrows, lines, sparkles. A full-screen opaque explainer ("away") is allowed ONLY for 1.5–3.5 s when what they say is better shown than said (their voice carries on under it).
+• Every shot's "frame" is "full" (graphics under or beside the face, which is visible), "over" or "away". NEVER "card", "split" or "corner": they would need you to draw the person.
+• K.footage.draw(...) paints NOTHING and returns the face's box on screen; K.footage.faceBox(t) is where their face is on screen at time t AFTER the camera (canvas pixels: {x,y,w,h}); K.footage.cam(t) is the camera ({zoom,x,y}). The face changes size and place at every cut: read faceBox(t) at the moment each graphic is on screen and keep text and cards out of that box with a margin (portrait: keep text below the face / above 0.78 of H); cards that cover the face are allowed only while a list is said.
+• The preview and the director's review show the person under your layer with the camera applied (so you can judge placement); the final file is the layer alone.
+• Sound: only what the piece adds (sound() / cues: hits on cuts, whooshes, pops, risers). Never their voice — it is in their clips.`;
+
 /** The craft of the edit (given to the plan, the code and the review when the piece is built on the person's video). */
 export const FOOTAGE_SKILL = `THIS PIECE IS BUILT ON THE PERSON'S OWN FILMED VIDEO — the talking-head motion edit of the viral 2026 reels made with Claude (a creator talks to the camera; the edit around them is designed and coded frame by frame). The person did NOT tell you how to cut it: you decide every frame change from their words, like a top editor would. Nobody has to ask for a split screen or icons — you bring them where the words call for them.
 
@@ -158,6 +171,8 @@ THE NON-NEGOTIABLES
 9. One designed world for the whole piece: one stage, one palette (3–5 colours, one accent), the same two fonts, the same UI language on every panel — the variety is in the frames and the motion, not in the style.
 10. Rhythm by intensity: 1–2 → a change every 4–6 s, mostly full/card; 3 → every 3–4 s; 4–5 → every 2–3 s with "away" explainers on the big words.
 
+${FOOTAGE_OVERLAY}
+
 ${FOOTAGE_HOUSE}`;
 
 /** The footage part of the kit, told to حيدرا ماكس only when the piece has a video. */
@@ -166,7 +181,8 @@ K.footage.draw(ctx, x, y, w, h, { zoom=1 (1 = cover; >1 punches in on the face),
 K.footage.full(ctx, {zoom, cx, cy}) → the same, filling the frame.
 K.footage.faceAt(t) → {x,y,w,h} the face's centre and size in fractions of the video's picture (smoothed between the measured moments).
 K.footage.wordAt(t) → {w,s,e} the word being said at t, or null · K.footage.words → every word [{w,s,e}] (seconds) · K.footage.lines → spoken lines [{text,from,to}] · K.footage.w / .h (its picture size) · K.footage.duration.
-Draw the video with K.footage.draw — never with K.img or drawImage on K.footage.frame yourself (it would lose the face framing).`;
+Draw the video with K.footage.draw — never with K.img or drawImage on K.footage.frame yourself (it would lose the face framing).
+K.footage.overlay is true when the piece is a transparent layer over their clips (always, now): K.footage.draw paints nothing and returns the face box; K.footage.faceBox(t) → the face on screen after the camera ({x,y,w,h} in canvas pixels); K.footage.cam(t) → {zoom,x,y}; K.footage.cuts → the plan's camera cuts.`;
 
 /** Told only when the person was cut out for this piece. */
 export const FOOTAGE_PERSON_API = `THE PERSON IS CUT OUT TOO (K.footage.hasPerson = true): K.footage.draw(ctx, x, y, w, h, { …the same options…, person: true }) draws ONLY the person (hair and all, transparent around them) with exactly the crop the plain draw uses. That is the "words behind the head" look of the viral reels: draw the video (or the stage), then the big key word, then the same draw with person:true on top — the word sits BEHIND them. Use it on 1–3 moments (a hook word, the big idea), never on every shot; on a designed stage you may also drop their room entirely (stage, then the person alone). Keep the face uncovered as always.`;
