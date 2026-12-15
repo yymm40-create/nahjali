@@ -35,10 +35,13 @@ export const isUnlimitedHours = (h: unknown): h is UnlimitedHours => UNLIMITED_H
 /** The pass's length in words. */
 export const hoursLabel = (h: number) => (h === 12 ? "١٢ ساعة" : h === 24 ? "يوم كامل" : h === 72 ? "٣ أيام" : h === 168 ? "أسبوع" : `${h} ساعة`);
 
-/** One cycle's limit (seconds of video or pictures) for a pass of this length. */
-export const cycleLimit = (kind: UnlimitedKind, hours: number) => (hours >= 168 ? UNLIMITED.limit.week : UNLIMITED.limit.short)[kind];
-/** One cycle's fast balance: the fast balance, never more than the cycle's limit. */
-export const cycleFast = (kind: UnlimitedKind, hours: number) => Math.min(UNLIMITED.fast[kind], cycleLimit(kind, hours));
+/**
+ * One cycle's limit (seconds of video or pictures) for a pass of this length. `scale` is the pass's longest video over 15
+ * seconds (a 30-second pass has twice the limit, and costs twice as much: the same ~10 videos a cycle, the same margin).
+ */
+export const cycleLimit = (kind: UnlimitedKind, hours: number, scale = 1) => Math.round((hours >= 168 ? UNLIMITED.limit.week : UNLIMITED.limit.short)[kind] * scale);
+/** One cycle's fast balance: the fast balance (scaled the same way), never more than the cycle's limit. */
+export const cycleFast = (kind: UnlimitedKind, hours: number, scale = 1) => Math.min(Math.round(UNLIMITED.fast[kind] * scale), cycleLimit(kind, hours, scale));
 
 export interface UnlimitedPass {
   /** stable id, kept with every purchase and job */
@@ -70,9 +73,9 @@ export interface UnlimitedPass {
 const ALL_PASSES: UnlimitedPass[] = [
   { key: "seedance25-720", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "720p", match: { resolution: ["720p"] }, price24: 249, price72: 669, price168: 1219, best: true, line: "أقوى مولّد فيديو سينمائي، بصوت متزامن", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
   { key: "seedance25-480", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "480p", match: { resolution: ["480p"] }, price24: 119, price72: 299, price168: 539, line: "نفس القوة بدقة أخف وسعر أقل", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "happywan-1080", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "1080p", match: { resolution: ["1080p"] }, price24: 219, price72: 579, price168: 1049, line: "Wan 4.0 الجديد بصوت، بدقة 1080p", maxSec: 45, sample: { resolution: "1080p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "happywan-720", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "720p", match: { resolution: ["720p"] }, price24: 109, price72: 289, price168: 529, line: "Wan 4.0 الجديد بصوت", maxSec: 45, sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "happywan-480", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "480p", match: { resolution: ["480p"] }, price24: 59, price72: 149, price168: 269, line: "Wan 4.0 الجديد بسعر خفيف", maxSec: 45, sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "happywan-1080", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "1080p", match: { resolution: ["1080p"] }, price24: 219, price72: 579, price168: 1049, line: "Wan 4.0 الجديد بصوت، بدقة 1080p", sample: { resolution: "1080p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "happywan-720", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "720p", match: { resolution: ["720p"] }, price24: 109, price72: 289, price168: 529, line: "Wan 4.0 الجديد بصوت", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "happywan-480", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "480p", match: { resolution: ["480p"] }, price24: 59, price72: 149, price168: 269, line: "Wan 4.0 الجديد بسعر خفيف", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface25-720", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.5", quality: "720p", match: { version: ["2.5"], resolution: ["720p"] }, price24: 449, line: "وجهك أنت في الفيديو بشكل واقعي", sample: { version: "2.5", resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface25-480", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.5", quality: "480p", match: { version: ["2.5"], resolution: ["480p"] }, price24: 199, line: "وجهك أنت في الفيديو بشكل واقعي", sample: { version: "2.5", resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
   { key: "seedance20-720", kind: "video", generatorId: "byteplus-seedance-2-0", name: "Seedance 2.0", quality: "720p", match: { resolution: ["720p"] }, price24: 169, price72: 439, price168: 799, line: "حركة قوية وثابتة", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
@@ -85,6 +88,21 @@ const ALL_PASSES: UnlimitedPass[] = [
   { key: "gpt2", kind: "image", generatorId: "openai-gpt-image-2", name: "GPT Image 2", match: { quality: ["low", "medium"], resolution: ["std"] }, price24: 19, price72: 29, price168: 59, line: "صور دقيقة وسريعة، بجودة متوسطة", sample: { quality: "medium", resolution: "std", count: 1 } },
   { key: "nanopro", kind: "image", generatorId: "google-nano-banana-pro", name: "Nano Banana Pro", match: { resolution: ["1K", "2K"] }, price24: 39, price72: 89, price168: 149, line: "أفضل تعديل للصور وتثبيت الشخصيات (1K و2K)", sample: { resolution: "2K", count: 1 } },
 ];
+
+/** The longest video a generator makes (seconds): the options a person can pick above 15, and the price grows with them. */
+const LONGER: Record<string, number[]> = { "byteplus-seedance-2-5": [30], "wan-3-0": [30], "happy-wan": [30, 45] };
+/** A price rounded up to a number ending in 9. */
+const nine = (x: number) => Math.ceil((x + 1) / 10) * 10 - 1;
+/** The passes for videos longer than 15 seconds: the same pass with a longer video, a limit and a price in proportion. */
+const LONG_PASSES: UnlimitedPass[] = ALL_PASSES.flatMap((p) =>
+  (LONGER[p.generatorId] ?? []).map((sec) => {
+    const k = sec / UNLIMITED.maxVideoSec;
+    return { ...p, key: `${p.key}-${sec}`, maxSec: sec, best: false, price24: nine(p.price24 * k), ...(p.price72 ? { price72: nine(p.price72 * k) } : {}), ...(p.price168 ? { price168: nine(p.price168 * k) } : {}), sample: { ...p.sample, duration: sec }, line: `${p.line} · فيديو لين ${sec} ثانية` };
+  }),
+);
+ALL_PASSES.push(...LONG_PASSES);
+/** How many times the 15-second pass a pass is (its limits and its price are in proportion). */
+export const passScale = (p: UnlimitedPass) => (p.kind === "video" ? (p.maxSec ?? UNLIMITED.maxVideoSec) / UNLIMITED.maxVideoSec : 1);
 
 /** The passes on sale (none for a generator the owner turned off). */
 export const UNLIMITED_PASSES: UnlimitedPass[] = ALL_PASSES.filter((p) => !(REALFACE_OFF && p.generatorId === REALFACE_ID));

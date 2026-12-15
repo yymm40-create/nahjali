@@ -22,7 +22,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   listAllUsers: async () => [],
 }));
 
-import { UNLIMITED_HOURS, UNLIMITED_PASSES, cycleFast, passCovers, cycleLimit, passHours, passPrice, unlimitedPass } from "@config/jawad/unlimited";
+import { UNLIMITED_HOURS, UNLIMITED_PASSES, cycleFast, passCovers, passScale, cycleLimit, passHours, passPrice, unlimitedPass } from "@config/jawad/unlimited";
 import { generatorById } from "@config/jawad/generators";
 import { DEFAULT_PRICING } from "@config/coins";
 import { passTimes, unlimitedTicket, type Bought } from "@/lib/jawad/server/unlimited";
@@ -54,12 +54,39 @@ describe("the lengths and their prices", () => {
     }
   });
 
-  it("Happy Wan is sold in its three qualities, its videos up to 45 seconds (the others 15)", () => {
+  it("a generator that makes more than 15 seconds is sold for 30 (45) too, its limit and price in proportion", () => {
+    const base = unlimitedPass("seedance25-720")!;
+    const long = unlimitedPass("seedance25-720-30")!;
+    expect(passScale(base)).toBe(1);
+    expect(passScale(long)).toBe(2);
+    expect([12, 24, 72, 168].map((h) => passPrice(long, h))).toEqual([250, 499, 1339, 2439]);
+    expect(cycleLimit("video", 24, passScale(long))).toBe(320);
+    expect(cycleFast("video", 24, passScale(long))).toBe(260);
+    // who makes what: Seedance 2.5 and Wan 3.0 up to 30 seconds, Happy Wan up to 45, Seedance 2.0 and pictures only the one
+    const longest = (id: string) => Math.max(...UNLIMITED_PASSES.filter((p) => p.generatorId === id).map((p) => p.maxSec ?? 15));
+    expect(longest("byteplus-seedance-2-5")).toBe(30);
+    expect(longest("wan-3-0")).toBe(30);
+    expect(longest("happy-wan")).toBe(45);
+    expect(longest("byteplus-seedance-2-0")).toBe(15);
+    expect(longest("openai-gpt-image-2-6")).toBe(15);
+    // a 30-second video is covered by the 30-second pass, not by the 15-second one
+    expect(passCovers(long, "byteplus-seedance-2-5", { resolution: "720p", duration: 30 })).toBe(true);
+    expect(passCovers(long, "byteplus-seedance-2-5", { resolution: "720p", duration: 31 })).toBe(false);
+    expect(passCovers(base, "byteplus-seedance-2-5", { resolution: "720p", duration: 16 })).toBe(false);
+    // the longest video a generator makes is as long as the generator allows
+    for (const p of UNLIMITED_PASSES.filter((x) => x.kind === "video" && x.maxSec)) {
+      const dur = generatorById(p.generatorId)!.options.find((o) => o.key === "duration") as { max?: number } | undefined;
+      expect(p.maxSec!, p.key).toBeLessThanOrEqual(dur?.max ?? 0);
+    }
+  });
+
+  it("Happy Wan is sold in its three qualities, for 15, 30 and 45 seconds", () => {
     const hw = UNLIMITED_PASSES.filter((p) => p.generatorId === "happy-wan");
-    expect(hw.map((p) => p.quality).sort()).toEqual(["1080p", "480p", "720p"]);
+    expect(hw).toHaveLength(9);
+    expect([...new Set(hw.map((p) => p.quality))].sort()).toEqual(["1080p", "480p", "720p"]);
     for (const p of hw) {
-      expect(passCovers(p, "happy-wan", { resolution: p.quality, duration: 45 })).toBe(true);
-      expect(passCovers(p, "happy-wan", { resolution: p.quality, duration: 46 })).toBe(false);
+      expect(passCovers(p, "happy-wan", { resolution: p.quality, duration: p.maxSec ?? 15 })).toBe(true);
+      expect(passCovers(p, "happy-wan", { resolution: p.quality, duration: (p.maxSec ?? 15) + 1 })).toBe(false);
     }
     expect(passCovers(unlimitedPass("wan30-720")!, "wan-3-0", { resolution: "720p", duration: 16 })).toBe(false);
   });
@@ -70,7 +97,7 @@ describe("the lengths and their prices", () => {
       const usd = def.costUsd({ settings: p.sample, refs: [], prompt: "x" } as never, def.modes[0]) as number;
       const unit = p.kind === "video" ? Number(p.sample.duration) : 1;
       for (const h of [24, 72, 168] as const) {
-        const units = cycleLimit(p.kind, h) * (h / 12);
+        const units = cycleLimit(p.kind, h, passScale(p)) * (h / 12);
         const cost = (units / unit) * usd * DEFAULT_PRICING.usdToSar;
         const price = passPrice(p, h)!;
         const loss = 1 - price / cost;
