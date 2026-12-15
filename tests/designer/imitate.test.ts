@@ -232,3 +232,11 @@ describe("«قلّد تصميم»: the original colour, and several tries for a 
     expect(retextCeilingUsd(1)).toBeGreaterThanOrEqual(retextUsd);
   });
 });
+
+describe("«قلّد تصميم»: a title written elsewhere (the studio) can be put in by «ضع صورتي»", () => {
+  it("every layer of words takes the person's own picture too", () => {
+    expect(ACTIONS.title).toContain("swap");
+    expect(ACTIONS.text).toContain("swap");
+    expect(ACTIONS.info).toContain("swap");
+  });
+});
