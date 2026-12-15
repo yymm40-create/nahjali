@@ -71,3 +71,28 @@ describe("PixVerse V7 (on fal.ai)", () => {
     expect(def.refLabel!("video", 1)).toBe("@video1");
   });
 });
+
+describe("fal's own queue links", () => {
+  it("follows the links fal answers with, not ones built from the model id (pixverse/v7 is not owner/app/path)", async () => {
+    const calls: string[] = [];
+    const real = globalThis.fetch;
+    process.env.FAL_KEY = "test";
+    globalThis.fetch = (async (url: string) => {
+      calls.push(String(url));
+      if (String(url).endsWith("/status")) return new Response(JSON.stringify({ status: "COMPLETED" }));
+      return new Response(JSON.stringify({ video: { url: "https://cdn/v.mp4" } }));
+    }) as never;
+    try {
+      const { falTask } = await import("@/lib/jawad/server/providers/fal");
+      const t = await falTask("pixverse/v7/text-to-video", "abc", { status: "https://queue.fal.run/pixverse/requests/abc/status", response: "https://queue.fal.run/pixverse/requests/abc" });
+      expect(t).toMatchObject({ status: "succeeded", videoUrl: "https://cdn/v.mp4" });
+      expect(calls).toEqual(["https://queue.fal.run/pixverse/requests/abc/status", "https://queue.fal.run/pixverse/requests/abc"]);
+      // a link that is not fal's own queue is ignored (the key never goes elsewhere)
+      calls.length = 0;
+      await falTask("pixverse/v7/text-to-video", "abc", { status: "https://evil.example/status", response: "https://evil.example/r" });
+      expect(calls.every((c) => c.startsWith("https://queue.fal.run/"))).toBe(true);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+});

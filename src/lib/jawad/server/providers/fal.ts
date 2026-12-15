@@ -121,6 +121,11 @@ const appOf = (model: string) => model.split("/").slice(0, 2).join("/");
 
 /** Sends a video to fal's queue; returns the request's id (what is followed later). */
 export async function falSubmit(model: string, input: Record<string, unknown>): Promise<string> {
+  return (await falSubmitFull(model, input)).id;
+}
+
+/** The same, with the links fal answers with: an endpoint whose id is not «owner/app/path» (PixVerse V7: «pixverse/v7/…») has its queue elsewhere than the first two parts of its id, so the answer's own links are what is followed. */
+export async function falSubmitFull(model: string, input: Record<string, unknown>): Promise<{ id: string; statusUrl: string | null; responseUrl: string | null }> {
   if (!falReady()) throw new ProviderError("rejected", "مفتاح fal.ai غير موجود على الخادم.", "FAL_KEY missing");
   let res: Response;
   try {
@@ -130,10 +135,13 @@ export async function falSubmit(model: string, input: Record<string, unknown>): 
     throw new ProviderError("unknown", "ما تأكدنا من وصول الطلب للمزوّد.", `fal ${model} submit: ${e instanceof Error ? e.message : e}`);
   }
   if (!res.ok) throw new ProviderError("rejected", rejectedMessage(res.status, await res.text()), `fal ${model} submit ${res.status}`);
-  const id = ((await res.json()) as { request_id?: string }).request_id;
-  if (!id) throw new ProviderError("unknown", "ما رجع المزوّد برقم للطلب.", `fal ${model}: no request_id`);
-  return id;
+  const body = (await res.json()) as { request_id?: string; status_url?: string; response_url?: string };
+  if (!body.request_id) throw new ProviderError("unknown", "ما رجع المزوّد برقم للطلب.", `fal ${model}: no request_id`);
+  return { id: body.request_id, statusUrl: ownUrl(body.status_url), responseUrl: ownUrl(body.response_url) };
 }
+
+/** A link of fal's own queue only (the key is never sent anywhere else). */
+const ownUrl = (u: unknown) => (typeof u === "string" && u.startsWith(`${QUEUE}/`) ? u : null);
 
 export interface FalTask {
   status: "queued" | "running" | "succeeded" | "failed";
@@ -142,16 +150,18 @@ export interface FalTask {
 }
 
 /** Where a request on fal's queue stands; a finished one carries its video's link. */
-export async function falTask(model: string, id: string): Promise<FalTask> {
+export async function falTask(model: string, id: string, urls?: { status?: string | null; response?: string | null }): Promise<FalTask> {
   const base = `${QUEUE}/${appOf(model)}/requests/${encodeURIComponent(id)}`;
-  const st = await fetch(`${base}/status`, { headers: headers(), signal: AbortSignal.timeout(30_000) });
+  const statusUrl = ownUrl(urls?.status) ?? `${base}/status`;
+  const resultUrl = ownUrl(urls?.response) ?? base;
+  const st = await fetch(statusUrl, { headers: headers(), signal: AbortSignal.timeout(30_000) });
   if (!st.ok) throw new Error(`fal status ${st.status}: ${(await st.text()).slice(0, 300)}`);
   const s = (await st.json()) as { status?: string; error?: string };
   if (s.status === "IN_QUEUE") return { status: "queued", videoUrl: null, error: null };
   if (s.status === "IN_PROGRESS") return { status: "running", videoUrl: null, error: null };
   if (s.status !== "COMPLETED") return { status: "failed", videoUrl: null, error: s.error ?? String(s.status) };
   // completed: the result holds the video, or the reason it failed
-  const out = await fetch(base, { headers: headers(), signal: AbortSignal.timeout(30_000) });
+  const out = await fetch(resultUrl, { headers: headers(), signal: AbortSignal.timeout(30_000) });
   const body = (await out.json().catch(() => ({}))) as Record<string, unknown>;
   if (!out.ok) return { status: "failed", videoUrl: null, error: JSON.stringify(body.detail ?? body).slice(0, 500) };
   const url = falUrl(body, "video");

@@ -45,7 +45,7 @@ import { pixverseV7Request } from "./pixverse-v7";
 import { PV7_ID } from "@config/jawad/pixverse-v7";
 import { seedanceFalRequest } from "./seedance-fal";
 import { kling4EditRequest, kling4Request } from "./kling4";
-import { falImages, falSubmit, falTask } from "./providers/fal";
+import { falImages, falSubmitFull, falTask } from "./providers/fal";
 import { runImageTool } from "./image-tools";
 import { isImageTool } from "@config/jawad/image-tools";
 import { isNb3Tool, NB3_ID } from "@config/jawad/nano-banana-3";
@@ -89,7 +89,7 @@ export interface JobRow {
    * modelPrompt: the prompt as the model receives it (each «@name» written the model's way, or Arabic words written
    * phonetically by «النطق الدقيق»), when it differs. diction: the words whose pronunciation was set.
    */
-  inputs: { settings: Settings; instructions?: string; refStyle?: RefStyle; origin?: string; saveAttempts?: number; modelPrompt?: string; signupFreeImage?: boolean; /** «عرض الـ٢٥ ريال» made it free */ offer10?: boolean; /** «لامحدود»: the pass that made it free, fast or held until `holdUntil` */ unlimited?: UnlimitedTicket["inputs"]; /** fal: the endpoint a video was sent to (text- or image-to-video) */ falModel?: string; edit?: EditInputs; video?: VideoInputs; sfx?: VideoInputs; library?: { kind: LibraryKind; name: string; note: string }; diction?: { mode: string; words: { word: string; vocalized: string }[] }; /** the Claude model the person chose (config/claude-models.ts): «النطق الدقيق» runs on it, never dearer than its fixed price */ claude?: string; film?: { projectId: string; assetId?: string; genId?: string; title?: string }; /** «🎨 ذوقي» */ taste?: { id: string; name: string }; /** «طبّق هويتي» (and whether the logo went in) */ brand?: { logo: boolean }; /** «أدوات الصوت»: what a dub or a lip sync keeps until it is saved */ voiceTool?: VoiceToolInputs };
+  inputs: { settings: Settings; instructions?: string; refStyle?: RefStyle; origin?: string; saveAttempts?: number; modelPrompt?: string; signupFreeImage?: boolean; /** «عرض الـ٢٥ ريال» made it free */ offer10?: boolean; /** «لامحدود»: the pass that made it free, fast or held until `holdUntil` */ unlimited?: UnlimitedTicket["inputs"]; /** fal: the endpoint a video was sent to (text- or image-to-video) */ falModel?: string; /** fal: the links its queue answered with (followed instead of ones built from the model id) */ falUrls?: { status: string | null; response: string | null }; edit?: EditInputs; video?: VideoInputs; sfx?: VideoInputs; library?: { kind: LibraryKind; name: string; note: string }; diction?: { mode: string; words: { word: string; vocalized: string }[] }; /** the Claude model the person chose (config/claude-models.ts): «النطق الدقيق» runs on it, never dearer than its fixed price */ claude?: string; film?: { projectId: string; assetId?: string; genId?: string; title?: string }; /** «🎨 ذوقي» */ taste?: { id: string; name: string }; /** «طبّق هويتي» (and whether the logo went in) */ brand?: { logo: boolean }; /** «أدوات الصوت»: what a dub or a lip sync keeps until it is saved */ voiceTool?: VoiceToolInputs };
   refs: { uploadId: string; kind: string; role: RefRole; name?: string }[];
   price_coins: number;
   price_breakdown: { label: string; centi: number }[];
@@ -766,10 +766,10 @@ async function submitFalVideo(job: JobRow, def: GeneratorDef, refs: UploadRow[])
     generate_audio: s.audio !== false,
     ...(first ? { start_image_url: first, ...(last ? { end_image_url: last } : {}) } : { aspect_ratio: String(s.ratio) }),
   };
-  const id = await falSubmit(model, input);
+  const { id, statusUrl, responseUrl } = await falSubmitFull(model, input);
   await db()
     .from("jawad_jobs")
-    .update({ provider_task_id: id, submit_state: "accepted", status: "running", provider_status: "queued", lease_until: null, inputs: { ...job.inputs, falModel: model } })
+    .update({ provider_task_id: id, submit_state: "accepted", status: "running", provider_status: "queued", lease_until: null, inputs: { ...job.inputs, falModel: model, falUrls: { status: statusUrl, response: responseUrl } } })
     .eq("id", job.id);
   await event(job.id, "submitted", { task: id, model });
   // a short video is often ready within a few minutes: keep watching while this request is alive
@@ -802,10 +802,10 @@ async function submitFalMapped(job: JobRow, def: GeneratorDef, refs: UploadRow[]
     refs: refs.map((r, i) => ({ kind: r.kind, role: job.refs[i]?.role ?? "reference" })),
     urls: urls as string[],
   });
-  const id = await falSubmit(model, input);
+  const { id, statusUrl, responseUrl } = await falSubmitFull(model, input);
   await db()
     .from("jawad_jobs")
-    .update({ provider_task_id: id, submit_state: "accepted", status: "running", provider_status: "queued", lease_until: null, inputs: { ...job.inputs, falModel: model } })
+    .update({ provider_task_id: id, submit_state: "accepted", status: "running", provider_status: "queued", lease_until: null, inputs: { ...job.inputs, falModel: model, falUrls: { status: statusUrl, response: responseUrl } } })
     .eq("id", job.id);
   await event(job.id, "submitted", { task: id, model });
   // a short video is often ready within a few minutes: keep watching while this request is alive
@@ -1001,7 +1001,7 @@ export async function advanceJob(job: JobRow, o: { force?: boolean } = {}) {
           return null;
         })
     : fal
-    ? await falTask(String(job.inputs.falModel ?? def!.model.id), job.provider_task_id)
+    ? await falTask(String(job.inputs.falModel ?? def!.model.id), job.provider_task_id, job.inputs.falUrls)
         .then((t) => ({ id: job.provider_task_id!, model: job.model_id, status: t.status, videoUrl: t.videoUrl, error: t.error, tokens: null, createdAt: null, safetyIdentifier: null, duration: null, ratio: null, resolution: null }))
         .catch((e) => {
           console.error("jawad fal check failed", job.id, e);
