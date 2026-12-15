@@ -7,6 +7,8 @@ import { randomUUID } from "crypto";
 import { VIDEO_MODELS, type VideoModel, type VideoResolution } from "@config/film";
 import { realFaceSubmit, realFaceTask } from "@/lib/jawad/server/providers/realface";
 import { falSubmit, falTask } from "@/lib/jawad/server/providers/fal";
+import { pixverseV7Request } from "@/lib/jawad/server/pixverse-v7";
+import { PV7_BASE } from "@config/jawad/pixverse-v7";
 
 export const ARK_BASE_URL = (process.env.ARK_BASE_URL || "https://ark.ap-southeast.bytepluses.com/api/v3").replace(/\/+$/, "");
 
@@ -76,8 +78,34 @@ export function wanFilmRequest(r: VideoRequest): { model: string; input: Record<
   return { model: `${app}/reference-to-video`, input: { ...common, ...(images.length ? { reference_image_urls: images } : {}), ...(videos.length ? { reference_video_urls: videos } : {}), ...(audios.length ? { reference_audio_urls: audios } : {}) } };
 }
 
+/** A task of PixVerse V7 carries this prefix (followed on fal's queue). */
+const PV7 = "pv7:";
+
+/**
+ * PixVerse V7's request for a film shot: the director's <<<image_n>>> become «@image1»… (the provider's names), the
+ * pictures, the shot's voice and an ad's reference video go as references, else it is text to video.
+ */
+export function pixverseFilmRequest(r: VideoRequest): { model: string; input: Record<string, unknown> } {
+  const prompt = r.prompt.replace(/<<<\s*(image|audio|video)_(\d+)\s*>>>/gi, (_m, kind: string, n: string) => `@${kind.toLowerCase()}${n}`);
+  const images = r.imageUrls.slice(0, VIDEO_MODELS["pixverse-v7"].maxImages);
+  const audios = (r.audioUrls ?? []).slice(0, 5);
+  const videos = (r.videoUrls ?? []).slice(0, 1);
+  const refs = [...images.map(() => ({ kind: "image", role: "reference" })), ...videos.map(() => ({ kind: "video", role: "reference" })), ...audios.map(() => ({ kind: "audio", role: "reference" }))];
+  return pixverseV7Request({
+    modelId: "pixverse-v7",
+    settings: { resolution: r.resolution, duration: Math.round(r.durationSec), ratio: r.ratio || "16:9", audio: r.generateAudio },
+    prompt: videos.length ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt,
+    refs,
+    urls: [...images, ...videos, ...audios],
+  });
+}
+
 /** Starts a generation and returns the provider's task ID. */
 export async function createVideoTask(r: VideoRequest): Promise<string> {
+  if (r.model === "pixverse-v7") {
+    const { model, input } = pixverseFilmRequest(r);
+    return PV7 + (await falSubmit(model, input));
+  }
   if (r.model === "wan-3.0" || r.model === "happy-wan") {
     const { model, input } = wanFilmRequest(r);
     return (r.model === "happy-wan" ? HAPPY_WAN : WAN) + (await falSubmit(model, input));
@@ -124,6 +152,10 @@ export interface VideoTask {
 }
 
 export async function getVideoTask(taskId: string): Promise<VideoTask> {
+  if (taskId.startsWith(PV7)) {
+    const t = await falTask(PV7_BASE, taskId.slice(PV7.length));
+    return { status: t.status, videoUrl: t.videoUrl, error: t.error, tokens: null };
+  }
   if (taskId.startsWith(WAN) || taskId.startsWith(HAPPY_WAN)) {
     const happy = taskId.startsWith(HAPPY_WAN);
     const t = await falTask(happy ? HAPPY_WAN_APP : WAN_APP, taskId.slice((happy ? HAPPY_WAN : WAN).length));

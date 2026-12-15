@@ -34,7 +34,7 @@ describe("«هابي وان» HappyWan in the film maker", () => {
   it("is a choice on the videos page, and the director may pick it", () => {
     const page = read("src/app/film/[id]/videos/VideosWorkspace.tsx");
     expect(page).toContain('["happy-wan", `🆕 هابي وان');
-    expect(read("config/film-prompts/director.ts")).toContain('"seedance-real-face", "wan-3.0", "happy-wan"]');
+    expect(read("config/film-prompts/director.ts")).toContain('"seedance-real-face", "wan-3.0", "happy-wan", "pixverse-v7"]');
     expect(read("src/lib/film/director.ts")).toContain("isFalWan(model) && projectKind(project) === \"ad\"");
   });
 });
