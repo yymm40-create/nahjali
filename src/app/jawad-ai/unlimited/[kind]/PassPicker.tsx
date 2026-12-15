@@ -67,7 +67,10 @@ export default function PassPicker({ groups, login, open, lengths, maxVideoSec }
 }
 
 function Sheet({ g, login, open, lengths, maxVideoSec, onClose }: { g: PickerGroup; login: string | null; open: boolean; lengths: PickerLength[]; maxVideoSec: number; onClose: () => void }) {
-  const [opt, setOpt] = useState<PickerOption>(g.options.find((o) => !o.running) ?? g.options[0]);
+  const first = g.options.find((o) => !o.running) ?? g.options[0];
+  const secOf = (o: PickerOption) => o.maxSec ?? maxVideoSec;
+  const [quality, setQuality] = useState(first.quality);
+  const [wantSec, setWantSec] = useState(secOf(first));
   const [hours, setHours] = useState<number>(24);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -82,16 +85,23 @@ function Sheet({ g, login, open, lengths, maxVideoSec, onClose }: { g: PickerGro
   }, [onClose]);
 
   const video = g.kind === "video";
-  // the longest video this pass covers (Happy Wan 45 seconds, the others 15); the usual price is of a 15-second video
-  const maxSec = opt.maxSec ?? maxVideoSec;
+  // the qualities, and for one the longest video the person picks (15 seconds, and 30 or 45 where the generator makes more):
+  // each is its own pass, with a limit and a price in proportion
+  const qualities = [...new Set(g.options.map((o) => o.quality))];
+  const secs = [...new Set(g.options.filter((o) => o.quality === quality).map(secOf))].sort((a, b) => a - b);
+  const maxSec = secs.includes(wantSec) ? wantSec : secs[0];
+  const opt = g.options.find((o) => o.quality === quality && secOf(o) === maxSec) ?? first;
+  const scale = maxSec / maxVideoSec;
   // the lengths this quality is sold for (a quality not sold for the picked length falls back to a day)
   const mine = lengths.filter((l) => price(opt, l.hours) != null);
   const len = mine.find((l) => l.hours === hours) ?? mine.find((l) => l.hours === 24) ?? mine[0];
   const p = price(opt, len.hours) ?? opt.price24;
-  const fast = len.fast;
+  // this pass's limit and fast balance: the 15-second pass's, in proportion to its longest video
+  const fast = Math.round(len.fast * scale);
+  const limitAll = Math.round(len.limit * scale);
   // the fast balance of the whole pass: one per 12-hour cycle
   const fastAll = fast * (len.hours / 12);
-  const perUnit = opt.usual == null ? null : video ? opt.usual / maxVideoSec : opt.usual;
+  const perUnit = opt.usual == null ? null : video ? opt.usual / maxSec : opt.usual;
   const fastWorth = perUnit == null ? null : (perUnit * fastAll) / 100;
   const breakEven = opt.usual == null ? null : Math.max(1, Math.ceil((p * 100) / opt.usual));
   const unit = video ? "فيديو" : "صورة";
@@ -119,11 +129,20 @@ function Sheet({ g, login, open, lengths, maxVideoSec, onClose }: { g: PickerGro
         <span className="ul-sheet-k" dir="ltr">⚡ UNLIMITED</span>
         <h3 dir="ltr" className="ul-sheet-n">{g.name}</h3>
 
-        {g.options.length > 1 && (
+        {qualities.length > 1 && (
           <div className="ul-seg" role="radiogroup" aria-label="الدقة">
-            {g.options.map((o) => (
-              <button key={o.key} type="button" role="radio" aria-checked={o.key === opt.key} className={o.key === opt.key ? "on" : ""} onClick={() => setOpt(o)} dir="ltr">
-                {o.quality}
+            {qualities.map((q) => (
+              <button key={q ?? "q"} type="button" role="radio" aria-checked={q === quality} className={q === quality ? "on" : ""} onClick={() => setQuality(q)} dir="ltr">
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
+        {video && secs.length > 1 && (
+          <div className="ul-seg" role="radiogroup" aria-label="أقصى مدة للفيديو">
+            {secs.map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={n === maxSec} className={n === maxSec ? "on" : ""} onClick={() => setWantSec(n)}>
+                فيديو لين {ar(n)} ثانية
               </button>
             ))}
           </div>
@@ -158,8 +177,8 @@ function Sheet({ g, login, open, lengths, maxVideoSec, onClose }: { g: PickerGro
         <ul className="ul-terms" aria-label="الشروط باختصار">
           <li>لمولّد واحد{opt.quality ? ` بدقة ${opt.quality}` : ""}، من لحظة الدفع لمدة {len.label}.</li>
           <li>
-            كل ١٢ ساعة لك لين <b>{video ? `${ar(len.limit)} ثانية فيديو` : `${ar(len.limit)} صورة`}</b>: أول {video ? `${ar(fast)} ثانية` : `${ar(fast)} صورة`} <b>سريعة</b>
-            {len.limit > fast ? <>، والباقي <b>بطيء</b> وحدة ورا وحدة</> : ""}. وبعدها يتجدد كل شي من أوله.
+            كل ١٢ ساعة لك لين <b>{video ? `${ar(limitAll)} ثانية فيديو` : `${ar(limitAll)} صورة`}</b>: أول {video ? `${ar(fast)} ثانية` : `${ar(fast)} صورة`} <b>سريعة</b>
+            {limitAll > fast ? <>، والباقي <b>بطيء</b> وحدة ورا وحدة</> : ""}. وبعدها يتجدد كل شي من أوله.
           </li>
           {video && <li>كل فيديو لين {ar(maxSec)} ثانية، والأطول ينحسب من رصيدك عادي.</li>}
           {g.name.includes("وجه واقعي") && <li>يحتاج صورة وجهك مرجع.</li>}
