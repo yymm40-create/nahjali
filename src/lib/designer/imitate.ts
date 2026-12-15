@@ -14,7 +14,7 @@ import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { storage } from "@/lib/storage";
 import { NB3_MODELS } from "@config/jawad/nano-banana-3";
-import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, hasRealAlpha, inkOf, keyWhite, isImitateKind, nearestNb3Aspect, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
+import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, hasRealAlpha, inkOf, keyWhite, isImitateKind, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
 import { deleteChat, getChat, lastDesignAt, saveChat, type Turn } from "./chats";
 import { addFile, fileBytes, fileLinks, uploadBytes } from "./files";
 import { layerId, type Design, type ImageLayer } from "./layers";
@@ -135,13 +135,21 @@ export async function imitateSplit(user: { id: string; email?: string | null }, 
     if (links.length < 2) throw new UserError("ما رجع الفصل بطبقات؛ جرّب مرة ثانية أو بتصميم ثاني.", 502);
     const buffers = await Promise.all(links.map((u) => falFile(u)));
 
-    // the first is the clean background (the design's artwork); each of the others is trimmed to its own box and placed
-    const bgMeta = await sharp(buffers[0]).metadata();
+    // one of them is the clean background (the design's artwork; fal returns it last): the one that covers the canvas;
+    // each of the others is trimmed to its own box and placed, and takes the plan's names in order
+    const coverage = await Promise.all(buffers.map(async (b) => {
+      const st = await sharp(b).ensureAlpha().stats();
+      return (st.channels[3]?.mean ?? 255) / 255;
+    }));
+    const bgAt = pickBackground(coverage);
+    const bgBuffer = buffers[bgAt];
+    const parts = buffers.filter((_, i) => i !== bgAt);
+    const bgMeta = await sharp(bgBuffer).metadata();
     const W = bgMeta.width ?? width;
     const H = bgMeta.height ?? height;
-    const bg = await addFile({ userId: user.id, chatId, bytes: await sharp(buffers[0]).png().toBuffer(), name: "background", role: "artwork", width: W, height: H, meta: { from: uploadId, imitate: true, layer: 0 } });
+    const bg = await addFile({ userId: user.id, chatId, bytes: await sharp(bgBuffer).png().toBuffer(), name: "background", role: "artwork", width: W, height: H, meta: { from: uploadId, imitate: true, layer: 0 } });
     const layers: ImageLayer[] = [];
-    for (const [i, buf] of buffers.slice(1).entries()) {
+    for (const [i, buf] of parts.entries()) {
       const info = plan[i + 1];
       const full = await sharp(buf).metadata();
       const trimmed = await sharp(buf).trim({ threshold: 8 }).png().toBuffer({ resolveWithObject: true }).catch(() => null);
