@@ -16,6 +16,8 @@ export interface ContextAsset {
   height: number | null;
   hasAudio: boolean;
   status: string;
+  /** «🎬 قوالب الموشن»: the template and settings it was rendered from (so a new piece picks a different look) */
+  rmt?: { id: string; props: Record<string, unknown>; seconds: number } | null;
 }
 
 export function context(tl: Timeline, assets: ContextAsset[], transcripts: Map<string, Record<string, Spoken> | undefined>, extra: { playhead?: unknown; selected?: unknown; quiet?: unknown }) {
@@ -86,7 +88,7 @@ export function context(tl: Timeline, assets: ContextAsset[], transcripts: Map<s
         ...(c.angle ? { fromCamera: c.angle } : {}),
       })),
     })),
-    library: assets.filter((a) => a.status === "ready").map((a) => ({ id: a.id, kind: a.kind, name: a.name, durationMs: a.durationMs, ...(a.kind === "video" ? { hasSound: a.hasAudio, size: a.width && a.height ? `${a.width}x${a.height}` : undefined } : {}) })),
+    library: assets.filter((a) => a.status === "ready").map((a) => ({ id: a.id, kind: a.kind, name: a.name, durationMs: a.durationMs, ...(a.kind === "video" ? { hasSound: a.hasAudio, size: a.width && a.height ? `${a.width}x${a.height}` : undefined } : {}), ...(a.rmt ? { rmt: a.rmt } : {}) })),
     quiet: Array.isArray(extra.quiet) ? extra.quiet.slice(0, 200) : [],
     speech,
   };
