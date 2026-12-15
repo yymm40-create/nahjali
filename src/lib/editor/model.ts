@@ -729,6 +729,8 @@ export interface AssetInfo {
   height: number | null;
   /** a video file has a sound track we can hear */
   hasAudio?: boolean;
+  /** the file may carry transparency (a WebM, a PNG…): it never counts as hiding what is under it in the preview */
+  clear?: boolean;
 }
 
 export const RATIOS = {

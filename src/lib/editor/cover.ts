@@ -13,6 +13,8 @@ export interface CoverAsset {
   width?: number | null;
   height?: number | null;
   name?: string;
+  /** the file may carry transparency (a WebM, a PNG…) — judged from its type as well as its name, since a motion piece is named by its title */
+  clear?: boolean;
 }
 
 /** Files that may carry transparency (a picture; a WebM made with alpha). */
@@ -21,7 +23,7 @@ const MAY_BE_CLEAR = /\.(webm|png|gif|webp|avif|svg)$/i;
 /** True when this clip, drawn plain (no transition running), fills the whole frame with an opaque picture. */
 export function coversFrame(frame: { width: number; height: number }, clip: Clip, asset: CoverAsset | undefined): boolean {
   if (!asset || asset.kind !== "video" || !asset.width || !asset.height) return false;
-  if (MAY_BE_CLEAR.test(asset.name ?? "")) return false;
+  if (asset.clear || MAY_BE_CLEAR.test(asset.name ?? "")) return false;
   if (clip.text || clip.motion || clip.seq || clip.anim || clip.crop || clip.key || clip.bg) return false;
   if (clip.keys.length || clip.fx.length || clip.shape !== "rect" || (clip.blend && clip.blend !== "normal")) return false;
   const t = clip.transform;

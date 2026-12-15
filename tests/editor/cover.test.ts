@@ -111,3 +111,13 @@ describe("«S» and «H» on the tracks", () => {
     expect(again.tracks.map((x) => [!!x.solo, !!x.off])).toEqual(s.tracks.map((x) => [!!x.solo, !!x.off]));
   });
 });
+
+import { coversFrame as covers2 } from "@/lib/editor/cover";
+describe("a transparent file never hides what is under it, whatever it is named", () => {
+  it("a motion piece named by its title but typed as WebM does not cover the frame", () => {
+    const frame = { width: 1080, height: 1920 };
+    const clip = { id: "c", assetId: "a", start: 0, in: 0, out: 1000, speed: 1, volume: 1, fit: "cover", transform: { x: 0.5, y: 0.5, scale: 1, rotate: 0, opacity: 1 }, text: null, keys: [], fx: [], shape: "rect", blend: "normal", crop: null, key: null, bg: null, seq: null, motion: undefined, anim: null } as never;
+    expect(covers2(frame, clip, { kind: "video", width: 1080, height: 1920, name: "من ٥٠٠٠ إلى ٨ ريال" })).toBe(true);
+    expect(covers2(frame, clip, { kind: "video", width: 1080, height: 1920, name: "من ٥٠٠٠ إلى ٨ ريال", clear: true })).toBe(false);
+  });
+});

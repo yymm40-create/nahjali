@@ -97,7 +97,7 @@ interface Step {
 // (the rest lives in the menus at the top left, or on the keyboard: no tool twice on the screen)
 const DEFAULT_TOOLS = ["split", "delete", "duplicate", "text"];
 
-const info = (a: EditorAsset): AssetInfo => ({ id: a.id, kind: a.kind, durationMs: a.durationMs, width: a.width, height: a.height, hasAudio: a.hasAudio });
+const info = (a: EditorAsset): AssetInfo => ({ id: a.id, kind: a.kind, durationMs: a.durationMs, width: a.width, height: a.height, hasAudio: a.hasAudio, clear: /\.(webm|png|gif|webp|avif|svg)$/i.test(a.name ?? "") || /webm|png|gif|webp|avif|svg/i.test(a.mime ?? "") });
 const SAVE_DELAY = 1200;
 
 const wideQuery = "(min-width: 1024px)";
