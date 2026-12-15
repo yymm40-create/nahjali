@@ -9,7 +9,7 @@
 import { useRef, useState } from "react";
 import { postJson } from "@/lib/fetch";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
-import { ACTIONS, ACTION_LABEL, IMITATE, KIND_ICON, isImitateKind, type ImitateAction, type ImitateKind } from "@config/designer-imitate";
+import { ACTIONS, IMITATE, KIND_ICON, actionLabel, isImitateKind, isWordKind, type ImitateAction, type ImitateKind } from "@config/designer-imitate";
 import { renderDesign, type DesignView } from "./LayerEditor";
 
 type Open = { layer: string; action: "retext" | "replace" } | null;
@@ -32,12 +32,15 @@ function Stage({ design, before }: { design: DesignView; before: boolean }) {
 
 export default function ImitatePanel({ chatId, design, onStarted, onDesign, onClose }: { chatId: string | null; design: DesignView | null; onStarted: (chatId: string, design: DesignView) => void; onDesign: (d: DesignView) => void; onClose: () => void }) {
   const picker = useRef<HTMLInputElement>(null);
+  const swapper = useRef<HTMLInputElement>(null);
+  const swapFor = useRef<string | null>(null);
   const [busy, setBusy] = useState<"" | "upload" | "split" | "edit" | "save">("");
   const [error, setError] = useState("");
   const [open, setOpen] = useState<Open>(null);
   const [text, setText] = useState("");
   const [before, setBefore] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
+  const [wants, setWants] = useState("");
 
   // ───── step 1: the design to imitate ─────
   async function choose(files: FileList | null) {
@@ -52,7 +55,7 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
       const conf = await postJson<{ upload: { id: string; status: string; error: string | null } }>("/api/jawad/uploads/confirm", { id: signed.id });
       if (conf.upload?.status !== "ready") throw new Error(conf.upload?.error ?? "تعذّر فحص الملف.");
       setBusy("split");
-      const r = await postJson<{ chatId: string; design: DesignView }>("/api/designer/imitate", { uploadId: conf.upload.id });
+      const r = await postJson<{ chatId: string; design: DesignView }>("/api/designer/imitate", { uploadId: conf.upload.id, wants });
       onStarted(r.chatId, r.design);
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذّر تفكيك التصميم.");
@@ -78,6 +81,28 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
     } finally {
       setBusy("");
       setWorking(null);
+    }
+  }
+
+  // «ضع صورتي»: the person's own picture takes the layer's place
+  async function swapWith(files: FileList | null) {
+    const file = files?.[0];
+    const layer = swapFor.current;
+    if (swapper.current) swapper.current.value = "";
+    if (!file || !layer || !chatId) return;
+    setError("");
+    setBusy("upload");
+    try {
+      const probe = await probeFile(file, "image");
+      const signed = await postJson<{ id: string; signedUrl: string }>("/api/jawad/uploads", { kind: probe.kind, mime: probe.mime, bytes: file.size, fileName: file.name });
+      await putWithProgress(signed.signedUrl, file, probe.mime, () => {});
+      const conf = await postJson<{ upload: { id: string; status: string; error: string | null } }>("/api/jawad/uploads/confirm", { id: signed.id });
+      if (conf.upload?.status !== "ready") throw new Error(conf.upload?.error ?? "تعذّر فحص الملف.");
+      setBusy("");
+      await change(layer, { op: "swap", uploadId: conf.upload.id }, "أحط صورتك مكانها…");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذّر وضع الصورة.");
+      setBusy("");
     }
   }
 
@@ -118,6 +143,10 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
             <li><b>نركّبه</b> وتحمّله، وتشوف «قبل وبعد».</li>
           </ol>
           <p className="dz-muted" style={{ fontSize: 12 }}>الفصل يخصم نحو ٣ عملات، وكل تبديل أو كتابة جديدة نحو عملة، و«شيلها» ببلاش.</p>
+        </div>
+        <div className="im-form">
+          <label className="dz-muted" htmlFor="im-wants">وش تبي تغيّر في هذا التصميم؟ (اختياري، بس يخلّي الفصل أدق)</label>
+          <textarea id="im-wants" value={wants} onChange={(e) => setWants(e.target.value)} maxLength={600} rows={3} dir="rtl" placeholder="مثال: غيّر العنوان من زينب إلى علي بنفس الخط، شيل صور المشاركين واترك الإطارات فاضية، بدّل الشعار، وغيّر اسم الحسينية" disabled={!!busy} />
         </div>
         <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => void choose(e.target.files)} />
         {busy ? (
@@ -175,8 +204,8 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
                     ) : (
                       <span className="im-acts">
                         {acts.map((a) => (
-                          <button key={a} type="button" className="dz-mini" disabled={!!busy} aria-pressed={isOpen && open?.action === a} onClick={() => (a === "hide" ? void change(l.id, { op: "hide" }, "") : (setOpen(isOpen && open?.action === a ? null : { layer: l.id, action: a }), setText("")))}>
-                            {ACTION_LABEL[a]}
+                          <button key={a} type="button" className="dz-mini" disabled={!!busy} aria-pressed={isOpen && open?.action === a} onClick={() => (a === "hide" ? void change(l.id, { op: "hide" }, "") : a === "swap" ? (swapFor.current = l.id, swapper.current?.click()) : (setOpen(isOpen && open?.action === a ? null : { layer: l.id, action: a }), setText("")))}>
+                            {actionLabel(kind, a)}
                           </button>
                         ))}
                       </span>
@@ -184,7 +213,7 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
                   </div>
                   {isOpen && open && (
                     <form className="im-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void change(l.id, open.action === "retext" ? { op: "retext", words: text } : { op: "replace", ask: text }, open.action === "retext" ? "أكتب الكلام الجديد بنفس الخط…" : "أبدّل الطبقة…"); }}>
-                      <label className="dz-muted" htmlFor={`im-${l.id}`}>{open.action === "retext" ? "اكتب الكلام الجديد (كل أسطره)" : "وش تبي يصير مكانها؟ (مثال: قبة مرقد الإمام علي بدل القبة الحالية)"}</label>
+                      <label className="dz-muted" htmlFor={`im-${l.id}`}>{open.action === "retext" ? "اكتب الكلام الجديد (كل أسطره)" : isWordKind(kind) ? "وش تبي يتغيّر؟ باقي الكلام يبقى (مثال: بدّل «بمدينة الجرن» بـ«بالمبرز»)" : "وش تبي يصير مكانها؟ (مثال: قبة مرقد الإمام علي بدل القبة الحالية)"}</label>
                       <textarea id={`im-${l.id}`} value={text} onChange={(e) => setText(e.target.value)} maxLength={open.action === "retext" ? IMITATE.wordsMax : IMITATE.askMax} rows={2} autoFocus dir="rtl" />
                       <button type="submit" className="dz-opt dz-opt-main" disabled={!!busy || !text.trim()}>نفّذ (نحو عملة)</button>
                     </form>
@@ -196,7 +225,7 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
               <div className="im-row">
                 <span className="im-name">{KIND_ICON.background} الخلفية</span>
                 <span className="im-acts">
-                  <button type="button" className="dz-mini" disabled={!!busy} aria-pressed={open?.layer === "bg"} onClick={() => (setOpen(open?.layer === "bg" ? null : { layer: "bg", action: "replace" }), setText(""))}>{ACTION_LABEL.replace}</button>
+                  <button type="button" className="dz-mini" disabled={!!busy} aria-pressed={open?.layer === "bg"} onClick={() => (setOpen(open?.layer === "bg" ? null : { layer: "bg", action: "replace" }), setText(""))}>بدّلها</button>
                 </span>
               </div>
               {open?.layer === "bg" && (
@@ -210,6 +239,7 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
           </ul>
         </div>
       </div>
+      <input ref={swapper} type="file" accept="image/*" hidden onChange={(e) => void swapWith(e.target.files)} />
       {error && <p className="dz-error" role="alert">{error}</p>}
     </div>
   );

@@ -24,19 +24,27 @@ export type ImitateKind = (typeof IMITATE_KINDS)[number];
 export const isImitateKind = (v: unknown): v is ImitateKind => (IMITATE_KINDS as readonly string[]).includes(String(v));
 
 /** What the person can do with a layer. */
-export type ImitateAction = "hide" | "retext" | "replace";
+export type ImitateAction = "hide" | "retext" | "replace" | "swap";
 export const ACTIONS: Record<ImitateKind, ImitateAction[]> = {
   background: ["replace"],
-  scene: ["replace", "hide"],
-  title: ["retext", "hide"],
-  text: ["retext", "hide"],
-  info: ["retext", "hide"],
-  people: ["hide", "replace"],
-  logo: ["hide", "replace"],
+  scene: ["replace", "swap", "hide"],
+  title: ["retext", "replace", "hide"],
+  text: ["retext", "replace", "hide"],
+  info: ["retext", "replace", "hide"],
+  people: ["hide", "replace", "swap"],
+  logo: ["swap", "replace", "hide"],
   frame: ["hide"],
-  other: ["hide", "replace"],
+  other: ["hide", "replace", "swap"],
 };
-export const ACTION_LABEL: Record<ImitateAction, string> = { hide: "شيلها", retext: "غيّر الكلام", replace: "بدّلها" };
+export const ACTION_LABEL: Record<ImitateAction, string> = { hide: "شيلها", retext: "غيّر الكلام", replace: "بدّلها", swap: "ضع صورتي" };
+/** Layers made of words: «بدّلها» on them means «عدّل جزءًا منها» (one line changed, the other words kept). */
+export const WORD_KINDS: readonly ImitateKind[] = ["title", "text", "info"];
+export const isWordKind = (k: ImitateKind) => WORD_KINDS.includes(k);
+export const actionLabel = (kind: ImitateKind, a: ImitateAction) => (a === "replace" && isWordKind(kind) ? "عدّل جزءًا منها" : ACTION_LABEL[a]);
+
+/** What the person says they want to change, kept short and plain (it steers how the design is taken apart). */
+export const readWants = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 600) : "");
+
 export const KIND_ICON: Record<ImitateKind, string> = { background: "🏞️", scene: "🕌", title: "🔤", text: "✍️", info: "📋", people: "🧑", logo: "🏷️", frame: "🖼️", other: "✨" };
 
 /** One layer of the plan Claude writes after looking at the design: back to front, the background first. */
@@ -153,6 +161,30 @@ export function keyWhite(rgb: Buffer, channels: number, ink: [number, number, nu
     out[o + 1] = ink[1];
     out[o + 2] = ink[2];
     out[o + 3] = Math.round(a * 255);
+  }
+  return out;
+}
+
+/**
+ * «ضع صورتي»: the person's own picture takes a layer's place — it keeps the layer's centre and is fitted INSIDE the
+ * layer's old box (never larger, never stretched). Sizes in pixels; `canvasW` is the design's width. Returns the new
+ * width as a percent of the design's width (what an image layer stores).
+ */
+export function fitInto(old: { w: number; h: number }, oldPercentW: number, next: { w: number; h: number }, canvasW: number): number {
+  const oldPx = (oldPercentW / 100) * canvasW;
+  const oldH = oldPx * (old.h / old.w);
+  const scale = Math.min(oldPx / next.w, oldH / next.h);
+  return Math.max(2, Math.min(100, Math.round(((next.w * scale) / canvasW) * 10_000) / 100));
+}
+
+/** A picture on white (a logo saved as a flat file) with the white taken out softly, so its pale edges stay (raw RGBA). */
+export function softKeyWhite(rgba: Buffer): Buffer {
+  const out = Buffer.from(rgba);
+  for (let p = 0; p < out.length; p += 4) {
+    if (out[p + 3] < 255) continue;
+    const dark = 255 - Math.min(out[p], out[p + 1], out[p + 2]);
+    // fully gone at pure white, fully solid from a slight tint on
+    out[p + 3] = Math.round(Math.max(0, Math.min(1, (dark - 6) / 30)) * 255);
   }
   return out;
 }

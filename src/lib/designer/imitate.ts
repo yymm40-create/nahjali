@@ -14,7 +14,7 @@ import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { storage } from "@/lib/storage";
 import { NB3_MODELS } from "@config/jawad/nano-banana-3";
-import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, hasRealAlpha, inkOf, keyWhite, isImitateKind, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
+import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, hasRealAlpha, inkOf, keyWhite, fitInto, isImitateKind, isWordKind, nearestNb3Aspect, pickBackground, readWants, softKeyWhite, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
 import { deleteChat, getChat, lastDesignAt, saveChat, type Turn } from "./chats";
 import { addFile, fileBytes, fileLinks, uploadBytes } from "./files";
 import { layerId, type Design, type ImageLayer } from "./layers";
@@ -55,11 +55,11 @@ const PLAN_SCHEMA = {
   },
 } as const;
 
-async function planOf(jpegB64: string, email: string | null): Promise<{ plan: PlanLayer[]; usd: number }> {
+async function planOf(jpegB64: string, email: string | null, wants: string): Promise<{ plan: PlanLayer[]; usd: number }> {
   try {
     const r = await callClaudeJson<{ layers: unknown[] }>({
       system: PLAN_SYSTEM,
-      turns: [{ role: "user", content: [{ type: "text", text: "افصل هذا التصميم إلى طبقات مرتبة من الخلف للأمام." }, { type: "image64", data: jpegB64, mediaType: "image/jpeg" }] }],
+      turns: [{ role: "user", content: [{ type: "text", text: wants ? `افصل هذا التصميم إلى طبقات مرتبة من الخلف للأمام. الشخص يبي يغيّر: «${wants}». خلّ كل شي يبي يغيّره أو يشيله في طبقة لحاله (والزخرفة والإطارات حول الصور في طبقة غير الصور، وكل سطر مطلوب تعديله في طبقة لحاله إذا كان له مكان، والشعار لحاله)، وجمّع الباقي.` : "افصل هذا التصميم إلى طبقات مرتبة من الخلف للأمام." }, { type: "image64", data: jpegB64, mediaType: "image/jpeg" }] }],
       schema: PLAN_SCHEMA,
       maxTokens: 1800,
       effort: "medium",
@@ -102,11 +102,12 @@ async function viewOf(userId: string, chatId: string, d: Design): Promise<Design
 // ───────────── step 1: take the design apart ─────────────
 
 /** The design the person uploaded, taken apart into named layers, as a new conversation of its own. */
-export async function imitateSplit(user: { id: string; email?: string | null }, uploadId: string): Promise<{ chatId: string; design: DesignView }> {
+export async function imitateSplit(user: { id: string; email?: string | null }, uploadId: string, wantsIn = ""): Promise<{ chatId: string; design: DesignView }> {
   if (!imitateReady()) throw new UserError("«قلّد تصميم» غير مفعّل على الخادم حاليًا.", 503);
   const up = await uploadBytes(user.id, uploadId);
   if (!up) throw new UserError("ما لقينا هذي الصورة بين مرفقاتك.", 404);
   const email = user.email ?? null;
+  const wants = readWants(wantsIn);
 
   // the design at the working size (upright), and a small copy for Claude to look at
   const ref = await sharp(up.bytes, { failOn: "none" }).rotate().resize({ width: IMITATE.side, height: IMITATE.side, fit: "inside", withoutEnlargement: true }).png().toBuffer();
@@ -117,11 +118,11 @@ export async function imitateSplit(user: { id: string; email?: string | null }, 
 
   const job = `imitate-${randomUUID()}`;
   await reserveCoins(user, job, READ_USD + splitUsd(IMITATE.maxLayers), "قلّد تصميم: فصل التصميم إلى طبقات", "image");
-  const first: Turn = { role: "user", text: "🎯 أبي أقلّد هذا التصميم", files: [{ id: uploadId, kind: "image", name: up.name.slice(0, 200), durationMs: null }] };
+  const first: Turn = { role: "user", text: wants ? `🎯 أبي أقلّد هذا التصميم: ${wants}` : "🎯 أبي أقلّد هذا التصميم", files: [{ id: uploadId, kind: "image", name: up.name.slice(0, 200), durationMs: null }] };
   let chatId: string | null = null;
   try {
     chatId = await saveChat(user.id, null, { messages: [first] });
-    const { plan, usd: readUsd } = await planOf(small.toString("base64"), email);
+    const { plan, usd: readUsd } = await planOf(small.toString("base64"), email, wants);
     const reference = await addFile({ userId: user.id, chatId, bytes: ref, name: `reference-${uploadId.slice(0, 8)}`, role: "artwork", width, height, meta: { from: uploadId, reference: true } });
 
     const out = await withLink(user.id, ref, async (url) => {
@@ -174,7 +175,7 @@ export async function imitateSplit(user: { id: string; email?: string | null }, 
 
 // ───────────── step 2: change a layer ─────────────
 
-export type EditAsk = { op: "retext"; words: string } | { op: "replace"; ask: string } | { op: "hide" | "show" };
+export type EditAsk = { op: "retext"; words: string } | { op: "replace"; ask: string } | { op: "swap"; uploadId: string } | { op: "hide" | "show" };
 
 /** A layer's own file, upright, on the working canvas it belongs to. */
 async function layerBytes(userId: string, design: Design, id: string): Promise<{ bytes: Buffer; layer: ImageLayer | null }> {
@@ -210,6 +211,22 @@ export async function imitateEdit(user: { id: string; email?: string | null }, c
     const target = design.layers.find((l) => l.kind === "image" && l.id === id);
     if (!target) throw new UserError("ما لقينا هذي الطبقة.", 404);
     return save({ ...design, layers: design.layers.map((l) => (l.id === id && l.kind === "image" ? { ...l, hidden: ask.op === "hide" ? true : undefined } : l)) });
+  }
+  // «ضع صورتي»: the person's own picture takes the layer's place — nothing is generated, so nothing is charged
+  if (ask.op === "swap") {
+    const { bytes: oldBytes, layer: target } = await layerBytes(user.id, design, id);
+    if (!target) throw new UserError("الصورة تنحط مكان طبقة، مو الخلفية.", 400);
+    const up = await uploadBytes(user.id, ask.uploadId);
+    if (!up) throw new UserError("ما لقينا هذي الصورة بين مرفقاتك.", 404);
+    const upright = await sharp(up.bytes, { failOn: "none" }).rotate().resize({ width: IMITATE.side, height: IMITATE.side, fit: "inside", withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    // a flat picture on white (a logo saved as a file) gets its white taken out softly; one with transparency stays as it is
+    const rgba = hasRealAlpha(upright.data) ? upright.data : softKeyWhite(upright.data);
+    const trimmed = await sharp(rgba, { raw: { width: upright.info.width, height: upright.info.height, channels: 4 } }).png().trim({ threshold: 6 }).toBuffer({ resolveWithObject: true }).catch(() => null);
+    if (!trimmed || trimmed.info.width < 8 || trimmed.info.height < 8) throw new UserError("ما قدرنا نقرأ الصورة؛ جرّب صورة ثانية.", 400);
+    const oldMeta = await sharp(oldBytes).metadata();
+    const f = await addFile({ userId: user.id, chatId, bytes: trimmed.data, name: `mine-${target.id}`, role: "cutout", width: trimmed.info.width, height: trimmed.info.height, meta: { swap: target.id, from: ask.uploadId } });
+    const w = fitInto({ w: oldMeta.width ?? 1, h: oldMeta.height ?? 1 }, target.w, { w: trimmed.info.width, h: trimmed.info.height }, design.width);
+    return save({ ...design, layers: design.layers.map((l) => (l.id === target.id && l.kind === "image" ? { ...l, fileId: f.id, w } : l)) });
   }
   if (!falReady()) throw new UserError("تعديل الطبقات غير مفعّل على الخادم حاليًا.", 503);
   const { bytes, layer } = await layerBytes(user.id, design, id);
@@ -264,7 +281,13 @@ export async function imitateEdit(user: { id: string; email?: string | null }, c
       }
     });
     // the result takes the layer's own pixel size, so its place and size on the design stay the same
-    const fitted = await sharp(made).resize(w, h, { fit: "fill" }).png().toBuffer();
+    let fitted = await sharp(made).resize(w, h, { fit: "fill" }).png().toBuffer();
+    // a layer of words comes back on white (flat colour): the white is keyed out, in the layer's own ink
+    if (layer && isWordKind((layer.ikind as ImitateKind) ?? "other")) {
+      const old = await sharp(bytes).ensureAlpha().raw().toBuffer();
+      const { data, info } = await sharp(fitted).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      if (!hasRealAlpha(data)) fitted = await sharp(keyWhite(data, 4, inkOf(old)), { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+    }
     const f = await addFile({ userId: user.id, chatId, bytes: fitted, name: layer ? `replaced-${layer.id}` : "background", role: layer ? "cutout" : "artwork", width: w, height: h, meta: { replace: id, ask: request } });
     await settleCoins(job, editUsd, "image");
     if (!layer) return await save({ ...design, artwork: f.id });
