@@ -204,12 +204,15 @@ export async function openFromDesigner(userId: string, chatId: string, at?: numb
     if (doc.base) doc.base.crop = fitRect({ x: 0, y: 0, w: 1, h: 1 }, { w: base.width, h: base.height }, size.width / size.height);
     const layers: PhotoLayer[] = [];
     for (const l of design.layers) {
+      // what was removed in the chat («شيلها») stays out; every other layer opens as its own layer, with its name
+      if (l.kind === "image" && l.hidden) continue;
       if (l.kind === "text") layers.push({ ...l });
       else {
         const cut = await designerFileBytes(userId, l.fileId);
         if (!cut) continue;
-        const f = await addFile({ userId, projectId: id, bytes: cut, name: "قصاصة من كاظم", role: "layer", meta: { from: "designer" } });
-        layers.push({ ...l, fileId: f.id });
+        const f = await addFile({ userId, projectId: id, bytes: cut, name: l.name || "قصاصة من كاظم", role: "layer", meta: { from: "designer" } });
+        const { name: _n, ikind: _k, hidden: _h, ...rest } = l;
+        layers.push({ ...rest, fileId: f.id });
       }
     }
     // pictures lie under the words
