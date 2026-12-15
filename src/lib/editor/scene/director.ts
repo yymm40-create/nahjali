@@ -27,6 +27,7 @@ import { continueAsk, effortAtMost, stitchCode } from "./resume";
 import { ALWAYS_AT_PLAN, HF_LAB_TEXT, knownRefs, openRefs } from "./higgsfield";
 import { choicesRefs, choicesText, readChoices } from "@config/editor/lab-options";
 import { FOOTAGE_KIT_API, FOOTAGE_SKILL, footageText, readFootage, type FootageMeta } from "./footage";
+import { siteStepsText } from "./site-steps-text";
 import { readRefs, refsParts, refsText, researchText, SEARCH_SYSTEM, searchPrompt } from "./references";
 
 const SYSTEM = `${MOTION_LAB_SKILL}
@@ -211,6 +212,8 @@ export async function labPlan(p: EditorProject, who: Who, b: Record<string, unkn
   const assets = assetsOf(b.assets);
   const refs = readRefs(b);
   const research = researchText(b);
+  // «خطوات موقعنا»: the person talks about one of JAWAD AI's features → its real steps and screens of it
+  const steps = siteStepsText(`${brief} ${foot ? foot.words.map((w) => w.w).join(" ") : ""}`, Array.isArray(b.site_shots) ? (b.site_shots as { id?: unknown; label?: unknown }[]).map((x) => ({ id: String(x.id ?? "").slice(0, 8), label: String(x.label ?? "").slice(0, 80) })).filter((x) => x.id) : []);
   const f = frameOf(p);
   // the gallery picks (look, structure, connections…): binding lines for the plan, and their skill files opened with it
   const choices = readChoices(b.choices);
@@ -225,7 +228,7 @@ export async function labPlan(p: EditorProject, who: Who, b: Record<string, unkn
     {
       type: "text",
       text: `PLAN a motion-graphics piece for this project. Do NOT write code yet. YOU decide the piece: it starts from THIS request and your understanding of it, not from the library.
-THE BRIEF (the person's words): ${brief}${chosen ? `\n\n${chosen}\n` : ""}
+THE BRIEF (the person's words): ${brief}${chosen ? `\n\n${chosen}\n` : ""}${steps ? `\n\n${steps}\n` : ""}
 LENGTH: ${seconds} s${foot ? " (exactly the video's length)" : ""} · FRAME: ${f.w}×${f.h} (${f.shape}) · INTENSITY wanted: ${Number(b.intensity) || "your call from the brief"} · LANGUAGE: ${text(b.language, 40) || "Arabic (Gulf)"}
 BRAND: ${text(b.brand, 800) || "none given — design a palette for the idea (one accent)"}
 ASSETS the scene can draw (by id): ${assets.length ? assets.map((a) => `${a.id} = «${a.name}» ${a.w}×${a.h}`).join("; ") : "none — you draw everything in code"}
