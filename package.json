@@ -14,6 +14,8 @@
     "@mediabunny/aac-encoder": "^1.61.3",
     "@mediabunny/mp3-encoder": "^1.65.2",
     "@mediapipe/tasks-vision": "^1.0.1",
+    "@remotion/player": "4.0.550",
+    "@remotion/web-renderer": "4.0.550",
     "@shiguredo/rnnoise-wasm": "^2025.1.5",
     "@sparticuz/chromium": "^153.0.0",
     "@supabase/ssr": "^0.12.7",
@@ -31,6 +33,7 @@
     "qrcode-generator": "^1.4.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "remotion": "4.0.550",
     "sharp": "^0.35.5",
     "web-push": "^3.6.7"
   },

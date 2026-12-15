@@ -28,6 +28,7 @@ export default function Library({
   onDelete,
   onRelinked,
   readOnly,
+  onTemplates,
 }: {
   projectId: string;
   assets: EditorAsset[];
@@ -43,6 +44,8 @@ export default function Library({
   /** a file of the computer found again at its new place (same project file, new link) */
   onRelinked?: (a: EditorAsset) => void;
   readOnly: boolean;
+  /** «🎬 قوالب الموشن» (Remotion): opens the templates window */
+  onTemplates?: () => void;
 }) {
   const [tab, setTab] = useState<"files" | "works" | "sfx">("files");
   const onDesktop = useDesktop();
@@ -98,6 +101,11 @@ export default function Library({
           <button type="button" role="tab" aria-selected={tab === "sfx"} onClick={() => setTab("sfx")}>
             🔊 مؤثرات
           </button>
+          {onTemplates && !readOnly && (
+            <button type="button" onClick={onTemplates} title="موشن جرافكس يتعدّل: هوك، بطاقات عروض، كابشن ذهبي، عدّاد…">
+              🎬 قوالب الموشن
+            </button>
+          )}
         </div>
       </div>
 

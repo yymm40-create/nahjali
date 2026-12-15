@@ -135,6 +135,8 @@ export interface LabDeps {
   onUpload?: (file: File, onProgress?: (p: number) => void) => Promise<EditorAsset>;
   onFilm: FilmPlacer;
   onUnplace?: (assetId: string, replaced: string | null) => boolean;
+  /** «🎬 قوالب الموشن»: a template Haidra filled, rendered in this browser and put on the timeline at `at` */
+  onTemplate?: (id: string, props: Record<string, string | number>, seconds: number, at: number) => Promise<void>;
 }
 /** A conversation open on this device, and what it was opened on (a film of the timeline to work on again). */
 interface OpenTab extends Tab {
@@ -654,10 +656,51 @@ function Conversation({
       // a colour change: حيدرا ماكس looks at the result (pictures and scopes) and corrects it until it is right
       if (r.checkClipId && done) await checkColour(r.checkClipId, message, now);
       // what Claude asked to be made: made one by one, then placed (each its own undo)
+      // «مكتبة المؤثرات» sounds Haidra picked: up to four lanes of their own (a sound never lands over another)
+      const sfxLanes: { trackId: string; end: number }[] = [];
       for (const q of r.requests ?? []) {
         if (signal.aborted) break;
         try {
-          if (q.kind === "hook_design" && q.design) {
+          if (q.kind === "motion_template") {
+            if (!labDeps?.onTemplate || !q.name) continue;
+            let props: Record<string, string | number> = {};
+            try {
+              const o = JSON.parse(q.text || "{}") as unknown;
+              if (o && typeof o === "object") props = o as Record<string, string | number>;
+            } catch {
+              /* its own defaults */
+            }
+            setBusy("نرندر قالب الموشن على جهازك…");
+            await labDeps.onTemplate(q.name, props, q.seconds || 0, q.at || 0);
+            continue;
+          }
+          if (q.kind === "library_sfx") {
+            const { sfxById } = await import("@config/jawad/sfx-library");
+            const item = sfxById(q.name ?? "");
+            if (!item) continue;
+            setBusy(`أحط مؤثر «${item.name}»…`);
+            // ready in the library: free and instant; not made yet: made now with ElevenLabs from its own description
+            let a: EditorAsset | null = null;
+            try {
+              const got = await postJson<{ assets: EditorAsset[] }>(`/api/jawad/editor/projects/${projectId}`, { action: "import_sfx", ids: [item.id] });
+              a = got.assets[0] ?? null;
+            } catch {
+              a = await makeSfxAsset(projectId, item.prompt, item.seconds, item.name).catch(() => null);
+            }
+            if (!a) continue;
+            onAssets([a]);
+            const when = Math.max(0, Math.round(q.at || 0));
+            const free = sfxLanes.find((l) => l.end <= when);
+            const lane = free ?? (sfxLanes.length < 4 ? null : sfxLanes.reduce((x, y) => (y.end < x.end ? y : x)));
+            const added = run({ type: "add_clip", assetId: a.id, at: when, trackId: lane?.trackId ?? "new" }, { label: `مؤثر: ${item.name}` }) as { select?: string[]; timeline: Timeline } | null | undefined;
+            const id = added?.select?.[0];
+            const f = id && added ? findClip(added.timeline, id) : null;
+            if (f && id) {
+              run({ type: "update_clip", clipId: id, patch: { volume: 0.45 } }, { label: `مؤثر: ${item.name}`, coalesce: `sfx-vol-${id}` });
+              if (lane) lane.end = clipEnd(f.clip);
+              else sfxLanes.push({ trackId: f.track.id, end: clipEnd(f.clip) });
+            }
+          } else if (q.kind === "hook_design" && q.design) {
             // «نص الهوك»: the picture, then the two sounds, then everything placed and timed (one undo)
             const d = q.design;
             setBusy(`نصنع صورة الهوك «${q.text}»…`);

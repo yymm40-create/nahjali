@@ -90,6 +90,8 @@ export interface AssetView {
   url: string | null;
   /** made in «مختبر الموشن»: its scene (plan, program, editable texts and colours) is kept with it, to edit again */
   lab?: boolean;
+  /** «قوالب الموشن» (Remotion): the template and its settings it was rendered from, to edit again in place */
+  rmt?: { id: string; props: Record<string, unknown>; seconds: number } | null;
 }
 
 export interface ProjectSummary {
@@ -218,6 +220,7 @@ const view = (r: AssetRow, signed: string | null): AssetView => {
   status: url || r.status !== "ready" ? r.status : "missing",
   url,
   ...(r.meta?.lab ? { lab: true } : {}),
+  ...(r.meta?.rmt && typeof r.meta.rmt === "object" ? { rmt: r.meta.rmt as AssetView["rmt"] } : {}),
   };
 };
 

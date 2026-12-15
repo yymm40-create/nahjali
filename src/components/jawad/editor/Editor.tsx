@@ -1,5 +1,6 @@
 "use client";
 
+import TemplateWindow, { type TplSource } from "./remotion/TemplateWindow";
 import Link from "next/link";
 import { coinStr } from "@config/coins";
 import { download } from "./export";
@@ -1069,6 +1070,18 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
           w?.ok(a);
           return;
         }
+        // «🎬 قوالب الموشن»: its template and settings kept with it; opened again from a clip, swapped in for the old one
+        if (place?.group.startsWith("rmt:")) {
+          const r = rmtFiles.current.get(place.group.slice(4));
+          rmtFiles.current.delete(place.group.slice(4));
+          if (r) {
+            addAssets([{ ...a, rmt: r.tpl }]);
+            void postJson(`/api/jawad/editor/projects/${project.id}`, { action: "rmt_save", assetId: a.id, tpl: r.tpl }).catch(() => flash("نزل المقطع، بس ما انحفظت إعدادات القالب للتعديل بعدين.", true));
+            if (r.replaceAssetId && run({ type: "swap_asset", from: r.replaceAssetId, to: a.id }, { label: "عدّلت قالب الموشن" })) return;
+          }
+          placeAsset(a, place);
+          return;
+        }
         // its finished film: the scene kept with it, and — opened again from the timeline — swapped in for the old one
         if (place?.group.startsWith("lab:")) {
           const f = labFilms.current.get(place.group.slice(4));
@@ -1297,6 +1310,29 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
     if (replaced && assets.some((a) => a.id === replaced)) return !!run({ type: "swap_asset", from: assetId, to: replaced }, { label: "رجّعت قطعة الموشن اللي قبل" });
     const muted = (placedMutes.current.get(assetId) ?? []).filter((m) => findClip(now, m.clipId));
     return !!run([{ type: "delete", clipIds: ids, ripple: false }, ...muted.map((m) => ({ type: "update_clip" as const, clipId: m.clipId, patch: { volume: m.volume } }))], { label: "شلت قطعة الموشن" });
+  };
+  // «🎬 قوالب الموشن» (Remotion): the window (new, or opened again from a clip) and the files waiting for their upload
+  const [tplWin, setTplWin] = useState<{ start: TplSource | null; replaceAssetId: string | null } | null>(null);
+  const rmtFiles = useRef(new Map<string, { tpl: TplSource; replaceAssetId: string | null }>());
+  const placeTemplate = (file: File, tpl: TplSource, replaceAssetId: string | null, at?: number) => {
+    const key = Math.random().toString(36).slice(2);
+    rmtFiles.current.set(key, { tpl, replaceAssetId });
+    uploads.add([file], [{ at: Math.round(at ?? player?.ms ?? 0), trackId: replaceAssetId ? null : "new", mode: "one", group: `rmt:${key}`, first: true }]);
+    flash(replaceAssetId ? "🎬 نرفع النسخة الجديدة ونبدّلها في التايملاين…" : "🎬 نرفع قالب الموشن وننزّله عند مؤشر الوقت…");
+  };
+  const haidaraTemplate = async (id: string, props: Record<string, string | number>, seconds: number, at: number) => {
+    const { renderTemplate } = await import("./remotion/render");
+    const { templateById } = await import("./remotion/templates");
+    const t = templateById(id);
+    if (!t) return;
+    const secs = seconds > 0 ? seconds : t.seconds;
+    const full = { ...t.defaults, ...props };
+    const file = await renderTemplate({ id, props: full, seconds: secs, width: tlRef.current.width, height: tlRef.current.height, fps: tlRef.current.fps });
+    placeTemplate(file, { id, props: full, seconds: secs }, null, at);
+  };
+  const editTemplate = (assetId: string) => {
+    const a = assets.find((x) => x.id === assetId);
+    if (a?.rmt) setTplWin({ start: a.rmt as TplSource, replaceAssetId: assetId });
   };
   const placeFilm = async (film: File, cues: Cue[], music: { prompt: string; ms: number } | null, place?: { at: number; muteClipIds: string[] }, labOf?: { source: LabSource; replaceAssetId: string | null }): Promise<string | null> => {
     const at = Math.round(place?.at ?? player?.ms ?? 0);
@@ -2297,7 +2333,7 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
           <aside className={`hd-pop ${chatBig ? "big" : ""} ${chatWin.cls}`} ref={sizeChat} aria-label="حيدرا ماكس" dir="rtl" onPointerDown={chatWin.onPointerDown} style={assisting ? chatWin.style : { display: "none" }}>
             {chatWin.handles}
             <div className="flex min-h-0 flex-1 flex-col" style={chatZoom !== 1 ? { zoom: chatZoom } : undefined}>
-              <Guard name="حيدرا ماكس"><AssistantPanel big={chatBig} onLog={() => setLogOpen(true)} onBig={() => (chatWin.setMin(false), setChatBig((v) => !v))} min={chatWin.min && !chatBig} onMin={() => (setChatBig(false), chatWin.setMin((v) => !v))} onDock={wide ? () => setChatDock(true) : undefined} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => (setChatBig(false), openClaude(false))} readOnly={readOnly} diag={owner ? diagApp : undefined} lab={{ width: tl.width, height: tl.height, assets, footageClips, onUpload: labUpload, onFilm: placeFilm, onUnplace: unplaceFilm }} open={haidaraOpen} hidden={!assisting} onShow={() => openClaude(true)} /></Guard>
+              <Guard name="حيدرا ماكس"><AssistantPanel big={chatBig} onLog={() => setLogOpen(true)} onBig={() => (chatWin.setMin(false), setChatBig((v) => !v))} min={chatWin.min && !chatBig} onMin={() => (setChatBig(false), chatWin.setMin((v) => !v))} onDock={wide ? () => setChatDock(true) : undefined} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => (setChatBig(false), openClaude(false))} readOnly={readOnly} diag={owner ? diagApp : undefined} lab={{ width: tl.width, height: tl.height, assets, footageClips, onUpload: labUpload, onFilm: placeFilm, onUnplace: unplaceFilm, onTemplate: haidaraTemplate }} open={haidaraOpen} hidden={!assisting} onShow={() => openClaude(true)} /></Guard>
             </div>
           </aside>
         )}
@@ -2395,6 +2431,7 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
               flash(list.length > 1 ? `أضفت ${list.length} ملفات للمكتبة؛ اضغط على أي واحد لتنزله في التايملاين.` : "أضفته للمكتبة؛ اضغط عليه لتنزله في التايملاين.");
             }}
             onDelete={removeAsset}
+            onTemplates={readOnly ? undefined : () => setTplWin({ start: null, replaceAssetId: null })}
             onRelinked={(a) => {
               setAssets((xs) => xs.map((x) => (x.id === a.id ? a : x)));
               infos.current.set(a.id, info(a));
@@ -2420,7 +2457,8 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
           <SheetGrip onClose={() => setSheet(null)} title={one ? "تعديل المقطع" : "المشروع"} />
           <div className={`jw-scroll min-h-0 flex-1 ${colorRoom && one ? "overflow-hidden" : "overflow-y-auto"}`}>
             {colorRoom && !one && <p className="room-empty p-6 text-center">اختر لقطة من الشريط فوق عشان تلوّنها.</p>}
-            <Guard name="الإعدادات"><Inspector page={bigPage} projectId={project.id} onSync={readOnly ? undefined : (ids) => void syncClips(ids)} syncing={syncing} tl={tl} selected={selected} assets={assetMap} run={handRun} readOnly={readOnly} player={player} tab={tab} onTab={openTab} flash={flash} rail={wide} projectView={wide && rail === "project"} thumbs={thumbs} onSceneCut={sceneCut} onUpscale={readOnly ? undefined : upscale} onLabEdit={readOnly ? undefined : editLabPiece} onExtend={readOnly ? undefined : extendClip} onSeparate={(id) => separateClip(id).catch((e) => flash(e instanceof Error ? e.message : "تعذّر الفصل.", true))} /></Guard>
+            {tplWin && <TemplateWindow width={tl.width} height={tl.height} fps={tl.fps} start={tplWin.start} onClose={() => setTplWin(null)} onDone={(file, tpl) => placeTemplate(file, tpl, tplWin.replaceAssetId)} />}
+            <Guard name="الإعدادات"><Inspector page={bigPage} projectId={project.id} onSync={readOnly ? undefined : (ids) => void syncClips(ids)} syncing={syncing} tl={tl} selected={selected} assets={assetMap} run={handRun} readOnly={readOnly} player={player} tab={tab} onTab={openTab} flash={flash} rail={wide} projectView={wide && rail === "project"} thumbs={thumbs} onSceneCut={sceneCut} onUpscale={readOnly ? undefined : upscale} onLabEdit={readOnly ? undefined : editLabPiece} onTplEdit={readOnly ? undefined : editTemplate} onExtend={readOnly ? undefined : extendClip} onSeparate={(id) => separateClip(id).catch((e) => flash(e instanceof Error ? e.message : "تعذّر الفصل.", true))} /></Guard>
           </div>
         </aside>
 

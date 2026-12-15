@@ -93,7 +93,7 @@ interface Drag {
   /** the moment the clip is stuck to (another clip's edge, the playhead, a beat), for the guide line */
   snapAt: number | null;
   /** the other selected clips, moving with it by the same time (and by the same number of tracks, each among its own kind) */
-  group: { id: string; trackId: string; start: number; end: number }[];
+  group: { id: string; trackId: string; start: number; end: number; lo?: number; hi?: number }[];
   /** the top (px in the scrolled content) of the row the clip is over, for the «+2.4 ث» badge */
   top: number;
   /** where each of the others is headed (clip id → track id), when the drag crossed to another track */
@@ -534,10 +534,21 @@ export default function Timeline({ tl, assets, thumbs, waves, selected, onSelect
     if (track.locked) return;
     // ⌘/Ctrl/Alt on a clip not yet selected and dragged: only that clip is copied (it can go to another track)
     const solo = !isSel && copyKey(e);
-    const group =
-      mode === "move" && !solo
-        ? tl.tracks.flatMap((t) => (t.locked ? [] : t.clips.filter((x) => x.id !== c.id && sel.includes(x.id)).map((x) => ({ id: x.id, trackId: t.id, start: x.start, end: clipEnd(x) }))))
-        : [];
+    // moved together; and trimmed together (the owner, 15 Dec 2026: «لو حددت أكثر من تراك… وسحبتهم تطويل أو تقصير
+    // ينسحبون كلهم»): every other selected clip's same edge moves by the same time, each within its own media
+    const group = !solo
+      ? tl.tracks.flatMap((t) =>
+          t.locked
+            ? []
+            : t.clips
+                .filter((x) => x.id !== c.id && sel.includes(x.id))
+                .map((x) => {
+                  const xa = x.assetId ? assets.get(x.assetId) : null;
+                  const xm = xa && xa.kind !== "image" && xa.durationMs ? xa.durationMs : null;
+                  return { id: x.id, trackId: t.id, start: x.start, end: clipEnd(x), lo: xm != null ? Math.max(0, timelineTime(x, 0)) : 0, hi: xm != null ? timelineTime(x, xm) : Infinity };
+                }),
+        )
+      : [];
     e.currentTarget.setPointerCapture(e.pointerId);
     const a = c.assetId ? assets.get(c.assetId) : null;
     const media = a && a.kind !== "image" && a.durationMs ? a.durationMs : null;
@@ -705,6 +716,21 @@ export default function Timeline({ tl, assets, thumbs, waves, selected, onSelect
         return;
       }
       run({ type: "move_clip", clipId: d.id, trackId: d.ghostTrack, start: d.ghostStart });
+    } else if (d.group.length) {
+      // several selected: each one's same edge by the same time (kept inside its media and longer than a tenth of a second)
+      const dt = d.mode === "start" ? d.ghostStart - d.start : d.ghostEnd - d.end;
+      if (!dt) return;
+      const MIN = 100;
+      const trims = [
+        { type: "trim_clip" as const, clipId: d.id, edge: d.mode, to: d.mode === "start" ? d.ghostStart : d.ghostEnd },
+        ...d.group.map((g) =>
+          d.mode === "start"
+            ? { type: "trim_clip" as const, clipId: g.id, edge: "start" as const, to: Math.round(Math.min(g.end - MIN, Math.max(g.lo ?? 0, g.start + dt))) }
+            : { type: "trim_clip" as const, clipId: g.id, edge: "end" as const, to: Math.round(Math.max(g.start + MIN, Math.min(g.hi ?? Infinity, g.end + dt))) },
+        ),
+      ];
+      run(trims, { label: dt > 0 === (d.mode === "end") ? `طوّلت ${trims.length} مقاطع مع بعض` : `قصّرت ${trims.length} مقاطع مع بعض` });
+      onSelect([d.id, ...d.group.map((g) => g.id)]);
     } else if (d.mode === "start") run({ type: "trim_clip", clipId: d.id, edge: "start", to: d.ghostStart });
     else run({ type: "trim_clip", clipId: d.id, edge: "end", to: d.ghostEnd });
   };
@@ -832,8 +858,11 @@ export default function Timeline({ tl, assets, thumbs, waves, selected, onSelect
     const d = drag?.id === c.id ? drag : null;
     // one of the others moving with the dragged clip
     const along = !d && drag?.moved && drag.mode === "move" && drag.group.some((g) => g.id === c.id) ? drag.ghostStart - drag.start : 0;
-    const start = d && d.moved ? d.ghostStart : c.start + along;
-    const end = d && d.moved ? (d.mode === "move" ? d.ghostEnd : d.mode === "start" ? d.end : d.ghostEnd) : clipEnd(c) + along;
+    // one of the others trimmed with it: the same edge by the same time (shown while dragging)
+    const mate = !d && drag?.moved && drag.mode !== "move" ? drag.group.find((g) => g.id === c.id) : undefined;
+    const trimDt = mate && drag ? (drag.mode === "start" ? drag.ghostStart - drag.start : drag.ghostEnd - drag.end) : 0;
+    const start = d && d.moved ? d.ghostStart : mate && drag?.mode === "start" ? Math.min(mate.end - 100, Math.max(mate.lo ?? 0, c.start + trimDt)) : c.start + along;
+    const end = d && d.moved ? (d.mode === "move" ? d.ghostEnd : d.mode === "start" ? d.end : d.ghostEnd) : mate && drag?.mode === "end" ? Math.max(mate.start + 100, Math.min(mate.hi ?? Infinity, clipEnd(c) + trimDt)) : clipEnd(c) + along;
     const thumb = a ? thumbs[a.id] : null;
     const wave = a && k === "audio" ? waves[a.id] : null;
     // the whole file's waveform, stretched so this clip shows its own part of it
@@ -1336,6 +1365,18 @@ export default function Timeline({ tl, assets, thumbs, waves, selected, onSelect
                     onMenu={readOnly || isMain ? undefined : (x, y) => setFolderMenu({ x, y, trackId: track.id })}
                     pick={picking && !isMain ? { on: picking.includes(track.id), toggle: () => setPicking((p) => (p ? (p.includes(track.id) ? p.filter((id) => id !== track.id) : [...p, track.id]) : p)) } : undefined}
                     onMove={readOnly || isMain ? undefined : (dir) => run({ type: "move_track", trackId: track.id, dir })}
+                    onDragTo={readOnly || isMain ? undefined : (targetId) => {
+                      const i = tl.tracks.findIndex((x) => x.id === track.id);
+                      const j = tl.tracks.findIndex((x) => x.id === targetId);
+                      const other = tl.tracks[j];
+                      if (i < 0 || j < 0 || !other) return;
+                      // sound is ordered among sound, pictures among pictures
+                      if ((other.kind === "audio") !== (track.kind === "audio")) return;
+                      // (pictures are listed bottom-up: «up» is later in the list; sound is listed top-down)
+                      const later = j > i;
+                      const dir: "up" | "down" = (later === (track.kind !== "audio")) ? "up" : "down";
+                      run(Array.from({ length: Math.abs(j - i) }, () => ({ type: "move_track" as const, trackId: track.id, dir })), { label: `نقلت «${track.name}»` });
+                    }}
                     onRename={readOnly || isMain ? undefined : (name) => run({ type: "update_track", trackId: track.id, patch: { name } })}
                   />
                 )}
@@ -1480,7 +1521,10 @@ export default function Timeline({ tl, assets, thumbs, waves, selected, onSelect
   );
 }
 
-function TrackHead({ track, tracks, inFolder, isMain, width, compact, readOnly, run, label, onMenu, pick, onMove, onRename }: { track: Track; tracks: Track[]; inFolder: boolean; isMain: boolean; width: number; compact: boolean; readOnly: boolean; run: Props["run"]; label?: string; onMenu?: (x: number, y: number) => void; /** «مجلد جديد»: this track's tick */ pick?: { on: boolean; toggle: () => void }; onMove?: (dir: "up" | "down") => void; onRename?: (name: string) => void }) {
+function TrackHead({ track, tracks, inFolder, isMain, width, compact, readOnly, run, label, onMenu, pick, onMove, onRename, onDragTo }: { track: Track; tracks: Track[]; inFolder: boolean; isMain: boolean; width: number; compact: boolean; readOnly: boolean; run: Props["run"]; label?: string; onMenu?: (x: number, y: number) => void; /** «مجلد جديد»: this track's tick */ pick?: { on: boolean; toggle: () => void }; onMove?: (dir: "up" | "down") => void; onRename?: (name: string) => void; /** the owner, 15 Dec 2026: «ارتب التركات بنفسي… ينسحب التراك كامل» — dragged by its grip onto another track's row */ onDragTo?: (targetTrackId: string) => void }) {
+  // the row under the pointer while the track is dragged by its grip (its id, for the drop line)
+  const [over, setOver] = useState<string | null>(null);
+  const rowAt = (x: number, y: number) => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-track-id]")?.dataset.trackId ?? null;
   // the colours open over the editor (the timeline's own box would cut them off)
   const [painting, setPainting] = useState<{ x: number; y: number } | null>(null);
   // ⌥ (Alt) held: the same switch on EVERY track that has it (all eyes shut or open, all sound off or on, all locks)
@@ -1506,6 +1550,33 @@ function TrackHead({ track, tracks, inFolder, isMain, width, compact, readOnly, 
         onMenu(e.clientX, e.clientY);
       }}
     >
+      {onDragTo && !pick && !readOnly && (
+        <span
+          role="button"
+          tabIndex={-1}
+          className={`grid h-6 w-3 shrink-0 cursor-grab touch-none place-items-center rounded text-[10px] leading-none hover:bg-jw-surface-3 active:cursor-grabbing ${over ? "bg-jw-accent/30" : ""}`}
+          title="اسحب المسار كامل فوق أو تحت"
+          aria-label={`اسحب ${track.name} فوق أو تحت`}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setOver(track.id);
+          }}
+          onPointerMove={(e) => {
+            if (over == null) return;
+            const id = rowAt(e.clientX, e.clientY);
+            if (id && id !== over) setOver(id);
+          }}
+          onPointerUp={(e) => {
+            const id = over == null ? null : rowAt(e.clientX, e.clientY) ?? over;
+            setOver(null);
+            if (id && id !== track.id) onDragTo(id);
+          }}
+          onPointerCancel={() => setOver(null)}
+        >
+          ⋮⋮
+        </span>
+      )}
       {pick && (
         <input type="checkbox" className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--jw-accent)]" checked={pick.on} onChange={pick.toggle} aria-label={`حط ${track.name} في المجلد`} />
       )}

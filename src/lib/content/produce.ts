@@ -1026,3 +1026,22 @@ async function producedVideo(userId: string, chatId: string, uploadId: unknown, 
   if (!up || up.kind !== "video") throw new UserError("ما وصل فيديو الشريحة؛ أعد المحاولة.", 400);
   return addProducedVideo({ userId, chatId, path: up.storage_path, bytes: Number(up.bytes) || 0, name: `slide-${String(n).padStart(2, "0")}`, meta: { slide: n, batch, uploadId: up.id, maker: "code", motion: true } });
 }
+
+/**
+ * «🎬 قوالب الموشن» on a made slide: the MP4 the page rendered from a Remotion template over the slide's picture (the
+ * person's video upload) becomes that slide's video, in the newest message that holds it. The still stays.
+ */
+export async function slideFromTemplate(userId: string, chatId: string, b: { n?: unknown; video?: unknown }): Promise<{ ok: true; n: number }> {
+  const chat = await getChat(userId, chatId);
+  if (!chat) throw new Error("chat not found");
+  const n = Number(b.n);
+  if (!Number.isInteger(n) || n < 1) throw new UserError("رقم الشريحة غير صحيح.", 400);
+  const messages = [...chat.messages];
+  const at = messages.map((m, i) => (m.slides?.items?.some((x) => x.n === n) ? i : -1)).filter((i) => i >= 0).pop();
+  if (at == null) throw new UserError("ما لقينا هذي الشريحة.", 404);
+  const block = messages[at].slides!;
+  const video = await producedVideo(userId, chatId, b.video, n, "template");
+  messages[at] = { ...messages[at], slides: { ...block, items: block.items.map((x) => (x.n === n ? { ...x, video } : x)) } };
+  await saveChat(userId, chat.id, { messages });
+  return { ok: true, n };
+}

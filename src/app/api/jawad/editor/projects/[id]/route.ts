@@ -1,6 +1,7 @@
 import { checkUpscale, startUpscale } from "@/lib/editor/upscale";
 import { labMatte } from "@/lib/editor/matte";
 import { readLabSource, saveLabSource } from "@/lib/editor/lab-source";
+import { saveTplSource } from "@/lib/editor/motion-tpl-source";
 import { NextResponse } from "next/server";
 import { handOff, inConversation, loadChat } from "@/lib/editor/chat";
 import { claudeCharged } from "@/lib/editor/pricing";
@@ -180,6 +181,8 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     case "key_check":
       return NextResponse.json(await keyCheck(p, who, b));
     // «🎬 مختبر الموشن»: حيدرا ماكس plans, writes and reviews a motion piece made in code (the browser renders it)
+    case "rmt_save":
+      return NextResponse.json(await saveTplSource(p, b));
     case "lab_source_save":
       return NextResponse.json(await saveLabSource(p, b));
     case "lab_source_get":

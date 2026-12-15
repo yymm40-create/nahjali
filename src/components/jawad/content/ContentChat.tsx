@@ -30,6 +30,7 @@ import { downloadYoutube, sheetOf, soundOnlyAsk, youtubeLinks } from "./media-pr
 import { joinSlidesToReel } from "./slides-reel";
 import StorePanel from "./StorePanel";
 import ContentLibrary from "./ContentLibrary";
+import TemplateWindow from "@/components/jawad/editor/remotion/TemplateWindow";
 
 interface FileView { id: string; kind: "image" | "video" | "audio" | "doc"; name: string; durationMs: number | null; url?: string | null }
 interface SlideView { n: number; fileId: string; name: string; text: string; url: string | null; download: string | null; flag?: string; fixed?: boolean; video?: string; videoUrl?: string | null; videoDownload?: string | null }
@@ -588,7 +589,7 @@ export function parseClock(v: string): number | null {
   return Number.isFinite(all) ? all : null;
 }
 
-export function SlidesBox({ s, busy, owner, onRetry, onDownloadAll, onResume, onApprove, onRedoPicture, onChangeApproved, onSoundTime, onEditSlide, fonts, reelGo, step }: { s: SlidesView; busy: boolean; owner: boolean; onRetry: (ns: number[] | "failed") => void; onDownloadAll: () => void; onResume?: () => void; onApprove?: () => void; onRedoPicture?: (n: number, note: string) => void; onChangeApproved?: (n: number, note: string) => void; onSoundTime?: (n: number, from: number, to: number, retext: boolean) => void; onEditSlide?: (ns: number[], said: string) => void; fonts?: FontItem[]; reelGo?: number; step?: string | null }) {
+export function SlidesBox({ s, busy, owner, onRetry, onDownloadAll, onResume, onApprove, onRedoPicture, onChangeApproved, onSoundTime, onEditSlide, onTemplate, fonts, reelGo, step }: { s: SlidesView; busy: boolean; owner: boolean; onRetry: (ns: number[] | "failed") => void; onDownloadAll: () => void; onResume?: () => void; onApprove?: () => void; onRedoPicture?: (n: number, note: string) => void; onChangeApproved?: (n: number, note: string) => void; onSoundTime?: (n: number, from: number, to: number, retext: boolean) => void; onEditSlide?: (ns: number[], said: string) => void; /** «🎬 قوالب الموشن»: a template drawn over this slide's picture becomes its video */ onTemplate?: (n: number, picture: string) => void; fonts?: FontItem[]; reelGo?: number; step?: string | null }) {
   const ns = [...new Set([...s.items.map((i) => i.n), ...s.todo])].sort((a, b) => a - b);
   const done = s.items.filter((i) => !s.todo.includes(i.n)).length;
   // which picture is being asked again, and what should change in it (a field here: a browser popup does nothing in the
@@ -744,6 +745,7 @@ export function SlidesBox({ s, busy, owner, onRetry, onDownloadAll, onResume, on
                     {item.videoDownload ? <a href={item.videoDownload} download={`${item.name}.mp4`} title="حمّل الفيديو">⬇️</a> : item.download && <a href={item.download} download={`${item.name}.png`}>⬇️</a>}
                     <button type="button" disabled={busy} onClick={() => onRetry([n])} title="أعد رسم هذه الشريحة">🔁</button>
                     {item.videoUrl && onEditSlide && <button type="button" disabled={busy} onClick={() => { setEditN(n); setEditSaid(""); setEditAll(false); setTimeN(null); }} title="عدّل هذه الشريحة بكلامك">✏️</button>}
+                    {item.url && onTemplate && <button type="button" disabled={busy} onClick={() => onTemplate(n, item.url!)} title="🎬 قوالب الموشن: حط موشن يتعدّل على هذي الشريحة (هوك، بطاقات، كابشن ذهبي، عدّاد…)">🎬</button>}
                     {item.videoUrl && onSoundTime && <button type="button" disabled={busy} onClick={() => { setTimeN(n); setTimeFrom(""); setTimeTo(""); setRetext(false); setEditN(null); }} title="اختر وقت الصوت لهذه الشريحة">⏱️</button>}
                   </span>
                 </>
@@ -947,6 +949,8 @@ const store = {
 export default function ContentChat({ name, persona, loginHref, owner }: { name: string; persona: string; loginHref: string | null; owner?: boolean }) {
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [chatId, setChatId] = useState<string | null>(null);
+  // «🎬 قوالب الموشن» on a made slide: which one, its picture and its shape
+  const [tplSlide, setTplSlide] = useState<{ n: number; picture: string; aspect: string } | null>(null);
   // the project's chat on screen: the first («🖼️ الصور», or the only one) or the second («✍️ الكتابة والموشن»)
   const [thread, setThread] = useState<"pictures" | "design">("pictures");
   const nextThread = useRef<"pictures" | "design" | null>(null);
@@ -1650,8 +1654,27 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
       </div>
     );
 
+  // a slide's shape in pixels (1080 wide)
+  const slideSize = (aspect: string) => {
+    const [w, h] = aspect.split(":").map(Number);
+    return { width: 1080, height: w > 0 && h > 0 ? Math.round((1080 * h) / w / 2) * 2 : 1080 };
+  };
   return (
     <div className="ct" ref={root}>
+      {tplSlide && chatId && (
+        <TemplateWindow
+          {...slideSize(tplSlide.aspect)}
+          fps={30}
+          background={tplSlide.picture}
+          onClose={() => setTplSlide(null)}
+          onDone={async (file) => {
+            const id = chatId;
+            const video = await putVideo(file, `slide-${String(tplSlide.n).padStart(2, "0")}-template.mp4`);
+            await postJson("/api/content/produce", { chatId: id, tplSlide: { n: tplSlide.n, video } });
+            await open(id, true);
+          }}
+        />
+      )}
       <div className="ct-proj">
         <header className="ct-top ct-panel">
           <button type="button" className="ct-back" onClick={home} aria-label="رجوع لمشاريعي">← <span>مشاريعي</span></button>
@@ -1768,6 +1791,7 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
                       onRedoPicture={(n, note) => chatId && void runProduce(chatId, undefined, { redoPicture: n, note })}
                       onChangeApproved={m.slides.approved && thread === "pictures" ? (n, note) => chatId && void runProduce(chatId, undefined, { redoApproved: { n, note } }) : undefined}
                       onEditSlide={(ns, said) => chatId && void runProduce(chatId, undefined, { editSlide: { ns, said } })}
+                      onTemplate={(n, picture) => setTplSlide({ n, picture, aspect: m.slides?.aspect ?? "1:1" })}
                       fonts={gal?.fonts}
                       reelGo={reelGo.at === i ? reelGo.n : 0}
                       onSoundTime={(n, from, to, retext) => chatId && void runProduce(chatId, undefined, { soundTime: { n, from, to, ...(retext ? { retext: true } : {}) } })}
