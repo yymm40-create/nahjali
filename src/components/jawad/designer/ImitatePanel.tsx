@@ -9,7 +9,7 @@
 import { useRef, useState } from "react";
 import { postJson } from "@/lib/fetch";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
-import { ACTIONS, IMITATE, KIND_ICON, actionLabel, isImitateKind, isWordKind, type ImitateAction, type ImitateKind } from "@config/designer-imitate";
+import { ACTIONS, IMITATE, KIND_ICON, actionLabel, isImitateKind, isPartKind, type ImitateAction, type ImitateKind } from "@config/designer-imitate";
 import type { DesignView } from "./LayerEditor";
 
 type Open = { layer: string; action: "retext" | "replace" } | null;
@@ -222,7 +222,7 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
                   )}
                   {isOpen && open && (
                     <form className="im-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void change(l.id, open.action === "retext" ? { op: "retext", words: text } : { op: "replace", ask: text }, open.action === "retext" ? "أكتب الكلام الجديد بنفس الخط…" : "أبدّل الطبقة…"); }}>
-                      <label className="dz-muted" htmlFor={`im-${l.id}`}>{open.action === "retext" ? "اكتب الكلام الجديد (كل أسطره)" : isWordKind(kind) ? "وش تبي يتغيّر؟ باقي الكلام يبقى (مثال: بدّل «بمدينة الجرن» بـ«بالمبرز»)" : "وش تبي يصير مكانها؟ (مثال: قبة مرقد الإمام علي بدل القبة الحالية)"}</label>
+                      <label className="dz-muted" htmlFor={`im-${l.id}`}>{open.action === "retext" ? "اكتب الكلام الجديد (كل أسطره)" : isPartKind(kind) ? "وش تبي يتغيّر؟ باقي الطبقة يبقى كما هو (مثال: بدّل «بمدينة الجرن» بـ«بالمبرز»، أو فرّغ البطاقة الأولى)" : "وش تبي يصير مكانها؟ (مثال: قبة مرقد الإمام علي بدل القبة الحالية)"}</label>
                       <textarea id={`im-${l.id}`} value={text} onChange={(e) => setText(e.target.value)} maxLength={open.action === "retext" ? IMITATE.wordsMax : IMITATE.askMax} rows={2} autoFocus dir="rtl" />
                       <button type="submit" className="dz-opt dz-opt-main" disabled={!!busy || !text.trim()}>نفّذ (نحو عملة)</button>
                     </form>

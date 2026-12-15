@@ -33,14 +33,16 @@ export const ACTIONS: Record<ImitateKind, ImitateAction[]> = {
   info: ["retext", "replace", "hide"],
   people: ["hide", "replace", "swap"],
   logo: ["swap", "replace", "hide"],
-  frame: ["hide"],
+  frame: ["replace", "hide"],
   other: ["hide", "replace", "swap"],
 };
 export const ACTION_LABEL: Record<ImitateAction, string> = { hide: "شيلها", retext: "غيّر الكلام", replace: "بدّلها", swap: "ضع صورتي" };
 /** Layers made of words: «بدّلها» on them means «عدّل جزءًا منها» (one line changed, the other words kept). */
 export const WORD_KINDS: readonly ImitateKind[] = ["title", "text", "info"];
 export const isWordKind = (k: ImitateKind) => WORD_KINDS.includes(k);
-export const actionLabel = (kind: ImitateKind, a: ImitateAction) => (a === "replace" && isWordKind(kind) ? "عدّل جزءًا منها" : ACTION_LABEL[a]);
+/** Layers where «بدّلها» is a change to a PART of them (one line, one card): the words, and the frames that carry words. */
+export const isPartKind = (k: ImitateKind) => isWordKind(k) || k === "frame";
+export const actionLabel = (kind: ImitateKind, a: ImitateAction) => (a === "replace" && isPartKind(kind) ? "عدّل جزءًا منها" : ACTION_LABEL[a]);
 
 /** What the person says they want to change, kept short and plain (it steers how the design is taken apart). */
 export const readWants = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 600) : "");
@@ -120,7 +122,7 @@ export function nearestNb3Aspect(w: number, h: number): string {
 
 /** The prompt that makes the same words in a new text, in the same typeface (the layer rides along as @image1). */
 export function retextPrompt(words: string): string {
-  return `Recreate @image1 exactly: the same lettering style (same typeface or hand-drawn calligraphy, same stroke thickness, same color or colors, same layout of lines and sizes). Change only the words: they must read «${words.replace(/[«»]/g, "").trim()}». Flat colors only on a plain white background, no decoration, no shadow, no extra text, every Arabic letter correct and connected.`;
+  return `Recreate @image1 exactly: the same lettering style (same typeface or hand-drawn calligraphy, same stroke thickness, same color or colors, same layout of lines and sizes). Change only the words: they must read «${words.replace(/[«»]/g, "").trim()}». Flat colors only on a plain white background, no decoration, no shadow, no extra text. Every Arabic letter must be correct, connected and carry ALL its dots (nuqat) in the right place: for example a final ي has TWO dots below it, a ب one dot below, a ت two dots above, a ن one dot above.`;
 }
 
 /** The prompt that replaces something in a layer, the rest staying as it is (the layer rides along as @image1). */
