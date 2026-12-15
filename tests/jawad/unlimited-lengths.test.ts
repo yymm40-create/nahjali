@@ -80,6 +80,18 @@ describe("the lengths and their prices", () => {
     }
   });
 
+  it("PixVerse V7 is sold in 480p and 1080p, for 30 and for 60 seconds (a whole minute), its limit and price in proportion", () => {
+    const pv = UNLIMITED_PASSES.filter((p) => p.generatorId === "pixverse-v7");
+    expect(pv.map((p) => `${p.quality}/${p.maxSec}`).sort()).toEqual(["1080p/30", "1080p/60", "480p/30", "480p/60"]);
+    const min = unlimitedPass("pixverse7-480-60")!;
+    expect([12, 24, 72, 168].map((h) => passPrice(min, h))).toEqual([80, 159, 439, 759]);
+    expect(passScale(min)).toBe(4);
+    expect(cycleLimit("video", 24, passScale(min))).toBe(640);
+    expect(passCovers(min, "pixverse-v7", { resolution: "480p", duration: 60 })).toBe(true);
+    expect(passCovers(min, "pixverse-v7", { resolution: "720p", duration: 60 })).toBe(false);
+    expect(passCovers(unlimitedPass("pixverse7-1080-30")!, "pixverse-v7", { resolution: "1080p", duration: 31 })).toBe(false);
+  });
+
   it("Happy Wan is sold in its three qualities, for 15, 30 and 45 seconds", () => {
     const hw = UNLIMITED_PASSES.filter((p) => p.generatorId === "happy-wan");
     expect(hw).toHaveLength(9);
