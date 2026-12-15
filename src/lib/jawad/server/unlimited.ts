@@ -19,6 +19,7 @@ import {
   fastUnits,
   hoursLabel,
   isUnlimitedHours,
+  passScale,
   holdFor,
   passCovers,
   passPrice,
@@ -203,6 +204,8 @@ export interface UnlimitedUse {
   kind: "video" | "image";
   generatorId: string;
   hours: UnlimitedHours;
+  /** the longest video it covers (seconds) */
+  maxSec?: number;
   until: string;
   /** what is left of this cycle's fast balance (seconds or pictures) */
   fastLeft: number;
@@ -258,10 +261,10 @@ async function passesStatus(userId: string, bought: Bought[], now: number): Prom
           const inCycle = (await jobsOf(userId, b).catch(() => [])).filter((j) => j.inputs.unlimited?.cycle === cycle);
           const used = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
           const all = inCycle.reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
-          const cap = cycleFast(pass.kind, b.hours);
-          const limit = cycleLimit(pass.kind, b.hours);
+          const cap = cycleFast(pass.kind, b.hours, passScale(pass));
+          const limit = cycleLimit(pass.kind, b.hours, passScale(pass));
           const next = Date.parse(b.paidAt) + (cycle + 1) * UNLIMITED.cycleHours * H;
-          return { pass: pass.key, name: pass.name, quality: pass.quality, kind: pass.kind, generatorId: pass.generatorId, hours: b.hours, until: new Date(endOf(b, now)).toISOString(), fastLeft: Math.max(0, Math.min(cap - used, limit - all)), fastCap: cap, left: Math.max(0, limit - all), limit, refill: cycle + 1 < b.hours / UNLIMITED.cycleHours ? new Date(next).toISOString() : null };
+          return { pass: pass.key, name: pass.name, quality: pass.quality, kind: pass.kind, generatorId: pass.generatorId, hours: b.hours, ...(pass.kind === "video" ? { maxSec: pass.maxSec ?? UNLIMITED.maxVideoSec } : {}), until: new Date(endOf(b, now)).toISOString(), fastLeft: Math.max(0, Math.min(cap - used, limit - all)), fastCap: cap, left: Math.max(0, limit - all), limit, refill: cycle + 1 < b.hours / UNLIMITED.cycleHours ? new Date(next).toISOString() : null };
         })(),
       ];
     }),
@@ -291,9 +294,9 @@ export async function unlimitedTicket(userId: string, generatorId: string, setti
     const inCycle = (await jobsOf(userId, b)).filter((j) => j.inputs.unlimited?.cycle === cycle);
     const all = inCycle.reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
     // the cycle's limit (fast and slow together) is used: paid as usual until the next cycle
-    if (all + units > cycleLimit(pass.kind, b.hours)) continue;
+    if (all + units > cycleLimit(pass.kind, b.hours, passScale(pass))) continue;
     const used = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
-    if (used + units <= cycleFast(pass.kind, b.hours)) return { inputs: { pass: pass.key, paid: b.paidAt, fast: true, units, cycle }, pass, holdMs: 0 };
+    if (used + units <= cycleFast(pass.kind, b.hours, passScale(pass))) return { inputs: { pass: pass.key, paid: b.paidAt, fast: true, units, cycle }, pass, holdMs: 0 };
     // slow: one after another — its wait starts when the slow one before it may go, never all of them at once
     const slow = inCycle.filter((j) => j.inputs.unlimited && !j.inputs.unlimited.fast);
     const last = Math.max(now, ...slow.map((j) => Date.parse(j.inputs.unlimited?.holdUntil ?? "") || 0));
@@ -433,7 +436,7 @@ export async function unlimitedRoom(emails: Map<string, string>, now = Date.now(
       const ok = mine.filter((j) => !["failed", "cancelled"].includes(j.status));
       const cycle = cycleOf(b, now);
       const inCycle = ok.filter((j) => j.inputs.unlimited?.cycle === cycle);
-      const cap = cycleFast(pass.kind, b.hours);
+      const cap = cycleFast(pass.kind, b.hours, passScale(pass));
       const fastUsed = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0) + extras.filter((x) => x.paid === b.paidAt && x.cycle === cycle && x.fast).reduce((n, x) => n + x.units, 0);
       return [
         {
@@ -460,7 +463,7 @@ export async function unlimitedRoom(emails: Map<string, string>, now = Date.now(
             const per = new Map<number, number>();
             for (const j of ok) per.set(j.inputs.unlimited?.cycle ?? 0, (per.get(j.inputs.unlimited?.cycle ?? 0) ?? 0) + (j.inputs.unlimited?.units ?? 0));
             for (const x of extras.filter((e) => e.paid === b.paidAt)) per.set(x.cycle, (per.get(x.cycle) ?? 0) + x.units);
-            const limit = cycleLimit(pass.kind, b.hours);
+            const limit = cycleLimit(pass.kind, b.hours, passScale(pass));
             return [...per.values()].filter((n) => n >= limit).length;
           })(),
           paymentId: b.paymentId,

@@ -41,11 +41,13 @@ export default async function UnlimitedRoom() {
   const working = people.filter((p) => p.now.state === "working").length;
   // the thing to watch: wallet money taken from subscribers on their pass's generator (meant to be free?)
   const leaked = people.reduce((n, p) => n + owed(p), 0);
-  // «🎁 افتح لامحدود هدية»: one option per generator, giving all its qualities
-  const giftOptions = [...new Set(UNLIMITED_PASSES.map((x) => x.generatorId))].map((g) => {
-    const list = UNLIMITED_PASSES.filter((x) => x.generatorId === g);
-    return { label: `${list[0].name} (${list.map((x) => x.quality ?? (x.kind === "image" ? "صور" : "")).filter(Boolean).join(" + ")})`, keys: list.map((x) => x.key) };
-  });
+  // «🎁 افتح لامحدود هدية»: one option per generator and longest video, giving all its qualities
+  const giftGroups = new Map<string, typeof UNLIMITED_PASSES>();
+  for (const x of UNLIMITED_PASSES) giftGroups.set(`${x.generatorId}|${x.maxSec ?? 0}`, [...(giftGroups.get(`${x.generatorId}|${x.maxSec ?? 0}`) ?? []), x]);
+  const giftOptions = [...giftGroups.values()].map((list) => ({
+    label: `${list[0].name} (${[...new Set(list.map((x) => x.quality ?? (x.kind === "image" ? "صور" : "")))].filter(Boolean).join(" + ")})${list[0].maxSec ? ` · فيديو لين ${list[0].maxSec} ث` : list[0].kind === "video" ? " · فيديو لين 15 ث" : ""}`,
+    keys: list.map((x) => x.key),
+  }));
 
   return (
     <div className="space-y-5">

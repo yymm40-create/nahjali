@@ -20,7 +20,7 @@ export default function MyPasses({ passes }: { passes: UnlimitedUse[] }) {
         {passes.map((p) => (
           <li key={p.pass + p.until} className="ul-mine-c">
             <div>
-              <b dir="ltr">{p.name}{p.quality ? ` · ${p.quality}` : ""}</b>
+              <b dir="ltr">{p.name}{p.quality ? ` · ${p.quality}` : ""}{p.kind === "video" && p.maxSec && p.maxSec > UNLIMITED.maxVideoSec ? ` · ${p.maxSec}s` : ""}</b>
               <span>لامحدود لين {when(p.until)}</span>
               <span className="ul-fast">
                 {p.left === 0
@@ -35,7 +35,7 @@ export default function MyPasses({ passes }: { passes: UnlimitedUse[] }) {
           </li>
         ))}
       </ul>
-      {passes.some((p) => p.kind === "video") && <p className="ul-note">اختر نفس الدقة اللي اشتريتها، وخل الفيديو ١٥ ثانية أو أقل ({passes.some((p) => p.generatorId === "happy-wan") ? "Happy Wan لين ٤٥ ثانية" : "الأطول ينحسب عادي"})، عشان يطلع مجاني.</p>}
+      {passes.some((p) => p.kind === "video") && <p className="ul-note">اختر نفس الدقة اللي اشتريتها، وخل الفيديو لين {Math.max(...passes.filter((p) => p.kind === "video").map((p) => p.maxSec ?? UNLIMITED.maxVideoSec)).toLocaleString("ar-SA")} ثانية (حد باقتك)، عشان يطلع مجاني.</p>}
     </section>
   );
 }

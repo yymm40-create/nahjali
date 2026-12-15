@@ -51,10 +51,10 @@ export default async function UnlimitedKindPage({ params, searchParams }: { para
     let g = groups.find((x) => x.name === p.name);
     if (!g) groups.push((g = { name: p.name, line: p.line, best: !!p.best, kind, options: [] }));
     g.best ||= !!p.best;
-    g.options.push({ key: p.key, quality: p.quality ?? null, price24: p.price24, prices: Object.fromEntries(UNLIMITED_HOURS.flatMap((h) => { const v = passPrice(p, h); return v == null ? [] : [[h, v]]; })), usual: usualHalalas(p, rt), ...(p.maxSec ? { maxSec: p.maxSec } : {}), running: mine.some((m) => m.pass === p.key) });
+    g.options.push({ key: p.key, quality: p.quality ?? null, price24: p.price24, prices: Object.fromEntries(UNLIMITED_HOURS.flatMap((h) => { const v = passPrice(p, h); return v == null ? [] : [[h, v]]; })), usual: usualHalalas(p, rt), ...(p.kind === "video" ? { maxSec: p.maxSec ?? UNLIMITED.maxVideoSec } : {}), running: mine.some((m) => m.pass === p.key) });
   }
-  // the qualities from the cheaper up
-  for (const g of groups) g.options.sort((a, b) => a.price24 - b.price24);
+  // the qualities from the cheaper up (the 15-second pass of each, then the longer ones)
+  for (const g of groups) g.options.sort((a, b) => (a.maxSec ?? 0) - (b.maxSec ?? 0) || a.price24 - b.price24);
   const lengthsOf = (k: "video" | "image"): PickerLength[] => UNLIMITED_HOURS.map((h) => ({ hours: h, label: hoursLabel(h), fast: cycleFast(k, h), limit: cycleLimit(k, h) }));
 
   return (
