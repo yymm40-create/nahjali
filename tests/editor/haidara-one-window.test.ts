@@ -57,6 +57,14 @@ describe("where a message goes", () => {
     expect(routeOf("قص السكتات الطويلة", { focus: true, lab: true })).toBe("editor");
     expect(routeOf("شوف هالصورة", { focus: true, lab: true, pending: 1 })).toBe("editor");
   });
+  it("a finished piece does not keep the conversation: a new request about the whole video goes to the edit", () => {
+    const done = { focus: true, lab: true, active: false };
+    expect(routeOf("سو موشن جرافكس على الفيديو كامل", done)).toBe("editor");
+    expect(routeOf("ابي اسوي ريل ثاني عن الفلوس", done)).toBe("editor");
+    expect(routeOf("خلّ اللون ذهبي", done)).toBe("lab");
+    expect(routeOf("اعتمد وابنِ", { ...done, active: true })).toBe("lab");
+    expect(routeOf("سو موشن جرافكس على الفيديو كامل", { ...done, active: true })).toBe("lab");
+  });
   it("«🌐 ابحث» on: the piece's web search", () => {
     expect(routeOf("وش الترند", { focus: false, lab: true, search: true })).toBe("lab");
   });

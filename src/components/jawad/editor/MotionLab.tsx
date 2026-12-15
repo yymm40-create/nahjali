@@ -156,6 +156,8 @@ export interface LabView {
   title: string;
   /** a piece is being made in this conversation */
   hasPiece: boolean;
+  /** the piece is still in the making (planning, waiting for «اعتمد وابنِ», building, reviewing, rendering): it has the conversation; a finished one does not keep it */
+  active: boolean;
   /** its panels under the conversation: the settings drawer, the attachments, the references, the piece's own settings
    * and its final render, an error */
   panels: ReactNode;
@@ -2590,6 +2592,7 @@ export default function MotionLab({
     options: lastOptions,
     title: name || tabTitle,
     hasPiece: Boolean(plan || code || chat.length),
+    active: busy || stage === "plan",
     panels,
     send,
     start,

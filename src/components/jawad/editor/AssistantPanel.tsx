@@ -550,7 +550,7 @@ function Conversation({
     if (!message || readOnly) return null;
     // the motion piece has the conversation: the message is its (a note, «اعتمد وابنِ», a question about it)
     const lab = labRef.current;
-    if (lab && routeOf(message, { focus, lab: lab.hasPiece || lab.search, pending: pending.length, search: lab.search }) === "lab") {
+    if (lab && routeOf(message, { focus, lab: lab.hasPiece || lab.search, pending: pending.length, search: lab.search, active: lab.active }) === "lab") {
       if (lab.busy) return null;
       trackUse("editor.motion_lab");
       setText("");
@@ -988,7 +988,7 @@ function Conversation({
   const statusOfLab = useMemo(() => (s: Omit<ConvStatus, "title"> & { title: string }) => setLabState((x) => (x.busy === s.busy && x.label === s.label && x.work === s.work && x.title === s.title ? x : s)), []);
 
   const layout = (lab: LabView | null) => {
-    const toLab = Boolean(lab && routeOf(text || " ", { focus, lab: lab.hasPiece || lab.search, pending: pending.length, search: lab.search }) === "lab");
+    const toLab = Boolean(lab && routeOf(text || " ", { focus, lab: lab.hasPiece || lab.search, pending: pending.length, search: lab.search, active: lab.active }) === "lab");
     const order = mergeStream(
       msgs.map((m) => m.at),
       (lab?.chat ?? []).map((m) => m.at),
@@ -1150,7 +1150,7 @@ function Conversation({
               {focus ? (
                 <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-jw-accent/50 bg-jw-accent/10 px-3 py-1">
                   {lab.busy ? <span className="jw-spinner !h-3 !w-3" aria-hidden /> : <span aria-hidden>🎬</span>}
-                  <span className="truncate">رسائلك تروح لقطعة الموشن «{lab.title || "الموشن"}»{lab.busy ? ` · ${lab.status}` : ""}</span>
+                  <span className="truncate">{lab.active ? "رسائلك تروح لقطعة الموشن" : "ملاحظاتك عن قطعة الموشن تروح لها، وباقي طلباتك لحيدرا ماكس"} «{lab.title || "الموشن"}»{lab.busy ? ` · ${lab.status}` : ""}</span>
                   <button type="button" className="ms-1 rounded-full px-1.5 text-jw-muted hover:text-jw-ink" onClick={() => setFocus(false)} aria-label="رجّع رسائلي للمونتاج" title="رجّع رسائلك لتعديل المونتاج">
                     ✕
                   </button>

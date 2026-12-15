@@ -55,12 +55,22 @@ const EDIT_ONLY = /كابشن|ترجم|السكتات|قص الصمت|شيل ا�
  * edit. A piece has the conversation only while the person keeps it there (the 🎬 pill over the box); attached files
  * and what is plainly about the edit always go to the edit.
  */
-export function routeOf(text: string, o: { focus: boolean; lab: boolean; pending?: number; search?: boolean }): "lab" | "editor" {
+export function routeOf(text: string, o: { focus: boolean; lab: boolean; pending?: number; search?: boolean; active?: boolean }): "lab" | "editor" {
   if (!o.lab) return "editor";
   if (o.search) return "lab";
   if (!o.focus || (o.pending ?? 0) > 0) return "editor";
-  return EDIT_ONLY.test(text) ? "editor" : "lab";
+  if (EDIT_ONLY.test(text)) return "editor";
+  // a piece already finished does not keep the conversation for itself (the owner, 15 Dec 2026: «ساعات يصير كلاود وساعات
+  // يخلي حيدر ماكس يشتغل. هو كله حيدر ماكس»): a new request about the video goes to the edit, and only what talks about the
+  // piece itself (its colour, words, speed…) still goes to it
+  if (o.active === false && (NEW_WHOLE.test(text) || !PIECE_NOTE.test(text))) return "editor";
+  return "lab";
 }
+
+// a request about the whole video, said while a finished piece still has the conversation
+const NEW_WHOLE = /على (ال)?فيديو|(ال)?فيديو كامل|كامل (ال)?فيديو|سوّ?ي? (لي )?موشن|اعمل (لي )?موشن|موشن جرافكس|مونتاج(ه)? |اشتغل على|سو (لي )?(ال)?فيديو/;
+// what talks about the finished piece itself
+const PIECE_NOTE = /اللون|لون|الخط|الكلمة|الكلمات|النص|الكتابة|أسرع|اسرع|أبطئ|ابطئ|أكبر|اكبر|أصغر|اصغر|الحركة|الصوت|الموسيقى|الخلفية|خلّ|خل |غيّر|غير |بدّل|بدل |عدّل|عدل |شيل|رندر|صدّر|صدر|نزّل|نزل|اعتمد|الكفر|القطعة|الموشن/;
 
 // the person said to go ahead without being asked («على طول»، «بدون ما تسألني»، «ابنه مباشرة»…)
 const GO = /على طول|ع طول|مباشرة|مباشره|بدون ما تسأل|لا تسألني|بدون سيناريو|بدون خطة|ابنه|ابنيه|ابنِه|نفّذ|نفذ/;
