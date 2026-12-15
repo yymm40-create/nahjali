@@ -185,6 +185,8 @@ export default function VideosWorkspace({
           ? "wan-3.0"
           : wanOn && generations.filter((g) => g.model === "happy-wan").length > generations.length / 2
           ? "happy-wan"
+          : wanOn && generations.filter((g) => g.model === "pixverse-v7").length > generations.length / 2
+          ? "pixverse-v7"
           : generations.filter((g) => g.model === "seedance-2.0").length > generations.length / 2 ? "seedance-2.0" : "seedance-2.5",
   );
   const [rendering, setRendering] = useState(videosRunning > 0);
@@ -619,7 +621,7 @@ export default function VideosWorkspace({
       <section className="card space-y-3 p-4">
         <h2 className="text-lg font-extrabold">مولّد الفيديو</h2>
         <div className={`grid gap-2 ${realFaceOn || wanOn ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2"}`}>
-          {([["seedance-2.5", "الأحدث، والمخرج يفضّلها"], ["seedance-2.0", "أرخص"], ...(wanOn ? [["wan-3.0", `أرخص من 2.5 بكثير (تقريبًا ${Math.round((videoEstimateUsd("wan-3.0", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10)) * 100)}٪ من سعره) · أنيميشن قوي · لين ٣٠ ثانية`], ["happy-wan", `🆕 هابي وان: الأحدث من علي بابا، بنفس سعر Wan 3.0 · صوت وحوار من نفسه · لين ٤٥ ثانية بلقطة وحدة`]] : []), ...(realFaceOn ? [["seedance-real-face", `للمشاهد الواقعية بوجوه حقيقية · ⚠️ غالي: تقريبًا ${Math.round(videoEstimateUsd("seedance-real-face", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10))}× سعر 2.5`]] : [])] as [VideoModel, string][]).map(([m, hint]) => (
+          {([["seedance-2.5", "الأحدث، والمخرج يفضّلها"], ["seedance-2.0", "أرخص"], ...(wanOn ? [["wan-3.0", `أرخص من 2.5 بكثير (تقريبًا ${Math.round((videoEstimateUsd("wan-3.0", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10)) * 100)}٪ من سعره) · أنيميشن قوي · لين ٣٠ ثانية`], ["pixverse-v7", `🆕 بيكس فيرس ٧: الأرخص بالثانية · دقيقة كاملة بلقطة وحدة · صوت من نفسه`], ["happy-wan", `🆕 هابي وان: الأحدث من علي بابا، بنفس سعر Wan 3.0 · صوت وحوار من نفسه · لين ٤٥ ثانية بلقطة وحدة`]] : []), ...(realFaceOn ? [["seedance-real-face", `للمشاهد الواقعية بوجوه حقيقية · ⚠️ غالي: تقريبًا ${Math.round(videoEstimateUsd("seedance-real-face", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10))}× سعر 2.5`]] : [])] as [VideoModel, string][]).map(([m, hint]) => (
             <button
               key={m}
               className={`rounded-2xl border-2 p-3 text-start ${model === m ? "border-gold bg-gold/10" : "border-line"}`}
@@ -631,6 +633,9 @@ export default function VideosWorkspace({
             </button>
           ))}
         </div>
+        {model === "pixverse-v7" && (
+          <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">PixVerse V7: لين دقيقة كاملة بلقطة وحدة، ويقبل لين {VIDEO_MODELS["pixverse-v7"].maxImages} صورة مرجعية و٣٠ ثانية صوت. وصف الفيديو عنده حدّه ٢٠٤٨ بايت، فالمخرج يكتبه مختصر.</p>
+        )}
         {model === "happy-wan" && (
           <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">HappyWan: يقبل لين {VIDEO_MODELS["happy-wan"].maxImages} صورة مرجعية و٤٥ ثانية صوت للحوار في الفيديو الواحد. المشهد كامل لين ٤٥ ثانية بلقطة وحدة، بصوت وحوار وموسيقى من نفسه.</p>
         )}

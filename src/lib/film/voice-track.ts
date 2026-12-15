@@ -21,6 +21,8 @@ export const VOICE_TRACK_LIMIT: Record<VideoModel, { minSec: number; maxSec: num
   "wan-3.0": { minSec: 1, maxSec: 15 },
   // HappyWan's reference sounds: each 2–45 s, 45 s in all (fal's schema)
   "happy-wan": { minSec: 2, maxSec: 45 },
+  // PixVerse V7's reference sounds: each 3–30 s, 30 s in all (fal's schema)
+  "pixverse-v7": { minSec: 3, maxSec: 30 },
 };
 
 /** The spoken lines of a generation and whether each has its (current) audio; for the generation page. */

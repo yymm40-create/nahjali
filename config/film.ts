@@ -28,6 +28,10 @@ export const VIDEO_MODELS = {
   // «هابي وان» HappyWan (Alibaba, on fal.ai; Wan 3.0's successor, 7 December 2026): up to 45 s in one pass with its own
   // sound, references: up to 50 pictures, 10 sounds (45 s in all) and 10 videos (45 s in all); priced like Wan 3.0
   "happy-wan": { label: "HappyWan", maxSeconds: 45, maxImages: 50, modelId: "alibaba/happy-wan/reference-to-video" },
+  // PixVerse V7 (on fal.ai, config/jawad/pixverse-v7.ts): a whole minute in one pass with its own sound, the cheapest per
+  // second here; references: up to 30 pictures, 5 sounds (30 s in all) and 5 videos (30 s in all), named @image1…; the
+  // prompt is held to 2,048 UTF-8 bytes (the owner, 15 December 2026: «مدة دقيقة ببيكس فيرس في ٧»)
+  "pixverse-v7": { label: "PixVerse V7", maxSeconds: 60, maxImages: 30, modelId: "pixverse/v7/reference-to-video" },
 } as const;
 export type VideoModel = keyof typeof VIDEO_MODELS;
 
@@ -56,10 +60,12 @@ export const VIDEO_PRICE_PER_MILLION_TOKENS: Record<VideoModel, Record<VideoReso
   "wan-3.0": { "480p": 5.21, "720p": 4.63, "1080p": 4.12 },
   // fal bills HappyWan per second at Wan 3.0's prices ($0.05 · $0.10 · $0.20, config/jawad/generators.ts)
   "happy-wan": { "480p": 5.21, "720p": 4.63, "1080p": 4.12 },
+  // fal bills PixVerse V7 per second ($0.03552 · $0.07104 · $0.14208, config/jawad/pixverse-v7.ts), written the same way
+  "pixverse-v7": { "480p": 3.7, "720p": 3.29, "1080p": 2.93 },
 };
 
 /** The fal.ai Wan models (Wan 3.0 and HappyWan): they take an ad's reference video, and their tasks are followed on fal. */
-export const FAL_WAN_MODELS: readonly VideoModel[] = ["wan-3.0", "happy-wan"];
+export const FAL_WAN_MODELS: readonly VideoModel[] = ["wan-3.0", "happy-wan", "pixverse-v7"];
 export const isFalWan = (m: string | null | undefined): boolean => FAL_WAN_MODELS.includes(m as VideoModel);
 
 /** Approximate tokens of one video (the provider reports the real count once it is done). */
@@ -89,8 +95,8 @@ export const videoCostUsd = (model: VideoModel, resolution: VideoResolution, sec
 export const FILM_PUBLIC_TRIAL = { open: true, since: "2026-10-03T13:38:00Z" } as const;
 
 /** Video length the client can choose on the generation page (seconds). */
-// The longest is HappyWan's 45 s; each model's own cap (VIDEO_MODELS[m].maxSeconds) applies on top
-export const VIDEO_DURATION = { min: 4, max: 45 } as const;
+// The longest is PixVerse V7's 60 s; each model's own cap (VIDEO_MODELS[m].maxSeconds) applies on top
+export const VIDEO_DURATION = { min: 4, max: 60 } as const;
 export const clampVideoSeconds = (sec: number, model?: VideoModel) =>
   Math.min(Math.max(Math.round(sec || 10), VIDEO_DURATION.min), model ? VIDEO_MODELS[model].maxSeconds : VIDEO_DURATION.max);
 
