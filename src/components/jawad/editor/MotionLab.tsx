@@ -39,6 +39,8 @@ import { footageLines, type FootageFrame, type FootageMeta } from "@/lib/editor/
 import { asksToSearch, REFS_MAX, type LabRef } from "@/lib/editor/scene/references";
 import { plainBrief, quickChoices, quickParams } from "@/lib/editor/scene/quick-params";
 import { labGate } from "@/lib/editor/scene/lab-gate";
+import { featuresIn } from "@/lib/editor/scene/site-steps";
+import { shootPage } from "./site-shots";
 import "./motion-lab.css";
 
 type Stage = "brief" | "planning" | "plan" | "building" | "reviewing" | "ready" | "rendering";
@@ -1085,14 +1087,40 @@ export default function MotionLab({
         frames = await footageFrames(sources);
         setFoot((f) => (f ? { ...f, frames } : f));
       }
+      // on the person's own video, حيدرا ماكس researches the subject himself (like Claude would) and, when they talk about
+      // one of JAWAD AI's own features, takes pictures of its pages here, in their own account («خطوات موقعنا»)
+      let found = research;
+      const shots: { id: string; label: string; assetId: string }[] = [];
+      const words = `${o.brief ?? brief} ${meta ? meta.words.map((w) => w.w).join(" ") : ""}`;
+      if (source && meta && !tweak) {
+        if (!found) found = await searchWeb(`${(o.brief ?? brief).slice(0, 300)} — ${meta.words.slice(0, 60).map((w) => w.w).join(" ")}`);
+        const pages = featuresIn(words).flatMap((f) => f.pages).slice(0, 4);
+        if (pages.length && onUpload) {
+          say1(`📸 أصوّر خطوات الموقع من حسابك (${pages.map((x) => x.label).join("، ")})…`);
+          for (const pg of pages) {
+            const blob = await shootPage(pg.path, { signal: abort.current?.signal });
+            if (!blob) continue;
+            try {
+              const a = await onUpload(new File([blob], `شاشة ${pg.label}.jpg`.slice(0, 80), { type: "image/jpeg" }));
+              shots.push({ id: `a${picks.length + shots.length + 1}`, label: pg.label, assetId: a.id });
+              setExtra((x) => [...x.filter((y) => y.id !== a.id), a]);
+            } catch {
+              /* a picture that did not upload is left out */
+            }
+          }
+          if (shots.length) setPicks((ps) => [...ps, ...shots.map((x) => x.assetId)]);
+          workLine(shots.length ? `📸 صوّرت ${shots.length} شاشة من الموقع.` : "⚠️ ما قدرت أصوّر شاشات الموقع؛ برسم الخطوات بالكود.");
+        }
+      }
       const r = await call<{ plan: LabPlan; say: string }>("lab_plan", {
         brief: o.brief ?? (tweak && plan ? `${brief}\n\nتعديل على الخطة السابقة («${plan.title}»): ${tweak}` : brief),
         seconds,
         intensity,
         brand,
-        assets: assetList,
+        assets: [...assetList, ...shots.map((x) => ({ id: x.id, name: x.label, w: 860, h: 1864 }))],
+        ...(shots.length ? { site_shots: shots.map(({ id, label }) => ({ id, label })) } : {}),
         refs: refsBody,
-        ...(research ? { research } : {}),
+        ...(found ? { research: found } : {}),
         choices,
         language: "Arabic (Gulf)",
         ...soundBody(),
