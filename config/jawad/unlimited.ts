@@ -90,6 +90,8 @@ const ALL_PASSES: UnlimitedPass[] = [
   { key: "wan30-480", kind: "video", generatorId: "wan-3-0", name: "Wan 3.0", quality: "480p", match: { resolution: ["480p"] }, price24: 59, price72: 149, price168: 269, line: "أرخص فيديو لامحدود", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
   { key: "gpt26", kind: "image", generatorId: "openai-gpt-image-2-6", name: "GPT Image 2.6", match: { quality: ["low", "medium", "high"] }, price24: 19, price72: 29, price168: 59, best: true, line: "أذكى مولّد صور، والكتابة العربية فيه مضبوطة", sample: { quality: "high", count: 1 } },
   { key: "gpt2", kind: "image", generatorId: "openai-gpt-image-2", name: "GPT Image 2", match: { quality: ["low", "medium"], resolution: ["std"] }, price24: 19, price72: 29, price168: 59, line: "صور دقيقة وسريعة، بجودة متوسطة", sample: { quality: "medium", resolution: "std", count: 1 } },
+  { key: "nano3-2k", kind: "image", generatorId: "google-nano-banana-3", name: "Nano Banana 3", quality: "1K + 2K", match: { resolution: ["1K", "2K"] }, price24: 19, price72: 39, price168: 69, line: "أحدث مولّد صور من Google، بدقة 1K و2K", sample: { resolution: "2K", count: 1 } },
+  { key: "nano3-4k", kind: "image", generatorId: "google-nano-banana-3", name: "Nano Banana 3", quality: "4K", match: { resolution: ["4K"] }, price24: 29, price72: 79, price168: 139, line: "نفس المولّد بدقة 4K العالية", sample: { resolution: "4K", count: 1 } },
   { key: "nanopro", kind: "image", generatorId: "google-nano-banana-pro", name: "Nano Banana Pro", match: { resolution: ["1K", "2K"] }, price24: 39, price72: 89, price168: 149, line: "أفضل تعديل للصور وتثبيت الشخصيات (1K و2K)", sample: { resolution: "2K", count: 1 } },
 ];
 

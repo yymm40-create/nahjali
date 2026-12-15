@@ -92,6 +92,16 @@ describe("the lengths and their prices", () => {
     expect(passCovers(unlimitedPass("pixverse7-1080-30")!, "pixverse-v7", { resolution: "1080p", duration: 31 })).toBe(false);
   });
 
+  it("Nano Banana 3 is sold in 1K + 2K and in 4K (never 8K), a day / 3 days / a week", () => {
+    const nb = UNLIMITED_PASSES.filter((p) => p.generatorId === "google-nano-banana-3");
+    expect(nb.map((p) => `${p.quality}:${[p.price24, p.price72, p.price168].join("/")}`).sort()).toEqual(["1K + 2K:19/39/69", "4K:29/79/139"]);
+    const p2 = unlimitedPass("nano3-2k")!;
+    expect(passCovers(p2, "google-nano-banana-3", { resolution: "1K", count: 1 })).toBe(true);
+    expect(passCovers(p2, "google-nano-banana-3", { resolution: "2K", count: 1 })).toBe(true);
+    expect(passCovers(p2, "google-nano-banana-3", { resolution: "4K", count: 1 })).toBe(false);
+    expect(passCovers(unlimitedPass("nano3-4k")!, "google-nano-banana-3", { resolution: "8K", count: 1 })).toBe(false);
+  });
+
   it("Happy Wan is sold in its three qualities, for 15, 30 and 45 seconds", () => {
     const hw = UNLIMITED_PASSES.filter((p) => p.generatorId === "happy-wan");
     expect(hw).toHaveLength(9);
