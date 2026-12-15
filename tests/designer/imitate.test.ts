@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_PLAN, actionLabel, isPartKind, fitInto, layerBox, placeLayer, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
+import { ACTIONS, DEFAULT_PLAN, actionLabel, retextUsd, isPartKind, fitInto, layerBox, placeLayer, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
 import { nb3PictureUsd } from "@config/jawad/nano-banana-3";
 import { readDesign, readImageLayer } from "@/lib/designer/layers";
 
@@ -176,5 +176,24 @@ describe("«قلّد تصميم»: frames can be edited in part, and the words k
     const p = retextPrompt("علي");
     expect(p).toMatch(/dots/);
     expect(p).toContain("final ي has TWO dots below");
+  });
+});
+
+describe("«قلّد تصميم»: the prompt that carries the calligrapher's hand over", () => {
+  it("names the main word and the small raised phrase, and what to study and what never to fall back on", () => {
+    const p = retextPrompt("علي\nعليه السلام");
+    expect(p).toContain("main word «علي»");
+    expect(p).toContain("small raised phrase, «عليه السلام»");
+    expect(p).toMatch(/ONE calligrapher/);
+    expect(p).toMatch(/thick-to-thin contrast/);
+    expect(p).toMatch(/Do NOT use a ready-made font/);
+    expect(p).toContain("final ي has TWO dots below");
+  });
+  it("one line only: just the word", () => {
+    expect(retextPrompt("« وليد الكعبة »")).toContain("«وليد الكعبة»");
+    expect(retextPrompt("x")).not.toContain("small raised phrase,");
+  });
+  it("writing in the old hand costs a little more than a plain edit (it thinks harder)", () => {
+    expect(retextUsd).toBeGreaterThan(editUsd);
   });
 });

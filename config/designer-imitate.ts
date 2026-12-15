@@ -112,6 +112,8 @@ export const splitUsd = (layers: number) => Math.ceil((layers * nb3PictureUsd("2
 export const READ_USD = 0.02;
 /** Retyping a layer's words in its own typeface, or replacing a layer: one picture at 2K with the layer going in. */
 export const editUsd = Math.ceil((nb3PictureUsd("2K") + NB3_REF_USD) * 10_000) / 10_000;
+/** Writing new words in the old hand thinks harder (thinking = high), so its ceiling carries that allowance too. */
+export const retextUsd = Math.ceil((nb3PictureUsd("2K") + NB3_REF_USD + NB3_THINKING_ALLOWANCE_USD) * 10_000) / 10_000;
 
 /** The nearest aspect NB3 takes for a picture's own shape. */
 export function nearestNb3Aspect(w: number, h: number): string {
@@ -120,9 +122,21 @@ export function nearestNb3Aspect(w: number, h: number): string {
   return all.sort((a, b) => Math.abs(Math.log(a[1] / r)) - Math.abs(Math.log(b[1] / r)))[0][0];
 }
 
-/** The prompt that makes the same words in a new text, in the same typeface (the layer rides along as @image1). */
+/**
+ * The prompt that writes NEW words in the SAME hand as the old words (the old words ride along as @image1). The model must
+ * carry the calligrapher's habits over to letters that are not in the picture, not draw a ready-made font: it is told what
+ * to study (pen, contrast, sweep, bowls, interlocking, silhouette), what never to fall back on, and the dots every letter needs.
+ * The first line of `words` is the main word; the others are the small raised phrases.
+ */
 export function retextPrompt(words: string): string {
-  return `Recreate @image1 exactly: the same lettering style (same typeface or hand-drawn calligraphy, same stroke thickness, same color or colors, same layout of lines and sizes). Change only the words: they must read «${words.replace(/[«»]/g, "").trim()}». Flat colors only on a plain white background, no decoration, no shadow, no extra text. Every Arabic letter must be correct, connected and carry ALL its dots (nuqat) in the right place: for example a final ي has TWO dots below it, a ب one dot below, a ت two dots above, a ن one dot above.`;
+  const lines = words.replace(/[«»]/g, "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const [main, ...small] = lines.length ? lines : [""];
+  const says = small.length ? `the main word «${main}» and, as the small raised phrase, «${small.join(" ")}»` : `«${main}»`;
+  return `@image1 is a piece of modern, artistic Arabic calligraphy (a logo-style freestyle composition) drawn by ONE calligrapher with ONE pen. Write new words in exactly the same hand: ${says}.
+Study how @image1 is drawn and carry the same hand over to the new letters: the same broad-nib pen with strong thick-to-thin contrast and sharp angular cuts, the same long sweeping curved strokes and big round bowls, the same way the letters stretch, overlap and interlock into one flowing shape, the same stroke weight, the same single flat color, and the same overall silhouette and balance. Keep its structure: the main word stays large, and any small raised phrase stays small and raised in the same place.
+Do NOT use a ready-made font and do NOT fall back on plain Naskh, Thuluth or Kufic: invent the new letterforms as this calligrapher would draw them, by analogy with the letters in @image1 (the way it draws its ي, ب, ن and ز shows how the new ع, ل and ي should be drawn).
+Every Arabic letter must be correct, readable and connected, and carry ALL its dots (nuqat) in the right place: a final ي has TWO dots below it, a ب one below, a ت two above, a ن one above.
+Output only the calligraphy: flat color on a plain white background, no decoration, no shadow, no extra words.`;
 }
 
 /** The prompt that replaces something in a layer, the rest staying as it is (the layer rides along as @image1). */
