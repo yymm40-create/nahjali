@@ -431,6 +431,7 @@
     };
     F.draw = function (ctx, x, y, w, h, o) {
       o = o || {};
+      if (F.overlay) return F.faceBox(o.t);
       var c = F.crop(w, h, o), im = F.frame, r = o.circle ? Math.min(w, h) / 2 : Math.max(0, o.radius || 0);
       // «قص الشخص»: the person alone, with the same crop (its picture may be another size), over whatever is drawn
       if (o.person) {
@@ -463,6 +464,37 @@
       return { x: x + c.dx + ((f.x - f.w / 2) * fw - c.sx) * k, y: y + c.dy + ((f.y - f.h / 2) * fh - c.sy) * k, w: f.w * fw * k, h: f.h * fh * k };
     };
     F.full = function (ctx, o) { return F.draw(ctx, 0, 0, K.W, K.H, o); };
+    // «الكاميرا على الفيديو»: when the piece is a transparent layer over the person's clips, the video is NOT drawn here
+    // (the timeline has it, with the camera's real keyframes); K.footage.cam(t) is where that camera is, and
+    // K.footage.faceBox(t) the face on screen after it, in canvas pixels — keep graphics out of it
+    F.overlay = !!m.overlay;
+    var cuts = (m.cuts || []).slice();
+    F.cuts = cuts;
+    F.cam = function (t) {
+      if (t === undefined) t = F.t;
+      if (!cuts.length) return { zoom: 1, x: 0.5, y: 0.5 };
+      var i = 0; while (i + 1 < cuts.length && cuts[i + 1].at <= t) i++;
+      var c = cuts[i], end = i + 1 < cuts.length ? cuts[i + 1].at : F.duration;
+      var k = K.clamp((t - c.at) / Math.max(0.05, end - c.at)), z = c.zoom + (c.push - c.zoom) * k;
+      if (i > 0 && t - c.at < 0.2) z *= 1 + 0.07 * (1 - (t - c.at) / 0.2);
+      var f = F.faceAt(t), ty = 0.5 - 0.14 * K.clamp((z - 1) / 0.8), lo = 1 - z / 2, hi = z / 2;
+      return { zoom: z, x: K.clamp(0.5 - (f.x - 0.5) * z, Math.min(lo, hi), Math.max(lo, hi)), y: K.clamp(ty - (f.y - 0.5) * z, Math.min(lo, hi), Math.max(lo, hi)) };
+    };
+    F.faceBox = function (t) {
+      if (t === undefined) t = F.t;
+      var cm = F.cam(t), f = F.faceAt(t);
+      return { x: (cm.x + (f.x - f.w / 2 - 0.5) * cm.zoom) * K.W, y: (cm.y + (f.y - f.h / 2 - 0.5) * cm.zoom) * K.H, w: f.w * cm.zoom * K.W, h: f.h * cm.zoom * K.H };
+    };
+    // the person's video as the timeline will show it (the camera's zoom and follow), painted BEHIND the graphics — only for
+    // previews and the director's review; the final overlay render is transparent and never paints it
+    F.backdrop = true;
+    F.paintCamera = function (ctx, t) {
+      if (!F.frame) return;
+      var cm = F.cam(t), c = F.crop(K.W, K.H, { zoom: 1, cx: 0.5, cy: 0.5 });
+      ctx.save();
+      ctx.drawImage(F.frame, c.sx, c.sy, c.sw, c.sh, cm.x * K.W - K.W * cm.zoom / 2, cm.y * K.H - K.H * cm.zoom / 2, K.W * cm.zoom, K.H * cm.zoom);
+      ctx.restore();
+    };
     K.footage = F;
     return F;
   };

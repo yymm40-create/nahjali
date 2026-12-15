@@ -140,7 +140,7 @@ export async function renderVideo(host: SceneHost, o: { duration: number; fps: n
     for (let i = 0; i < frames; i++) {
       if (signal?.aborted) throw new DOMException("cancelled", "AbortError");
       const t = i / o.fps;
-      const bm = await host.frame(t, { scale: 1, sub, shutter: o.blur });
+      const bm = await host.frame(t, { scale: 1, sub, shutter: o.blur, backdrop: !o.transparent });
       // a transparent frame may leave empty pixels (alpha 0): cleared first, or the last frame's pixels would show through
       if (o.transparent) ctx.clearRect(0, 0, w, h);
       ctx.drawImage(bm, 0, 0, w, h);

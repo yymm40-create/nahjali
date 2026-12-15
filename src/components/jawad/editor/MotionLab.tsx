@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, postJson } from "@/lib/fetch";
+import type { Key } from "@/lib/editor/model";
 import { useClaudeModel } from "@/components/robots/claude-model";
 import { readCues, type Cue, type LabPlan, type Review } from "@/lib/editor/scene/contract";
 import { NEW_TITLE, storeOf } from "./lab-tabs";
@@ -40,6 +41,7 @@ import { asksToSearch, REFS_MAX, type LabRef } from "@/lib/editor/scene/referenc
 import { plainBrief, quickChoices, quickParams } from "@/lib/editor/scene/quick-params";
 import { labGate } from "@/lib/editor/scene/lab-gate";
 import { featuresIn } from "@/lib/editor/scene/site-steps";
+import { cameraKeys } from "@/lib/editor/scene/camera";
 import { shootPage } from "./site-shots";
 import "./motion-lab.css";
 
@@ -416,7 +418,7 @@ function Gallery({ choices, onChange, disabled }: { choices: LabChoices; onChang
   );
 }
 
-export type FilmPlacer = (film: File, cues: Cue[], music: { prompt: string; ms: number } | null, place?: { at: number; muteClipIds: string[] }, lab?: { source: LabSource; replaceAssetId: string | null }) => Promise<string | null>;
+export type FilmPlacer = (film: File, cues: Cue[], music: { prompt: string; ms: number } | null, place?: { at: number; muteClipIds: string[]; /** the camera: keyframes put on the person's own clips */ camera?: { clipId: string; keys: Key[] }[] }, lab?: { source: LabSource; replaceAssetId: string | null }) => Promise<string | null>;
 
 export default function MotionLab({
   projectId,
@@ -1017,7 +1019,9 @@ export default function MotionLab({
     // «✂️ الكلام ورا الراس»: the cut-out person, read with the same times (it covers the whole file)
     const pr = rd && source && personOn ? await personReader() : null;
     if (pr) h.person = (t, scale) => pr.at(t, scale);
-    const footage = rd && footMeta ? { w: rd.w, h: rd.h, duration: footMeta.seconds, words: footMeta.words, lines: footageLines(footMeta.words), face: footMeta.face, person: Boolean(pr) } : null;
+    // a piece on the person's own video is a transparent LAYER over their clips: the scene never paints them, the camera is
+    // the plan's cuts (real keyframes on their clips); previews and the review still show them underneath
+    const footage = rd && footMeta ? { w: rd.w, h: rd.h, duration: footMeta.seconds, words: footMeta.words, lines: footageLines(footMeta.words), face: footMeta.face, person: false, overlay: true, cuts: p.cameraCuts ?? [] } : null;
     const got = await h.load(program, { w: width, h: height, fps: 30, assets: bitmaps, fonts, voice: source ? [] : (take?.lines ?? []), footage, params: values });
     if (!(got.duration > 0)) throw new SceneError("المشهد ما حدد مدته (duration).", "load");
     const bad = await probe(h, got.duration);
@@ -1653,10 +1657,14 @@ export default function MotionLab({
       const sub = info.blur > 0 ? 6 : 1;
       const ms = await frameCost(host.current, info.duration, sub, signal);
       const plannedMs = ms * frames;
-      const makingTransparent = transparent && transparentCode && !source;
+      // on the person's own video the piece is always the transparent layer (their clips and the camera stay in the timeline)
+      const overlay = Boolean(source && footMeta);
+      const makingTransparent = overlay || (transparent && transparentCode && !source);
       // the film's sound, mixed for it (ElevenLabs' music made now when chosen) and muxed INTO the file
-      let audio = soundtrack;
-      if (musicMode === "eleven" && plan.music && !makingTransparent) {
+      let audio = overlay ? null : soundtrack;
+      if (overlay) {
+        // no sound inside the layer: their voice is in their clips, and the piece's hits and whooshes go on sound tracks as clips
+      } else if (musicMode === "eleven" && plan.music && !makingTransparent) {
         tell("🎵 أصنع الموسيقى على الإيقاع…");
         try {
           const a = await makeMusicAsset(projectId, `${plan.music}. ${plan.bpm} BPM, instrumental, builds to a clear peak and resolves on the last beat.`, Math.max(10_000, Math.round(info.duration * 1000)));
@@ -1678,7 +1686,7 @@ export default function MotionLab({
         signal,
       );
       const stem = (plan.title || "motion").replace(/[\\/:*?"<>|]/g, "").slice(0, 50);
-      if (makingTransparent) {
+      if (makingTransparent && !overlay) {
         // ملف شفاف منفصل (مو للتايملاين — ما فيه خلفية أصلًا يركّب عليها الصوت والموسيقى): ينزل على الجهاز لتركيبه بعدين
         download(blob, `${stem}-شفاف.webm`);
         setStage("ready");
@@ -1686,8 +1694,8 @@ export default function MotionLab({
         tell("✅ نزل ملف WebM بخلفية شفافة على جهازك. ركّبه على أي خلفية في برنامج المونتاج اللي تبيه.");
         return;
       }
-      const file = new File([blob], `${stem}.mp4`, { type: "video/mp4" });
-      if (alsoDownload) download(blob, `${stem}.mp4`);
+      const file = overlay ? new File([blob], `${stem}.webm`, { type: "video/webm" }) : new File([blob], `${stem}.mp4`, { type: "video/mp4" });
+      if (alsoDownload) download(blob, overlay ? `${stem}.webm` : `${stem}.mp4`);
       // the film itself plays in the conversation, on its version
       if (n != null) {
         const url = URL.createObjectURL(blob);
@@ -1702,7 +1710,18 @@ export default function MotionLab({
       const replacing = placedId ?? initialSource?.assetId ?? null;
       const title = plan.title;
       const inside = audio ? ` وصوته داخله (المؤثرات${take || source ? " وصوتك" : ""}${musicMode !== "none" ? " والموسيقى" : ""})` : "";
-      const placed = onFilm(file, audio ? [] : readCues(info.cues, info.duration), null, source && !replacing ? { at: source.start, muteClipIds: sources.map((c) => c.clipId) } : undefined, { source: lab, replaceAssetId: replacing });
+      // the camera as keyframes on their clips (piece time = the clips one after the other, whatever gaps lie between them)
+      const camera = () => {
+        let at = 0;
+        const clips = sources.map((c) => {
+          const speed = c.speed > 0 ? c.speed : 1, len = (c.out - c.in) / speed;
+          const x = { id: c.clipId, start: source!.start + at, in: c.in, out: c.out, speed };
+          at += len;
+          return x;
+        });
+        return cameraKeys(clips, source!.start, plan.cameraCuts ?? [], foot?.meta.face ?? [], info.duration);
+      };
+      const placed = onFilm(file, audio ? [] : readCues(info.cues, info.duration), null, source && !replacing ? { at: source.start, muteClipIds: overlay ? [] : sources.map((c) => c.clipId), ...(overlay && plan.cameraCuts?.length ? { camera: camera() } : {}) } : undefined, { source: lab, replaceAssetId: replacing });
       setStage("ready");
       setRenderAt(null);
       tell(replacing ? "⬆️ أرفع النسخة الجديدة وأبدّل فيها القطعة اللي في التايملاين…" : "⬆️ أرفع المقطع وأنزّله في التايملاين عند مؤشر الوقت…");

@@ -162,14 +162,14 @@ export class SceneHost {
   }
 
   /** The frame at t seconds (scale ≤ 1 for previews; sub sub-frames across the shutter for motion blur). */
-  async frame(t: number, o: { scale?: number; sub?: number; shutter?: number } = {}): Promise<ImageBitmap> {
+  async frame(t: number, o: { scale?: number; sub?: number; shutter?: number; /** false: the person's video is not read or painted (the final transparent overlay) */ backdrop?: boolean } = {}): Promise<ImageBitmap> {
     const id = ++this.seq;
     // the person's video at this moment goes in with the request (transferred: the page closes the one before)
-    const video = this.video ? await this.video(t, o.scale ?? 1).catch(() => null) : null;
-    const person = this.person ? await this.person(t, o.scale ?? 1).catch(() => null) : null;
+    const video = this.video && o.backdrop !== false ? await this.video(t, o.scale ?? 1).catch(() => null) : null;
+    const person = this.person && o.backdrop !== false ? await this.person(t, o.scale ?? 1).catch(() => null) : null;
     return new Promise<ImageBitmap>((ok, no) => {
       this.waits.set(id, { ok, no });
-      this.post({ type: "frame", id, t, scale: o.scale ?? 1, sub: o.sub ?? 1, shutter: o.shutter ?? 0, fps: this.fps, video, person }, [video, person].filter((x): x is ImageBitmap => Boolean(x)));
+      this.post({ type: "frame", id, t, scale: o.scale ?? 1, sub: o.sub ?? 1, shutter: o.shutter ?? 0, fps: this.fps, backdrop: o.backdrop !== false, video, person }, [video, person].filter((x): x is ImageBitmap => Boolean(x)));
     });
   }
 
