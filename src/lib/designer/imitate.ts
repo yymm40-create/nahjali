@@ -14,7 +14,7 @@ import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { storage } from "@/lib/storage";
 import { NB3_MODELS } from "@config/jawad/nano-banana-3";
-import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, retextUsd, hasRealAlpha, inkOf, keyWhite, recolor, fitInto, layerBox, placeLayer, type PlaceStep, isImitateKind, isWordKind, nearestNb3Aspect, pickBackground, readWants, softKeyWhite, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
+import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, retextCeilingUsd, retextTries, dominantInk, readBest, hasRealAlpha, inkOf, keyWhite, recolor, fitInto, layerBox, placeLayer, type PlaceStep, isImitateKind, isWordKind, nearestNb3Aspect, pickBackground, readWants, softKeyWhite, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
 import { deleteChat, getChat, lastDesignAt, saveChat, type Turn } from "./chats";
 import { addFile, fileBytes, fileLinks, uploadBytes } from "./files";
 import { layerId, type Design, type ImageLayer } from "./layers";
@@ -199,8 +199,34 @@ async function layerBytes(userId: string, design: Design, id: string): Promise<{
   return { bytes: f, layer };
 }
 
+
+/** Several tries at the same words: Claude looks at the old words and the tries and picks the one in the old hand that spells them right. */
+async function judge(reference: Buffer, tries: Buffer[], words: string, email: string | null): Promise<number> {
+  try {
+    const flat = async (b: Buffer) => (await sharp(b).flatten({ background: "#ffffff" }).resize({ width: 900, height: 900, fit: "inside" }).jpeg({ quality: 82 }).toBuffer()).toString("base64");
+    const content: ({ type: "text"; text: string } | { type: "image64"; data: string; mediaType: "image/jpeg" })[] = [
+      { type: "text", text: `الصورة الأولى هي الخط الأصلي (المرجع). الصور بعدها (${tries.length}) محاولات لكتابة «${words.replace(/\n/g, " / ")}» بنفس اليد. اختر المحاولة الأفضل: أولًا الحروف صحيحة ومقروءة وكل نقطة في مكانها (الياء الأخيرة نقطتان تحتها)، وثانيًا أقرب لقلم المرجع وتباين سمكه وانسيابه وحجم كلمته الكبيرة وعبارته الصغيرة. أجب برقم المحاولة (١ إلى ${tries.length}).` },
+      { type: "image64", data: await flat(reference), mediaType: "image/jpeg" },
+      ...(await Promise.all(tries.map(async (t) => ({ type: "image64" as const, data: await flat(t), mediaType: "image/jpeg" as const })))),
+    ];
+    const r = await callClaudeJson<{ best: number }>({
+      system: "You are a strict judge of Arabic calligraphy: correct letters and dots first, then likeness to the reference hand.",
+      turns: [{ role: "user", content }],
+      schema: { type: "object", required: ["best"], additionalProperties: false, properties: { best: { type: "integer", description: "1-based number of the best try" } } },
+      maxTokens: 200,
+      effort: "low",
+      leader: isLeader(email),
+    });
+    return readBest(r.data, tries.length);
+  } catch (e) {
+    console.error("imitate judge", e);
+    return 0;
+  }
+}
+
 /** Changes one layer of the person's design; returns the design as the page shows it. */
 export async function imitateEdit(user: { id: string; email?: string | null }, chatId: string, id: string, ask: EditAsk): Promise<DesignView> {
+  const email = user.email ?? null;
   const chat = await getChat(user.id, chatId);
   if (!chat) throw new UserError("ما لقينا هذي المحادثة.", 404);
   const at = lastDesignAt(chat.messages);
@@ -249,7 +275,8 @@ export async function imitateEdit(user: { id: string; email?: string | null }, c
   const h = meta.height ?? 1024;
 
   const job = `imitate-edit-${randomUUID()}`;
-  const price = ask.op === "retext" ? retextUsd : editUsd;
+  const tries = ask.op === "retext" && layer ? retextTries(layer.ikind ?? "other") : 1;
+  const price = ask.op === "retext" ? retextCeilingUsd(tries) : editUsd;
   await reserveCoins(user, job, price, ask.op === "retext" ? "قلّد تصميم: كتابة كلام جديد بنفس الخط" : "قلّد تصميم: تبديل طبقة", "image");
   try {
     if (ask.op === "retext") {
@@ -257,15 +284,26 @@ export async function imitateEdit(user: { id: string; email?: string | null }, c
       if (!words) throw new UserError("اكتب الكلام الجديد.", 400);
       if (!layer) throw new UserError("الكلام يتغيّر في طبقات الكلام، مو في الخلفية.", 400);
       const raw = await sharp(bytes).ensureAlpha().raw().toBuffer();
-      const ink = inkOf(raw);
-      // the old words, trimmed, on white, are the typeface's reference
+      // the ink is the colour the words had in the ORIGINAL design (a layer already retyped carries the model's shade, not the original's)
+      let ink = inkOf(raw);
+      if (design.imitateOf) {
+        const original = await fileBytes(user.id, design.imitateOf);
+        if (original) {
+          const ob = layerBox(layer, design, { width: w, height: h });
+          const left = Math.max(0, Math.min(design.width - 2, ob.left)), top = Math.max(0, Math.min(design.height - 2, ob.top));
+          const region = await sharp(original).resize(design.width, design.height, { fit: "fill" }).extract({ left, top, width: Math.max(2, Math.min(ob.width, design.width - left)), height: Math.max(2, Math.min(ob.height, design.height - top)) }).ensureAlpha().raw().toBuffer();
+          ink = dominantInk(region) ?? ink;
+        }
+      }
+      // the old words, trimmed, on white, are the hand's reference
       const crop = await sharp(bytes).trim({ threshold: 8 }).extend({ top: 30, bottom: 30, left: 40, right: 40, background: { r: 0, g: 0, b: 0, alpha: 0 } }).flatten({ background: "#ffffff" }).png().toBuffer({ resolveWithObject: true });
       const drawn = await withLink(user.id, crop.data, async (url) => {
         try {
-          const out = await falRun<{ images?: { url?: string }[] }>(NB3_MODELS.edit, { prompt: retextPrompt(words), image_urls: [url], aspect_ratio: nearestNb3Aspect(crop.info.width, crop.info.height), resolution: "2K", num_images: 1, output_format: "png", background: "transparent", thinking_level: "high" }, 270_000);
-          const u = out.images?.[0]?.url;
-          if (!u) throw new UserError("ما رجعت الكتابة الجديدة؛ جرّب مرة ثانية.", 502);
-          return await falFile(u);
+          const out = await falRun<{ images?: { url?: string }[] }>(NB3_MODELS.edit, { prompt: retextPrompt(words), image_urls: [url], aspect_ratio: nearestNb3Aspect(crop.info.width, crop.info.height), resolution: "2K", num_images: tries, output_format: "png", background: "transparent", thinking_level: "high" }, 270_000);
+          const urls = (out.images ?? []).map((i) => i.url).filter((u): u is string => typeof u === "string");
+          if (!urls.length) throw new UserError("ما رجعت الكتابة الجديدة؛ جرّب مرة ثانية.", 502);
+          const files = await Promise.all(urls.map((u) => falFile(u)));
+          return files.length > 1 ? files[await judge(crop.data, files, words, email)] : files[0];
         } catch (e) {
           throw friendly(e, "كتابة الكلام الجديد");
         }
@@ -278,7 +316,7 @@ export async function imitateEdit(user: { id: string; email?: string | null }, c
       const f = await addFile({ userId: user.id, chatId, bytes: trimmed.data, name: `words-${layer.id}`, role: "cutout", width: trimmed.info.width, height: trimmed.info.height, meta: { retext: layer.id, words } });
       // the new words keep the old words' place and width
       const next = design.layers.map((l) => (l.id === layer.id && l.kind === "image" ? { ...l, fileId: f.id } : l));
-      await settleCoins(job, retextUsd, "image");
+      await settleCoins(job, price, "image");
       return await save({ ...design, layers: next });
     }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_PLAN, actionLabel, recolor, retextUsd, isPartKind, fitInto, layerBox, placeLayer, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
+import { ACTIONS, DEFAULT_PLAN, actionLabel, dominantInk, readBest, retextCeilingUsd, retextTries, recolor, retextUsd, isPartKind, fitInto, layerBox, placeLayer, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
 import { nb3PictureUsd } from "@config/jawad/nano-banana-3";
 import { readDesign, readImageLayer } from "@/lib/designer/layers";
 
@@ -207,5 +207,28 @@ describe("«قلّد تصميم»: the colour of the old words, and bringing som
     expect(replacePrompt("bring back the white swirls", false, true)).toMatch(/@image2 is the ORIGINAL design/);
     expect(replacePrompt("bring back the white swirls", false, true)).toMatch(/never copy it whole/);
     expect(replacePrompt("x", false)).not.toContain("@image2");
+  });
+});
+
+describe("«قلّد تصميم»: the original colour, and several tries for a title", () => {
+  it("the ink is the strongly coloured pixels of the original, not the pale or white around them", () => {
+    const teal = [49, 148, 151, 255];
+    const white = [255, 255, 255, 255];
+    const buf = Buffer.from(Array.from({ length: 300 }, () => teal).concat(Array.from({ length: 900 }, () => white)).flat());
+    expect(dominantInk(buf)).toEqual([49, 148, 151]);
+    expect(dominantInk(Buffer.from(Array.from({ length: 300 }, () => white).flat()))).toBeNull();
+    expect(dominantInk(Buffer.from([49, 148, 151, 255]))).toBeNull();
+  });
+  it("only a title is written in several tries; the judge's answer is read safely", () => {
+    expect(retextTries("title")).toBe(3);
+    expect(retextTries("text")).toBe(1);
+    expect(readBest({ best: 2 }, 3)).toBe(1);
+    expect(readBest({ best: 9 }, 3)).toBe(0);
+    expect(readBest({ best: "x" }, 3)).toBe(0);
+    expect(readBest(null, 3)).toBe(0);
+  });
+  it("three tries and the judge cost more than one, and always more than the pictures alone", () => {
+    expect(retextCeilingUsd(3)).toBeGreaterThan(retextCeilingUsd(1));
+    expect(retextCeilingUsd(1)).toBeGreaterThanOrEqual(retextUsd);
   });
 });
