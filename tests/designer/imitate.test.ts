@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_PLAN, actionLabel, retextUsd, isPartKind, fitInto, layerBox, placeLayer, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
+import { ACTIONS, DEFAULT_PLAN, actionLabel, recolor, retextUsd, isPartKind, fitInto, layerBox, placeLayer, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
 import { nb3PictureUsd } from "@config/jawad/nano-banana-3";
 import { readDesign, readImageLayer } from "@/lib/designer/layers";
 
@@ -195,5 +195,17 @@ describe("«قلّد تصميم»: the prompt that carries the calligrapher's ha
   });
   it("writing in the old hand costs a little more than a plain edit (it thinks harder)", () => {
     expect(retextUsd).toBeGreaterThan(editUsd);
+  });
+});
+
+describe("«قلّد تصميم»: the colour of the old words, and bringing something back from the original", () => {
+  it("every visible pixel takes the old ink and keeps its transparency", () => {
+    const out = recolor(Buffer.from([10, 200, 30, 255, 99, 99, 99, 0, 5, 5, 5, 128]), [42, 154, 154]);
+    expect(Array.from(out)).toEqual([42, 154, 154, 255, 99, 99, 99, 0, 42, 154, 154, 128]);
+  });
+  it("the replace prompt names the original as @image2 only when it is sent, to bring something back", () => {
+    expect(replacePrompt("bring back the white swirls", false, true)).toMatch(/@image2 is the ORIGINAL design/);
+    expect(replacePrompt("bring back the white swirls", false, true)).toMatch(/never copy it whole/);
+    expect(replacePrompt("x", false)).not.toContain("@image2");
   });
 });
