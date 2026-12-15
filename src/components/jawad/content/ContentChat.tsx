@@ -1791,7 +1791,6 @@ export default function ContentChat({ name, persona, loginHref, owner }: { name:
                       onRedoPicture={(n, note) => chatId && void runProduce(chatId, undefined, { redoPicture: n, note })}
                       onChangeApproved={m.slides.approved && thread === "pictures" ? (n, note) => chatId && void runProduce(chatId, undefined, { redoApproved: { n, note } }) : undefined}
                       onEditSlide={(ns, said) => chatId && void runProduce(chatId, undefined, { editSlide: { ns, said } })}
-                      onTemplate={(n, picture) => setTplSlide({ n, picture, aspect: m.slides?.aspect ?? "1:1" })}
                       fonts={gal?.fonts}
                       reelGo={reelGo.at === i ? reelGo.n : 0}
                       onSoundTime={(n, from, to, retext) => chatId && void runProduce(chatId, undefined, { soundTime: { n, from, to, ...(retext ? { retext: true } : {}) } })}

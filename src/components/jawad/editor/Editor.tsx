@@ -2431,7 +2431,6 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
               flash(list.length > 1 ? `أضفت ${list.length} ملفات للمكتبة؛ اضغط على أي واحد لتنزله في التايملاين.` : "أضفته للمكتبة؛ اضغط عليه لتنزله في التايملاين.");
             }}
             onDelete={removeAsset}
-            onTemplates={readOnly ? undefined : () => setTplWin({ start: null, replaceAssetId: null })}
             onRelinked={(a) => {
               setAssets((xs) => xs.map((x) => (x.id === a.id ? a : x)));
               infos.current.set(a.id, info(a));
