@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_PLAN, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
+import { ACTIONS, DEFAULT_PLAN, actionLabel, fitInto, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
 import { nb3PictureUsd } from "@config/jawad/nano-banana-3";
 import { readDesign, readImageLayer } from "@/lib/designer/layers";
 
@@ -111,5 +111,39 @@ describe("«قلّد تصميم»: what a design keeps of a layer", () => {
     const d = readDesign({ id: "d1", aspect: "2:3", width: 1662, height: 2496, artwork: "a1", layers: [{ kind: "image", fileId: "f1", name: "ط" }], state: "ready", imitateOf: "ref1", splitOf: "u1" });
     expect(d?.imitateOf).toBe("ref1");
     expect(d?.layers[0]).toMatchObject({ name: "ط" });
+  });
+});
+
+describe("«قلّد تصميم»: what the person wants, own pictures, and word layers", () => {
+  it("the wants are kept short and plain", () => {
+    expect(readWants("  غيّر   العنوان \n من زينب إلى علي ")).toBe("غيّر العنوان من زينب إلى علي");
+    expect(readWants("x".repeat(900))).toHaveLength(600);
+    expect(readWants(42)).toBe("");
+  });
+
+  it("«بدّلها» on a layer of words means changing a part of it; the logo and the pictures take the person's own picture", () => {
+    expect(isWordKind("title") && isWordKind("text") && isWordKind("info")).toBe(true);
+    expect(isWordKind("logo")).toBe(false);
+    expect(actionLabel("text", "replace")).toBe("عدّل جزءًا منها");
+    expect(actionLabel("scene", "replace")).toBe("بدّلها");
+    expect(ACTIONS.logo).toContain("swap");
+    expect(ACTIONS.people).toContain("swap");
+    expect(ACTIONS.background).not.toContain("swap");
+  });
+
+  it("an own picture fits INSIDE the old box, never larger and never stretched", () => {
+    // old box 1000×500 px on a 2000 px canvas (50 %); a square 400×400 picture fits the height: 500 px tall → 500 wide = 25 %
+    expect(fitInto({ w: 1000, h: 500 }, 50, { w: 400, h: 400 }, 2000)).toBe(25);
+    // a wide picture 1000×200 fits the width: 1000 px = 50 %
+    expect(fitInto({ w: 1000, h: 500 }, 50, { w: 1000, h: 200 }, 2000)).toBe(50);
+  });
+
+  it("white is taken out softly: pure white goes, a pale tint stays", () => {
+    const px = Buffer.from([255, 255, 255, 255, 255, 255, 200, 255, 10, 80, 10, 255, 255, 255, 255, 0]);
+    const out = softKeyWhite(px);
+    expect(out[3]).toBe(0);
+    expect(out[7]).toBeGreaterThan(200);
+    expect(out[11]).toBe(255);
+    expect(out[15]).toBe(0);
   });
 });
