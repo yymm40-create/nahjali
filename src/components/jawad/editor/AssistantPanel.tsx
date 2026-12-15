@@ -132,6 +132,10 @@ export interface LabDeps {
   height: number;
   assets: EditorAsset[];
   footageClips: FootageSource[];
+  /** the whole main video track, every clip in order (the piece on the whole timeline) */
+  mainClips?: FootageSource[];
+  /** what they say, from the captions on the timeline (timeline ms) */
+  speechWords?: { w: string; s: number; e: number }[];
   onUpload?: (file: File, onProgress?: (p: number) => void) => Promise<EditorAsset>;
   onFilm: FilmPlacer;
   onUnplace?: (assetId: string, replaced: string | null) => boolean;
@@ -763,9 +767,12 @@ function Conversation({
             if (!piece) throw new Error("مختبر الموشن مو متاح في هذا المشروع (للقراءة فقط).");
             const usable = (id: string | null | undefined) => (id && labDeps?.footageClips.some((c) => c.clipId === id) ? id : null);
             const onClip = (q.clipId && findClip(tlRef.current, q.clipId) ? usable(q.clipId) : null) ?? (selected.length === 1 ? usable(selected[0]) : null);
+            // the WHOLE timeline (the owner, 15 Dec 2026: «نبي للتايملاين كامل… مب لقطعة وحدة»): unless one clip was named or selected,
+            // the piece is built on every clip of the main video track, in order
+            const whole = !onClip && (labDeps?.mainClips?.length ?? 0) > 0 ? labDeps!.mainClips!.map((c) => c.clipId) : null;
             setFocus(true);
             trackUse("editor.motion_lab");
-            piece.start({ brief: q.prompt, seconds: Number(q.seconds) || 15, clipId: onClip, auto: saysEnough(message) });
+            piece.start({ brief: q.prompt, seconds: Number(q.seconds) || 15, clipId: onClip, ...(whole ? { clipIds: whole } : {}), auto: saysEnough(message) });
           } else if (q.kind === "multicam") {
             // «بدّل الكاميرات تلقائياً»: each camera's microphone read here (free), the cuts as one undo
             const ids = (q.clipId ?? "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -1324,6 +1331,8 @@ function Conversation({
       height={labDeps.height}
       assets={labDeps.assets}
       footageClips={labDeps.footageClips}
+      mainClips={labDeps.mainClips}
+      speechWords={labDeps.speechWords}
       onUpload={labDeps.onUpload}
       onFilm={labDeps.onFilm}
       onUnplace={labDeps.onUnplace}

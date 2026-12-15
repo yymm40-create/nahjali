@@ -78,9 +78,14 @@ export class FootageReader {
 
   /** The frame at the piece's second t, as a picture the scene page can take (smaller for a preview). */
   at(t: number, scale = 1): Promise<ImageBitmap | null> {
+    return this.atSource(this.s.in / 1000 + t * this.s.speed, scale);
+  }
+
+  /** The frame at the FILE's own second `want` (clamped to this source's part of it). */
+  atSource(want: number, scale = 1): Promise<ImageBitmap | null> {
     const run = this.lock.then(async () => {
       if (!this.sink) return null;
-      const ts = Math.max(this.s.in / 1000, Math.min(this.s.out / 1000 - 1e-3, this.s.in / 1000 + t * this.s.speed));
+      const ts = Math.max(this.s.in / 1000, Math.min(this.s.out / 1000 - 1e-3, want));
       // forward by a little: the decoder walks on (the render); a jump back or far ahead: it seeks
       if (!this.it || !this.cur || ts < this.cur.timestamp - 1e-3 || ts > this.cur.timestamp + 2) await this.seek(ts);
       while (this.next && this.next.timestamp <= ts + 1e-4) {
@@ -168,9 +173,51 @@ async function learnOne(projectId: string, s: FootageSource, a: EditorAsset, lab
 }
 
 /** Several clips joined one after another in the order chosen: what the lab learns about all of them, on one clock. */
-export async function prepareFootage(projectId: string, list: FootageSource[], assets: EditorAsset[], onStep: (t: string) => void): Promise<FootageInfo> {
+export async function prepareFootage(projectId: string, list: FootageSource[], assets: EditorAsset[], onStep: (t: string) => void, speech?: { w: string; s: number; e: number }[]): Promise<FootageInfo> {
   let at = 0, w = 0, h = 0;
   const words: FootageWord[] = [], face: FootageFace[] = [];
+  // the whole timeline (many clips): what they say comes from the captions already on it (timeline ms → the piece's seconds),
+  // and the face is tracked in ONE pass over the whole piece, not clip by clip
+  if (speech && list.length > 3) {
+    const starts: number[] = [];
+    let total = 0;
+    for (const s of list) {
+      starts.push(total);
+      total += footageSeconds(s);
+    }
+    const piece = (ms: number) => {
+      let i = list.length - 1;
+      while (i > 0 && ms < list[i].start) i--;
+      return Math.round((starts[i] + Math.max(0, ms - list[i].start) / 1000) * 1000) / 1000;
+    };
+    for (const x of speech) {
+      const s0 = piece(x.s), e0 = piece(x.e);
+      if (s0 < total) words.push({ w: x.w, s: s0, e: Math.min(total, Math.max(s0 + 0.05, e0)) });
+    }
+    onStep(`🙂 أتتبّع الوجه في الفيديو كامل (${Math.round(total)} ثانية)…`);
+    const set = await FootageSet.open(list, 640);
+    try {
+      w = set.w;
+      h = set.h;
+      const n = Math.max(8, Math.round(total));
+      const times = Array.from({ length: n }, (_, i) => ((i + 0.5) * total) / n);
+      const shots: ImageBitmap[] = [];
+      const kept: number[] = [];
+      for (const t of times) {
+        const b = await set.at(t);
+        if (b) (shots.push(b), kept.push(t));
+      }
+      const found = await facesIn(shots).catch(() => []);
+      face.push(...found.flatMap((f, i) => (f ? [{ t: Math.round(kept[i] * 1000) / 1000, ...f }] : [])));
+      shots.forEach((b) => b.close());
+      if (!face.length) onStep("⚠️ ما لقيت وجه واضح؛ حيدرا ماكس يأطّر من الصور.");
+    } finally {
+      set.close();
+    }
+    onStep("🖼️ ألقط صور من الفيديو لحيدرا ماكس…");
+    const frames = await footageFrames(list).catch(() => []);
+    return { meta: { name: list[0].name.slice(0, 120), seconds: Math.round(Math.min(FOOTAGE_MAX, total) * 1000) / 1000, w: w || 1080, h: h || 1920, words, face }, frames };
+  }
   for (const [i, s] of list.entries()) {
     const a = assets.find((x) => x.id === s.assetId);
     if (!a) throw new Error(`ما لقيت ملف «${s.name}» في مكتبتك.`);
@@ -207,6 +254,24 @@ export async function footageSound(list: FootageSource[]): Promise<{ blob: Blob;
 
 /** A few frames of the video(s) for حيدرا ماكس's eyes (JPEG, base64), spread over the whole piece. */
 export async function footageFrames(list: FootageSource[]): Promise<string[]> {
+  if (list.length > 3) {
+    // many clips (the whole timeline): four frames spread over it, from the shared decoder
+    const total = footageTotal(list);
+    const set = await FootageSet.open(list, 720);
+    try {
+      const out: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const b = await set.at(((i + 0.5) * total) / 4);
+        if (b) {
+          out.push(await jpeg64(b, 480));
+          b.close();
+        }
+      }
+      return out;
+    } finally {
+      set.close();
+    }
+  }
   const out: string[] = [];
   const per = Math.max(1, Math.ceil(4 / list.length));
   for (const s of list.slice(0, 4)) {
@@ -220,32 +285,41 @@ export async function footageFrames(list: FootageSource[]): Promise<string[]> {
   return out.slice(0, 4);
 }
 
-/** Several clips read as one: the frame of the piece's second t comes from the clip playing then. */
+/** Several clips read as one: the frame of the piece's second t comes from the clip playing then. Clips of one file share ONE decoder. */
 export class FootageSet {
   private constructor(
-    private readers: FootageReader[],
+    private readers: Map<string, FootageReader>,
+    private list: FootageSource[],
     private starts: number[],
   ) {}
   get w() {
-    return this.readers[0]?.w ?? 0;
+    return [...this.readers.values()][0]?.w ?? 0;
   }
   get h() {
-    return this.readers[0]?.h ?? 0;
+    return [...this.readers.values()][0]?.h ?? 0;
   }
   static async open(list: FootageSource[], maxSide: number, alpha = false): Promise<FootageSet> {
-    const readers: FootageReader[] = [], starts: number[] = [];
+    const starts: number[] = [];
     let at = 0;
     for (const s of list) {
-      readers.push(await FootageReader.open(s, maxSide, alpha));
       starts.push(at);
       at += footageSeconds(s);
     }
-    return new FootageSet(readers, starts);
+    // one reader per file, over the whole span of it the clips use (a jump-cut video is dozens of clips of one file)
+    const readers = new Map<string, FootageReader>();
+    for (const s of list) {
+      if (readers.has(s.assetId)) continue;
+      const same = list.filter((x) => x.assetId === s.assetId);
+      readers.set(s.assetId, await FootageReader.open({ ...s, in: Math.min(...same.map((x) => x.in)), out: Math.max(...same.map((x) => x.out)), speed: 1 }, maxSide, alpha));
+    }
+    return new FootageSet(readers, list, starts);
   }
   at(t: number, scale = 1) {
     let i = this.starts.length - 1;
     while (i > 0 && t < this.starts[i]) i--;
-    return this.readers[i]?.at(t - this.starts[i], scale) ?? Promise.resolve(null);
+    const s = this.list[i];
+    if (!s) return Promise.resolve(null);
+    return this.readers.get(s.assetId)?.atSource((s.in + (t - this.starts[i]) * 1000 * (s.speed || 1)) / 1000, scale) ?? Promise.resolve(null);
   }
   close() {
     this.readers.forEach((r) => r.close());
