@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_PLAN, actionLabel, fitInto, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
+import { ACTIONS, DEFAULT_PLAN, actionLabel, fitInto, placeLayer, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
 import { nb3PictureUsd } from "@config/jawad/nano-banana-3";
 import { readDesign, readImageLayer } from "@/lib/designer/layers";
 
@@ -145,5 +145,16 @@ describe("«قلّد تصميم»: what the person wants, own pictures, and word
     expect(out[7]).toBeGreaterThan(200);
     expect(out[11]).toBe(255);
     expect(out[15]).toBe(0);
+  });
+});
+
+describe("«قلّد تصميم»: size and place by steps", () => {
+  it("a step moves and scales a layer, kept inside the design", () => {
+    expect(placeLayer({ x: 50, y: 40, w: 60 }, { scale: 0.9 })).toEqual({ x: 50, y: 40, w: 54 });
+    expect(placeLayer({ x: 50, y: 40, w: 60 }, { dy: 1.5, dx: -1.5 })).toEqual({ x: 48.5, y: 41.5, w: 60 });
+    expect(placeLayer({ x: 99, y: 1, w: 60 }, { dx: 5, dy: -5 })).toEqual({ x: 100, y: 0, w: 60 });
+    expect(placeLayer({ x: 50, y: 50, w: 190 }, { scale: 2 }).w).toBe(200);
+    expect(placeLayer({ x: 50, y: 50, w: 3 }, { scale: 0.5 }).w).toBe(2);
+    expect(placeLayer({ x: 50, y: 50, w: 60 }, { scale: Number.NaN })).toEqual({ x: 50, y: 50, w: 60 });
   });
 });

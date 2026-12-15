@@ -211,6 +211,16 @@ export default function ImitatePanel({ chatId, design, onStarted, onDesign, onCl
                       </span>
                     )}
                   </div>
+                  {!l.hidden && (
+                    <div className="im-place" role="group" aria-label={`حجم ومكان ${l.name ?? "الطبقة"}`}>
+                      <button type="button" className="dz-mini" disabled={!!busy} onClick={() => void change(l.id, { op: "place", step: { scale: 0.9 } }, "")} title="تصغير">➖</button>
+                      <button type="button" className="dz-mini" disabled={!!busy} onClick={() => void change(l.id, { op: "place", step: { scale: 1.1 } }, "")} title="تكبير">➕</button>
+                      <button type="button" className="dz-mini" disabled={!!busy} onClick={() => void change(l.id, { op: "place", step: { dy: -1.5 } }, "")} title="فوق">⬆️</button>
+                      <button type="button" className="dz-mini" disabled={!!busy} onClick={() => void change(l.id, { op: "place", step: { dy: 1.5 } }, "")} title="تحت">⬇️</button>
+                      <button type="button" className="dz-mini" disabled={!!busy} onClick={() => void change(l.id, { op: "place", step: { dx: -1.5 } }, "")} title="يسار">⬅️</button>
+                      <button type="button" className="dz-mini" disabled={!!busy} onClick={() => void change(l.id, { op: "place", step: { dx: 1.5 } }, "")} title="يمين">➡️</button>
+                    </div>
+                  )}
                   {isOpen && open && (
                     <form className="im-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void change(l.id, open.action === "retext" ? { op: "retext", words: text } : { op: "replace", ask: text }, open.action === "retext" ? "أكتب الكلام الجديد بنفس الخط…" : "أبدّل الطبقة…"); }}>
                       <label className="dz-muted" htmlFor={`im-${l.id}`}>{open.action === "retext" ? "اكتب الكلام الجديد (كل أسطره)" : isWordKind(kind) ? "وش تبي يتغيّر؟ باقي الكلام يبقى (مثال: بدّل «بمدينة الجرن» بـ«بالمبرز»)" : "وش تبي يصير مكانها؟ (مثال: قبة مرقد الإمام علي بدل القبة الحالية)"}</label>

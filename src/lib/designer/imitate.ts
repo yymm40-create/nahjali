@@ -14,7 +14,7 @@ import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { storage } from "@/lib/storage";
 import { NB3_MODELS } from "@config/jawad/nano-banana-3";
-import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, hasRealAlpha, inkOf, keyWhite, fitInto, isImitateKind, isWordKind, nearestNb3Aspect, pickBackground, readWants, softKeyWhite, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
+import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, hasRealAlpha, inkOf, keyWhite, fitInto, placeLayer, type PlaceStep, isImitateKind, isWordKind, nearestNb3Aspect, pickBackground, readWants, softKeyWhite, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
 import { deleteChat, getChat, lastDesignAt, saveChat, type Turn } from "./chats";
 import { addFile, fileBytes, fileLinks, uploadBytes } from "./files";
 import { layerId, type Design, type ImageLayer } from "./layers";
@@ -175,7 +175,7 @@ export async function imitateSplit(user: { id: string; email?: string | null }, 
 
 // ───────────── step 2: change a layer ─────────────
 
-export type EditAsk = { op: "retext"; words: string } | { op: "replace"; ask: string } | { op: "swap"; uploadId: string } | { op: "hide" | "show" };
+export type EditAsk = { op: "retext"; words: string } | { op: "replace"; ask: string } | { op: "swap"; uploadId: string } | { op: "place"; step: PlaceStep } | { op: "hide" | "show" };
 
 /** A layer's own file, upright, on the working canvas it belongs to. */
 async function layerBytes(userId: string, design: Design, id: string): Promise<{ bytes: Buffer; layer: ImageLayer | null }> {
@@ -211,6 +211,13 @@ export async function imitateEdit(user: { id: string; email?: string | null }, c
     const target = design.layers.find((l) => l.kind === "image" && l.id === id);
     if (!target) throw new UserError("ما لقينا هذي الطبقة.", 404);
     return save({ ...design, layers: design.layers.map((l) => (l.id === id && l.kind === "image" ? { ...l, hidden: ask.op === "hide" ? true : undefined } : l)) });
+  }
+  // «تكبير / تصغير / تحريك»: a step on a layer's place and size, free
+  if (ask.op === "place") {
+    const target = design.layers.find((l) => l.kind === "image" && l.id === id);
+    if (!target || target.kind !== "image") throw new UserError("ما لقينا هذي الطبقة.", 404);
+    const next = placeLayer(target, ask.step);
+    return save({ ...design, layers: design.layers.map((l) => (l.id === id && l.kind === "image" ? { ...l, ...next } : l)) });
   }
   // «ضع صورتي»: the person's own picture takes the layer's place — nothing is generated, so nothing is charged
   if (ask.op === "swap") {
