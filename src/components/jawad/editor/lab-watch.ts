@@ -2,6 +2,9 @@
 // `{"w": "…"}` for each piece of his reply as he writes it, `{}` to keep the line open, and last `{"r": result}` — so
 // the conversation shows the program growing line by line. Pure helpers plus the reader.
 
+/** True for an error that is only the connection (a cut line, no internet): the step may go on from what arrived. */
+export const isNetworkCut = (e: unknown): boolean => Boolean(e && typeof e === "object" && (e as { network?: boolean }).network);
+
 /** Posts a watched step and calls `onPiece` with every piece written; resolves with the step's result. */
 export async function postWatch<T>(url: string, body: Record<string, unknown>, onPiece: (piece: string) => void, signal?: AbortSignal): Promise<T> {
   let res: Response;
@@ -9,7 +12,7 @@ export async function postWatch<T>(url: string, body: Record<string, unknown>, o
     res = await fetch(url, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, watch: true }), ...(signal ? { signal } : {}) });
   } catch (e) {
     if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) throw Object.assign(new Error("⏹️ وقّفت الطلب."), { name: "AbortError" });
-    throw new Error("تعذّر الاتصال. تأكد من الإنترنت وجرّب مرة ثانية.");
+    throw Object.assign(new Error("تعذّر الاتصال. تأكد من الإنترنت وجرّب مرة ثانية."), { network: true });
   }
   if (!res.ok || !res.body) {
     const b = (await res.json().catch(() => ({}))) as { error?: string };
@@ -34,7 +37,9 @@ export async function postWatch<T>(url: string, body: Record<string, unknown>, o
   for (;;) {
     const { done, value } = await reader.read().catch((e: unknown) => {
       if (signal?.aborted) throw Object.assign(new Error("⏹️ وقّفت الطلب."), { name: "AbortError" });
-      throw e;
+      // the line was cut while he was writing (the internet dropped, the connection was reset): the page continues from
+      // what already arrived instead of losing it («network error» shown to the person, the paid text thrown away)
+      throw Object.assign(new Error("انقطع الاتصال أثناء الكتابة."), { network: true });
     });
     if (done) break;
     buf += dec.decode(value, { stream: true });
