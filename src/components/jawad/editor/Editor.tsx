@@ -1888,6 +1888,22 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
       ),
     [tl.tracks, assetMap],
   );
+  // «التايملاين كامل»: every clip of the main video track in order, whatever its length (a jump-cut reel is dozens of short ones)
+  const mainClips = useMemo<FootageSource[]>(() => {
+    const main = mainTrack(tl);
+    return (main?.clips ?? []).flatMap((c) => {
+      const a = c.assetId ? assetMap.get(c.assetId) : null;
+      return a && a.kind === "video" && a.url && a.status === "ready" && c.out - c.in >= 100 ? [sourceOf(c, a)] : [];
+    });
+  }, [tl.tracks, assetMap]);
+  // what they say, from the captions on the timeline (timeline ms): the lab reads these instead of listening clip by clip
+  const speechWords = useMemo(
+    () =>
+      tl.tracks.flatMap((t) =>
+        t.kind !== "text" ? [] : t.clips.flatMap((c) => (c.words ?? []).map((w) => ({ w: w.w, s: Math.round(c.start + w.s), e: Math.round(c.start + w.e) }))),
+      ),
+    [tl.tracks],
+  );
   const total = duration(tl);
   const exportRange = rangeIO.from == null && rangeIO.to == null ? null : { from: Math.max(0, rangeIO.from ?? 0), to: Math.min(total, rangeIO.to ?? total) };
   // «رابط مراجعة للعميل»: its comments as marks on the ruler (carried to the timeline as it is now)
@@ -2336,7 +2352,7 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
           <aside className={`hd-pop ${chatBig ? "big" : ""} ${chatWin.cls}`} ref={sizeChat} aria-label="حيدرا ماكس" dir="rtl" onPointerDown={chatWin.onPointerDown} style={assisting ? chatWin.style : { display: "none" }}>
             {chatWin.handles}
             <div className="flex min-h-0 flex-1 flex-col" style={chatZoom !== 1 ? { zoom: chatZoom } : undefined}>
-              <Guard name="حيدرا ماكس"><AssistantPanel big={chatBig} onLog={() => setLogOpen(true)} onBig={() => (chatWin.setMin(false), setChatBig((v) => !v))} min={chatWin.min && !chatBig} onMin={() => (setChatBig(false), chatWin.setMin((v) => !v))} onDock={wide ? () => setChatDock(true) : undefined} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => (setChatBig(false), openClaude(false))} readOnly={readOnly} diag={owner ? diagApp : undefined} lab={{ width: tl.width, height: tl.height, assets, footageClips, onUpload: labUpload, onFilm: placeFilm, onUnplace: unplaceFilm, onTemplate: haidaraTemplate }} open={haidaraOpen} hidden={!assisting} onShow={() => openClaude(true)} /></Guard>
+              <Guard name="حيدرا ماكس"><AssistantPanel big={chatBig} onLog={() => setLogOpen(true)} onBig={() => (chatWin.setMin(false), setChatBig((v) => !v))} min={chatWin.min && !chatBig} onMin={() => (setChatBig(false), chatWin.setMin((v) => !v))} onDock={wide ? () => setChatDock(true) : undefined} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => (setChatBig(false), openClaude(false))} readOnly={readOnly} diag={owner ? diagApp : undefined} lab={{ width: tl.width, height: tl.height, assets, footageClips, mainClips, speechWords, onUpload: labUpload, onFilm: placeFilm, onUnplace: unplaceFilm, onTemplate: haidaraTemplate }} open={haidaraOpen} hidden={!assisting} onShow={() => openClaude(true)} /></Guard>
             </div>
           </aside>
         )}

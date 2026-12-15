@@ -166,7 +166,7 @@ export interface LabView {
   /** a message of the person to the piece (a note, «اعتمد وابنِ», a question…) */
   send: (text: string) => Promise<void>;
   /** a new piece from حيدرا ماكس's brief: the scenario first, approved by itself when `auto` */
-  start: (o: { brief: string; seconds?: number; clipId?: string | null; auto?: boolean }) => void;
+  start: (o: { brief: string; seconds?: number; clipId?: string | null; clipIds?: string[]; auto?: boolean }) => void;
   cancel: () => void;
   drawer: boolean;
   toggleDrawer: () => void;
@@ -430,6 +430,8 @@ export default function MotionLab({
   tabId = "main",
   onStatus,
   footageClips = [],
+  mainClips = [],
+  speechWords = [],
   initialSource = null,
   onUpload,
   chatId = null,
@@ -459,6 +461,10 @@ export default function MotionLab({
   onStatus?: (s: { busy: boolean; label: string; work: boolean; title: string }) => void;
   /** «🎥 على فيديوك»: the video clips on the timeline the piece can be built on */
   footageClips?: FootageSource[];
+  /** the whole main video track, every clip in order */
+  mainClips?: FootageSource[];
+  /** what they say, from the captions on the timeline (timeline ms) */
+  speechWords?: { w: string; s: number; e: number }[];
   /** a film of the timeline opened again: its scene, the values to apply, and whether to render it straight away */
   initialSource?: { assetId: string; source: LabSource; params?: Record<string, string>; auto?: boolean } | null;
   /** a picture from the device, attached in the conversation: up to the library, then usable in the scene */
@@ -637,9 +643,9 @@ export default function MotionLab({
     const a = [...extra, ...assets].find((x) => x.id === c.assetId && x.url);
     return a?.url && a.url !== c.url ? { ...c, url: a.url } : c;
   };
-  const sources = useMemo(() => footIds.map((id) => footageClips.find((c) => c.clipId === id) ?? (savedFoots.find((c) => c.clipId === id) ? renewed(savedFoots.find((c) => c.clipId === id)!) : undefined)).filter((c): c is FootageSource => Boolean(c)),
+  const sources = useMemo(() => footIds.map((id) => footageClips.find((c) => c.clipId === id) ?? mainClips.find((c) => c.clipId === id) ?? (savedFoots.find((c) => c.clipId === id) ? renewed(savedFoots.find((c) => c.clipId === id)!) : undefined)).filter((c): c is FootageSource => Boolean(c)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [footageClips, footIds, savedFoots, assets, extra]);
+    [footageClips, mainClips, footIds, savedFoots, assets, extra]);
   // the first one: where the piece goes on the timeline (and «is there a video at all»)
   const source = sources[0] ?? null;
   const sourceKey = sources.map((c) => `${c.clipId}:${c.assetId}:${c.in}:${c.out}`).join("|");
@@ -826,7 +832,8 @@ export default function MotionLab({
   const sized = (p: LabPlan): LabPlan => (source && footMeta ? { ...p, seconds: footMeta.seconds } : take ? { ...p, seconds: Math.max(p.seconds, Math.ceil((take.seconds + 1) * 2) / 2) } : p);
   /** the video's own sound (the person's voice), cut once for the mix */
   const footSound = async () => {
-    if (!sources.length) return [];
+    // the piece is a layer over their clips: their voice stays in the clips, never mixed into it (and never cut clip by clip)
+    if (!sources.length || source) return [];
     if (footVoice.current?.key !== sourceKey) footVoice.current = { key: sourceKey, parts: await footageSound(sources) };
     return footVoice.current.parts;
   };
@@ -1102,9 +1109,9 @@ export default function MotionLab({
       // the person's video: what they say (with every word's time), where the face is, and a few frames — learnt once
       let meta: FootageMeta | null = footMeta, frames = foot?.frames ?? [];
       if (source && !meta) {
-        for (const s of sources) await checkFootage(s.url, abort.current?.signal);
+        for (const u of new Set(sources.map((x) => x.url))) await checkFootage(u, abort.current?.signal);
         say1(sources.length > 1 ? `🎥 أجهّز مقاطعك الـ${sources.length} لحيدرا ماكس (ورا بعض بالترتيب)…` : "🎥 أجهّز فيديوك لحيدرا ماكس…");
-        const info = await prepareFootage(projectId, sources, [...extra, ...assets], say1);
+        const info = await prepareFootage(projectId, sources, [...extra, ...assets], say1, speechWords.length ? speechWords : undefined);
         setFoot(info);
         meta = { ...info.meta, person: personOn };
         frames = info.frames;
@@ -1900,15 +1907,15 @@ export default function MotionLab({
   /** A new piece from حيدرا ماكس's brief (the person asked him for motion): its clip and length set, the brief is the
    * piece's first turn, and the scenario is written by itself — then waits for «اعتمد وابنِ», or is built by itself
    * when the person's message already said enough (`auto`). It lands on the timeline as a NEW clip. */
-  const start = (o: { brief: string; seconds?: number; clipId?: string | null; auto?: boolean }) => {
+  const start = (o: { brief: string; seconds?: number; clipId?: string | null; clipIds?: string[]; auto?: boolean }) => {
     const words = o.brief.trim();
     if (!words) return;
     // a piece being made is stopped: the new one is what was asked now
     abort.current?.abort();
     stopDraft();
-    setFootIds(o.clipId ? [o.clipId] : []);
+    setFootIds(o.clipIds?.length ? o.clipIds : o.clipId ? [o.clipId] : []);
     setFoot(null);
-    if (o.clipId) {
+    if (o.clipId || o.clipIds?.length) {
       setVoiceOn(false);
       setTransparent(false);
     }
