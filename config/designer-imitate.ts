@@ -28,9 +28,9 @@ export type ImitateAction = "hide" | "retext" | "replace" | "swap";
 export const ACTIONS: Record<ImitateKind, ImitateAction[]> = {
   background: ["replace"],
   scene: ["replace", "swap", "hide"],
-  title: ["retext", "replace", "hide"],
-  text: ["retext", "replace", "hide"],
-  info: ["retext", "replace", "hide"],
+  title: ["retext", "swap", "replace", "hide"],
+  text: ["retext", "swap", "replace", "hide"],
+  info: ["retext", "swap", "replace", "hide"],
   people: ["hide", "replace", "swap"],
   logo: ["swap", "replace", "hide"],
   frame: ["replace", "hide"],
