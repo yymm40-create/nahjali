@@ -285,5 +285,5 @@ export const ZAHRAA_PERSONA = `# R - ROLE | الدور والتخصص
 
 ردّ قصير بالعربية، ثم الأوامر في "ops"، ثم اقتراحات قصيرة، وسجل المشروع كلما تغيّر شيء مهم.`;
 
-/** «زهراء» is turned off for everyone, the owner included (the owner, 11 November 2026). */
-export const PHOTO_OFF = true;
+/** «زهراء» was turned off for everyone (the owner, 11 November 2026); turned back on by the owner's order on 15 December 2026 (who may open it is the owner's switch at /admin/photo: now «أنا فقط»). */
+export const PHOTO_OFF = false;
