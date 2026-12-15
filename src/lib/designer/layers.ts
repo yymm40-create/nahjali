@@ -52,6 +52,11 @@ export interface ImageLayer {
    * edges. It can be moved and scaled freely inside it; what leaves the shape simply does not show.
    */
   clip: boolean;
+  /** «قلّد تصميم»: what the layer is called in the person's list («العنوان»), and what it is (the buttons it gets) */
+  name?: string;
+  ikind?: string;
+  /** «شيلها»: kept in the design but not drawn (it can be brought back) */
+  hidden?: boolean;
 }
 
 export type Layer = TextLayer | ImageLayer;
@@ -78,6 +83,8 @@ export interface Design {
   art?: string;
   /** a design that splits the person's upload into layers: that upload (so «أعد المحاولة» splits it again) */
   splitOf?: string;
+  /** «قلّد تصميم»: the design the person is imitating, kept at the working size (a designer_files row: «قبل» of the before/after) */
+  imitateOf?: string;
   /** a ready majlis design («دعوة مجلس»): its template id — a change asked for it edits that same design */
   majlis?: string;
 }
@@ -136,7 +143,7 @@ export function readImageLayer(v: unknown): ImageLayer | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
   if (o.kind !== "image" || typeof o.fileId !== "string") return null;
-  return { id: str(o.id, 40) || layerId(), kind: "image", fileId: o.fileId, x: clamp(o.x, 0, 100, 50), y: clamp(o.y, 0, 100, 50), w: clamp(o.w, 5, 200, 50), rotate: clamp(o.rotate, -180, 180, 0), opacity: clamp(o.opacity, 0, 1, 1), flip: o.flip === true, clip: o.clip === true };
+  return { id: str(o.id, 40) || layerId(), kind: "image", fileId: o.fileId, x: clamp(o.x, 0, 100, 50), y: clamp(o.y, 0, 100, 50), w: clamp(o.w, 5, 200, 50), rotate: clamp(o.rotate, -180, 180, 0), opacity: clamp(o.opacity, 0, 1, 1), flip: o.flip === true, clip: o.clip === true, ...(str(o.name, 60) ? { name: str(o.name, 60) } : {}), ...(str(o.ikind, 20) ? { ikind: str(o.ikind, 20) } : {}), ...(o.hidden === true ? { hidden: true } : {}) };
 }
 
 /** The layers from the model or from storage, checked, at most DESIGNER.maxLayers (image layers first: they lie under the text). */
@@ -172,6 +179,7 @@ export function readDesign(v: unknown): Design | null {
   if (typeof o.final === "string" && o.final) d.final = o.final;
   if (typeof o.art === "string" && o.art) d.art = o.art;
   if (typeof o.splitOf === "string" && o.splitOf) d.splitOf = o.splitOf.slice(0, 60);
+  if (typeof o.imitateOf === "string" && o.imitateOf) d.imitateOf = o.imitateOf.slice(0, 60);
   if (typeof o.majlis === "string" && o.majlis) d.majlis = o.majlis.slice(0, 20);
   return d;
 }

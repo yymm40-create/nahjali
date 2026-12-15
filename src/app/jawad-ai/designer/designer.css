@@ -252,3 +252,21 @@
 .mj-maker.on { border-color: var(--dz-blue); background: rgba(47,116,255,.06); }
 .mj-note { font-size: 13px; opacity: .8; margin: 0; }
 .mj-warn { font-size: 13px; color: #a5161e; background: #fdecec; border-radius: 10px; padding: 8px 10px; margin: 0; }
+
+/* «🎯 قلّد تصميم»: the design taken apart into layers (ImitatePanel) */
+.im-wrap { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.im-steps { margin: 8px 0; padding-inline-start: 22px; line-height: 1.9; }
+.im-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 900px) { .im-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; } }
+.im-view { display: flex; flex-direction: column; gap: 10px; }
+.im-stage { position: relative; display: block; width: 100%; max-height: 78vh; object-fit: contain; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, .25); }
+.im-layers h4 { margin: 0 0 8px; font-size: 15px; }
+.im-layers ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.im-layers li { border: 1px solid rgba(255, 255, 255, .14); border-radius: 12px; padding: 10px 12px; background: rgba(255, 255, 255, .05); }
+.im-layers li.im-off { opacity: .55; }
+.im-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.im-name { font-weight: 700; }
+.im-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.im-acts .dz-mini[aria-pressed="true"] { outline: 2px solid currentColor; }
+.im-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.im-form textarea { width: 100%; border-radius: 10px; padding: 10px; font: inherit; border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .25); color: inherit; resize: vertical; }

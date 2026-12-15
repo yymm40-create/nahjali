@@ -26,6 +26,9 @@ export interface DesignView {
   final?: string;
   finalUrl?: string | null;
   splitOf?: string;
+  /** «قلّد تصميم»: the design being imitated (a designer_files row) and its link, for «قبل» */
+  imitateOf?: string;
+  imitateUrl?: string | null;
 }
 
 const loaded = new Set<string>();
@@ -160,6 +163,8 @@ export async function renderDesign(d: DesignView, fonts: FontDef[]): Promise<Blo
   };
 
   for (const [i, l] of d.layers.entries()) {
+    // «شيلها»: a hidden layer is not drawn
+    if (l.kind === "image" && l.hidden) continue;
     const under = i > 0 ? d.layers[i - 1] : null;
     // «داخل الطبقة اللي تحتها»: kept only where the layer under it has pixels — the person inside the frame
     if (l.kind === "image" && l.clip && under) {
