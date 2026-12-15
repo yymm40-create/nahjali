@@ -6,7 +6,7 @@ export async function api<T = unknown>(url: string, init?: RequestInit): Promise
   } catch (e) {
     // stopped by the person (an AbortController): said as such, not as a network failure
     if (init?.signal?.aborted || (e instanceof Error && e.name === "AbortError")) throw Object.assign(new Error("⏹️ وقّفت الطلب."), { name: "AbortError" });
-    throw new Error("تعذّر الاتصال. تأكد من الإنترنت وجرّب مرة ثانية.");
+    throw Object.assign(new Error("تعذّر الاتصال. تأكد من الإنترنت وجرّب مرة ثانية."), { network: true });
   }
   const body = await res.json().catch(() => ({}));
   if (init?.signal?.aborted) throw Object.assign(new Error("⏹️ وقّفت الطلب."), { name: "AbortError" });

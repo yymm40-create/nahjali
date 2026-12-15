@@ -19,7 +19,7 @@ import { api, postJson } from "@/lib/fetch";
 import { useClaudeModel } from "@/components/robots/claude-model";
 import { readCues, type Cue, type LabPlan, type Review } from "@/lib/editor/scene/contract";
 import { NEW_TITLE, storeOf } from "./lab-tabs";
-import { partialField, postWatch } from "./lab-watch";
+import { isNetworkCut, partialField, postWatch } from "./lab-watch";
 import { COVER_PASS, COVER_ROUNDS, COVER_RUBRIC, type CoverRubricId } from "@/lib/editor/scene/cover-rubric";
 import { lowerEffort } from "@/lib/editor/scene/resume";
 import { LabSetupError, onDeviceOnly, readLocalFile } from "./footage-check";
@@ -927,7 +927,7 @@ export default function MotionLab({
     // written so far is kept here and on the device (a closed tab loses nothing), and a request that went by in thought
     // alone makes the next one think less
     const sig = hashOf(JSON.stringify({ action, body }));
-    let partialRaw = readPart(store, sig), cap: string | undefined, stuck = 0;
+    let partialRaw = readPart(store, sig), cap: string | undefined, stuck = 0, cuts = 0;
     for (;;) {
       if (outer?.aborted) throw new DOMException("cancelled", "AbortError");
       if (partialRaw) say1(`⏳ انتهى وقت الطلب عند المنصة قبل ما يكمل حيدرا ماكس؛ أكمل من نفس النقطة (وصل ${Math.round(partialRaw.length / 1000)} ألف حرف) — ما أبدأ من جديد.`);
@@ -936,10 +936,29 @@ export default function MotionLab({
       // watched: every piece he writes reaches the page as he writes it (the program grows in the conversation)
       let written = partialRaw;
       const asked = watch ? postWatch<T & { error?: string; partialRaw?: string; noProgress?: boolean; effortUsed?: string; coins?: number; worth?: number }>(url, payload, (piece) => watch((written += piece)), outer) : postJson<T & { error?: string; partialRaw?: string; noProgress?: boolean; effortUsed?: string; coins?: number; worth?: number }>(url, payload, outer);
+      let cut = false;
       const result = await asked.catch((e: unknown) => {
         if (outer?.aborted) throw new DOMException("cancelled", "AbortError");
+        // the connection dropped (the internet went, the line was cut mid-write): go on from what arrived, up to 8 times
+        if (isNetworkCut(e) && (cuts += 1) <= 8) {
+          cut = true;
+          return {} as Awaited<typeof asked>;
+        }
         throw e;
       });
+      if (cut) {
+        if (written.length > partialRaw.length) {
+          partialRaw = written;
+          savePart(store, sig, partialRaw);
+        }
+        say1(`🔌 انقطع الاتصال${partialRaw ? ` (وصلني ${Math.round(partialRaw.length / 1000)} ألف حرف)` : ""}؛ أحاول من جديد${partialRaw ? " من نفس النقطة" : ""} بعد ثواني…`);
+        await new Promise<void>((ok) => {
+          const t = setTimeout(ok, Math.min(30000, 2500 * cuts));
+          outer?.addEventListener("abort", () => (clearTimeout(t), ok()), { once: true });
+        });
+        stuck = 0;
+        continue;
+      }
       if (result.error) throw new Error(result.error);
       // the server's answer is written as it is made: when the platform ends the request first, what arrives is empty
       if (!result || Object.keys(result).length === 0) throw new Error("انقطع رد الخادم قبل ما يكتمل (الخطوة أخذت أطول من وقت الطلب عند المنصة). جرّب مرة ثانية.");
