@@ -202,3 +202,13 @@ export function placeLayer(l: { x: number; y: number; w: number }, step: PlaceSt
   const scale = Number.isFinite(step.scale) && step.scale ? clamp(step.scale, 0.5, 2) : 1;
   return { x: r(clamp(l.x + (Number.isFinite(step.dx) ? step.dx! : 0), 0, 100)), y: r(clamp(l.y + (Number.isFinite(step.dy) ? step.dy! : 0), 0, 100)), w: r(clamp(l.w * scale, 2, 200)) };
 }
+
+/**
+ * Where an image layer lands on the design, in pixels: its centre is (x %, y %) of the design, its width is w % of the design's
+ * width, and its height follows the picture's own shape (the same rule the page draws with). Used by the server's export.
+ */
+export function layerBox(l: { x: number; y: number; w: number }, design: { width: number; height: number }, picture: { width: number; height: number }) {
+  const width = Math.max(1, Math.round((l.w / 100) * design.width));
+  const height = Math.max(1, Math.round(width * (picture.height / picture.width)));
+  return { width, height, left: Math.round((l.x / 100) * design.width - width / 2), top: Math.round((l.y / 100) * design.height - height / 2) };
+}

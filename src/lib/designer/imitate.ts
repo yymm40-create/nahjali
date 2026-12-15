@@ -5,7 +5,7 @@
 // Pure parts and prices: config/designer-imitate.ts. Server only; needs FAL_KEY and ANTHROPIC_API_KEY.
 
 import { randomUUID } from "crypto";
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 import { UserError } from "@/lib/api";
 import { refundCoins, reserveCoins, settleCoins } from "@/lib/coins";
 import { callClaudeJson, claudeCost, isLeader } from "@/lib/film/anthropic";
@@ -14,7 +14,7 @@ import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { storage } from "@/lib/storage";
 import { NB3_MODELS } from "@config/jawad/nano-banana-3";
-import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, hasRealAlpha, inkOf, keyWhite, fitInto, placeLayer, type PlaceStep, isImitateKind, isWordKind, nearestNb3Aspect, pickBackground, readWants, softKeyWhite, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
+import { DEFAULT_PLAN, IMITATE, READ_USD, editUsd, hasRealAlpha, inkOf, keyWhite, fitInto, layerBox, placeLayer, type PlaceStep, isImitateKind, isWordKind, nearestNb3Aspect, pickBackground, readWants, softKeyWhite, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd, type ImitateKind, type PlanLayer } from "@config/designer-imitate";
 import { deleteChat, getChat, lastDesignAt, saveChat, type Turn } from "./chats";
 import { addFile, fileBytes, fileLinks, uploadBytes } from "./files";
 import { layerId, type Design, type ImageLayer } from "./layers";
@@ -303,4 +303,57 @@ export async function imitateEdit(user: { id: string; email?: string | null }, c
     await refundCoins(job).catch(() => null);
     throw e instanceof UserError ? e : friendly(e, "تعديل الطبقة");
   }
+}
+
+// ───────────── the PNG: the layers put together on the server (a page cannot draw pictures from the storage and save them) ─────────────
+
+/** The design as one PNG at its own size: the background, then every layer that is not hidden, in its place. Kept as the design's final. */
+export async function imitateExport(user: { id: string }, chatId: string): Promise<Buffer> {
+  const chat = await getChat(user.id, chatId);
+  if (!chat) throw new UserError("ما لقينا هذي المحادثة.", 404);
+  const at = lastDesignAt(chat.messages);
+  if (at < 0) throw new UserError("ما فيه تصميم في هذي المحادثة.", 409);
+  const design = chat.messages[at].design!;
+  if (!design.artwork) throw new UserError("ما فيه خلفية للتصميم.", 409);
+  const bg = await fileBytes(user.id, design.artwork);
+  if (!bg) throw new UserError("ما لقينا ملف الخلفية.", 404);
+  const base = await sharp(bg).resize(design.width, design.height, { fit: "fill" }).ensureAlpha().png().toBuffer();
+  const parts: OverlayOptions[] = [];
+  for (const l of design.layers) {
+    if (l.kind !== "image" || l.hidden) continue;
+    const file = await fileBytes(user.id, l.fileId);
+    if (!file) continue;
+    const meta = await sharp(file).metadata();
+    const box = layerBox(l, design, { width: meta.width ?? 1, height: meta.height ?? 1 });
+    let img = sharp(file).ensureAlpha().resize(box.width, box.height, { fit: "fill" });
+    if (l.flip) img = img.flop();
+    if (l.opacity < 1) img = img.linear([1, 1, 1, l.opacity], [0, 0, 0, 0]);
+    let buf = await img.png().toBuffer();
+    let { left, top } = box;
+    if (l.rotate) {
+      // turned about its centre: the turned picture is larger, so its corner moves
+      const turned = await sharp(buf).rotate(l.rotate, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true });
+      left = Math.round(left + box.width / 2 - turned.info.width / 2);
+      top = Math.round(top + box.height / 2 - turned.info.height / 2);
+      buf = turned.data;
+    }
+    parts.push({ input: buf, left, top });
+  }
+  // an overlay may not reach beyond the design: what leaves it is cropped first
+  const fitted: OverlayOptions[] = [];
+  for (const p of parts) {
+    const m = await sharp(p.input as Buffer).metadata();
+    const w = m.width ?? 1, h = m.height ?? 1, l0 = p.left ?? 0, t0 = p.top ?? 0;
+    const cropL = Math.max(0, -l0), cropT = Math.max(0, -t0);
+    const cropW = Math.min(w - cropL, design.width - Math.max(0, l0)), cropH = Math.min(h - cropT, design.height - Math.max(0, t0));
+    if (cropW < 1 || cropH < 1) continue;
+    const buf = cropL || cropT || cropW < w || cropH < h ? await sharp(p.input as Buffer).extract({ left: cropL, top: cropT, width: cropW, height: cropH }).png().toBuffer() : (p.input as Buffer);
+    fitted.push({ input: buf, left: Math.max(0, l0), top: Math.max(0, t0) });
+  }
+  const png = await sharp(base).composite(fitted).png().toBuffer();
+  const saved = await addFile({ userId: user.id, chatId, bytes: png, name: `design-${design.id}`, role: "final", width: design.width, height: design.height });
+  const messages = [...chat.messages];
+  messages[at] = { ...messages[at], design: { ...design, final: saved.id } };
+  await saveChat(user.id, chatId, { messages });
+  return png;
 }

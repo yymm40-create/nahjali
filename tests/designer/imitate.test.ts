@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_PLAN, actionLabel, fitInto, placeLayer, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
+import { ACTIONS, DEFAULT_PLAN, actionLabel, fitInto, layerBox, placeLayer, isWordKind, readWants, softKeyWhite, IMITATE, IMITATE_KINDS, editUsd, hasRealAlpha, inkOf, keyWhite, nearestNb3Aspect, pickBackground, planDescriptions, readPlan, replacePrompt, retextPrompt, splitUsd } from "@config/designer-imitate";
 import { nb3PictureUsd } from "@config/jawad/nano-banana-3";
 import { readDesign, readImageLayer } from "@/lib/designer/layers";
 
@@ -156,5 +156,12 @@ describe("«قلّد تصميم»: size and place by steps", () => {
     expect(placeLayer({ x: 50, y: 50, w: 190 }, { scale: 2 }).w).toBe(200);
     expect(placeLayer({ x: 50, y: 50, w: 3 }, { scale: 0.5 }).w).toBe(2);
     expect(placeLayer({ x: 50, y: 50, w: 60 }, { scale: Number.NaN })).toEqual({ x: 50, y: 50, w: 60 });
+  });
+});
+
+describe("«قلّد تصميم»: where a layer lands in the exported PNG", () => {
+  it("centre and width in percent, height from the picture's own shape", () => {
+    expect(layerBox({ x: 50, y: 25, w: 50 }, { width: 2000, height: 3000 }, { width: 800, height: 400 })).toEqual({ width: 1000, height: 500, left: 500, top: 500 });
+    expect(layerBox({ x: 100, y: 0, w: 10 }, { width: 1000, height: 1000 }, { width: 100, height: 100 })).toEqual({ width: 100, height: 100, left: 950, top: -50 });
   });
 });
