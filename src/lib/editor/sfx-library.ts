@@ -10,8 +10,8 @@ import { SFX_LIBRARY, SFX_LIBRARY_DIR, sfxById, sfxCostUsd, sfxPath } from "@con
 
 const BUCKET = "jawad";
 const LINK_SECONDS = 3600;
-/** How many are made in one request (side by side), so a request ends well inside its time. */
-export const SFX_BATCH = 8;
+/** How many are made in one request (side by side): ElevenLabs allows 6 at once on this account (8 hit «concurrent_limit_exceeded»). */
+export const SFX_BATCH = 6;
 
 /** The ids already made. */
 async function made(): Promise<Set<string>> {

@@ -3,7 +3,7 @@ import { handle, UserError } from "@/lib/api";
 import { requireContentUser } from "@/lib/content/access";
 import { producedLinks } from "@/lib/content/files";
 import { contentSpent } from "@/lib/content/spent";
-import { codeSlideFailed, produce, produceFromCode, saveSlideProgram } from "@/lib/content/produce";
+import { codeSlideFailed, produce, produceFromCode, saveSlideProgram, slideFromTemplate } from "@/lib/content/produce";
 import { isAdmin } from "@config/site";
 import { sfxLibrary } from "@/lib/editor/sfx-library";
 import { CUE_SFX } from "@/lib/editor/scene/skill";
@@ -19,7 +19,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
  */
 export const POST = handle(async (req: Request) => {
   const { user } = await requireContentUser();
-  const b = (await req.json().catch(() => ({}))) as { chatId?: unknown; retry?: unknown; n?: unknown; png?: unknown; pngUpload?: unknown; rounds?: unknown; scores?: unknown; video?: unknown; codeFailed?: unknown; stage?: unknown; program?: unknown; fonts?: unknown; approvePictures?: unknown; redoPicture?: unknown; note?: unknown; deferSlide?: unknown; exclude?: unknown; saveProgram?: { n?: unknown; code?: unknown; fonts?: unknown; size?: unknown }; soundTime?: unknown; editSlide?: unknown; redoApproved?: unknown };
+  const b = (await req.json().catch(() => ({}))) as { chatId?: unknown; retry?: unknown; n?: unknown; png?: unknown; pngUpload?: unknown; rounds?: unknown; scores?: unknown; video?: unknown; codeFailed?: unknown; stage?: unknown; program?: unknown; fonts?: unknown; approvePictures?: unknown; redoPicture?: unknown; note?: unknown; deferSlide?: unknown; exclude?: unknown; saveProgram?: { n?: unknown; code?: unknown; fonts?: unknown; size?: unknown }; soundTime?: unknown; editSlide?: unknown; redoApproved?: unknown; tplSlide?: unknown };
   const chatId = typeof b.chatId === "string" && UUID.test(b.chatId) ? b.chatId : null;
   if (!chatId) throw new UserError("محادثة غير صحيحة.", 400);
   const retry = b.retry === "failed" ? ("failed" as const) : Array.isArray(b.retry) ? b.retry.map(Number).filter((n) => Number.isInteger(n) && n > 0 && n <= 40).slice(0, 40) : undefined;
@@ -35,6 +35,8 @@ export const POST = handle(async (req: Request) => {
   const ra = b.redoApproved && typeof b.redoApproved === "object" ? (b.redoApproved as { n?: unknown; note?: unknown }) : null;
   const redoApproved = ra && Number.isInteger(Number(ra.n)) && Number(ra.n) > 0 ? [{ n: Number(ra.n), note: typeof ra.note === "string" ? ra.note.slice(0, 600) : "" }] : undefined;
   try {
+    // «🎬 قوالب الموشن»: a made slide's video swapped for one rendered from a template over its picture
+    if (b.tplSlide && typeof b.tplSlide === "object") return NextResponse.json(await slideFromTemplate(user.id, chatId, b.tplSlide as { n?: unknown; video?: unknown }));
     // a motion slide's program that runs, kept (a refresh of the page goes on from it)
     if (b.saveProgram && typeof b.saveProgram === "object") return NextResponse.json(await saveSlideProgram(user.id, chatId, b.saveProgram));
     // «Claude Code»: the page draws a slide itself and sends the picture back (otherwise the answer may carry the next slide's brief)

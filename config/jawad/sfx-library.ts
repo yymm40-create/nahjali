@@ -17,6 +17,7 @@ export interface SfxCategory {
 }
 
 export const SFX_CATEGORIES: SfxCategory[] = [
+  { id: "motion", name: "مونتاج الموشن", icon: "🎬", hint: "أصوات أسلوب «مونتاج الموشن»: هوك، كت، زوم، بطاقات، كشف" },
   { id: "transition", name: "انتقالات", icon: "💨", hint: "ووش وسوِش بين اللقطات والزوم" },
   { id: "riser", name: "رايزر وتشويق", icon: "📈", hint: "تصاعد قبل الكشف، وبراام وسحبة" },
   { id: "hit", name: "ضربات وتأكيد", icon: "💥", hint: "بوم وضربة على النكتة أو الكشف" },
@@ -45,6 +46,27 @@ export interface SfxItem {
 type Row = [id: string, name: string, prompt: string, seconds: number, loop?: boolean];
 
 const ROWS: Record<string, Row[]> = {
+  // «مونتاج الموشن» (the owner's approved talking-reel edit, 14 Dec 2026): the sounds of every cut, zoom, hook and card
+  motion: [
+    ["mm-cut-hit", "ضربة كت قصيرة", "short punchy cinematic cut hit, tight transient, for a jump cut to a close-up", 1.2],
+    ["mm-whoosh-strong", "ووش سريع قوي", "fast strong whoosh, energetic swish for a sudden cut in a reel", 1.2],
+    ["mm-whoosh-soft", "ووش انتقال ناعم", "soft smooth transition whoosh, airy and gentle, for text leaving the screen", 2],
+    ["mm-bass-hit", "ضربة بيس منخفضة", "deep low sub bass hit with short tail, for a fast zoom out", 2],
+    ["mm-reveal-hit", "ضربة كشف سينمائية", "big cinematic reveal impact with boom and shimmering tail, trailer hit", 4],
+    ["mm-transition-hit", "ضربة نقلة ثورية", "powerful modern transition impact, whoosh into a hit, energetic reel", 2],
+    ["mm-short-hit", "ضربة نقلة قصيرة", "short clean transition hit, crisp and modern", 1],
+    ["mm-riser-hook", "رايزر غامض للهوك", "mysterious tense riser building up for three seconds into a reveal, hook intro", 3],
+    ["mm-riser-upbeat", "رايزر أبقريد تعبئة", "upbeat bright riser filling up, rising energy, positive build", 3],
+    ["mm-riser-5s", "رايزر تعبئة ٥ ثواني", "five second smooth rising build, swelling synth riser", 5],
+    ["mm-ui-pop", "بوب واجهة ناعم", "soft UI pop, gentle bubbly click for a card or text appearing", 0.5],
+    ["mm-glass-shine", "لمعة زجاج ضوء", "glass shine sparkle, bright light glint on glass, premium shimmer", 2],
+    ["mm-magic-sparkle", "لمعة سحرية", "magic sparkle chime, twinkling shimmer, wonder moment", 2],
+    ["mm-counter-tick", "تكة عداد", "single digital counter tick, clean short click for a number counting", 0.3],
+    ["mm-liquid-fill", "صوت تعبئة سائل", "liquid filling up a glass, smooth pouring rising in pitch", 2],
+    ["mm-heartbeat", "نبض قلب ترقب", "slow tense heartbeat thumps, suspense before a reveal", 3],
+    ["mm-mic-tap", "نقرة ميكروفون", "microphone tap, two soft thumps on a mic before talking", 0.6],
+    ["mm-applause-short", "تصفيق وتشجيع قصير", "short crowd applause and cheering burst, celebration", 2.5],
+  ],
   transition: [
     ["whoosh-fast", "ووش سريع", "fast clean airy whoosh swoosh passing by, short video transition", 1],
     ["whoosh-deep", "ووش عميق", "deep heavy cinematic whoosh with low end, trailer transition", 1.5],

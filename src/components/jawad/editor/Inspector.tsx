@@ -129,6 +129,7 @@ export default function Inspector({
   onSceneCut,
   onUpscale,
   onLabEdit,
+  onTplEdit,
   onExtend,
   onSync,
   syncing = false,
@@ -164,6 +165,8 @@ export default function Inspector({
   onUpscale?: (assetId: string, target: "4k" | "1080p") => void;
   /** a film made in «مختبر الموشن»: its texts and colours edited (rendered again), or back to the lab's conversation */
   onLabEdit?: (assetId: string, source: LabSource, params: Record<string, string>, auto: boolean) => void;
+  /** «🎬 قوالب الموشن»: a clip rendered from a template opens its window again on its own settings */
+  onTplEdit?: (assetId: string) => void;
   /** Seedance continuation placed directly before/after this video. */
   onExtend?: (clipId: string, edge: "start" | "end", seconds: number, prompt: string, quality: "720p" | "1080p", withSound: boolean) => Promise<void>;
 }) {
@@ -474,6 +477,11 @@ export default function Inspector({
                 ))}
               </div>
             </div>
+          )}
+          {a?.rmt && onTplEdit && (
+            <button type="button" className="jw-btn-primary w-full" disabled={locked} onClick={() => onTplEdit(a.id)}>
+              ✏️ عدّل قالب الموشن (الكلام، الألوان، التوقيت)
+            </button>
           )}
           {a?.lab && a.status === "ready" && onLabEdit && projectId && <LabPiece projectId={projectId} assetId={a.id} disabled={locked} onEdit={onLabEdit} />}
           {a?.kind === "video" && a.status === "ready" && onUpscale && (
