@@ -22,24 +22,24 @@ export const UNLIMITED = {
   maxVideoSec: 15,
   fast: { video: 130, image: 20 },
   /** what one 12-hour cycle covers in all (fast + slow), by the pass's length: a week's is smaller */
-  limit: { short: { video: 160, image: 30 }, week: { video: 125, image: 23 } },
+  limit: { short: { video: 160, image: 30 }, week: { video: 125, image: 23 }, month: { video: 88, image: 16 } },
   /** minutes a slow generation waits after the one before it in the cycle (the last repeats) */
   holdMinutes: { video: [10, 15, 20, 25], image: [3, 6, 9, 12] },
 } as const;
 
 export type UnlimitedKind = "video" | "image";
-/** 12 hours, a day, 3 days or a week */
-export type UnlimitedHours = 12 | 24 | 72 | 168;
-export const UNLIMITED_HOURS: readonly UnlimitedHours[] = [12, 24, 72, 168];
+/** 12 hours, a day, 3 days, a week or a month (30 days) */
+export type UnlimitedHours = 12 | 24 | 72 | 168 | 720;
+export const UNLIMITED_HOURS: readonly UnlimitedHours[] = [12, 24, 72, 168, 720];
 export const isUnlimitedHours = (h: unknown): h is UnlimitedHours => UNLIMITED_HOURS.includes(Number(h) as UnlimitedHours);
 /** The pass's length in words. */
-export const hoursLabel = (h: number) => (h === 12 ? "١٢ ساعة" : h === 24 ? "يوم كامل" : h === 72 ? "٣ أيام" : h === 168 ? "أسبوع" : `${h} ساعة`);
+export const hoursLabel = (h: number) => (h === 12 ? "١٢ ساعة" : h === 24 ? "يوم كامل" : h === 72 ? "٣ أيام" : h === 168 ? "أسبوع" : h === 720 ? "شهر" : `${h} ساعة`);
 
 /**
  * One cycle's limit (seconds of video or pictures) for a pass of this length. `scale` is the pass's longest video over 15
  * seconds (a 30-second pass has twice the limit, and costs twice as much: the same ~10 videos a cycle, the same margin).
  */
-export const cycleLimit = (kind: UnlimitedKind, hours: number, scale = 1) => Math.round((hours >= 168 ? UNLIMITED.limit.week : UNLIMITED.limit.short)[kind] * scale);
+export const cycleLimit = (kind: UnlimitedKind, hours: number, scale = 1) => Math.round((hours >= 720 ? UNLIMITED.limit.month : hours >= 168 ? UNLIMITED.limit.week : UNLIMITED.limit.short)[kind] * scale);
 /** One cycle's fast balance: the fast balance (scaled the same way), never more than the cycle's limit. */
 export const cycleFast = (kind: UnlimitedKind, hours: number, scale = 1) => Math.min(Math.round(UNLIMITED.fast[kind] * scale), cycleLimit(kind, hours, scale));
 
@@ -58,6 +58,7 @@ export interface UnlimitedPass {
   /** price of 3 days and of a week, in riyals (none: not sold for that long) */
   price72?: number;
   price168?: number;
+  price720?: number;
   best?: boolean;
   /** one line under the name */
   line: string;
@@ -71,28 +72,28 @@ export interface UnlimitedPass {
 
 /** The owner's prices (14 December 2026): a day, 3 days, a week (the 12 hours are half the day). Real face is off (no new prices). */
 const ALL_PASSES: UnlimitedPass[] = [
-  { key: "seedance25-720", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "720p", match: { resolution: ["720p"] }, price24: 249, price72: 669, price168: 1219, best: true, line: "أقوى مولّد فيديو سينمائي، بصوت متزامن", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "seedance25-480", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "480p", match: { resolution: ["480p"] }, price24: 119, price72: 299, price168: 539, line: "نفس القوة بدقة أخف وسعر أقل", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "happywan-1080", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "1080p", match: { resolution: ["1080p"] }, price24: 219, price72: 579, price168: 1049, line: "Wan 4.0 الجديد بصوت، بدقة 1080p", sample: { resolution: "1080p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "happywan-720", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "720p", match: { resolution: ["720p"] }, price24: 109, price72: 289, price168: 529, line: "Wan 4.0 الجديد بصوت", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "happywan-480", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "480p", match: { resolution: ["480p"] }, price24: 59, price72: 149, price168: 269, line: "Wan 4.0 الجديد بسعر خفيف", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "pixverse7-480-30", kind: "video", generatorId: "pixverse-v7", name: "PixVerse V7", quality: "480p", match: { resolution: ["480p"] }, maxSec: 30, price24: 79, price72: 219, price168: 379, line: "فيديو لين ٣٠ ثانية بسعر خفيف، بصوت", sample: { resolution: "480p", duration: 30, ratio: "9:16", audio: true } },
-  { key: "pixverse7-480-60", kind: "video", generatorId: "pixverse-v7", name: "PixVerse V7", quality: "480p", match: { resolution: ["480p"] }, maxSec: 60, price24: 159, price72: 439, price168: 759, line: "دقيقة كاملة بلقطة وحدة بسعر خفيف، بصوت", sample: { resolution: "480p", duration: 60, ratio: "9:16", audio: true } },
-  { key: "pixverse7-1080-30", kind: "video", generatorId: "pixverse-v7", name: "PixVerse V7", quality: "1080p", match: { resolution: ["1080p"] }, maxSec: 30, price24: 319, price72: 819, price168: 1499, line: "فيديو لين ٣٠ ثانية بدقة 1080p، بصوت", sample: { resolution: "1080p", duration: 30, ratio: "9:16", audio: true } },
-  { key: "pixverse7-1080-60", kind: "video", generatorId: "pixverse-v7", name: "PixVerse V7", quality: "1080p", match: { resolution: ["1080p"] }, maxSec: 60, price24: 639, price72: 1639, price168: 2999, line: "دقيقة كاملة بدقة 1080p بلقطة وحدة، بصوت", sample: { resolution: "1080p", duration: 60, ratio: "9:16", audio: true } },
+  { key: "seedance25-720", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "720p", match: { resolution: ["720p"] }, price24: 249, price72: 669, price168: 1219, price720: 4489, best: true, line: "أقوى مولّد فيديو سينمائي، بصوت متزامن", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "seedance25-480", kind: "video", generatorId: "byteplus-seedance-2-5", name: "Seedance 2.5", quality: "480p", match: { resolution: ["480p"] }, price24: 119, price72: 299, price168: 539, price720: 1999, line: "نفس القوة بدقة أخف وسعر أقل", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "happywan-1080", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "1080p", match: { resolution: ["1080p"] }, price24: 219, price72: 579, price168: 1049, price720: 3889, line: "Wan 4.0 الجديد بصوت، بدقة 1080p", sample: { resolution: "1080p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "happywan-720", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "720p", match: { resolution: ["720p"] }, price24: 109, price72: 289, price168: 529, price720: 1949, line: "Wan 4.0 الجديد بصوت", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "happywan-480", kind: "video", generatorId: "happy-wan", name: "Happy Wan", quality: "480p", match: { resolution: ["480p"] }, price24: 59, price72: 149, price168: 269, price720: 979, line: "Wan 4.0 الجديد بسعر خفيف", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "pixverse7-480-30", kind: "video", generatorId: "pixverse-v7", name: "PixVerse V7", quality: "480p", match: { resolution: ["480p"] }, maxSec: 30, price24: 79, price72: 219, price168: 379, price720: 1379, line: "فيديو لين ٣٠ ثانية بسعر خفيف، بصوت", sample: { resolution: "480p", duration: 30, ratio: "9:16", audio: true } },
+  { key: "pixverse7-480-60", kind: "video", generatorId: "pixverse-v7", name: "PixVerse V7", quality: "480p", match: { resolution: ["480p"] }, maxSec: 60, price24: 159, price72: 439, price168: 759, price720: 2759, line: "دقيقة كاملة بلقطة وحدة بسعر خفيف، بصوت", sample: { resolution: "480p", duration: 60, ratio: "9:16", audio: true } },
+  { key: "pixverse7-1080-30", kind: "video", generatorId: "pixverse-v7", name: "PixVerse V7", quality: "1080p", match: { resolution: ["1080p"] }, maxSec: 30, price24: 319, price72: 819, price168: 1499, price720: 5519, line: "فيديو لين ٣٠ ثانية بدقة 1080p، بصوت", sample: { resolution: "1080p", duration: 30, ratio: "9:16", audio: true } },
+  { key: "pixverse7-1080-60", kind: "video", generatorId: "pixverse-v7", name: "PixVerse V7", quality: "1080p", match: { resolution: ["1080p"] }, maxSec: 60, price24: 639, price72: 1639, price168: 2999, price720: 11029, line: "دقيقة كاملة بدقة 1080p بلقطة وحدة، بصوت", sample: { resolution: "1080p", duration: 60, ratio: "9:16", audio: true } },
   { key: "realface25-720", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.5", quality: "720p", match: { version: ["2.5"], resolution: ["720p"] }, price24: 449, line: "وجهك أنت في الفيديو بشكل واقعي", sample: { version: "2.5", resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface25-480", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.5", quality: "480p", match: { version: ["2.5"], resolution: ["480p"] }, price24: 199, line: "وجهك أنت في الفيديو بشكل واقعي", sample: { version: "2.5", resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "seedance20-720", kind: "video", generatorId: "byteplus-seedance-2-0", name: "Seedance 2.0", quality: "720p", match: { resolution: ["720p"] }, price24: 169, price72: 439, price168: 799, line: "حركة قوية وثابتة", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "seedance20-480", kind: "video", generatorId: "byteplus-seedance-2-0", name: "Seedance 2.0", quality: "480p", match: { resolution: ["480p"] }, price24: 79, price72: 209, price168: 369, line: "حركة قوية بسعر خفيف", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "seedance20-720", kind: "video", generatorId: "byteplus-seedance-2-0", name: "Seedance 2.0", quality: "720p", match: { resolution: ["720p"] }, price24: 169, price72: 439, price168: 799, price720: 2939, line: "حركة قوية وثابتة", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "seedance20-480", kind: "video", generatorId: "byteplus-seedance-2-0", name: "Seedance 2.0", quality: "480p", match: { resolution: ["480p"] }, price24: 79, price72: 209, price168: 369, price720: 1369, line: "حركة قوية بسعر خفيف", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface20-720", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.0", quality: "720p", match: { version: ["2.0"], resolution: ["720p"] }, price24: 329, line: "وجهك في الفيديو على 2.0", sample: { version: "2.0", resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
   { key: "realface20-480", kind: "video", generatorId: "seedance-real-face", name: "Seedance وجه واقعي 2.0", quality: "480p", match: { version: ["2.0"], resolution: ["480p"] }, price24: 149, line: "وجهك في الفيديو على 2.0", sample: { version: "2.0", resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "wan30-720", kind: "video", generatorId: "wan-3-0", name: "Wan 3.0", quality: "720p", match: { resolution: ["720p"] }, price24: 109, price72: 289, price168: 529, line: "سريع ورخيص، ممتاز للتجارب", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "wan30-480", kind: "video", generatorId: "wan-3-0", name: "Wan 3.0", quality: "480p", match: { resolution: ["480p"] }, price24: 59, price72: 149, price168: 269, line: "أرخص فيديو لامحدود", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
-  { key: "gpt26", kind: "image", generatorId: "openai-gpt-image-2-6", name: "GPT Image 2.6", match: { quality: ["low", "medium", "high"] }, price24: 19, price72: 29, price168: 59, best: true, line: "أذكى مولّد صور، والكتابة العربية فيه مضبوطة", sample: { quality: "high", count: 1 } },
-  { key: "gpt2", kind: "image", generatorId: "openai-gpt-image-2", name: "GPT Image 2", match: { quality: ["low", "medium"], resolution: ["std"] }, price24: 19, price72: 29, price168: 59, line: "صور دقيقة وسريعة، بجودة متوسطة", sample: { quality: "medium", resolution: "std", count: 1 } },
-  { key: "nano3-2k", kind: "image", generatorId: "google-nano-banana-3", name: "Nano Banana 3", quality: "1K + 2K", match: { resolution: ["1K", "2K"] }, price24: 19, price72: 39, price168: 69, line: "أحدث مولّد صور من Google، بدقة 1K و2K", sample: { resolution: "2K", count: 1 } },
-  { key: "nano3-4k", kind: "image", generatorId: "google-nano-banana-3", name: "Nano Banana 3", quality: "4K", match: { resolution: ["4K"] }, price24: 29, price72: 79, price168: 139, line: "نفس المولّد بدقة 4K العالية", sample: { resolution: "4K", count: 1 } },
-  { key: "nanopro", kind: "image", generatorId: "google-nano-banana-pro", name: "Nano Banana Pro", match: { resolution: ["1K", "2K"] }, price24: 39, price72: 89, price168: 149, line: "أفضل تعديل للصور وتثبيت الشخصيات (1K و2K)", sample: { resolution: "2K", count: 1 } },
+  { key: "wan30-720", kind: "video", generatorId: "wan-3-0", name: "Wan 3.0", quality: "720p", match: { resolution: ["720p"] }, price24: 109, price72: 289, price168: 529, price720: 1949, line: "سريع ورخيص، ممتاز للتجارب", sample: { resolution: "720p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "wan30-480", kind: "video", generatorId: "wan-3-0", name: "Wan 3.0", quality: "480p", match: { resolution: ["480p"] }, price24: 59, price72: 149, price168: 269, price720: 979, line: "أرخص فيديو لامحدود", sample: { resolution: "480p", duration: 15, ratio: "9:16", audio: true } },
+  { key: "gpt26", kind: "image", generatorId: "openai-gpt-image-2-6", name: "GPT Image 2.6", match: { quality: ["low", "medium", "high"] }, price24: 19, price72: 29, price168: 59, price720: 189, best: true, line: "أذكى مولّد صور، والكتابة العربية فيه مضبوطة", sample: { quality: "high", count: 1 } },
+  { key: "gpt2", kind: "image", generatorId: "openai-gpt-image-2", name: "GPT Image 2", match: { quality: ["low", "medium"], resolution: ["std"] }, price24: 19, price72: 29, price168: 59, price720: 189, line: "صور دقيقة وسريعة، بجودة متوسطة", sample: { quality: "medium", resolution: "std", count: 1 } },
+  { key: "nano3-2k", kind: "image", generatorId: "google-nano-banana-3", name: "Nano Banana 3", quality: "1K + 2K", match: { resolution: ["1K", "2K"] }, price24: 19, price72: 39, price168: 69, price720: 229, line: "أحدث مولّد صور من Google، بدقة 1K و2K", sample: { resolution: "2K", count: 1 } },
+  { key: "nano3-4k", kind: "image", generatorId: "google-nano-banana-3", name: "Nano Banana 3", quality: "4K", match: { resolution: ["4K"] }, price24: 29, price72: 79, price168: 139, price720: 489, line: "نفس المولّد بدقة 4K العالية", sample: { resolution: "4K", count: 1 } },
+  { key: "nanopro", kind: "image", generatorId: "google-nano-banana-pro", name: "Nano Banana Pro", match: { resolution: ["1K", "2K"] }, price24: 39, price72: 89, price168: 149, price720: 539, line: "أفضل تعديل للصور وتثبيت الشخصيات (1K و2K)", sample: { resolution: "2K", count: 1 } },
 ];
 
 /** The longest video a generator makes (seconds): the options a person can pick above 15, and the price grows with them. */
@@ -103,7 +104,7 @@ const nine = (x: number) => Math.ceil((x + 1) / 10) * 10 - 1;
 const LONG_PASSES: UnlimitedPass[] = ALL_PASSES.flatMap((p) =>
   (LONGER[p.generatorId] ?? []).map((sec) => {
     const k = sec / UNLIMITED.maxVideoSec;
-    return { ...p, key: `${p.key}-${sec}`, maxSec: sec, best: false, price24: nine(p.price24 * k), ...(p.price72 ? { price72: nine(p.price72 * k) } : {}), ...(p.price168 ? { price168: nine(p.price168 * k) } : {}), sample: { ...p.sample, duration: sec }, line: `${p.line} · فيديو لين ${sec} ثانية` };
+    return { ...p, key: `${p.key}-${sec}`, maxSec: sec, best: false, price24: nine(p.price24 * k), ...(p.price72 ? { price72: nine(p.price72 * k) } : {}), ...(p.price168 ? { price168: nine(p.price168 * k) } : {}), ...(p.price720 ? { price720: nine(p.price720 * k) } : {}), sample: { ...p.sample, duration: sec }, line: `${p.line} · فيديو لين ${sec} ثانية` };
   }),
 );
 ALL_PASSES.push(...LONG_PASSES);
@@ -117,7 +118,7 @@ export const unlimitedPass = (key: string, forSale = false): UnlimitedPass | nul
   key.startsWith("sub:") ? (forSale ? null : subPass(key)) : ((forSale ? UNLIMITED_PASSES : ALL_PASSES).find((p) => p.key === key) ?? null);
 /** The price of a pass for this long in riyals, or null when it is not sold for that long. */
 export const passPrice = (p: UnlimitedPass, hours: number): number | null =>
-  hours === 12 ? Math.ceil(p.price24 / 2) : hours === 24 ? p.price24 : hours === 72 ? (p.price72 ?? null) : hours === 168 ? (p.price168 ?? null) : null;
+  hours === 12 ? Math.ceil(p.price24 / 2) : hours === 24 ? p.price24 : hours === 72 ? (p.price72 ?? null) : hours === 168 ? (p.price168 ?? null) : hours === 720 ? (p.price720 ?? null) : null;
 /** The lengths this pass is sold for. */
 export const passHours = (p: UnlimitedPass): UnlimitedHours[] => UNLIMITED_HOURS.filter((h) => passPrice(p, h) != null);
 

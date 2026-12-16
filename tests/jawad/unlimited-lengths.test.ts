@@ -40,17 +40,18 @@ beforeEach(() => {
 
 describe("the lengths and their prices", () => {
   it("12 hours, a day, 3 days and a week; the 12 hours are half a day", () => {
-    expect(UNLIMITED_HOURS).toEqual([12, 24, 72, 168]);
+    expect(UNLIMITED_HOURS).toEqual([12, 24, 72, 168, 720]);
     const p = unlimitedPass("seedance25-720")!;
-    expect([12, 24, 72, 168].map((h) => passPrice(p, h))).toEqual([125, 249, 669, 1219]);
-    expect(passPrice(p, 720)).toBeNull();
+    expect([12, 24, 72, 168, 720].map((h) => passPrice(p, h))).toEqual([125, 249, 669, 1219, 4489]);
+    expect(passPrice(p, 1000)).toBeNull();
   });
 
   it("every pass on sale is sold for all four lengths, and the longer is cheaper per day", () => {
     for (const p of UNLIMITED_PASSES) {
-      expect(passHours(p), p.key).toEqual([12, 24, 72, 168]);
+      expect(passHours(p), p.key).toEqual([12, 24, 72, 168, 720]);
       expect(passPrice(p, 72)! / 3, p.key).toBeLessThan(p.price24);
       expect(passPrice(p, 168)! / 7, p.key).toBeLessThan(passPrice(p, 72)! / 3);
+      expect(passPrice(p, 720)! / 30, p.key).toBeLessThan(passPrice(p, 168)! / 7);
     }
   });
 
@@ -60,6 +61,7 @@ describe("the lengths and their prices", () => {
     expect(passScale(base)).toBe(1);
     expect(passScale(long)).toBe(2);
     expect([12, 24, 72, 168].map((h) => passPrice(long, h))).toEqual([250, 499, 1339, 2439]);
+    expect(passPrice(long, 720)).toBe(8979);
     expect(cycleLimit("video", 24, passScale(long))).toBe(320);
     expect(cycleFast("video", 24, passScale(long))).toBe(260);
     // who makes what: Seedance 2.5 and Wan 3.0 up to 30 seconds, Happy Wan up to 45, Seedance 2.0 and pictures only the one
@@ -118,19 +120,19 @@ describe("the lengths and their prices", () => {
       const def = generatorById(p.generatorId)!;
       const usd = def.costUsd({ settings: p.sample, refs: [], prompt: "x" } as never, def.modes[0]) as number;
       const unit = p.kind === "video" ? Number(p.sample.duration) : 1;
-      for (const h of [24, 72, 168] as const) {
+      for (const h of [24, 72, 168, 720] as const) {
         const units = cycleLimit(p.kind, h, passScale(p)) * (h / 12);
         const cost = (units / unit) * usd * DEFAULT_PRICING.usdToSar;
         const price = passPrice(p, h)!;
         const loss = 1 - price / cost;
         // (pictures are cheap enough that a day is still a profit)
-        expect(loss, `${p.key} ${h}h`).toBeLessThan(h === 24 ? 0.12 : 0.22);
+        expect(loss, `${p.key} ${h}h`).toBeLessThan(h === 24 ? 0.12 : h === 720 ? 0.04 : 0.22);
       }
     }
   });
 
   it("each cycle's limit: a day and 3 days 160 seconds or 30 pictures, a week 125 or 23; fast is never over the limit", () => {
-    expect([cycleLimit("video", 24), cycleLimit("video", 72), cycleLimit("video", 168)]).toEqual([160, 160, 125]);
+    expect([cycleLimit("video", 24), cycleLimit("video", 72), cycleLimit("video", 168), cycleLimit("video", 720)]).toEqual([160, 160, 125, 88]);
     expect([cycleLimit("image", 24), cycleLimit("image", 168)]).toEqual([30, 23]);
     expect(cycleFast("video", 24)).toBe(130);
     expect(cycleFast("video", 168)).toBe(125);
