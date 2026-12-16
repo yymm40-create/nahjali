@@ -98,7 +98,6 @@ function Sheet({ g, login, open, lengths, maxVideoSec, onClose }: { g: PickerGro
   const p = price(opt, len.hours) ?? opt.price24;
   // this pass's limit and fast balance: the 15-second pass's, in proportion to its longest video
   const fast = Math.round(len.fast * scale);
-  const limitAll = Math.round(len.limit * scale);
   // the fast balance of the whole pass: one per 12-hour cycle
   const fastAll = fast * (len.hours / 12);
   const perUnit = opt.usual == null ? null : video ? opt.usual / maxSec : opt.usual;
@@ -177,8 +176,7 @@ function Sheet({ g, login, open, lengths, maxVideoSec, onClose }: { g: PickerGro
         <ul className="ul-terms" aria-label="الشروط باختصار">
           <li>لمولّد واحد{opt.quality ? ` بدقة ${opt.quality}` : ""}، من لحظة الدفع لمدة {len.label}.</li>
           <li>
-            كل ١٢ ساعة لك لين <b>{video ? `${ar(limitAll)} ثانية فيديو` : `${ar(limitAll)} صورة`}</b>: أول {video ? `${ar(fast)} ثانية` : `${ar(fast)} صورة`} <b>سريعة</b>
-            {limitAll > fast ? <>، والباقي <b>بطيء</b> وحدة ورا وحدة</> : ""}. وبعدها يتجدد كل شي من أوله.
+            عندك حد <b>سريع</b>، وإذا خلص يبدأ الحد <b>البطيء</b> (توليد ورا توليد). وإذا خلص الحد البطيء ينحسب التوليد من رصيدك.
           </li>
           {video && <li>كل فيديو لين {ar(maxSec)} ثانية، والأطول ينحسب من رصيدك عادي.</li>}
           {g.name.includes("وجه واقعي") && <li>يحتاج صورة وجهك مرجع.</li>}
