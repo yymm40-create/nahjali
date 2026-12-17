@@ -918,10 +918,10 @@ function seedance(v: "2.5" | "2.0"): GeneratorDef {
     // No hard limit documented (we accept up to 32,000 characters); BytePlus advises ≤ 500 Chinese characters or 1,000 English words
     prompt: {
       label: "البرومبت",
-      placeholder: is25 ? "صف المشهد والحركة والكاميرا… (اختياري مع المراجع)" : "Describe the scene, motion and camera…",
+      placeholder: "صف المشهد والحركة والكاميرا… (اختياري مع المراجع)",
       max: 32000,
-      arabic: is25,
-      ...(is25 ? {} : { arabicNote: "Seedance 2.0 يدعم رسميًا الإنجليزية والإسبانية والإندونيسية والبرتغالية واليابانية فقط؛ للعربية اختر Seedance 2.5." }),
+      // the owner (17 Dec 2026): Seedance 2.0 takes an Arabic prompt too — no block, no warning
+      arabic: true,
       advise: { maxWords: 1000, maxCjk: 500, note: "البرومبت أطول مما تنصح به BytePlus (1000 كلمة إنجليزية أو 500 حرف صيني)؛ قد يتجاهل المولد بعض التفاصيل ويركّز على الأهم. يمكنك الإرسال مع ذلك." },
     },
     priceKeys: [
@@ -1016,7 +1016,7 @@ function seedance(v: "2.5" | "2.0"): GeneratorDef {
       { item: "الدقة", status: "verified", note: is25 ? "480p · 720p · 1080p" : "480p · 720p · 1080p · 4K" },
       { item: "المدة", status: "verified", note: `من 4 إلى ${maxSec} ثانية (نرسل مدة محددة، لا -1).` },
       { item: "المراجع", status: "verified", note: `صور 1–${lim.images}، صوت حتى ${lim.audios} (مجموع ≤ ${lim.totalMs / 1000} ث، كل مقطع 2–${lim.clipMax / 1000} ث، MP3/WAV ≤ 15MB)؛ صورة ≤ 30MB، أضلاع 300–6000، نسبة 0.4–2.5.${is25 ? "" : " الصوت وحده غير مقبول في 2.0."}` },
-      { item: "اللغة", status: "verified", note: is25 ? "يدعم البرومبت العربي." : "لا يدعم العربية رسميًا؛ نمنع البرومبت العربي." },
+      { item: "اللغة", status: "verified", note: is25 ? "يدعم البرومبت العربي." : "رسميًا للإنجليزية وبعض اللغات، لكننا نقبل البرومبت العربي بلا منع (أمر المالك)." },
       { item: "طول البرومبت", status: "verified", note: "لا حد ثابت موثّق؛ يُنصح بـ ≤ 1000 كلمة إنجليزية أو 500 حرف صيني. نقبل حتى 32,000 حرف وننبّه بعد التوصية دون منع." },
       { item: "السعر", status: "verified", note: `توكنات = (مدة الفيديو المرجعي + المخرج) × العرض × الارتفاع × 24 ÷ 1024؛ بلا فيديو مرجعي: ${resolutions.map((r) => `${RES_LABEL[r]} $${SEEDANCE_RATE[v][r]}`).join(" · ")} لكل مليون. لا يُحسب الفشل.` },
       { item: "مراجع الفيديو", status: "unverified", note: `مع فيديو مرجعي تُحسب المهمة كلها بسعر «مع فيديو» (${resolutions.map((r) => `${RES_LABEL[r]} $${SEEDANCE_RATE_WITH_VIDEO[v][r]}`).join(" · ")} لكل مليون)، مع حد أدنى للتوكنات تقديري فقط؛ نسعّر ثانية المرجع افتراضيًا كثانية مخرج (سقف).` },
@@ -1027,7 +1027,7 @@ function seedance(v: "2.5" | "2.0"): GeneratorDef {
       { item: "أسماء المراجع في البرومبت", status: "unverified", note: "‎@image1 · ‎@video1 · ‎@audio1 حسب النوع وترتيب الإرسال، من أدلة Seedance 2.0 المنشورة؛ صفحة ModelArk الرسمية لا تُقرأ آليًا هنا. كل «‎@اسم» يُرسل بهذا الشكل." },
       ...(is25 ? [] : [{ item: "4K", status: "verified" as const, note: "مدعوم من المزوّد، لكنه موقوف عندنا حتى تحدد سعره: الملف الطويل قد يتجاوز حد 50MB لكل ملف في التخزين." }]),
     ],
-    notes: is25 ? [] : ["لا يقبل البرومبت العربي."],
+    notes: [],
   };
   return def;
 }
