@@ -53,7 +53,7 @@ export default function SubsBar() {
   const video = running.some((s) => s.video) ? add((s) => s.video) : null;
   const replies = running.some((s) => s.robots) ? running.reduce((n, s) => n + (s.robots?.repliesLeft ?? 0), 0) : null;
   const soon = running.find((s) => s.endsSoon);
-  // only the free trial (code ali14): its share is for its whole week, it is not renewed and has no free wait after it
+  // only the free trial (code ali14): its share is for its whole 24 hours, it is not renewed and has no free wait after it
   const trialOnly = running.every((s) => s.once);
   const parts = [images != null ? `${images} صورة` : "", video != null ? secondsText(video) : "", replies != null ? `حوالي ${replies} رد` : ""].filter(Boolean);
   return (

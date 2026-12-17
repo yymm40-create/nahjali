@@ -127,8 +127,8 @@ export const subOfferPaidOk = (plan: SubPlan, period: SubPeriod, amount: number,
 
 // ───────── «تجربة صانع الأفلام» by a code (the owner, 8 December 2026: «ali14») ─────────
 // One full free attempt in the film maker: the writing with «الرشيق» (a dearer mind is served by «الرشيق» while it runs),
-// the sheets' pictures, and 30 seconds of Wan 3.0 video at 480p the person may split as they like — for one week from the
-// moment the code is entered, once per account. Past the share everything is paid from the wallet as usual.
+// the sheets' pictures, and 30 seconds of Wan 3.0 video at 480p the person may split as they like — for 24 hours from the
+// moment the code is entered (the owner, 17 December 2026: «حده ٢٤ ساعة من التفعيل وتنتهي التجربة»), once per account. Past the share everything is paid from the wallet as usual.
 export const FILM_TRIAL_PLAN: SubPlan = {
   key: "film-trial",
   name: "تجربة صانع الأفلام",
@@ -137,7 +137,7 @@ export const FILM_TRIAL_PLAN: SubPlan = {
   hidden: true,
   once: true,
   notice: FILM_NOTICE,
-  line: "محاولة كاملة مجانية: الكتابة مع «الرشيق» + صور الشيتات + ٣٠ ثانية فيديو Wan 3.0 (480p) توزعها مثل ما تبي، لمدة أسبوع",
+  line: "محاولة كاملة مجانية: الكتابة مع «الرشيق» + صور الشيتات + ٣٠ ثانية فيديو Wan 3.0 (480p) توزعها مثل ما تبي، لمدة ٢٤ ساعة من التفعيل",
   price: { week: 0, month: 0 },
   images: { daily: 24, generators: IMAGES, sheets: true },
   video: { daily: 30, fast: [WAN], slow: [], maxSec: 30 },
@@ -147,7 +147,9 @@ export const FILM_TRIAL_PLAN: SubPlan = {
  * The codes that give it (lower case), how long it runs from the moment it is entered, and how many accounts may start it
  * in one day (Riyadh time): past that the code waits for tomorrow, so a code passed around can never run up the bill.
  */
-export const FILM_TRIAL_CODES: Record<string, { days: number; dailyCap: number }> = { ali14: { days: 7, dailyCap: 30 } };
+export const FILM_TRIAL_CODES: Record<string, { hours: number; dailyCap: number }> = { ali14: { hours: 24, dailyCap: 30 } };
+/** The longest any film trial runs from its start: also applied to the trials already started (the owner, 17 December 2026). */
+export const FILM_TRIAL_MAX_MS = 24 * 3_600_000;
 export const filmTrialCode = (v: unknown) => {
   const code = String(v ?? "").trim().toLowerCase();
   return FILM_TRIAL_CODES[code] ? { code, ...FILM_TRIAL_CODES[code] } : null;
