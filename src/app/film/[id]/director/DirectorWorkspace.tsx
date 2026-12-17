@@ -14,6 +14,7 @@ import { EditsLeftContext, type SendMode } from "../../ActionBar";
 import type { DirectorVersion } from "@/lib/film/director";
 import { VIDEO_MODELS } from "@config/film";
 import { BlockingBoard } from "../sheets/SheetCards";
+import VideoPlanCard, { type PlanAsset } from "./VideoPlanCard";
 import { useFilmBase } from "../../FilmBase";
 
 interface Video {
@@ -33,6 +34,8 @@ interface Props {
   library: { name: string; sheetId: string; url: string }[];
   /** «📐 صورة التموضع» of each generation (ref_key «GEN-01:B») */
   boards?: { id: string; ref_key: string; status: string; error: string | null; meta: Record<string, unknown>; url: string }[];
+  /** «📐 تخطيط الفيديو» of each generation (ref_key «GEN-01:P») */
+  plans?: (PlanAsset & { ref_key: string })[];
   job: { status: string; error: string | null } | null;
   videosRunning: number;
   /** Edits left in this stage (the owner's limits); null = no limit. */
@@ -41,7 +44,7 @@ interface Props {
 
 const SUPER_HINT = "قواعد إخراج وكاميرا أعمق من الدورة، ويكتب البرومبت بصيغتها (إنجليزي + صيني). كل رد من المخرج يكلّف أكثر لأن المهارة طويلة.";
 
-export default function DirectorWorkspace({ projectId, stage, versions, superDirector, videos, library, boards = [], job, videosRunning, editsLeft }: Props) {
+export default function DirectorWorkspace({ projectId, stage, versions, superDirector, videos, library, boards = [], plans = [], job, videosRunning, editsLeft }: Props) {
   const router = useRouter();
   const filmBase = useFilmBase();
   const [writing, setWriting] = useState(job?.status === "running");
@@ -356,6 +359,9 @@ export default function DirectorWorkspace({ projectId, stage, versions, superDir
                 send={(b) => send({ action: "blocking", genId: gid, on: b.on, ...(typeof b.note === "string" ? { note: b.note } : {}) })}
                 hint="أشكال بسيطة من تحليل المخرج: وين تقف كل شخصية ووين تتحرك، وكاميرا لكل لقطة بمكانها وزاويتها — تنرسل مع فيديو هذا التوليد، للتموضع والكاميرا بس."
               />
+            )}
+            {(v.status === "approved" || v.status === "awaiting_approval") && (
+              <VideoPlanCard key={plans.find((p) => p.ref_key === `${gid}:P`)?.id ?? `${gid}:none`} projectId={projectId} genId={gid} ratio={v.data.ratio || "16:9"} plan={plans.find((p) => p.ref_key === `${gid}:P`)} busy={busy || writing} onDone={refresh} />
             )}
             {v.status === "approved" && (
               <Link href={`${filmBase}/${projectId}/videos`} className="btn btn-ghost w-full">🎬 معتمد · ولّد الفيديو من صفحة التوليد</Link>

@@ -41,8 +41,11 @@ export interface VideoRequest {
   imageUrls: string[];
   /** Short-lived URLs of reference audio (the shot's spoken dialogue): the model lip-syncs to it and keeps it. */
   audioUrls?: string[];
-  /** Short-lived URLs of reference videos (an ad's reference ad, to recreate shot for shot; Wan 3.0 and HappyWan only). */
+  /** Short-lived URLs of reference videos: an ad's reference ad (recreated shot for shot), or a generation's recorded
+   * «📐 تخطيط الفيديو» (its camera, cuts and blocking only — the prompt already says so). */
   videoUrls?: string[];
+  /** what the reference video is: «ad» (the default) adds the recreate-the-ad instruction, «plan» adds nothing more */
+  videoKind?: "ad" | "plan";
   durationSec: number;
   ratio: string;
   generateAudio: boolean;
@@ -73,7 +76,7 @@ export function wanFilmRequest(r: VideoRequest): { model: string; input: Record<
   const audios = r.audioUrls ?? [];
   // «📣 إعلان»: the reference ad's own video, recreated shot for shot (config/film-ad.ts)
   const videos = (r.videoUrls ?? []).slice(0, 1);
-  const common = { prompt: videos.length ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt, duration: Math.max(2, Math.min(cap.maxSeconds, Math.round(r.durationSec))), resolution: r.resolution, aspect_ratio: r.ratio || "16:9", audio: r.generateAudio };
+  const common = { prompt: videos.length && r.videoKind !== "plan" ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt, duration: Math.max(2, Math.min(cap.maxSeconds, Math.round(r.durationSec))), resolution: r.resolution, aspect_ratio: r.ratio || "16:9", audio: r.generateAudio };
   if (!images.length && !audios.length && !videos.length) return { model: `${app}/text-to-video`, input: common };
   return { model: `${app}/reference-to-video`, input: { ...common, ...(images.length ? { reference_image_urls: images } : {}), ...(videos.length ? { reference_video_urls: videos } : {}), ...(audios.length ? { reference_audio_urls: audios } : {}) } };
 }
@@ -94,7 +97,7 @@ export function pixverseFilmRequest(r: VideoRequest): { model: string; input: Re
   return pixverseV7Request({
     modelId: "pixverse-v7",
     settings: { resolution: r.resolution, duration: Math.round(r.durationSec), ratio: r.ratio || "16:9", audio: r.generateAudio },
-    prompt: videos.length ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt,
+    prompt: videos.length && r.videoKind !== "plan" ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt,
     refs,
     urls: [...images, ...videos, ...audios],
   });
@@ -127,6 +130,8 @@ export async function createVideoTask(r: VideoRequest): Promise<string> {
   const content: Record<string, unknown>[] = [{ type: "text", text: r.prompt }];
   for (const url of r.imageUrls) content.push({ type: "image_url", image_url: { url }, role: "reference_image" });
   for (const url of r.audioUrls ?? []) content.push({ type: "audio_url", audio_url: { url }, role: "reference_audio" });
+  // «📐 تخطيط الفيديو»: the recorded plan as <<<video_1>>> (ModelArk's reference video)
+  for (const url of (r.videoUrls ?? []).slice(0, 1)) content.push({ type: "video_url", video_url: { url }, role: "reference_video" });
   const body = await arkCall("/contents/generations/tasks", {
     method: "POST",
     body: JSON.stringify({

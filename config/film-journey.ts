@@ -64,6 +64,7 @@ export type FilmTask =
   | "sheets.likeness"
   | "director.understanding"
   | "director.shots"
+  | "director.plan"
   | "voice.describe"
   | "impact"
   | "watch";
@@ -95,6 +96,8 @@ export const MIXED_TASK_MODEL: Record<FilmTask, ClaudeModelKey> = {
   "director.understanding": "sonnet",
   // the generation map and every generation's prompt (English and Chinese): a paid video is made from each
   "director.shots": "opus",
+  // «📐 تخطيط الفيديو»: a generation's camera path and blocking as numbers for the 3D stage
+  "director.plan": "sonnet",
   // a character's voice described for the voice designer
   "voice.describe": "haiku",
   // «الرجوع الذكي»: what an edited screenplay reaches
