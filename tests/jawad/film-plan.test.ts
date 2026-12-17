@@ -122,10 +122,11 @@ describe("the planner is an artist of the scene", () => {
 describe("each named character in his own colour, told to the generator", () => {
   it("the legend names the colours, skips nameless extras and stays short", async () => {
     const { planLegendNote } = await import("@config/film-plan");
-    const p = cleanPlan({ ...raw, actors: [{ ...raw.actors[0], name: "الإمام علي" }, { ...raw.actors[0], mark: "·", name: "جالس", color: "#3e63dd" }] } as unknown as VideoPlan, 10);
+    const p = cleanPlan({ ...raw, actors: [{ ...raw.actors[0], name: "الإمام علي" }, { ...raw.actors[0], mark: "·", id: "", name: "جالس", color: "#3e63dd" }, { ...raw.actors[0], mark: "C", id: "", name: "حارس", color: "#f5d90a" }] } as unknown as VideoPlan, 10);
     const line = planLegendNote(p);
     expect(line).toContain("red capsule = الإمام علي");
     expect(line).not.toContain("جالس");
+    expect(line).not.toContain("حارس"); // a letter without a sheet is not a main character
     expect(new TextEncoder().encode(PLAN_VIDEO_NOTE + line).length).toBeLessThan(420);
   });
 });
