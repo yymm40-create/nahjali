@@ -70,7 +70,7 @@ describe("«الستايل» and one «جواد» for the studios", () => {
     const moving = FILM_STYLES.find((style) => style.videoText)!;
     expect(withStyle("قطة على سطح", moving.text)).not.toContain(moving.videoText);
     expect(withStyle("قطة على سطح", moving.text, moving.videoText)).toContain(`VIDEO MOTION: ${moving.videoText}`);
-    expect(read("src/lib/jawad/server/jobs.ts")).toContain('def.output === "video" ? style.videoText : undefined');
+    expect(read("src/lib/jawad/model-prompt.ts")).toContain('def.output === "video" ? adds.style.videoText : undefined');
   });
   it("contains no negative prompt or blanket ban on text and logos", () => {
     const library = FILM_STYLES.map((style) => `${style.text} ${style.videoText ?? ""}`).join("\n").toLowerCase();

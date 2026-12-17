@@ -63,7 +63,7 @@ import {
   nb3ToolUsd,
   type Nb3DepthTask,
 } from "./nano-banana-3";
-import { PV7_BASE, PV7_CHECKED, PV7_ID, PV7_MAX_S, PV7_MIN_S, PV7_PROMPT_BYTES, PV7_RATIOS, PV7_RES_LABEL, PV7_RESOLUTIONS, PV7_SECOND_USD, pv7BilledSec, pv7PromptBytes, pv7RefName, pv7Res, pv7Sec, pv7Usd } from "./pixverse-v7";
+import { PV7_BASE, PV7_CHECKED, PV7_ID, PV7_MAX_S, PV7_MIN_S, PV7_PROMPT_BYTES, PV7_RATIOS, PV7_RES_LABEL, PV7_RESOLUTIONS, PV7_SECOND_USD, pv7BilledSec, pv7RefName, pv7Res, pv7Sec, pv7Usd } from "./pixverse-v7";
 import {
   billedSeconds,
   CONSENT_FACE,
@@ -1498,6 +1498,7 @@ const pixverseV7: GeneratorDef = {
     label: "البرومبت",
     placeholder: "صف المشهد والحركة والكاميرا… وتقدر تحدد التوقيت: «عند الثانية 2.3 الكاميرا تقرّب» (مع المراجع: «الشخص في @image1 يمشي»)",
     max: PV7_PROMPT_BYTES,
+    bytes: true,
     arabic: true,
     arabicNote: "حد الوصف عند PixVerse ٢٠٤٨ بايت: الحرف العربي بايتان، فيكفي حوالي ١٠٠٠ حرف.",
   },
@@ -1518,7 +1519,7 @@ const pixverseV7: GeneratorDef = {
       notes.push("في المراجع، اكتب في البرومبت @image1 و@video1 و@audio1 بترتيب رفعها لتحدد دور كل مرجع.");
       if (d.refs.some((r) => r.kind === "video")) notes.push("⚠️ ثواني الفيديوهات المرجعية تُحسب على السعر زيادة عن ثواني الناتج (الصور والأصوات المرجعية مجانًا).");
     }
-    if (pv7PromptBytes(d.prompt) > PV7_PROMPT_BYTES) issues.push({ field: "prompt", message: `الوصف أطول من حد PixVerse (${PV7_PROMPT_BYTES} بايت، والحرف العربي بايتان)؛ اختصره.` });
+    // (the byte limit, on the prompt with its style/taste/brand added, is checked by the engine: prompt.bytes)
     return { options: opt(pixverseV7.options, states), issues, notes };
   },
   price(d, mode, table) {

@@ -13,6 +13,7 @@ import type { OutputKind, RefKind, RefRole, RefStyle, Settings, SettingValue } f
 import type { AssistantDraft, AssistantSet, ThumbnailSide } from "@config/jawad/assistant";
 import { needsFrames, sfxFrameTimes, SMART_SPLIT_MODE, VIDEO_SFX } from "@config/jawad/smart-split";
 import { evaluate, fileProblem } from "@/lib/jawad/engine";
+import { modelPromptFor } from "@/lib/jawad/model-prompt";
 import { cleanRefName, defaultRefName, findMentions, renameMentions, sameName } from "@/lib/jawad/mentions";
 import type { LibraryItem } from "../library/LibraryPage";
 import { isOpenStatus, type JobView, type OutputView, type WorkItem, type WorksFilter } from "@/lib/jawad/labels";
@@ -72,6 +73,8 @@ function notifyDone(count: number, anyFailed: boolean) {
     // notifications blocked
   }
 }
+/** The order the server sends frames in (src/lib/jawad/server/jobs.ts ROLES). */
+const FRAME_ORDER: RefRole[] = ["first_frame", "last_frame", "reference"];
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const STUDIO_KINDS: { id: OutputKind; label: string; hint: string; icon: string }[] = [
   { id: "image", label: "صورة", hint: "صور وتصاميم", icon: "image" },
@@ -388,10 +391,28 @@ export default function Studio({ section, studioSections, generators: allGenerat
   const lookExtra = (refs: RefItem[]) => (def ? lookRefItems(def, refStyle, settings, refs, look, draft.tasteId, draft.brand) : []);
   const extra = def ? lookRefItems(def, refStyle, settings, draft.refs, look, draft.tasteId, draft.brand) : [];
   const extraSig = extra.map((r) => r.localId).join(",");
+  // The text the generator will really read (the server builds it with the same function): the prompt with «الستايل»,
+  // «ذوقي» and «هويتي» added — the counter and the length limit are on all of it
+  const sentFor = (prompt: string, refs: RefItem[], extraRefs: RefItem[]) => {
+    if (!def) return undefined;
+    const style = def.output !== "audio" && draft.styleId ? findStyle(draft.styleId) : undefined;
+    const taste = def.output !== "audio" ? look?.tastes.find((t) => t.id === draft.tasteId) : undefined;
+    const kit = def.output !== "audio" && look?.migrated && draft.brand?.on && (look.brand.colors.length || look.brand.fonts.length || look.brand.voice || look.brand.logo) ? look.brand : null;
+    const logoId = kit?.logo ? extraRefs.find((r) => r.uploadId === kit.logo!.id)?.uploadId ?? null : null;
+    // the order the server sends them in: frames first frame then last frame, then the logo and the taste's pictures
+    const own = refStyle === "frames" ? [...refs].sort((a, b) => FRAME_ORDER.indexOf(a.role) - FRAME_ORDER.indexOf(b.role)) : refs;
+    return modelPromptFor(def, prompt, [...own, ...extraRefs].map((r) => ({ id: r.uploadId ?? r.localId, kind: r.kind, name: r.name })), {
+      style: style ? { text: style.text, videoText: style.videoText } : null,
+      taste: taste ? { text: taste.text, refIds: extraRefs.filter((r) => r.uploadId && r.uploadId !== logoId).map((r) => r.uploadId!) } : null,
+      brand: kit ? { kit, logoId } : null,
+    });
+  };
+  const sent = sentFor(draft.prompt, draft.refs, extra);
+  const sentSig = sent ? sent.parts.map((p) => `${p.part}:${p.size}`).join(",") : "";
   const ev = useMemo(
-    () => (def && extra.length ? evaluate(def, { settings, prompt: draft.prompt, instructions, refStyle, refs: [...draft.refs, ...extra].map(refMeta), atCost }, prices[def.id] ?? {}) : evRefs),
+    () => (def && (extra.length || (sent && sent.parts.length > 1)) ? evaluate(def, { settings, prompt: draft.prompt, instructions, refStyle, refs: [...draft.refs, ...extra].map(refMeta), atCost, sent }, prices[def.id] ?? {}) : evRefs),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [evRefs, extraSig],
+    [evRefs, extraSig, sentSig],
   );
 
   // ── editing ──
@@ -656,7 +677,7 @@ export default function Studio({ section, studioSections, generators: allGenerat
   const pick = (names: string[] | null | undefined) => (names ? draft.refs.filter((r) => names.includes(r.name)) : draft.refs);
   const extras = def?.output === "audio" ? [] : (draft.extra ?? []).filter((x) => x.prompt.trim());
   const plan = def && extras.length
-    ? [{ prompt: draft.prompt, refs: pick(draft.mainRefs) }, ...extras.map((x) => ({ prompt: x.prompt, refs: pick(x.refs) }))].map((x) => ({ ...x, ev: evaluate(def, { settings, prompt: x.prompt, instructions, refStyle, refs: [...x.refs, ...lookExtra(x.refs)].map(refMeta), atCost }, prices[def.id] ?? {}) }))
+    ? [{ prompt: draft.prompt, refs: pick(draft.mainRefs) }, ...extras.map((x) => ({ prompt: x.prompt, refs: pick(x.refs) }))].map((x) => ({ ...x, ev: ((more) => evaluate(def, { settings, prompt: x.prompt, instructions, refStyle, refs: [...x.refs, ...more].map(refMeta), atCost, sent: sentFor(x.prompt, x.refs, more) }, prices[def.id] ?? {}))(lookExtra(x.refs)) }))
     : null;
   // «لامحدود»: a running pass that covers this generator at these settings makes the generation free (the server decides it again)
   const passFor = (settings: Settings) => (def ? passes.find((p) => { const d = unlimitedPass(p.pass); return !!d && passCovers(d, def.id, settings); }) ?? null : null);
@@ -1276,6 +1297,7 @@ export default function Studio({ section, studioSections, generators: allGenerat
             <PromptBox
               def={def}
               ev={ev}
+              sent={sent}
               prompt={draft.prompt}
               instructions={draft.instructions}
               refs={draft.refs}

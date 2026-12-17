@@ -14,6 +14,7 @@ import type {
   Settings,
 } from "@config/jawad/types";
 import { findMentions, looksLikeRef, sameName } from "./mentions";
+import { PART_AR, promptSize, promptUnit, type ModelPrompt } from "./model-prompt";
 import { coinsOf, priceKindOf } from "@config/jawad/generators";
 import { costOfLines } from "@config/coins";
 
@@ -27,6 +28,11 @@ export interface EvalInput {
   strict?: boolean;
   /** A code's «بسعر الأداة»: the price is the tool's own cost from the price table, no profit, nothing struck through. */
   atCost?: boolean;
+  /**
+   * The text the model will really read (src/lib/jawad/model-prompt.ts: the prompt with «الستايل» / «ذوقي» / «هويتي»
+   * added): the length limit is checked on it. Without it, on the prompt alone.
+   */
+  sent?: Pick<ModelPrompt, "parts" | "size">;
 }
 
 export interface Evaluation {
@@ -127,7 +133,18 @@ export function evaluate(def: GeneratorDef, input: EvalInput, prices: Record<str
   // Text
   const prompt = input.prompt;
   if (mode.promptRequired && !prompt.trim()) issues.push({ field: "prompt", message: `اكتب ${def.prompt.label}.` });
-  if (prompt.length > def.prompt.max) issues.push({ field: "prompt", message: `${def.prompt.label} أطول من ${def.prompt.max} حرف.` });
+  const size = input.sent?.size ?? promptSize(def, prompt);
+  if (size > def.prompt.max) {
+    const adds = (input.sent?.parts ?? []).filter((p) => p.part !== "prompt").map((p) => `«${PART_AR[p.part]}»`);
+    const unit = promptUnit(def);
+    const bytesNote = def.prompt.bytes ? "، والحرف العربي بايتان" : "";
+    issues.push({
+      field: "prompt",
+      message: adds.length
+        ? `${def.prompt.label} مع ${adds.join(" و")} المضاف له ${size} ${unit}، والحد ${def.prompt.max} ${unit}${bytesNote}؛ اختصره أو شيل الإضافة.`
+        : `${def.prompt.label} أطول من ${def.prompt.max} ${unit}${bytesNote}؛ اختصره.`,
+    });
+  }
   if (def.extraText && input.instructions.length > def.extraText.max) {
     issues.push({ field: "instructions", message: `${def.extraText.label} أطول من ${def.extraText.max} حرف.` });
   }

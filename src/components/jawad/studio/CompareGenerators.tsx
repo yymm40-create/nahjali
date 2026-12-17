@@ -7,7 +7,9 @@ import { CREDITS } from "@config/credits";
 import { generatorById } from "@config/jawad/generators";
 import type { OutputKind, RefStyle, Settings } from "@config/jawad/types";
 import Riyal from "@/components/Riyal";
+import { findStyle } from "@config/film-styles";
 import { evaluate } from "@/lib/jawad/engine";
+import { modelPromptFor } from "@/lib/jawad/model-prompt";
 import { COMPARE_MAX, COMPARE_MIN, comparePlan, compareRequest, type CompareQuote } from "@/lib/jawad/compare";
 import { isOpenStatus, stageLabel, type JobView, type WorkItem } from "@/lib/jawad/labels";
 import { track } from "@/lib/feature-track";
@@ -80,11 +82,14 @@ export default function CompareGenerators(p: CompareProps) {
     return gens.map((g) => {
       const def = generatorById(g.id)!;
       const req = compareRequest(def, { settings, saved: saved[g.id], refStyle, refs });
-      const ev = evaluate(def, { settings: req.settings, prompt, instructions: def.extraText ? instructions : "", refStyle: req.refStyle, refs: req.refs.map(refMeta), atCost }, prices[g.id] ?? {});
+      // the style goes with the request (below): the length limit counts it too
+      const style = def.output !== "audio" && p.styleId ? findStyle(p.styleId) : undefined;
+      const sent = modelPromptFor(def, prompt, req.refs.map((r) => ({ id: r.uploadId ?? r.localId, kind: r.kind, name: r.name })), { style: style ? { text: style.text, videoText: style.videoText } : null });
+      const ev = evaluate(def, { settings: req.settings, prompt, instructions: def.extraText ? instructions : "", refStyle: req.refStyle, refs: req.refs.map(refMeta), atCost, sent }, prices[g.id] ?? {});
       const reason = ev.issues[0]?.message ?? (ev.price.ok ? null : ev.price.reason);
       return { id: g.id, name: g.name, output: def.output, coins: !reason && ev.price.ok ? ev.price.coins : null, reason };
     });
-  }, [open, gens, settings, saved, refStyle, refs, prompt, instructions, prices, atCost]);
+  }, [open, gens, settings, saved, refStyle, refs, prompt, instructions, prices, atCost, p.styleId]);
 
   const picks = quotes.filter((q) => picked.includes(q.id));
   const plan = comparePlan(p.kind, picks);
