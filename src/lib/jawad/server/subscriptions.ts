@@ -309,6 +309,20 @@ export async function subscribersNow(now = Date.now()): Promise<{ userId: string
   return out;
 }
 
+/** The owner: every plan that already ended (the record stays), newest end first, with the trial's contact when it has one. */
+export async function pastSubscriptions(now = Date.now()): Promise<{ userId: string; plan: string; name: string; period: SubPeriod; start: string; end: string; contact?: { name: string; phone: string } }[]> {
+  const { data } = await db().from("jawad_settings").select("key").like("key", "subs:%");
+  const out: Awaited<ReturnType<typeof pastSubscriptions>> = [];
+  for (const r of data ?? []) {
+    const userId = String(r.key).slice("subs:".length);
+    for (const b of await readSubs(userId).catch(() => [] as SubBought[])) {
+      if (Date.parse(b.end) > now) continue;
+      out.push({ userId, plan: b.plan, name: subPlan(b.plan)?.name ?? b.plan, period: b.period, start: b.start, end: b.end, ...(b.contact ? { contact: b.contact } : {}) });
+    }
+  }
+  return out.sort((x, y) => Date.parse(y.end) - Date.parse(x.end));
+}
+
 // ───────── «تجربة صانع الأفلام» by a code («ali14») ─────────
 
 /**
