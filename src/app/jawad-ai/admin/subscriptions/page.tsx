@@ -1,6 +1,6 @@
 import { listAllUsers } from "@/lib/supabase/admin";
 import { requireJawadOwnerPage } from "@/lib/jawad/server/access";
-import { subscribersNow } from "@/lib/jawad/server/subscriptions";
+import { pastSubscriptions, subscribersNow } from "@/lib/jawad/server/subscriptions";
 import { PERIOD_LABEL, secondsText, subPlan } from "@config/jawad/subscriptions";
 import Riyal from "@/components/Riyal";
 
@@ -12,7 +12,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("ar-SA-u-ca-gregor
 /** The owner: everyone with a weekly / monthly plan (config/jawad/subscriptions.ts), and what is left of today's share. */
 export default async function SubscriptionsAdmin() {
   await requireJawadOwnerPage("/jawad-ai/admin/subscriptions");
-  const [people, users] = await Promise.all([subscribersNow(), listAllUsers().catch(() => [])]);
+  const [people, past, users] = await Promise.all([subscribersNow(), pastSubscriptions().catch(() => []), listAllUsers().catch(() => [])]);
   const email = new Map(users.map((u) => [u.id, u.email ?? u.id]));
   const rows = people.flatMap((p) => p.subs.map((s) => ({ ...s, userId: p.userId })));
   const income = rows.reduce((n, s) => n + (subPlan(s.plan)?.price[s.period] ?? 0), 0);
@@ -51,6 +51,19 @@ export default async function SubscriptionsAdmin() {
           );
         })}
       </div>
+      <section className="space-y-2">
+        <h2 className="text-lg font-extrabold">🗂️ السجل السابق ({past.length})</h2>
+        {!past.length && <p className="text-sm opacity-70">ما فيه اشتراكات منتهية.</p>}
+        {past.map((s) => (
+          <div key={`${s.userId}:${s.plan}:${s.start}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/10 p-3 text-sm opacity-80">
+            <b dir="ltr">{email.get(s.userId) ?? s.userId}</b>
+            <span>
+              {s.name} · {PERIOD_LABEL[s.period]} · {day(s.start)} ← {day(s.end)}
+              {s.contact && ` · ${s.contact.name} ${s.contact.phone}`}
+            </span>
+          </div>
+        ))}
+      </section>
     </div>
   );
 }
