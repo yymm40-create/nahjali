@@ -35,6 +35,25 @@ export const VIDEO_MODELS = {
 } as const;
 export type VideoModel = keyof typeof VIDEO_MODELS;
 
+/**
+ * The film's assistants read the generators' limits from VIDEO_MODELS, never from a number written into their prompts (the
+ * owner, 17 December 2026: «الاسئلة اللي تنسأل العميل تتحدث مع الادوات والمولدات الجديدة… مثل ان بيكس فيرس يوصل لدقيقة»).
+ * Adding a model or raising its maxSeconds above updates the screenwriter's length question and the director's facts.
+ */
+const OFFERED_MODELS = (Object.keys(VIDEO_MODELS) as VideoModel[]).filter((m) => m !== "seedance-real-face");
+const AR_DIGITS = (n: number) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+/** The longest one-pass generation on offer, and the model that makes it. */
+export const LONGEST_MODEL: VideoModel = OFFERED_MODELS.reduce((a, b) => (VIDEO_MODELS[b].maxSeconds > VIDEO_MODELS[a].maxSeconds ? b : a));
+/** The length question's options, one per distinct longest length (longest first), then «قسّمها». */
+export const LENGTH_OPTIONS_AR: string[] = [
+  ...[...new Set(OFFERED_MODELS.map((m) => VIDEO_MODELS[m].maxSeconds))]
+    .sort((a, b) => b - a)
+    .map((sec) => `كل توليد ${AR_DIGITS(sec)} ثانية كاملة (${OFFERED_MODELS.filter((m) => VIDEO_MODELS[m].maxSeconds === sec).map((m) => VIDEO_MODELS[m].label).join(" أو ")})`),
+  "قسّمها على خريطة توليدات أقصر حسب القصة",
+];
+/** Every generator on offer with its one-pass length and picture references, in English for the assistants. */
+export const VIDEO_LIMITS_EN = OFFERED_MODELS.map((m) => `- ${VIDEO_MODELS[m].label} ("${m}"): up to ${VIDEO_MODELS[m].maxSeconds} s in one generation, up to ${VIDEO_MODELS[m].maxImages} reference images.`).join("\n");
+
 /** Output qualities the client chooses from on the generation page (cost grows with the picture size). */
 export const VIDEO_RESOLUTIONS = {
   "480p": { label: "480p", hint: "للتجربة والمسودات", width: 854, height: 480 },

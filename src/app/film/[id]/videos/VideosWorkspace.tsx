@@ -54,6 +54,8 @@ interface Generation {
   audio: boolean;
   /** reference pictures the director attached */
   refs: number;
+  /** «📐 تخطيط الفيديو»: seconds of this generation's recorded plan that go with its video (0: none) */
+  planSec?: number;
   /** This shot's spoken lines and whether each one's audio is made («الأصوات قبل الفيديو»). */
   lines: { key: string; speaker: string; line: string; spoken: boolean }[];
 }
@@ -708,9 +710,11 @@ export default function VideosWorkspace({
         const generating = mine.some((v) => v.status === "generating");
         const sec = secOf(g);
         // an ad's reference video goes with Wan 3.0 / HappyWan and its seconds are charged too
-        const cost = videoCostUsd(model, resolution, sec, isFalWan(model) ? adRefVideoSec : 0);
+        // «📐 تخطيط الفيديو»: the generation's recorded plan goes with every model but «Seedance وجه واقعي», its seconds charged too
+        const planSec = model === "seedance-real-face" ? 0 : (g.planSec ?? 0);
+        const cost = videoCostUsd(model, resolution, sec, isFalWan(model) && adRefVideoSec > 0 ? adRefVideoSec : planSec);
         // «لامحدود»: a pass for this video model makes it free at the pass's quality (the server puts it there by itself)
-        const passDef = isFalWan(model) && adRefVideoSec > 0 ? null : passes.map((p) => unlimitedPass(p.pass)).find((d) => d?.generatorId === generatorOfFilmModel(model)) ?? null;
+        const passDef = (isFalWan(model) && adRefVideoSec > 0) || planSec > 0 ? null : passes.map((p) => unlimitedPass(p.pass)).find((d) => d?.generatorId === generatorOfFilmModel(model)) ?? null;
         const passRes = passDef?.match.resolution?.[0] ?? resolution;
         const passFree = !!passDef && passCovers(passDef, generatorOfFilmModel(model), { resolution: passRes, duration: sec, ...(model === "seedance-real-face" ? { version: "2.5" } : {}) });
         return (
@@ -722,6 +726,9 @@ export default function VideosWorkspace({
                 <span className="chip">{g.audio ? "🔊 بصوت" : "🔇 بدون صوت"}</span>
               </div>
             </header>
+            {planSec > 0 && !(isFalWan(model) && adRefVideoSec > 0) && (
+              <p className="rounded-2xl border-2 border-teal bg-teal/10 p-3 text-sm font-bold">📐 تخطيط الفيديو ({planSec} ث) ينرسل مع هذا التوليد: المولّد ياخذ منه حركة الكاميرا والقطعات والحركة بس، والشكل من الصور. ثوانيه تنحسب مع السعر تحت.</p>
+            )}
             {g.refs > VIDEO_MODELS[model].maxImages && (
               <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">⚠️ المراجع ممتلئة: هذا التوليد فيه {g.refs} صور مرجعية و{VIDEO_MODELS[model].label} يقبل {VIDEO_MODELS[model].maxImages} بس؛ الزايد ما ينرسل. اطلب من المخرج يقلّلها، أو اختر نسخة تقبل أكثر.</p>
             )}

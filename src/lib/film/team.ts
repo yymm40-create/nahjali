@@ -21,6 +21,7 @@ export const OPERATION_STAGE: Record<string, TeamStage> = {
   sheet_likeness: "sheets",
   director: "director",
   director_video: "director",
+  director_plan: "director",
   lipsync: "director",
   voice_line: "director",
   voice_diction: "director",
@@ -93,6 +94,6 @@ export async function teamPayment(projectId: string, actorId: string, operation:
   const stage = OPERATION_STAGE[operation];
   if (stage) await assertTeamStage(data as Pick<FilmProject, "user_id" | "series_id">, actorId, stage);
   // asking سجاد is not an attempt (attempts are what gets made), nor is preparing the lines' pronunciation (each line spoken is one)
-  const took = operation === "sajjad" || operation === "voice_diction" ? false : await takeAttempt(series.id, series.ownerId, actorId);
+  const took = operation === "sajjad" || operation === "voice_diction" || operation === "director_plan" ? false : await takeAttempt(series.id, series.ownerId, actorId);
   return { ...series, took };
 }

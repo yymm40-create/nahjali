@@ -20,6 +20,7 @@ import { loadRuntime } from "@/lib/jawad/server/runtime";
 import VideosWorkspace from "../[id]/videos/VideosWorkspace";
 import { projectKind } from "@config/film";
 import { adReferenceVideo } from "@/lib/film/ad-brand";
+import { plansOf } from "@/lib/film/video-plan";
 import { unlimitedStatus } from "@/lib/jawad/server/unlimited";
 import { subsToday } from "@/lib/jawad/server/subscriptions";
 import { FILM_TRIAL_PLAN } from "@config/jawad/subscriptions";
@@ -46,6 +47,12 @@ export default async function VideosView({ id, base }: { id: string; base: strin
   ]);
   // «📣 إعلان»: the reference ad's own video, sent with every Wan 3.0 generation
   const refVideo = projectKind(project) === "ad" ? await adReferenceVideo(id) : null;
+  // «📐 تخطيط الفيديو»: each generation's approved, recorded plan goes with its video (its seconds are charged too)
+  const plans = await plansOf(id);
+  const planSecOf = (g: string) => {
+    const p = plans.find((x) => x.ref_key === `${g}:P` && x.status === "approved" && x.storage_path);
+    return p ? Math.max(1, Math.round(Number(p.meta?.seconds ?? 0) || 0)) : 0;
+  };
   const source = dialogueSource((handoff.data as { body?: string } | null)?.body);
   const map = versions.filter((v) => v.kind === "dir_map" && v.status === "approved").at(-1)?.data.generation_map ?? [];
   const approved = versions.filter((v) => v.kind === "dir_generation" && v.status === "approved");
@@ -66,6 +73,7 @@ export default async function VideosView({ id, base }: { id: string; base: strin
       audio: v.data.generate_audio ?? true,
       // how many reference pictures the director attached (each model takes only so many)
       refs: (v.data.references ?? []).length,
+      planSec: planSecOf(g),
       // «الأصوات قبل الفيديو»: this shot's spoken lines, and whether each one's audio is made
       lines: spoken.filter((l) => l.genId === g).map((l) => ({ key: l.key, speaker: l.speaker, line: l.line, spoken: l.spoken })),
       questions: q?.status === "awaiting_approval" ? { id: q.id, body: q.body, items: q.data.questions ?? [] } : null,

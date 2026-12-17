@@ -13,6 +13,8 @@ import { adPlanOf, adReferenceVideo, projectBrand } from "./ad-brand";
 import { createVideoTask, getVideoTask, type VideoTask } from "./seedance";
 import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { approvedImages, drawGenerationBoard, dropGenerationBoard, latestJob, sheetAssets } from "./sheets";
+import { confirmPlanVideo, dropPlan, makePlan, planUploadUrl, planVideoOf, savePlan } from "./video-plan";
+import { PLAN_VIDEO_NOTE } from "@config/film-plan";
 import { failJob, logReplyTokens, payerOf, replyTokens, startJob, succeedJob } from "./usage";
 import { passFit } from "@/lib/jawad/server/unlimited";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmJob, type FilmProject } from "./types";
@@ -214,7 +216,14 @@ export type DirectorAction =
   | { action: "range_edit_splice_url"; assetId: string }
   | { action: "range_edit_splice_done"; assetId: string; path?: string; failed?: string }
   /** «📐 صورة التموضع» of one generation, from its analysis (on: draw / redraw, with the person's correction; off: drop) */
-  | { action: "blocking"; genId: string; on: boolean; note?: string };
+  | { action: "blocking"; genId: string; on: boolean; note?: string }
+  /** «📐 تخطيط الفيديو» of one generation: the director writes its camera-and-blocking plan (on, with the person's correction) or it is dropped (off) */
+  | { action: "plan"; genId: string; on: boolean; note?: string }
+  /** the page recorded the plan: where to upload it, then the upload is confirmed (the plan then goes with the video) */
+  | { action: "plan_video_url"; genId: string }
+  | { action: "plan_video_confirm"; genId: string; path: string; seconds: number }
+  /** «تعديل سريع»: the person's own change of the plan on the page (free, no Claude) */
+  | { action: "plan_save"; genId: string; plan: import("@config/film-plan").VideoPlan };
 
 /**
  * The client's choices on the generation page (each wins over the director's plan). The video model comes as
@@ -270,6 +279,33 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       await drawGenerationBoard(project, user, { genId: input.genId, place, placeName: String(place.meta?.at_name ?? place.ref_key).replace(/^@/, "").replace(/_/g, " "), characters, analysis: v.body, note: input.note });
       return { jobId: null };
     }
+
+    case "plan": {
+      const v = versions.filter((x) => x.kind === "dir_generation" && x.ref_key === input.genId).at(-1);
+      if (!v) throw new UserError("تخطيط الفيديو ينكتب بعد تحليل المخرج لهذا التوليد.", 409);
+      if (!input.on) {
+        await dropPlan(project.id, input.genId);
+        return { jobId: null };
+      }
+      const lib = await referenceLibrary(project.id);
+      const used = (v.data.references ?? []).map((r) => lib[r.name.startsWith("@") ? r.name : `@${r.name}`]).filter((a): a is FilmAsset => Boolean(a));
+      const named = (a: FilmAsset) => String(a.meta?.at_name ?? a.ref_key).replace(/^@/, "").replace(/_/g, " ");
+      const place = used.find((a) => /^ENV-\d+$/.test(a.ref_key));
+      const characters = used.filter((a) => /^CHR-\d+$/.test(a.ref_key)).map((a) => ({ id: a.ref_key, name: named(a) }));
+      await makePlan(project, user, v, characters, place ? named(place) : "", input.note ?? "");
+      return { jobId: null };
+    }
+
+    case "plan_video_url":
+      return { jobId: null, upload: await planUploadUrl(project, String(input.genId)) };
+
+    case "plan_save":
+      await savePlan(project.id, String(input.genId), input.plan);
+      return { jobId: null };
+
+    case "plan_video_confirm":
+      await confirmPlanVideo(project, String(input.genId), String(input.path ?? ""), Number(input.seconds));
+      return { jobId: null };
 
     case "start": {
       busy();
@@ -749,7 +785,12 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   }
   // «📣 إعلان» on Wan 3.0 or HappyWan: the reference ad's own video goes with the generation, to be recreated shot for shot; its
   // seconds are charged like the video's own (fal's price), so they are in the reservation and the final cost
-  const refVideo = isFalWan(model) && projectKind(project) === "ad" ? await adReferenceVideo(project.id) : null;
+  const adVideo = isFalWan(model) && projectKind(project) === "ad" ? await adReferenceVideo(project.id) : null;
+  // «📐 تخطيط الفيديو»: the generation's recorded plan goes as reference video 1 for its camera, cuts and blocking only
+  // («Seedance وجه واقعي» takes no video); an ad's reference ad comes first when there is one
+  const planVideo = !adVideo && model !== "seedance-real-face" ? await planVideoOf(project.id, v.ref_key) : null;
+  if (planVideo) prompt += PLAN_VIDEO_NOTE;
+  const refVideo = adVideo ?? planVideo;
   // «لامحدود» everywhere: the payer's pass for this video model puts the video on its quality, so it is free
   if (!refVideo) {
     const passPayer = await payerOf(project.id, user).catch(() => user);
@@ -760,7 +801,7 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   if (model === "seedance-2.0" && !isAdmin(user.email)) await requireSeedanceRoom(user);
   const { count } = await db().from("film_jobs").select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("operation", VIDEO_OP).eq("status", "running");
   if ((count ?? 0) >= MAX_VIDEOS_AT_ONCE) throw new UserError(`فيه ${MAX_VIDEOS_AT_ONCE} فيديوهات تتولد الحين، انتظر واحد يخلص.`, 409);
-  const meta = { model, durationSec, resolution, ratio: ratio || v.data.ratio || "16:9", generateAudio: v.data.generate_audio ?? true, ...(voiceTrack ? { voiceTrack } : {}), ...(refVideo ? { refVideo: refVideo.path, refVideoSec: refVideo.seconds } : {}) };
+  const meta = { model, durationSec, resolution, ratio: ratio || v.data.ratio || "16:9", generateAudio: v.data.generate_audio ?? true, ...(voiceTrack ? { voiceTrack } : {}), ...(refVideo ? { refVideo: refVideo.path, refVideoSec: refVideo.seconds, ...(planVideo ? { refVideoKind: "plan" as const } : {}) } : {}) };
   const { data: asset, error } = await db()
     .from("film_assets")
     .insert({ project_id: project.id, kind: "video", ref_key: v.ref_key, version_id: v.id, status: "generating", meta })
@@ -819,7 +860,7 @@ export async function sendHeldFilmVideos(projectId?: string, limit = 20) {
     await db().from("film_jobs").update({ started_at: new Date().toISOString() }).eq("id", job.id);
     const byId = new Map(((refRows ?? []) as FilmAsset[]).map((r) => [r.id, r]));
     const refs = held.refIds.map((id) => byId.get(id)).filter(Boolean) as FilmAsset[];
-    const m = rest as { model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; refVideo?: string; refVideoSec?: number };
+    const m = rest as { model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan" };
     await submitVideo(project as FilmProject, String(job.id), a.id, { prompt: held.prompt, refs, ...m }).catch((e) => console.error("film held send", a.id, e));
   }
 }
@@ -831,7 +872,7 @@ async function submitVideo(
   project: FilmProject,
   jobId: string,
   assetId: string,
-  o: { prompt: string; refs: FilmAsset[]; model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; refVideo?: string; refVideoSec?: number },
+  o: { prompt: string; refs: FilmAsset[]; model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan" },
 ) {
   const client = db();
   try {
@@ -841,8 +882,8 @@ async function submitVideo(
     const track = o.voiceTrack ? (await storage.from(FILM_BUCKET).createSignedUrl(o.voiceTrack, 7200)).data?.signedUrl : null;
     // the reference ad's video: if it cannot be signed the generation stops (never made and charged without it)
     const refVideo = o.refVideo ? (await storage.from(FILM_BUCKET).createSignedUrl(o.refVideo, 7200)).data?.signedUrl : null;
-    if (o.refVideo && !refVideo) throw new Error("فيديو الإعلان المرجعي ما انقرا؛ ما انرسل التوليد.");
-    const taskId = await createVideoTask({ model: o.model, prompt: o.prompt, imageUrls, audioUrls: track ? [track] : [], videoUrls: refVideo ? [refVideo] : [], durationSec: o.durationSec, resolution: o.resolution, ratio: o.ratio, generateAudio: o.generateAudio });
+    if (o.refVideo && !refVideo) throw new Error(o.refVideoKind === "plan" ? "تسجيل تخطيط الفيديو ما انقرا؛ ما انرسل التوليد." : "فيديو الإعلان المرجعي ما انقرا؛ ما انرسل التوليد.");
+    const taskId = await createVideoTask({ model: o.model, prompt: o.prompt, imageUrls, audioUrls: track ? [track] : [], videoUrls: refVideo ? [refVideo] : [], videoKind: o.refVideoKind === "plan" ? "plan" : "ad", durationSec: o.durationSec, resolution: o.resolution, ratio: o.ratio, generateAudio: o.generateAudio });
     await client.from("film_jobs").update({ provider_task_id: taskId }).eq("id", jobId);
     // Keep watching for a while; the page's polling (checkVideos) finishes the rest
     const until = Date.now() + WATCH_MS;
@@ -885,7 +926,8 @@ async function finishVideo(
     if (up.error) throw up.error;
     await client.from("film_assets").update({ status: "generated", storage_path: path, mime: "video/mp4", bytes: file.length, error: null }).eq("id", assetId);
     // The real token count when the provider reports it, otherwise the estimate
-    const cost = task.tokens ? videoUsd(model, resolution, task.tokens) + videoCostUsd(model, resolution, 0, refVideoSec) : videoCostUsd(model, resolution, durationSec, refVideoSec);
+    // ModelArk's tokens already count a reference video's seconds (its price is per token of the input video and the output)
+    const cost = task.tokens ? videoUsd(model, resolution, task.tokens) : videoCostUsd(model, resolution, durationSec, refVideoSec);
     await succeedJob(jobId, { costUsd: cost, units: task.tokens ?? durationSec });
     await countUse(project.user_id, "film.video_ok");
   } catch (err) {
