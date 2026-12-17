@@ -11,7 +11,7 @@ import { checkoutUrl, formEnabled, formPaymentPaid } from "@/lib/credits/checkou
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addUnlimitedExtra, readUnlimitedExtras } from "./unlimited";
 import { holdFor, passCovers, type UnlimitedPass } from "@config/jawad/unlimited";
-import { FILM_TRIAL_PLAN, filmTrialCode, isSubPeriod, nextDayAt, subOfferEnd, subOfferOn, subOfferPaidOk, subPrice, SUB_OFFER, PERIOD_DAYS, PERIOD_LABEL, robotDailyUsd, SUBSCRIPTIONS, subDay, subPass, subPlan, subUnits, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
+import { FILM_TRIAL_MAX_MS, FILM_TRIAL_PLAN, filmTrialCode, isSubPeriod, nextDayAt, subOfferEnd, subOfferOn, subOfferPaidOk, subPrice, SUB_OFFER, PERIOD_DAYS, PERIOD_LABEL, robotDailyUsd, SUBSCRIPTIONS, subDay, subPass, subPlan, subUnits, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
 import type { ClaudeModelKey } from "@config/claude-models";
 
 const db = () => createAdminClient();
@@ -42,7 +42,13 @@ export async function readSubs(userId: string): Promise<SubBought[]> {
   return Array.isArray(list)
     ? list.flatMap((b) => {
         const x = b as Partial<SubBought>;
-        return typeof x.plan === "string" && isSubPeriod(x.period) && typeof x.start === "string" && typeof x.end === "string" && typeof x.paymentId === "string" ? [x as SubBought] : [];
+        if (!(typeof x.plan === "string" && isSubPeriod(x.period) && typeof x.start === "string" && typeof x.end === "string" && typeof x.paymentId === "string")) return [];
+        // the film trial is 24 hours from its start, whatever was stored when it was given (a week, before 17 December 2026)
+        if (x.plan === FILM_TRIAL_PLAN.key) {
+          const cap = Date.parse(x.start) + FILM_TRIAL_MAX_MS;
+          if (Date.parse(x.end) > cap) return [{ ...(x as SubBought), end: new Date(cap).toISOString() }];
+        }
+        return [x as SubBought];
       })
     : [];
 }
@@ -317,7 +323,7 @@ export async function redeemFilmTrial(userId: string, codeRaw: unknown, contact?
   // the code's seats for today: past its cap it waits for tomorrow
   const seats = await takeTrialSeat(code.code, code.dailyCap, now);
   if (!seats) throw new UserError("خلصت محاولات اليوم المجانية لهذا الكود. جرّب بكرة إن شاء الله.", 429);
-  const end = new Date(now + code.days * 86_400_000).toISOString();
+  const end = new Date(now + Math.min(code.hours * 3_600_000, FILM_TRIAL_MAX_MS)).toISOString();
   await writeSubs(userId, [...bought, { plan: FILM_TRIAL_PLAN.key, period: "week", start: new Date(now).toISOString(), end, paymentId: `code:${code.code}:${userId}`, ...(contact ? { contact } : {}) }]);
   return {
     end,
@@ -329,7 +335,7 @@ export async function redeemFilmTrial(userId: string, codeRaw: unknown, contact?
       "الكتابة كلها (سجاد، السيناريست، صانع الشيت، المخرج) مع «الرشيق».",
       "صور الشيتات مجانية.",
       "٣٠ ثانية فيديو Wan 3.0 بدقة 480p، توزعها على اللقطات مثل ما تبي.",
-      `مدتها ${code.days} أيام من الحين. وبعد ما تخلص، أي شي زيادة ينخصم من محفظتك.`,
+      `مدتها ${code.hours} ساعة من الحين. وبعد ما تخلص، أي شي زيادة ينخصم من محفظتك.`,
     ],
   };
 }
