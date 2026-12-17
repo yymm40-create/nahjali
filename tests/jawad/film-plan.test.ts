@@ -45,7 +45,7 @@ describe("«📐 تخطيط الفيديو» — the plan", () => {
   });
 
   it("an empty plan still has one shot", () => {
-    const p = cleanPlan({ summary: "", duration: 5, place: { kind: "open", width: 10, depth: 10, goal: false }, actors: [], props: [], shots: [] }, 5);
+    const p = cleanPlan({ summary: "", duration: 5, place: { kind: "open", width: 10, depth: 10, goal: false }, features: [], actors: [], props: [], shots: [] }, 5);
     expect(p.shots).toHaveLength(1);
     expect(p.shots[0].to).toBe(5);
   });
@@ -96,5 +96,23 @@ describe("«تعديل سريع»: free quick changes of a shot", () => {
     expect(q.shots[0].to).toBe(3.5);
     expect(q.shots[1].from).toBe(3.5);
     expect(q.shots.at(-1)!.to).toBe(10);
+  });
+});
+
+describe("the planner is an artist of the scene", () => {
+  it("his prompts start from the artist and ask for every detail and a varied camera", async () => {
+    const { PLAN_SYSTEM, PLAN_EDIT_SYSTEM, PLAN_ARTIST } = await import("@config/film-plan");
+    expect(PLAN_SYSTEM.startsWith(PLAN_ARTIST)).toBe(true);
+    expect(PLAN_EDIT_SYSTEM.startsWith(PLAN_ARTIST)).toBe(true);
+    expect(PLAN_SYSTEM).toContain("trench");
+    expect(PLAN_SYSTEM).toContain("cubes");
+    expect(PLAN_SYSTEM).toContain("CAMERA VARIETY");
+  });
+  it("cleans the set's features and keeps a rider mounted; an old plan without them still cleans", () => {
+    const p = cleanPlan({ ...raw, features: [{ kind: "trench", name: "الخندق", x: 0, z: -15, width: 5, depth: 300, height: 3, rot: 0 }, { kind: "spaceship", name: "?", x: 0, z: 0, width: 1, depth: 1, height: 1, rot: 0 }], actors: [{ ...raw.actors[0], mounted: true }] } as unknown as VideoPlan, 10);
+    expect(p.features.map((f) => f.kind)).toEqual(["trench", "box"]);
+    expect(p.features[0].depth).toBe(300);
+    expect(p.actors[0].mounted).toBe(true);
+    expect(cleanPlan(raw, 10).features).toEqual([]);
   });
 });
