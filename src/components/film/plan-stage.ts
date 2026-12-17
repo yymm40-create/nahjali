@@ -104,7 +104,7 @@ function buildPlace(scene: THREE.Scene, plan: VideoPlan) {
 }
 
 /** One piece of the set (config/film-plan.ts PLAN_FEATURES), at its real size, turned about its centre. */
-function buildFeature(scene: THREE.Scene, f: PlanFeature) {
+function buildFeature(scene: THREE.Scene, f: PlanFeature, keepClear: { x: number; z: number; r: number }[] = []) {
   const g = new THREE.Group();
   g.position.set(f.x, 0, f.z);
   g.rotation.y = (f.rot * Math.PI) / 180;
@@ -169,14 +169,20 @@ function buildFeature(scene: THREE.Scene, f: PlanFeature) {
     case "army":
     case "crowd": {
       // the owner: «الجيش تحطه مكعبات» — one small cube per man, in ranks, across its footprint (at most 1500)
+      // the cube's height is the people's (seated ≈ 1, standing ≈ 1.7); a cube never stands where a character or the camera is
       const gap = f.kind === "army" ? 1.1 : 1.3;
+      const ch = Math.min(2.2, Math.max(0.5, H || 1.6));
       const cols = Math.max(1, Math.floor(W / gap)), rows = Math.max(1, Math.floor(D / gap));
       const n = Math.min(1500, cols * rows);
-      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 1.6, 0.55), mat(f.kind === "army" ? "#6f6a63" : "#8c8780"), n);
+      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, ch, 0.55), mat(f.kind === "army" ? "#6f6a63" : "#8c8780"), n);
       const o = new THREE.Object3D();
+      const cos = Math.cos(g.rotation.y), sin = Math.sin(g.rotation.y);
       let i = 0;
       for (let r = 0; r < rows && i < n; r++) for (let c = 0; c < cols && i < n; c++) {
-        o.position.set(-W / 2 + gap / 2 + c * gap + ((r % 2) * gap) / 3, 0.8, -D / 2 + gap / 2 + r * gap);
+        const lx = -W / 2 + gap / 2 + c * gap + ((r % 2) * gap) / 3, lz = -D / 2 + gap / 2 + r * gap;
+        const wx = f.x + lx * cos + lz * sin, wz = f.z - lx * sin + lz * cos;
+        if (keepClear.some((k) => Math.hypot(wx - k.x, wz - k.z) < k.r)) continue;
+        o.position.set(lx, ch / 2, lz);
         o.updateMatrix();
         m.setMatrixAt(i++, o.matrix);
       }
@@ -270,7 +276,12 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
   sun.position.set(span * 0.4 + 10, span * 0.8 + 20, span * 0.3 + 10);
   scene.add(sun);
   buildPlace(scene, plan);
-  for (const f of plan.features ?? []) buildFeature(scene, f);
+  // the places a crowd's cubes leave empty: every spot a character passes, and every camera position near the ground
+  const keepClear = [
+    ...plan.actors.flatMap((a) => a.keys.map((k) => ({ x: k.x, z: k.z, r: a.mounted ? 2.2 : 1.3 }))),
+    ...plan.shots.flatMap((s) => s.keys.filter((k) => k.y < 3).map((k) => ({ x: k.x, z: k.z, r: 1.4 }))),
+  ];
+  for (const f of plan.features ?? []) buildFeature(scene, f, keepClear);
   const actors = plan.actors.map((a) => buildActor(scene, a));
   const props = plan.props.map((p) => {
     const g = p.kind === "box" ? new THREE.BoxGeometry(p.size, p.size, p.size) : p.kind === "pole" ? new THREE.CylinderGeometry(p.size * 0.08, p.size * 0.08, p.size, 10) : new THREE.SphereGeometry(p.size / 2, 18, 12);
