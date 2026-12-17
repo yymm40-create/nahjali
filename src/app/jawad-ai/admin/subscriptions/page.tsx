@@ -1,13 +1,18 @@
 import { listAllUsers } from "@/lib/supabase/admin";
 import { requireJawadOwnerPage } from "@/lib/jawad/server/access";
 import { pastSubscriptions, subscribersNow } from "@/lib/jawad/server/subscriptions";
-import { PERIOD_LABEL, secondsText, subPlan } from "@config/jawad/subscriptions";
+import { FILM_TRIAL_MAX_MS, FILM_TRIAL_PLAN, PERIOD_LABEL, secondsText, subPlan, type SubPeriod } from "@config/jawad/subscriptions";
 import Riyal from "@/components/Riyal";
 
 export const metadata = { title: "الاشتراكات" };
 export const dynamic = "force-dynamic";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", day: "numeric", month: "short" });
+const dayTime = (iso: string) => new Date(iso).toLocaleString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+/** The film maker's trial (ali14) is stored as a «week» but lasts 24 hours: say so, and show its times with the hour. */
+const isTrial = (plan: string) => plan === FILM_TRIAL_PLAN.key;
+const periodText = (plan: string, period: SubPeriod) => (isTrial(plan) ? `${FILM_TRIAL_MAX_MS / 3_600_000} ساعة` : PERIOD_LABEL[period]);
+const when = (plan: string, iso: string) => (isTrial(plan) ? dayTime(iso) : day(iso));
 
 /** The owner: everyone with a weekly / monthly plan (config/jawad/subscriptions.ts), and what is left of today's share. */
 export default async function SubscriptionsAdmin() {
@@ -33,7 +38,7 @@ export default async function SubscriptionsAdmin() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <b dir="ltr">{email.get(s.userId) ?? s.userId}</b>
                 <span>
-                  {s.name} · {PERIOD_LABEL[s.period]} · {later ? `يبدأ ${day(s.start)}` : `لين ${day(s.end)}`}
+                  {s.name} · {periodText(s.plan, s.period)} · {later ? `يبدأ ${when(s.plan, s.start)}` : `لين ${when(s.plan, s.end)}`}
                   {s.endsSoon && " · ⏳ ينتهي قريب"}
                 </span>
               </div>
@@ -58,7 +63,7 @@ export default async function SubscriptionsAdmin() {
           <div key={`${s.userId}:${s.plan}:${s.start}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/10 p-3 text-sm opacity-80">
             <b dir="ltr">{email.get(s.userId) ?? s.userId}</b>
             <span>
-              {s.name} · {PERIOD_LABEL[s.period]} · {day(s.start)} ← {day(s.end)}
+              {s.name} · {periodText(s.plan, s.period)} · {when(s.plan, s.start)} ← {when(s.plan, s.end)}
               {s.contact && ` · ${s.contact.name} ${s.contact.phone}`}
             </span>
           </div>
