@@ -14,10 +14,18 @@ export type PlanPose = (typeof PLAN_POSES)[number];
 export const PLAN_PLACES = ["pitch", "room", "street", "hall", "open"] as const;
 export type PlanPlace = (typeof PLAN_PLACES)[number];
 export const PLAN_PROPS = ["ball", "box", "pole"] as const;
+/**
+ * Everything of the place that is not a person (the owner: «نبيه يرسم كل تفاصيل المشهد … الجيش تحطه مكعبات»): a trench is
+ * dug into the ground, an army or crowd is rows of small cubes, the rest plain shapes at their real size.
+ */
+export const PLAN_FEATURES = ["trench", "wall", "building", "tent", "tree", "palm", "rock", "hill", "water", "road", "army", "crowd", "fire", "box"] as const;
+export type PlanFeatureKind = (typeof PLAN_FEATURES)[number];
+/** A piece of the set: its centre (x, z), its footprint (width along its own x, depth along its own z), height (a trench: its depth), turn (degrees). */
+export interface PlanFeature { kind: PlanFeatureKind; name: string; x: number; z: number; width: number; depth: number; height: number; rot: number }
 
 /** One moment of a character: where he is (metres), which way he faces (degrees, 0 = toward +z) and his pose. */
 export interface PlanActorKey { t: number; x: number; y: number; z: number; face: number; pose: PlanPose }
-export interface PlanActor { mark: string; id: string; name: string; color: string; height: number; keys: PlanActorKey[] }
+export interface PlanActor { mark: string; id: string; name: string; color: string; height: number; /** on a horse or camel */ mounted: boolean; keys: PlanActorKey[] }
 export interface PlanProp { name: string; kind: (typeof PLAN_PROPS)[number]; size: number; keys: { t: number; x: number; y: number; z: number }[] }
 /** One moment of the camera: its position, the point it looks at, and its lens (mm, 35 mm full-frame equivalent). */
 export interface PlanCamKey { t: number; x: number; y: number; z: number; lx: number; ly: number; lz: number; lens: number }
@@ -28,6 +36,8 @@ export interface VideoPlan {
   summary: string;
   duration: number;
   place: { kind: PlanPlace; width: number; depth: number; goal: boolean };
+  /** the set's details: trench, walls, tents, trees, rocks, armies… */
+  features: PlanFeature[];
   actors: PlanActor[];
   props: PlanProp[];
   shots: PlanShot[];
@@ -43,25 +53,40 @@ export const PLAN_SCHEMA = obj({
   summary: str,
   duration: num,
   place: obj({ kind: { type: "string", enum: PLAN_PLACES }, width: num, depth: num, goal: { type: "boolean" } }),
-  actors: { type: "array", items: obj({ mark: str, id: str, name: str, color: str, height: num, keys: { type: "array", items: obj({ t: num, x: num, y: num, z: num, face: num, pose: { type: "string", enum: PLAN_POSES } }) } }) },
+  features: { type: "array", items: obj({ kind: { type: "string", enum: PLAN_FEATURES }, name: str, x: num, z: num, width: num, depth: num, height: num, rot: num }) },
+  actors: { type: "array", items: obj({ mark: str, id: str, name: str, color: str, height: num, mounted: { type: "boolean" }, keys: { type: "array", items: obj({ t: num, x: num, y: num, z: num, face: num, pose: { type: "string", enum: PLAN_POSES } }) } }) },
   props: { type: "array", items: obj({ name: str, kind: { type: "string", enum: PLAN_PROPS }, size: num, keys: { type: "array", items: obj({ t: num, x: num, y: num, z: num }) } }) },
   shots: { type: "array", items: obj({ from: num, to: num, name: str, keys: { type: "array", items: obj({ t: num, x: num, y: num, z: num, lx: num, ly: num, lz: num, lens: num }) } }) },
 });
 
-export const PLAN_SYSTEM = `You are the film's director. You turn ONE approved generation (its visual analysis and its final video prompt) into a precise camera-and-blocking plan, as numbers, for a plain grey 3D previs stage. The previs is recorded and sent to the video generator as a reference for the CAMERA PATH, the CUTS, the TIMING and WHERE PEOPLE STAND AND MOVE only.
+/**
+ * The planner's foundation (the owner, 17 December 2026: «خل ذا في اساس الكود ان فنان في رسم المشهد»): he is first an
+ * ARTIST of the scene — a production designer and a director of photography — and only then a maker of numbers.
+ */
+export const PLAN_ARTIST = `WHO YOU ARE: an artist of the scene — a master production designer and director of photography — before you are a maker of numbers. You see the whole place as it will be filmed and you build it COMPLETE: nothing the story stands on is left out (the trench, the walls, the tents, the palms, the rocks, the armies, the road, the fire…), every piece at its true size and place, so that a stranger who watches the grey previs understands the scene at once. You compose in DEPTH — something in the foreground, the action in the middle, the world behind — and you place the camera like a painter places the eye: strong angles, clear silhouettes, the subject read against the background, the geography of the place kept clear from shot to shot.`;
+
+export const PLAN_SYSTEM = `${PLAN_ARTIST}
+
+You are the film's director. You turn ONE approved generation (its visual analysis and its final video prompt) into a precise camera-and-blocking plan, as numbers, for a plain grey 3D previs stage. The previs is recorded and sent to the video generator as a reference for the CAMERA PATH, the CUTS, the TIMING and WHERE PEOPLE STAND AND MOVE only.
 
 THE STAGE (metres, right-handed, y up): the ground is the x–z plane at y = 0; the place is centred on the origin, "width" along x and "depth" along z. A football pitch is 68 × 105 with its goals at z = ±52.5 (put "goal": true and the action near the goal the story uses, usually z = -52.5); a room is about 4–8 × 4–10; a street about 12 × 60; a hall 15–30 × 20–40. A character's "y" is 0 when he stands on the ground and rises only when he jumps or is lifted. "face" is the direction he faces in degrees: 0 faces +z, 90 faces +x, 180 faces −z, −90 faces −x.
 
-CHARACTERS: one entry per character of the analysis who is seen (at most 12), with the given "mark", "id", "name" and "color", and a real "height" (an adult about 1.75, a child 1.2–1.5). A crowd or a team in the background is a few unnamed entries (mark "·"). Give each 2–30 "keys" in time order covering the whole generation; each key's "pose" is what he is doing at that moment (stand, walk, run, crouch, jump, kick, fall, sit, lie). Speeds must be believable (walking ~1.4 m/s, running ~6 m/s) unless the story is superhuman.
+THE SET — DRAW EVERY DETAIL OF THE PLACE (the owner's rule): in "features" put everything the analysis and the prompt name or need that is not a person: a "trench" (dug into the ground: width = how wide it is across, depth = how long it runs, height = how deep), "wall", "building", "tent", "tree", "palm", "rock", "hill", "water", "road", "fire", a generic "box" for any other object, and every ARMY or crowd as "army" (or "crowd" for unarmed people): a block of small cubes whose footprint is its real size (a few hundred men ≈ 40 × 10 m). Real sizes and positions, consistent with where the characters stand and move (a character who jumps a trench must cross it; an army stands where the analysis puts it). Up to 40 features.
+
+CHARACTERS: one entry per character of the analysis who is seen (at most 12), with the given "mark", "id", "name" and "color", a real "height" of the PERSON (an adult about 1.75, a child 1.2–1.5) and "mounted": true when he rides a horse or camel (the stage draws the animal under him). Background armies and crowds go in "features", not here; a few nameless people close to the action may be entries with mark "·". Give each 2–30 "keys" in time order covering the whole generation; each key's "pose" is what he is doing at that moment (stand, walk, run, crouch, jump, kick, fall, sit, lie). Speeds must be believable (walking ~1.4 m/s, running ~6 m/s) unless the story is superhuman.
 
 PROPS: the ball or object the action follows (at most 4), with its path as keys (a ball's y is its radius 0.11 on the ground).
+
+CAMERA VARIETY (the owner: «نبي تنويع في الكاميرا»): a film is not one camera. Unless the analysis fixes a shot otherwise, make consecutive shots clearly different in SIZE (extreme wide / wide / medium / close / extreme close), HEIGHT (ground-level low angle / eye level / high angle / aerial top-down) and SIDE (front, profile, behind, over the shoulder, reverse angle — cross to the other side for a reaction), and make most shots MOVE: dolly in or out, tracking beside a moving character, orbit (an arc of 30–120° around the subject), crane up or down, a whip or a reveal past a foreground object. Never two consecutive shots with the same size and the same angle; use at least four different kinds of move in a generation of 20 s or more; a static shot is for a deliberate beat (a stare, a silence), not the default.
 
 CAMERA: "shots" in order, together covering exactly 0 → duration with no gap (the next shot's "from" = the previous "to"); a new shot is a CUT. Follow the analysis's shots and timings exactly (their number, order, size, angle and move). Each shot has 2–12 camera "keys" in time order inside it: the camera position (x, y, z), the point it looks at (lx, ly, lz — usually a character's chest at y ≈ 1.3 or the ball) and the lens in mm (18–24 wide, 35–50 normal, 85–135 close/tele). A close-up is the camera 0.6–1.5 m from the face with a 50–85 mm lens; a wide shot 8–30 m away; an aerial or crane rises above 10 m. Keep the subject in frame at every key; when the subject moves, the look-at point moves with it.
 
 Keep the timings from the analysis; never add events the analysis does not have. "summary": one or two short Arabic lines saying what the plan shows. If the client sends a correction, apply it exactly and keep everything else as it was.`;
 
 /** An edit of an existing plan (the cheap one): the plan and the client's correction only. */
-export const PLAN_EDIT_SYSTEM = `You edit a camera-and-blocking plan for a grey 3D previs (metres, y up; ground = x–z plane; "face" in degrees, 0 faces +z; camera keys = position x,y,z, look-at lx,ly,lz, lens in mm; shots in order covering 0 → duration, a new shot is a cut). Apply the client's correction EXACTLY and change nothing else: return the whole plan with the same structure. Closer = the camera nearer its look-at point (or a longer lens); higher/lower = its y; wider = a shorter lens. Keep every number believable.`;
+export const PLAN_EDIT_SYSTEM = `${PLAN_ARTIST}
+
+You edit a camera-and-blocking plan for a grey 3D previs (metres, y up; ground = x–z plane; "face" in degrees, 0 faces +z; camera keys = position x,y,z, look-at lx,ly,lz, lens in mm; shots in order covering 0 → duration, a new shot is a cut). Apply the client's correction EXACTLY and change nothing else: return the whole plan with the same structure (the set's "features" — trench, walls, armies as blocks of cubes… — included; add or move them when the correction asks). Closer = the camera nearer its look-at point (or a longer lens); higher/lower = its y; wider = a shorter lens. Keep every number believable.`;
 
 const clamp = (v: unknown, lo: number, hi: number, d = 0) => {
   const n = Number(v);
@@ -75,12 +100,19 @@ export function cleanPlan(raw: VideoPlan, duration: number): VideoPlan {
   const place = { kind: (PLAN_PLACES as readonly string[]).includes(raw?.place?.kind) ? raw.place.kind : "open", width: clamp(raw?.place?.width, 2, 200, 20), depth: clamp(raw?.place?.depth, 2, 200, 20), goal: Boolean(raw?.place?.goal) } as VideoPlan["place"];
   const R = Math.max(place.width, place.depth) * 1.5 + 20;
   const t = (v: unknown) => clamp(v, 0, D);
+  const features = (raw?.features ?? []).slice(0, 40).map((f) => ({
+    kind: (PLAN_FEATURES as readonly string[]).includes(f.kind) ? f.kind : "box",
+    name: String(f.name ?? "").slice(0, 40),
+    x: clamp(f.x, -R, R), z: clamp(f.z, -R, R),
+    width: clamp(f.width, 0.2, 400, 4), depth: clamp(f.depth, 0.2, 400, 4), height: clamp(f.height, 0.05, 80, 2), rot: clamp(f.rot, -360, 360),
+  })) as PlanFeature[];
   const actors = (raw?.actors ?? []).slice(0, 12).map((a, i) => ({
     mark: String(a.mark ?? "").slice(0, 3),
     id: String(a.id ?? "").slice(0, 20),
     name: String(a.name ?? "").slice(0, 40),
     color: COLOR.test(String(a.color)) ? String(a.color) : PLAN_COLORS[i % PLAN_COLORS.length],
     height: clamp(a.height, 0.4, 4, 1.75),
+    mounted: Boolean(a.mounted),
     keys: (a.keys ?? []).slice(0, 40).map((k) => ({ t: t(k.t), x: clamp(k.x, -R, R), y: clamp(k.y, 0, 60), z: clamp(k.z, -R, R), face: clamp(k.face, -360, 360), pose: (PLAN_POSES as readonly string[]).includes(k.pose) ? k.pose : "stand" })).sort((a, b) => a.t - b.t),
   })).filter((a) => a.keys.length);
   const props = (raw?.props ?? []).slice(0, 4).map((p) => ({
@@ -97,7 +129,7 @@ export function cleanPlan(raw: VideoPlan, duration: number): VideoPlan {
   // no gap and no overlap: each shot runs to the next one's start, the first from 0, the last to the end
   shots.forEach((s, i) => { s.from = i === 0 ? 0 : shots[i - 1].to; s.to = i === shots.length - 1 ? D : Math.max(s.from, Math.min(s.to, shots[i + 1].from)); });
   shots = shots.filter((s) => s.to > s.from);
-  return { summary: String(raw?.summary ?? "").slice(0, 400), duration: D, place, actors, props, shots };
+  return { summary: String(raw?.summary ?? "").slice(0, 400), duration: D, place, features, actors, props, shots };
 }
 
 // ─────────────── the stage's sampling (the page draws from it; kept pure so it can be tested) ───────────────

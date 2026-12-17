@@ -3,7 +3,7 @@
 // frame by frame. Its look is deliberately plain: the generator takes only the camera, the cuts and the blocking from it.
 
 import * as THREE from "three";
-import { actorAt, cameraAt, lensToFov, propAt, type PlanActor, type VideoPlan } from "@config/film-plan";
+import { actorAt, cameraAt, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
 
 export interface PlanStage {
   seek(t: number): void;
@@ -103,6 +103,111 @@ function buildPlace(scene: THREE.Scene, plan: VideoPlan) {
   }
 }
 
+/** One piece of the set (config/film-plan.ts PLAN_FEATURES), at its real size, turned about its centre. */
+function buildFeature(scene: THREE.Scene, f: PlanFeature) {
+  const g = new THREE.Group();
+  g.position.set(f.x, 0, f.z);
+  g.rotation.y = (f.rot * Math.PI) / 180;
+  const W = f.width, D = f.depth, H = f.height;
+  const add = (m: THREE.Object3D, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); g.add(m); return m; };
+  const box = (w: number, h: number, d: number, c: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, o));
+  switch (f.kind) {
+    case "trench": {
+      // dug into the ground: a dark floor, its two inner walls, and the dug earth heaped along both rims
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), mat("#2b2520"));
+      floor.rotation.x = -Math.PI / 2;
+      add(floor, 0, 0.012, 0);
+      for (const s of [-1, 1]) {
+        const wall = new THREE.Mesh(new THREE.PlaneGeometry(D, Math.max(0.4, H)), mat("#4a3c30", { side: THREE.DoubleSide }));
+        wall.rotation.y = Math.PI / 2;
+        add(wall, (s * W) / 2, 0.02, 0);
+        add(box(Math.min(1.6, W * 0.35), 0.55, D, "#6e5a45"), s * (W / 2 + Math.min(0.8, W * 0.18)), 0.27, 0);
+      }
+      break;
+    }
+    case "wall": add(box(W, H, Math.max(0.3, D), "#9a948a"), 0, H / 2, 0); break;
+    case "building": add(box(W, H, D, "#a7a39b"), 0, H / 2, 0); break;
+    case "box": add(box(W, H, D, "#8d8478"), 0, H / 2, 0); break;
+    case "tent": {
+      const t = new THREE.Mesh(new THREE.ConeGeometry(Math.max(W, D) / 2, H, 4), mat("#c9b89a"));
+      t.rotation.y = Math.PI / 4;
+      add(t, 0, H / 2, 0);
+      break;
+    }
+    case "tree": {
+      add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, H * 0.5, 8), mat("#5c4632")), 0, H * 0.25, 0);
+      add(new THREE.Mesh(new THREE.SphereGeometry(Math.max(W, D) / 2, 12, 10), mat("#4f6b45")), 0, H * 0.7, 0);
+      break;
+    }
+    case "palm": {
+      add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, H, 8), mat("#6b5640")), 0, H / 2, 0);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(Math.max(W, D) / 2, 0.8, 9), mat("#55703f"));
+      crown.rotation.x = Math.PI;
+      add(crown, 0, H, 0);
+      break;
+    }
+    case "rock": {
+      const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5), mat("#857d72"));
+      r.scale.set(W, H, D);
+      add(r, 0, H * 0.35, 0);
+      break;
+    }
+    case "hill": {
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat("#8a8068"));
+      h.scale.set(W, H * 2, D);
+      add(h);
+      break;
+    }
+    case "water":
+    case "road": {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(W, D), mat(f.kind === "water" ? "#3d6f8f" : "#a59f92"));
+      pl.rotation.x = -Math.PI / 2;
+      add(pl, 0, 0.015, 0);
+      break;
+    }
+    case "fire": add(new THREE.Mesh(new THREE.ConeGeometry(Math.max(W, D) / 2, H, 8), mat("#e8743a", { emissive: "#c2410c", emissiveIntensity: 0.8 })), 0, H / 2, 0); break;
+    case "army":
+    case "crowd": {
+      // the owner: «الجيش تحطه مكعبات» — one small cube per man, in ranks, across its footprint (at most 1500)
+      const gap = f.kind === "army" ? 1.1 : 1.3;
+      const cols = Math.max(1, Math.floor(W / gap)), rows = Math.max(1, Math.floor(D / gap));
+      const n = Math.min(1500, cols * rows);
+      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 1.6, 0.55), mat(f.kind === "army" ? "#6f6a63" : "#8c8780"), n);
+      const o = new THREE.Object3D();
+      let i = 0;
+      for (let r = 0; r < rows && i < n; r++) for (let c = 0; c < cols && i < n; c++) {
+        o.position.set(-W / 2 + gap / 2 + c * gap + ((r % 2) * gap) / 3, 0.8, -D / 2 + gap / 2 + r * gap);
+        o.updateMatrix();
+        m.setMatrixAt(i++, o.matrix);
+      }
+      m.count = i;
+      g.add(m);
+      break;
+    }
+  }
+  scene.add(g);
+}
+
+/** A horse (or camel) under a mounted character: a body, a neck and head forward, four legs. */
+function buildMount(color = "#6d5a48") {
+  const g = new THREE.Group();
+  const m = mat(color);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.65, 1.9), m);
+  body.position.y = 1.25;
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.9, 0.35), m);
+  neck.position.set(0, 1.75, 0.95);
+  neck.rotation.x = 0.5;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.6), m);
+  head.position.set(0, 2.15, 1.3);
+  g.add(body, neck, head);
+  for (const [x, z] of [[-0.2, 0.75], [0.2, 0.75], [-0.2, -0.75], [0.2, -0.75]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), m);
+    leg.position.set(x, 0.47, z);
+    g.add(leg);
+  }
+  return g;
+}
+
 interface ActorMesh { root: THREE.Group; body: THREE.Group; a: PlanActor }
 
 /** A character: a capsule in his colour, a head, and a small nose so his facing reads. */
@@ -120,6 +225,12 @@ function buildActor(scene: THREE.Scene, a: PlanActor): ActorMesh {
   nose.position.set(0, h * 0.72, h * 0.1);
   body.add(torso, head, nose);
   root.add(body);
+  // a rider sits on his mount: the animal under him, the man raised to its back
+  if (a.mounted) {
+    root.add(buildMount());
+    body.position.y = 1.15;
+    body.userData.base = 1.15;
+  }
   scene.add(root);
   return { root, body, a };
 }
@@ -131,7 +242,7 @@ function poseActor(m: ActorMesh, t: number) {
   const b = m.body;
   b.rotation.set(0, 0, 0);
   b.scale.set(1, 1, 1);
-  b.position.set(0, 0, 0);
+  b.position.set(0, Number(b.userData.base ?? 0), 0);
   if (k.pose === "walk") b.rotation.x = 0.06;
   else if (k.pose === "run") b.rotation.x = 0.22;
   else if (k.pose === "kick") b.rotation.x = -0.25;
@@ -140,7 +251,7 @@ function poseActor(m: ActorMesh, t: number) {
   else if (k.pose === "jump") b.rotation.x = 0.12;
   else if (k.pose === "fall" || k.pose === "lie") {
     b.rotation.x = Math.PI / 2;
-    b.position.y = m.a.height * 0.12;
+    b.position.y = Number(b.userData.base ?? 0) + m.a.height * 0.12;
   }
 }
 
@@ -159,6 +270,7 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
   sun.position.set(span * 0.4 + 10, span * 0.8 + 20, span * 0.3 + 10);
   scene.add(sun);
   buildPlace(scene, plan);
+  for (const f of plan.features ?? []) buildFeature(scene, f);
   const actors = plan.actors.map((a) => buildActor(scene, a));
   const props = plan.props.map((p) => {
     const g = p.kind === "box" ? new THREE.BoxGeometry(p.size, p.size, p.size) : p.kind === "pole" ? new THREE.CylinderGeometry(p.size * 0.08, p.size * 0.08, p.size, 10) : new THREE.SphereGeometry(p.size / 2, 18, 12);
