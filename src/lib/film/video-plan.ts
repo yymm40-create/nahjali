@@ -8,7 +8,7 @@ import { callClaudeJson, claudeCost, totalTokens } from "./anthropic";
 import { forTask, withClaude } from "./claude-model";
 import { failJob, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
-import { cleanPlan, planKey, PLAN_COLORS, PLAN_EDIT_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
+import { cleanPlan, planKey, planLegendNote, PLAN_COLORS, PLAN_EDIT_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
 import type { DirectorVersion } from "./director";
 
 const db = () => createAdminClient();
@@ -36,10 +36,11 @@ export async function plansOf(projectId: string): Promise<FilmAsset[]> {
 }
 
 /** The recorded plan that goes with a generation's video (approved, with its file), else null. */
-export async function planVideoOf(projectId: string, genId: string): Promise<{ path: string; seconds: number } | null> {
+export async function planVideoOf(projectId: string, genId: string): Promise<{ path: string; seconds: number; legend: string } | null> {
   const p = await planOf(projectId, genId);
   if (!p || p.status !== "approved" || !p.storage_path) return null;
-  return { path: p.storage_path, seconds: Math.max(1, Math.round(Number(p.meta?.seconds ?? (p.meta?.plan as VideoPlan | undefined)?.duration ?? 10))) };
+  const plan = p.meta?.plan as VideoPlan | undefined;
+  return { path: p.storage_path, seconds: Math.max(1, Math.round(Number(p.meta?.seconds ?? plan?.duration ?? 10))), legend: plan ? planLegendNote(plan) : "" };
 }
 
 /**

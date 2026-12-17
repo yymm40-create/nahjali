@@ -106,7 +106,9 @@ describe("the planner is an artist of the scene", () => {
     expect(PLAN_EDIT_SYSTEM.startsWith(PLAN_ARTIST)).toBe(true);
     expect(PLAN_SYSTEM).toContain("trench");
     expect(PLAN_SYSTEM).toContain("cubes");
-    expect(PLAN_SYSTEM).toContain("CAMERA VARIETY");
+    expect(PLAN_SYSTEM).toContain("Vary size");
+    expect(PLAN_SYSTEM).toContain("# F - FORMAT");
+    expect(PLAN_EDIT_SYSTEM).toContain("EDIT REQUEST");
   });
   it("cleans the set's features and keeps a rider mounted; an old plan without them still cleans", () => {
     const p = cleanPlan({ ...raw, features: [{ kind: "trench", name: "الخندق", x: 0, z: -15, width: 5, depth: 300, height: 3, rot: 0 }, { kind: "spaceship", name: "?", x: 0, z: 0, width: 1, depth: 1, height: 1, rot: 0 }], actors: [{ ...raw.actors[0], mounted: true }] } as unknown as VideoPlan, 10);
@@ -114,5 +116,16 @@ describe("the planner is an artist of the scene", () => {
     expect(p.features[0].depth).toBe(300);
     expect(p.actors[0].mounted).toBe(true);
     expect(cleanPlan(raw, 10).features).toEqual([]);
+  });
+});
+
+describe("each named character in his own colour, told to the generator", () => {
+  it("the legend names the colours, skips nameless extras and stays short", async () => {
+    const { planLegendNote } = await import("@config/film-plan");
+    const p = cleanPlan({ ...raw, actors: [{ ...raw.actors[0], name: "الإمام علي" }, { ...raw.actors[0], mark: "·", name: "جالس", color: "#3e63dd" }] } as unknown as VideoPlan, 10);
+    const line = planLegendNote(p);
+    expect(line).toContain("red capsule = الإمام علي");
+    expect(line).not.toContain("جالس");
+    expect(new TextEncoder().encode(PLAN_VIDEO_NOTE + line).length).toBeLessThan(420);
   });
 });

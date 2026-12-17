@@ -3,7 +3,7 @@
 // frame by frame. Its look is deliberately plain: the generator takes only the camera, the cuts and the blocking from it.
 
 import * as THREE from "three";
-import { actorAt, cameraAt, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
+import { actorAt, cameraAt, isNamedActor, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
 
 export interface PlanStage {
   seek(t: number): void;
@@ -222,7 +222,9 @@ function buildActor(scene: THREE.Scene, a: PlanActor): ActorMesh {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const r = Math.max(0.12, h * 0.12);
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(r, h * 0.62 - 2 * r, 6, 14), mat(a.color));
+  // a named character stands out in his own bright colour, lit a little from within; a nameless extra stays grey
+  const named = isNamedActor(a);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(r, h * 0.62 - 2 * r, 6, 14), named ? mat(a.color, { emissive: a.color, emissiveIntensity: 0.35 }) : mat("#8f9299"));
   torso.position.y = h * 0.31 + 0.02;
   const head = new THREE.Mesh(new THREE.SphereGeometry(h * 0.085, 16, 12), mat("#cfcfcf"));
   head.position.y = h * 0.62 + h * 0.1;
