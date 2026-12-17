@@ -133,12 +133,12 @@ describe("the generator a card uses", () => {
     expect(pickReadyGenerator(shot, f, [{ id: "bfl-flux-2-pro", usable: true }, { id: "byteplus-seedance-2-5", usable: true }])).toBe("bfl-flux-2-pro");
   });
 
-  it("prefers one that reads Arabic when the person wrote Arabic", () => {
+  it("keeps Seedance 2.0 when the person wrote Arabic (it takes Arabic now)", () => {
     const a = readyAppById("hyper-motion")!;
     const f = composeReady(a, { product: "عصير" });
     const gens = [{ id: "byteplus-seedance-2-0", usable: true }, { id: "kling-4", usable: true }, { id: "wan-3-0", usable: true }];
-    // Seedance 2.0 refuses Arabic in the prompt; Wan reads it
-    expect(pickReadyGenerator(a, f, gens)).toBe("wan-3-0");
+    // Seedance 2.0 takes an Arabic prompt now (the owner, 17 Dec 2026), so Arabic no longer pushes it aside
+    expect(pickReadyGenerator(a, f, gens)).toBe("byteplus-seedance-2-0");
     expect(pickReadyGenerator(a, composeReady(a, {}), gens)).toBe("byteplus-seedance-2-0");
   });
 

@@ -713,8 +713,6 @@ export function withoutSpokenArabic(prompt: string) {
 function readyForVideo(v: DirectorVersion, lib: Record<string, FilmAsset>, chosen?: VideoModel) {
   const prompt = videoPrompt(v.data.prompt ?? "");
   if (!prompt) throw new UserError("برومبت هذا التوليد فاضي.", 409);
-  // the spoken lines are written in Arabic (diacritized); Seedance 2.0 reads only a few languages
-  if (ARABIC.test(prompt) && (chosen ?? v.data.video_model) === "seedance-2.0") throw new UserError("الحوار مكتوب بالعربي، وSeedance 2.0 ما يدعم العربي رسميًا؛ اختر Seedance 2.5، أو «الحوار من الصوت فقط».", 409);
   const r = videoRefs(v, lib, chosen);
   return { prompt, refs: r.refs, warning: refsFullWarning(r) };
 }
