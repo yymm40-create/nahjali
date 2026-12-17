@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { GeneratorDef, RefKind } from "@config/jawad/types";
 import { promptAdvice, type Evaluation } from "@/lib/jawad/engine";
 import { findMentions, looksLikeRef, sameName } from "@/lib/jawad/mentions";
+import { promptCount, promptSize, type ModelPrompt } from "@/lib/jawad/model-prompt";
 import Icon from "../Icon";
 import type { RefItem } from "./types";
 
@@ -60,6 +61,7 @@ function RefChip({ r, size = 20 }: { r: RefItem; size?: number }) {
 export default function PromptBox({
   def,
   ev,
+  sent,
   prompt,
   instructions,
   refs,
@@ -74,6 +76,8 @@ export default function PromptBox({
 }: {
   def: GeneratorDef;
   ev: Evaluation;
+  /** The text the generator will really read (with «الستايل» / «ذوقي» / «هويتي» added): what the counter counts. */
+  sent?: Pick<ModelPrompt, "parts" | "size">;
   prompt: string;
   instructions: string;
   /** The added references (their «@names» can be mentioned). */
@@ -174,7 +178,15 @@ export default function PromptBox({
           <span>
             {label} {optional && <span className="text-jw-faint">(اختياري مع المراجع)</span>}
           </span>
-          <span className={`tabular-nums ${prompt.length > def.prompt.max ? "text-jw-danger" : "text-jw-faint"}`} dir="ltr">{prompt.length}/{def.prompt.max}</span>
+          {(() => {
+            const count = sent ?? { parts: [], size: promptSize(def, prompt) };
+            return (
+              <span className={`tabular-nums ${count.size > def.prompt.max ? "text-jw-danger" : "text-jw-faint"}`} dir="ltr" title={def.prompt.bytes ? "بالبايت: الحرف العربي بايتان" : undefined}>
+                {promptCount(def, count)}
+                {def.prompt.bytes ? " بايت" : ""}
+              </span>
+            );
+          })()}
         </label>
         <div className="relative">
           {canMention && (

@@ -11,8 +11,6 @@
 import { FAULT_787, isPlatformFault, reportFinalFailure } from "@/lib/platform-fault";
 import { noteJob, refundPromptOfStudioJob } from "@/lib/prompt-refund";
 import { findStyle } from "@config/film-styles";
-import { withStyle } from "@config/jawad/style-prompt";
-import { labelsOf, withBrand, withTaste } from "@config/jawad/taste";
 import { costOfLines } from "@config/coins";
 import { jawadSpeak } from "./providers/jawad-voice";
 import { jawadReference, onceReferenceText } from "./voices";
@@ -29,7 +27,8 @@ import { dictionOf, ELEVEN_PRICE, generatorById, GPT_IMAGE_26_ID, gifFrameMs, gi
 import { MAX_ACTIVE_JOBS } from "@config/jawad/brand";
 import type { GeneratorDef, RefRole, RefStyle, Settings } from "@config/jawad/types";
 import { evaluate, priceVersion } from "../engine";
-import { cleanRefName, defaultRefName, promptForModel } from "../mentions";
+import { cleanRefName, defaultRefName } from "../mentions";
+import { modelPromptFor } from "../model-prompt";
 import { probe, sniff } from "../media";
 import { loadRuntime, JAWAD_BUCKET } from "./runtime";
 import { refsFor, type UploadRow } from "./uploads";
@@ -313,8 +312,19 @@ export async function createJob(user: { id: string; email?: string | null }, own
   const instructions = def.extraText && typeof b.instructions === "string" ? b.instructions : "";
   if (prompt.length > 40_000 || instructions.length > 5_000) throw new UserError("النص طويل جدًا.", 400);
 
+  // What the model reads: each «@name» written the way it numbers references (the user's prompt is kept as written),
+  // then «الستايل» (one of the library's styles chosen under the prompt) as the look, «ذوقي» (its words like a style, its
+  // pictures named as style references only) and «هويتي» (colours, fonts, voice, logo) — the length limit is on all of it
+  const style = def.output !== "audio" && typeof b.styleId === "string" ? findStyle(b.styleId) : undefined;
+  const sent = modelPromptFor(def, prompt, meta, {
+    style: style ? { text: style.text, videoText: style.videoText } : null,
+    taste: look?.taste ? { text: look.taste.description, refIds: extra?.taste.map((m) => m.id) ?? [] } : null,
+    brand: look?.brand ? { kit: look.brand, logoId: extra?.logo?.id ?? null } : null,
+  });
+  const modelPrompt = sent.text;
+
   const table = rt.prices[def.id];
-  const e = evaluate(def, { settings, prompt, instructions, refStyle, refs: meta, strict: true }, table);
+  const e = evaluate(def, { settings, prompt, instructions, refStyle, refs: meta, strict: true, sent }, table);
   if (server.cartoon && def.id === "openai-gpt-image-2") {
     if (e.settings.quality !== "medium" || e.settings.resolution !== "std" || e.settings.count !== 1 || found.rows.length < 1 || found.rows.length > 3 || found.rows.some(ref => ref.kind !== "image")) throw new UserError("إعدادات تحويل الشخصية غير صالحة.", 400);
     e.price = { ok: true, coins: 200, usdCeiling: e.price.ok ? e.price.usdCeiling : null, lines: [{ label: "صورة كرتونية · ريالان", centi: 20000 }] };
@@ -369,15 +379,6 @@ export async function createJob(user: { id: string; email?: string | null }, own
       video = await storeFrames(user.id, key, b.frames, durationMs);
     } else video = { durationMs, frames: [] };
   }
-
-  // What the model reads: each «@name» written the way it numbers references (the user's prompt is kept as written)
-  // «الستايل»: one of the library's styles chosen under the prompt — its text goes into what the model reads as the look
-  const style = def.output !== "audio" && typeof b.styleId === "string" ? findStyle(b.styleId) : undefined;
-  const asWritten = def.refLabel ? promptForModel(prompt, meta, def.refLabel).text : prompt;
-  let modelPrompt = style ? withStyle(asWritten, style.text, def.output === "video" ? style.videoText : undefined) : asWritten;
-  // «ذوقي»: its words like a style, its pictures named as style references only; «هويتي»: colours, fonts, voice, logo
-  if (look?.taste) modelPrompt = withTaste(modelPrompt, look.taste.description, labelsOf(meta, extra?.taste.map((m) => m.id) ?? [], def.refLabel));
-  if (look?.brand) modelPrompt = withBrand(modelPrompt, look.brand, def.output, extra?.logo ? labelsOf(meta, [extra.logo.id], def.refLabel)[0] : null);
 
   // made inside a team series' edit («المسلسل الذكي»): its «نقود الفريق الذكي» pays, not the person's own coins
   const teamPays = !freeLine && !owner && !!server.team && payCoins > 0;

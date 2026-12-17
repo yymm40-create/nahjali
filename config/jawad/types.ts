@@ -185,8 +185,10 @@ export interface GeneratorDef {
   prompt: {
     label: string;
     placeholder: string;
-    /** Hard limit (the provider's documented one). */
+    /** Hard limit (the provider's documented one), on the text the model reads (the prompt with any style, taste or brand added). */
     max: number;
+    /** The limit counts UTF-8 bytes (an Arabic letter is two), not characters. */
+    bytes?: boolean;
     arabic: boolean;
     arabicNote?: string;
     /** The provider's advice on length (not a limit): past it, a warning is shown, nothing is blocked. */
