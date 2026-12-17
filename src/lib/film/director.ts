@@ -789,7 +789,11 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   // «📐 تخطيط الفيديو»: the generation's recorded plan goes as reference video 1 for its camera, cuts and blocking only
   // («Seedance وجه واقعي» takes no video); an ad's reference ad comes first when there is one
   const planVideo = !adVideo && model !== "seedance-real-face" ? await planVideoOf(project.id, v.ref_key) : null;
-  if (planVideo) prompt += PLAN_VIDEO_NOTE;
+  if (planVideo) {
+    prompt += PLAN_VIDEO_NOTE;
+    // who each coloured capsule is — left out only when PixVerse's 2,048-byte prompt would not take it
+    if (model !== "pixverse-v7" || Buffer.byteLength(prompt + planVideo.legend, "utf8") <= 2040) prompt += planVideo.legend;
+  }
   const refVideo = adVideo ?? planVideo;
   // «لامحدود» everywhere: the payer's pass for this video model puts the video on its quality, so it is free
   if (!refVideo) {
