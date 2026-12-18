@@ -842,7 +842,8 @@ export function apply(timeline: Timeline, cmd: Command, assets: Map<string, Asse
       }
       if (p.fx !== undefined) {
         const a = clip.assetId ? assets.get(clip.assetId) : null;
-        if (clip.text || track.kind !== "video" || !a || a.kind === "audio") fail("المؤثرات للصور والفيديو.");
+        // a nest («Nest») takes effects too: they go over every picture inside it, like its grading
+        if (clip.text || track.kind !== "video" || (!clip.seq && (!a || a.kind === "audio"))) fail("المؤثرات للصور والفيديو.");
         const list = readFx(p.fx);
         if (Array.isArray(p.fx) && p.fx.length && !list.length) fail("مؤثر غير معروف.");
         clip.fx = list;
