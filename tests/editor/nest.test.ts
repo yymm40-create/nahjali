@@ -49,6 +49,22 @@ describe("nest", () => {
     const inner = flatten(t).tracks.flatMap((x) => x.clips).find((x) => x.assetId === "b")!;
     expect(inner.grades.at(-1)?.saturation).toBe(0);
   });
+  it("an effect on the nest goes over every picture inside it", () => {
+    let t = three();
+    const [, b, c] = main(t).clips;
+    t = apply(t, { type: "nest", clipIds: [b.id, c.id] }, assets).timeline;
+    const n = main(t).clips[1];
+    t = apply(t, { type: "update_clip", clipId: n.id, patch: { fx: [{ id: "sandstorm", amount: 0.5 }] } }, assets).timeline;
+    const inner = flatten(t).tracks.flatMap((x) => x.clips).filter((x) => x.assetId === "b" || x.assetId === "c");
+    expect(inner).toHaveLength(2);
+    for (const x of inner) expect(x.fx).toEqual([{ id: "sandstorm", amount: 0.5 }]);
+    expect(flatten(t).tracks.flatMap((x) => x.clips).find((x) => x.assetId === "a")!.fx).toEqual([]);
+  });
+  it("21:9 is a project size", () => {
+    const t = apply(three(), { type: "set_ratio", ratio: "21:9" }, assets).timeline;
+    expect([t.width, t.height]).toEqual([2520, 1080]);
+    expect(readTimeline(JSON.parse(JSON.stringify(t)), new Set(assets.keys()))?.width).toBe(2520);
+  });
   it("sound inside a nest plays, at the nest's volume", () => {
     let t = applyAll(emptyTimeline("16:9"), [{ type: "add_clip", assetId: "a" }, { type: "add_clip", assetId: "m", at: 0 }], assets).timeline;
     const m = t.tracks.find((x) => x.kind === "audio")!.clips[0];

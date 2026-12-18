@@ -308,6 +308,12 @@ export default function Inspector({
             <GradePanel clip={clip} thumb={null} locked={locked} run={run} flash={flash} player={player} />
           </div>
         )}
+        {track.kind === "video" && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold">المؤثرات (فوق كل صوره)</p>
+            <FxPanel clip={clip} thumb={null} locked={locked} run={run} flash={flash} others={[]} />
+          </div>
+        )}
       </div>
     );
   }

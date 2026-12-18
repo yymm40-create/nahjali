@@ -661,7 +661,7 @@ export function seqLength(tl: Timeline, id: string) {
 /**
  * The timeline as it plays: every nested timeline («Nest») opened into the clips it holds, at their place in time,
  * cut to the nest's in/out; its pictures stacked right above the nest's track, its sound added. The nest's volume
- * multiplies theirs and its grading goes over each of their pictures. Up to 3 levels deep; a loop is ignored. «S» and
+ * multiplies theirs and its grading and effects go over each of their pictures. Up to 3 levels deep; a loop is ignored. «S» and
  * «H» on the tracks are worked out into `hidden` and `muted` here too. The player and the export use this, so a nest
  * plays and exports like any clips, and a soloed or switched-off track plays and exports as it is heard and seen.
  */
@@ -703,6 +703,8 @@ export function flatten(tl: Timeline): Timeline {
               ...(cut ? { in: cut.in, out: cut.out, speed: cut.speed, ramp: cut.ramp ?? undefined } : {}),
               volume: Math.min(2, c.volume * n.volume),
               grades: [...c.grades, ...n.grades],
+              // the nest's effects go over each of its pictures (one the clip already has takes the nest's amount)
+              fx: n.fx.length ? [...c.fx.filter((f) => !n.fx.some((g) => g.id === f.id)), ...n.fx] : c.fx,
               fadeIn: a > s0 ? 0 : c.fadeIn,
               fadeOut: b < e0 ? 0 : c.fadeOut,
               transition: b < e0 ? null : c.transition,
@@ -738,6 +740,7 @@ export const RATIOS = {
   "16:9": { width: 1920, height: 1080, label: "عرضي (يوتيوب)" },
   "1:1": { width: 1080, height: 1080, label: "مربع" },
   "4:5": { width: 1080, height: 1350, label: "منشور (٤:٥)" },
+  "21:9": { width: 2520, height: 1080, label: "سينمائي عريض (٢١:٩)" },
 } as const;
 export type Ratio = keyof typeof RATIOS;
 export const ratioOf = (t: Pick<Timeline, "width" | "height">): Ratio =>

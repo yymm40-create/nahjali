@@ -14,7 +14,7 @@ export interface ReframeCandidate {
 }
 
 /** The project's shape is one a wide video needs following in (tall, square or 4:5). */
-export const reframeShape = (tl: Pick<Timeline, "width" | "height">) => ratioOf(tl) !== "16:9";
+export const reframeShape = (tl: Pick<Timeline, "width" | "height">) => ratioOf(tl) !== "16:9" && ratioOf(tl) !== "21:9";
 
 /**
  * The video clips that can follow a face: a ready video on a picture track (not the fix tracks, not a nest), whose
