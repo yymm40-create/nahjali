@@ -42,6 +42,8 @@ import { wanRequest } from "./wan";
 import { happyWanEditRequest, happyWanRequest } from "./happy-wan";
 import { pixverseV7Request } from "./pixverse-v7";
 import { PV7_ID } from "@config/jawad/pixverse-v7";
+import { museVideo2EditRequest, museVideo2Request } from "./muse-video-2";
+import { MV2_EDIT_ID, MV2_ID } from "@config/jawad/muse-video-2";
 import { seedanceFalRequest } from "./seedance-fal";
 import { kling4EditRequest, kling4Request } from "./kling4";
 import { falImages, falSubmitFull, falTask } from "./providers/fal";
@@ -784,7 +786,7 @@ async function submitFalVideo(job: JobRow, def: GeneratorDef, refs: UploadRow[])
 }
 
 /** The generators on fal's queue whose requests are built by their own pure function (the endpoint follows the mode). */
-const FAL_REQUESTS: Record<string, typeof wanRequest> = { "wan-3-0": wanRequest, "gemini-omni": (o) => omniRequest(o), [OMNI12_ID]: omni12Request, [OMNI12_EDIT_ID]: omni12EditRequest, [KLING4_ID]: kling4Request, [KLING4_EDIT_ID]: kling4EditRequest, [KLING4_FLASH_ID]: kling4Request, [KLING4_FLASH_EDIT_ID]: kling4EditRequest, [HAPPY_WAN_ID]: happyWanRequest, [HAPPY_WAN_EDIT_ID]: happyWanEditRequest, [SEEDANCE_FAL_ID]: seedanceFalRequest, [PV7_ID]: pixverseV7Request };
+const FAL_REQUESTS: Record<string, typeof wanRequest> = { "wan-3-0": wanRequest, "gemini-omni": (o) => omniRequest(o), [OMNI12_ID]: omni12Request, [OMNI12_EDIT_ID]: omni12EditRequest, [KLING4_ID]: kling4Request, [KLING4_EDIT_ID]: kling4EditRequest, [KLING4_FLASH_ID]: kling4Request, [KLING4_FLASH_EDIT_ID]: kling4EditRequest, [HAPPY_WAN_ID]: happyWanRequest, [HAPPY_WAN_EDIT_ID]: happyWanEditRequest, [SEEDANCE_FAL_ID]: seedanceFalRequest, [PV7_ID]: pixverseV7Request, [MV2_ID]: museVideo2Request, [MV2_EDIT_ID]: museVideo2EditRequest };
 
 /**
  * Wan 3.0 and Gemini Omni on fal's queue: text, a first frame (and a last), or references (Wan: pictures, videos and
