@@ -63,6 +63,7 @@ import {
   nb3ToolUsd,
   type Nb3DepthTask,
 } from "./nano-banana-3";
+import { MV2_BASE, MV2_CHECKED, MV2_EDIT_ID, MV2_ID, MV2_MAX_S, MV2_MIN_S, MV2_RATIOS, MV2_SECOND_USD, mv2EditUsd, mv2InputSec, mv2RefName, mv2Sec, mv2Task, mv2Usd } from "./muse-video-2";
 import { PV7_BASE, PV7_CHECKED, PV7_ID, PV7_MAX_S, PV7_MIN_S, PV7_PROMPT_BYTES, PV7_RATIOS, PV7_RES_LABEL, PV7_RESOLUTIONS, PV7_SECOND_USD, pv7BilledSec, pv7RefName, pv7Res, pv7Sec, pv7Usd } from "./pixverse-v7";
 import {
   billedSeconds,
@@ -1752,6 +1753,148 @@ const happyWanEdit: GeneratorDef = {
     { item: "تكملة", status: "verified", note: "extend-video: prompt + video_url + reference_video_urls + duration (2–45 ث للجزء الجديد)؛ بلا صور ولا أصوات؛ الناتج الجزء الجديد بس." },
     { item: "الدقة", status: "verified", note: "480p · 720p · 1080p؛ audio يشغّل الصوت أو يطفيه." },
     ...happyWanVerifyTail,
+  ],
+  notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
+};
+
+// ───────────────────────────── Meta · Muse Video 2 (on fal.ai, 2026-12-16) ─────────────────────────────
+// Checked on 2026-12-18: fal's schemas and price of meta/muse-video-2/* (see config/jawad/muse-video-2.ts). 720p, 4–30 s,
+// sound always made with the picture; references named «@Image1» / «@Video1» / «@Audio1». Two generators like Happy Wan:
+// making a video (text · first frame · up to 20 image + 5 audio references) and changing or continuing a clip. Live for everyone.
+
+const mv2Files: GeneratorDef["files"] = {
+  image: { mimes: ["image/png", "image/jpeg", "image/webp"], maxBytes: 10 * MB, minSide: 300, maxSide: 8192, minAspect: 0.4, maxAspect: 2.5 },
+  video: { mimes: ["video/mp4", "video/quicktime"], maxBytes: 100 * MB, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5, minMs: 4000, maxMs: 30_000 },
+  audio: { mimes: ["audio/mpeg", "audio/wav"], maxBytes: 15 * MB, minMs: 1000, maxMs: 30_000 },
+};
+const mv2Sources = (paths: string[]) =>
+  paths.flatMap((p) => [
+    { label: `fal.ai — meta/muse-video-2/${p} (schema)`, url: `https://fal.ai/models/meta/muse-video-2/${p}/api`, checked: MV2_CHECKED },
+    { label: `fal.ai — meta/muse-video-2/${p} (price)`, url: `https://fal.ai/models/meta/muse-video-2/${p}`, checked: MV2_CHECKED },
+  ]);
+const mv2RatioOption: GeneratorDef["options"][number] = { key: "ratio", label: "نسبة الأبعاد", kind: "choice", ltr: true, default: "16:9", values: MV2_RATIOS.map((r) => ({ value: r, label: r, ...(ASPECT_HINT[r] ? { hint: ASPECT_HINT[r] } : {}) })) };
+const mv2DurationOption: GeneratorDef["options"][number] = { key: "duration", label: "المدة", kind: "int", min: MV2_MIN_S, max: MV2_MAX_S, default: 5, unit: "ثانية" };
+const mv2PriceKeys: GeneratorDef["priceKeys"] = [{ key: "sec:720p", label: "كل ثانية · 720p", defaultCenti: centiFor(MV2_SECOND_USD), basis: `سعر fal المنشور: $${MV2_SECOND_USD} للثانية (720p)، والصوت داخل السعر` }];
+const mv2Verify: GeneratorDef["verification"] = [
+  { item: "الدقة والمدة", status: "verified", note: "720p بس؛ من 4 إلى 30 ثانية؛ الصوت (حوار ومؤثرات وموسيقى) يطلع دايمًا مع الفيديو، بلا مفتاح." },
+  { item: "النسب", status: "verified", note: "16:9 · 9:16 · 1:1 · 4:3 · 3:4 · 21:9." },
+  { item: "السعر", status: "verified", note: "$0.08 لكل ثانية ناتج؛ في التعديل والتكملة + $0.08 لكل ثانية من الفيديو الداخل (التكملة ترسل آخر ٣٠ ث بس). الصور والأصوات المرجعية بلا زيادة. عرض fal بنص السعر لين ١ يناير ٢٠٢٧ ما دخلناه في سعرنا." },
+  { item: "حد الوصف", status: "unverified", note: "fal ما ينشر حدًا؛ نسمح بـ٤٠٠٠ حرف." },
+];
+
+const mv2Modes: ModeDef[] = [
+  { id: "text_to_video", label: "من النص", refStyle: "none", refs: {}, promptRequired: true },
+  { id: "first_frame", label: "من صورة", refStyle: "frames", refs: { image: { min: 1, max: 1 } }, roles: ["first_frame"], promptRequired: true, prompt: { label: "وش يتحرك؟", placeholder: "مثال: الكاميرا تقرّب والشخص يقول «هلا والله»" } },
+  { id: "omni_reference", label: "مراجع (صور، صوت)", refStyle: "references", refs: { image: { min: 0, max: 20 }, audio: { min: 0, max: 5 } }, needsOneOf: ["image"], promptRequired: true },
+];
+const museVideo2: GeneratorDef = {
+  id: MV2_ID,
+  name: "Muse Video 2",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "fal", label: "Meta (fal.ai)" },
+  model: { id: `${MV2_BASE}/text-to-video`, family: "Meta Muse Video", version: "2" },
+  api: { name: "fal.ai queue", endpoint: `POST ${MV2_BASE}/text-to-video · image-to-video · reference-to-video`, tracking: "async", progress: "none", cancel: "none" },
+  modes: mv2Modes,
+  options: [mv2RatioOption, mv2DurationOption],
+  files: mv2Files,
+  prompt: { label: "البرومبت", placeholder: "صف المشهد والحركة والكاميرا والحوار… (مع المراجع: «الشخص في @Image1 يقول: \"…\"»)", max: 4000, arabic: true },
+  priceKeys: mv2PriceKeys,
+  modeFor(style, refs) {
+    if (!refs.length) return mv2Modes[0];
+    return style === "references" ? mv2Modes[2] : mv2Modes[1];
+  },
+  rules(d, mode) {
+    const notes: string[] = ["من ٤ إلى ٣٠ ثانية بدقة 720p، والصوت (حوار ومؤثرات وموسيقى) يطلع مع الفيديو دايمًا.", "الحوار حطه بين علامات تنصيص واذكر مين يقوله."];
+    const states: Partial<Record<string, Partial<OptionState>>> = {};
+    if (mode.refStyle === "frames") {
+      states.ratio = { fixed: { value: "auto", reason: "النسبة تتبع الصورة" } };
+      notes.push("في وضع الصورة تصير الصورة أول لقطة، والنسبة تتبعها.");
+    }
+    if (mode.id === "omni_reference") notes.push("لين ٢٠ صورة مرجعية (شخصيات، منتجات، أماكن) و٥ أصوات؛ اكتب في البرومبت @Image1 و@Audio1 بترتيب رفعها، والمراجع بدون سعر زيادة.");
+    return { options: opt(museVideo2.options, states), issues: [], notes };
+  },
+  price(d, mode, table) {
+    const per = table["sec:720p"];
+    if (per == null) return { ok: false, reason: "السعر غير محدد بعد." };
+    const out = mv2Sec(d.settings);
+    return total([{ label: `${out} ث · 720p`, centi: per * out }], museVideo2.costUsd(d, mode));
+  },
+  costUsd: (d) => mv2Usd(d.settings),
+  refLabel: (kind, n) => `@${mv2RefName(kind, n)}`,
+  sources: mv2Sources(["text-to-video", "image-to-video", "reference-to-video"]),
+  verification: [
+    { item: "الأوضاع", status: "verified", note: "نص (text-to-video) · صورة أولى (image-to-video: image_url، والنسبة الأقرب للصورة) · مراجع (reference-to-video: reference_image_urls ≤ 20 و reference_audio_urls ≤ 5، تُذكر @Image1 و@Audio1 بالترتيب)." },
+    ...mv2Verify,
+  ],
+  notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
+};
+
+const mv2EditMode: ModeDef = {
+  id: "video_edit",
+  label: "تعديل أو تكملة فيديو",
+  refStyle: "references",
+  refs: { video: { min: 1, max: 5, totalMaxMs: 30_000 }, image: { min: 0, max: 20 }, audio: { min: 0, max: 5 } },
+  promptRequired: true,
+  prompt: { label: "وش تبي؟", placeholder: "مثال: حوّل @Video1 لستايل بيكسار · كمّل اللقطة والشخص يفتح الباب" },
+};
+const museVideo2Edit: GeneratorDef = {
+  id: MV2_EDIT_ID,
+  name: "Muse Video 2 · تعديل وتكملة",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "fal", label: "Meta (fal.ai)" },
+  model: { id: `${MV2_BASE}/video-to-video`, family: "Meta Muse Video", version: "2 edit" },
+  api: { name: "fal.ai queue", endpoint: `POST ${MV2_BASE}/video-to-video · continue-video`, tracking: "async", progress: "none", cancel: "none" },
+  modes: [mv2EditMode],
+  options: [
+    {
+      key: "task",
+      label: "وش تبي",
+      kind: "choice",
+      default: "edit",
+      values: [
+        { value: "edit", label: "عدّل المقطع", hint: "ستايل، تضيف أو تشيل أو تبدّل شي، مؤثرات، كاميرا" },
+        { value: "extend", label: "كمّل المقطع", hint: "يكمّل من آخر لقطة ويرجع الجزء الجديد بس" },
+      ],
+    },
+    { ...mv2RatioOption, default: "auto", values: [{ value: "auto", label: "مثل المقطع" }, ...(mv2RatioOption.kind === "choice" ? mv2RatioOption.values : [])] },
+    mv2DurationOption,
+  ],
+  files: mv2Files,
+  prompt: { label: "التعديل", placeholder: "مثال: غيّر لبس الشخص في @Video1 للي في @Image1 · وبعدها «Hard cut to» مكان جديد", max: 4000, arabic: true },
+  priceKeys: mv2PriceKeys,
+  modeFor: () => mv2EditMode,
+  rules(d) {
+    const extend = mv2Task(d.settings) === "extend";
+    const issues: Issue[] = [];
+    const notes = extend
+      ? ["ارفع المقطع (@Video1، ٤ ثواني أو أكثر) واكتب وش يصير بعده بس: يرجع لك الجزء الجديد، ويبدأ من آخر لقطة.", "لنقلة لمكان ثاني اكتب «Hard cut to» والمكان.", "⚠️ ثواني المقطع الداخل (آخر ٣٠ ث منه) تُحسب على السعر زيادة عن الجزء الجديد."]
+      : ["ارفع المقطع (@Video1)، ولك لين ٥ مقاطع كل واحد ٤ ثواني أو أكثر ومجموعها ٣٠ ث، واكتب وش يتغير.", "الصور @Image1… والأصوات @Audio1… بترتيب رفعها.", "⚠️ ثواني المقاطع الداخلة تُحسب على السعر زيادة عن ثواني الناتج."];
+    if (extend && d.refs.filter((r) => r.kind === "video").length > 1) issues.push({ field: "refs", message: "«كمّل المقطع» يكمّل مقطع واحد؛ شيل الفيديوهات الزايدة." });
+    return { options: opt(museVideo2Edit.options, {}), issues, notes };
+  },
+  price(d, mode, table) {
+    if (!d.refs.some((r) => r.kind === "video" && r.durationMs)) return { ok: false, reason: "أضف المقطع أولًا." };
+    const per = table["sec:720p"];
+    if (per == null) return { ok: false, reason: "السعر غير محدد بعد." };
+    const out = mv2Sec(d.settings);
+    const inSec = mv2InputSec(d.settings, d.refs);
+    return total(
+      [
+        { label: `${out} ث ناتج · 720p`, centi: per * out },
+        { label: `${inSec} ث الفيديو الداخل`, centi: per * inSec },
+      ],
+      museVideo2Edit.costUsd(d, mode),
+    );
+  },
+  costUsd: (d) => mv2EditUsd(d.settings, d.refs),
+  refLabel: (kind, n) => `@${mv2RefName(kind, n)}`,
+  sources: mv2Sources(["video-to-video", "continue-video"]),
+  verification: [
+    { item: "تعديل", status: "verified", note: "video-to-video: prompt + video_urls ≤ 5 (كل واحد ≥ 4 ث، المجموع ≤ 30 ث، يتحول لـ 24 fps) + reference_image_urls ≤ 20 + reference_audio_urls ≤ 5؛ duration طول الناتج." },
+    { item: "تكملة", status: "verified", note: "continue-video: prompt (وش يصير بعدها بس) + video_url (≥ 4 ث، آخر ٣٠ ث بس تنرسل) + مراجع صور وأصوات؛ الناتج الجزء الجديد بس." },
+    ...mv2Verify,
   ],
   notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
 };
@@ -3484,9 +3627,9 @@ const lipsync: GeneratorDef = {
   notes: ["لا يُحرّك وجه شخص إلا بإذنه، ولا وجوه مشاهير."],
 };
 
-export { PV7_ID };
+export { PV7_ID, MV2_ID, MV2_EDIT_ID };
 export { NB3_ID, NB3_UPSCALE_ID, NB3_LAYERS_ID, NB3_SVG_ID, NB3_CUTOUT_ID, NB3_DEPTH_ID, NB3_VIDEO_ID };
-export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBanana3, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, pixverseV7, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, nb3Upscale, nb3Layers, nb3Svg, nb3Cutout, nb3Depth, nb3Video, dubbing, voiceChanger, lipsync];
+export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBanana3, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, pixverseV7, museVideo2, museVideo2Edit, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, nb3Upscale, nb3Layers, nb3Svg, nb3Cutout, nb3Depth, nb3Video, dubbing, voiceChanger, lipsync];
 export const generatorById = (id: string) => GENERATORS.find((g) => g.id === id);
 
 /** The settings a generator starts with. */
