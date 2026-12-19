@@ -32,6 +32,12 @@ export const VIDEO_MODELS = {
   // second here; references: up to 30 pictures, 5 sounds (30 s in all) and 5 videos (30 s in all), named @image1…; the
   // prompt is held to 2,048 UTF-8 bytes (the owner, 15 December 2026: «مدة دقيقة ببيكس فيرس في ٧»)
   "pixverse-v7": { label: "PixVerse V7", maxSeconds: 60, maxImages: 30, modelId: "pixverse/v7/reference-to-video" },
+  // Kling 4.0 (Kuaishou, on fal.ai, config/jawad/generators.ts): 3–30 s, 720p or 1080p (480p is sent as 720p), up to 10
+  // reference pictures named @Image1…; no reference sound (the owner, 20 December 2026: «خل كل المولدات مب بس كلنق»)
+  "kling-4": { label: "Kling 4.0", maxSeconds: 30, maxImages: 10, modelId: "kling/v4/reference-to-video" },
+  // Kling 4.5 (fal «kling/v4.5-preview», config/jawad/kling45.ts): the engine of anime studios; 3–45 s, a cheap 480p draft
+  // finished later at 1080p as the same shot, no sound, and NO reference pictures (the characters are written in words)
+  "kling-4.5": { label: "Kling 4.5", maxSeconds: 45, maxImages: 0, modelId: "kling/v4.5-preview/text-to-video" },
 } as const;
 export type VideoModel = keyof typeof VIDEO_MODELS;
 
@@ -52,7 +58,11 @@ export const LENGTH_OPTIONS_AR: string[] = [
   "قسّمها على خريطة توليدات أقصر حسب القصة",
 ];
 /** Every generator on offer with its one-pass length and picture references, in English for the assistants. */
-export const VIDEO_LIMITS_EN = OFFERED_MODELS.map((m) => `- ${VIDEO_MODELS[m].label} ("${m}"): up to ${VIDEO_MODELS[m].maxSeconds} s in one generation, up to ${VIDEO_MODELS[m].maxImages} reference images.`).join("\n");
+export const VIDEO_LIMITS_EN = OFFERED_MODELS.map((m) =>
+  VIDEO_MODELS[m].maxImages
+    ? `- ${VIDEO_MODELS[m].label} ("${m}"): up to ${VIDEO_MODELS[m].maxSeconds} s in one generation, up to ${VIDEO_MODELS[m].maxImages} reference images.`
+    : `- ${VIDEO_MODELS[m].label} ("${m}"): up to ${VIDEO_MODELS[m].maxSeconds} s in one generation, NO reference images and no sound: every character, place and object is described fully in words in the prompt.`,
+).join("\n");
 
 /** Output qualities the client chooses from on the generation page (cost grows with the picture size). */
 export const VIDEO_RESOLUTIONS = {
@@ -81,7 +91,15 @@ export const VIDEO_PRICE_PER_MILLION_TOKENS: Record<VideoModel, Record<VideoReso
   "happy-wan": { "480p": 5.21, "720p": 4.63, "1080p": 4.12 },
   // fal bills PixVerse V7 per second ($0.03552 · $0.07104 · $0.14208, config/jawad/pixverse-v7.ts), written the same way
   "pixverse-v7": { "480p": 3.7, "720p": 3.29, "1080p": 2.93 },
+  // fal bills Kling 4.0 per second ($0.157 at 720p, $0.235 at 1080p; 480p is made at 720p), written the same way
+  "kling-4": { "480p": 16.34, "720p": 7.27, "1080p": 4.84 },
+  // fal bills Kling 4.5 per second ($0.049 for the 480p draft, $0.197 at 1080p; 720p is made at 1080p), written the same way
+  "kling-4.5": { "480p": 5.1, "720p": 9.12, "1080p": 4.05 },
 };
+
+/** Kling 4.0 and 4.5 (fal.ai): their tasks are followed on fal; 4.5 takes no pictures and makes no sound. */
+export const KLING_MODELS: readonly VideoModel[] = ["kling-4", "kling-4.5"];
+export const isKling = (m: string | null | undefined): boolean => KLING_MODELS.includes(m as VideoModel);
 
 /** The fal.ai Wan models (Wan 3.0 and HappyWan): they take an ad's reference video, and their tasks are followed on fal. */
 export const FAL_WAN_MODELS: readonly VideoModel[] = ["wan-3.0", "happy-wan", "pixverse-v7"];

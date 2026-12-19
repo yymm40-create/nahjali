@@ -23,6 +23,9 @@ export const VOICE_TRACK_LIMIT: Record<VideoModel, { minSec: number; maxSec: num
   "happy-wan": { minSec: 2, maxSec: 45 },
   // PixVerse V7's reference sounds: each 3–30 s, 30 s in all (fal's schema)
   "pixverse-v7": { minSec: 3, maxSec: 30 },
+  // Kling takes no reference sound: the voices are laid on the video in the edit
+  "kling-4": { minSec: 0, maxSec: 0 },
+  "kling-4.5": { minSec: 0, maxSec: 0 },
 };
 
 /** The spoken lines of a generation and whether each has its (current) audio; for the generation page. */

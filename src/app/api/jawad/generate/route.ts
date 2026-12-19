@@ -21,6 +21,8 @@ export const POST = handle(async (req: Request) => {
     signupFreeImageEligible: body.signupFreeImage === true ? await signupFreeImageEligible(user.created_at) : false,
     // the studio's own pick stays (it is put on the pass when opened, and warned when changed); Claude's MCP requests are fitted
     fitPass: (body as { fitPass?: unknown }).fitPass === true,
+    // Kling 4.5 «اعتمد بـ1080p»: the draft job it finishes (checked as the person's own in createJob)
+    draftOf: typeof (body as { draftOf?: unknown }).draftOf === "string" ? String((body as { draftOf?: unknown }).draftOf).slice(0, 64) : undefined,
   });
   if (r.kind === "issues") return NextResponse.json({ error: r.issues[0]?.message ?? "الطلب غير صالح.", issues: r.issues }, { status: 422 });
   if (r.kind === "price_changed") {

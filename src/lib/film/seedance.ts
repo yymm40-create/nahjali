@@ -9,6 +9,9 @@ import { realFaceSubmit, realFaceTask } from "@/lib/jawad/server/providers/realf
 import { falSubmit, falTask } from "@/lib/jawad/server/providers/fal";
 import { pixverseV7Request } from "@/lib/jawad/server/pixverse-v7";
 import { PV7_BASE } from "@config/jawad/pixverse-v7";
+import { kling4Request } from "@/lib/jawad/server/kling4";
+import { kling45FinalRequest, kling45Request } from "@/lib/jawad/server/kling45";
+import { K45_BASE } from "@config/jawad/kling45";
 
 export const ARK_BASE_URL = (process.env.ARK_BASE_URL || "https://ark.ap-southeast.bytepluses.com/api/v3").replace(/\/+$/, "");
 
@@ -103,8 +106,39 @@ export function pixverseFilmRequest(r: VideoRequest): { model: string; input: Re
   });
 }
 
+/** Tasks of Kling 4.0 and Kling 4.5 carry these prefixes (followed on fal's queue). */
+const KLING4 = "k4:";
+const KLING45 = "k45:";
+
+/**
+ * Kling's request for a film shot. 4.0: the director's <<<image_n>>> become «@Image1»… and the pictures go as references
+ * (no reference sound). 4.5: no pictures at all, so the <<<…>>> marks leave the prompt (the director wrote each one out in
+ * words), 480p is the draft and anything higher is 1080p; `draftId` finishes a 480p draft as the same shot at 1080p.
+ */
+export function klingFilmRequest(r: VideoRequest & { draftId?: string }): { model: string; input: Record<string, unknown> } {
+  const sec = Math.round(r.durationSec);
+  if (r.model === "kling-4.5") {
+    if (r.draftId) return kling45FinalRequest({ modelId: K45_BASE, settings: { draftId: r.draftId }, prompt: "", refs: [], urls: [] });
+    const prompt = r.prompt.replace(/<<<\s*(image|audio|video)_(\d+)\s*>>>/gi, "").replace(/[ \t]{2,}/g, " ").trim();
+    return kling45Request({ modelId: K45_BASE, settings: { duration: sec, resolution: r.resolution === "480p" ? "480p" : "1080p", ratio: r.ratio || "16:9" }, prompt, refs: [], urls: [] });
+  }
+  const prompt = r.prompt.replace(/<<<\s*(image|audio|video)_(\d+)\s*>>>/gi, (_m, kind: string, n: string) => `@${kind[0].toUpperCase()}${kind.slice(1).toLowerCase()}${n}`);
+  const images = r.imageUrls.slice(0, VIDEO_MODELS["kling-4"].maxImages);
+  return kling4Request({
+    modelId: "kling/v4/text-to-video",
+    settings: { duration: Math.max(3, Math.min(30, sec)), resolution: r.resolution === "1080p" ? "1080p" : "720p", ratio: ["16:9", "9:16", "1:1", "21:9"].includes(r.ratio) ? r.ratio : "16:9" },
+    prompt,
+    refs: images.map(() => ({ kind: "image", role: "reference" })),
+    urls: images,
+  });
+}
+
 /** Starts a generation and returns the provider's task ID. */
-export async function createVideoTask(r: VideoRequest): Promise<string> {
+export async function createVideoTask(r: VideoRequest & { draftId?: string }): Promise<string> {
+  if (r.model === "kling-4" || r.model === "kling-4.5") {
+    const { model, input } = klingFilmRequest(r);
+    return (r.model === "kling-4" ? KLING4 : KLING45) + (await falSubmit(model, input));
+  }
   if (r.model === "pixverse-v7") {
     const { model, input } = pixverseFilmRequest(r);
     return PV7 + (await falSubmit(model, input));
@@ -154,9 +188,16 @@ export interface VideoTask {
   videoUrl: string | null;
   error: string | null;
   tokens: number | null;
+  /** Kling 4.5: a 480p result's id, finished at 1080p later as the same shot («اعتمد بـ1080p») */
+  draftId?: string | null;
 }
 
 export async function getVideoTask(taskId: string): Promise<VideoTask> {
+  if (taskId.startsWith(KLING4) || taskId.startsWith(KLING45)) {
+    const k45 = taskId.startsWith(KLING45);
+    const t = await falTask(k45 ? K45_BASE : "kling/v4", taskId.slice((k45 ? KLING45 : KLING4).length));
+    return { status: t.status, videoUrl: t.videoUrl, error: t.error, tokens: null, draftId: t.draftId ?? null };
+  }
   if (taskId.startsWith(PV7)) {
     const t = await falTask(PV7_BASE, taskId.slice(PV7.length));
     return { status: t.status, videoUrl: t.videoUrl, error: t.error, tokens: null };

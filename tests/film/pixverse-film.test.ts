@@ -31,7 +31,7 @@ describe("«بيكس فيرس ٧» PixVerse V7 in the film maker", () => {
   it("is a choice on the videos page, and the director knows its prompt limit", () => {
     expect(read("src/app/film/[id]/videos/VideosWorkspace.tsx")).toContain('["pixverse-v7", `🆕 بيكس فيرس ٧');
     const d = read("config/film-prompts/director.ts");
-    expect(d).toContain('"happy-wan", "pixverse-v7"]');
+    expect(d).toContain('"happy-wan", "pixverse-v7", "kling-4", "kling-4.5"]');
     expect(d).toContain("2,048 UTF-8 bytes");
   });
 });

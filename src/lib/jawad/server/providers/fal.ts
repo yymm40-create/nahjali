@@ -147,6 +147,8 @@ export interface FalTask {
   status: "queued" | "running" | "succeeded" | "failed";
   videoUrl: string | null;
   error: string | null;
+  /** Kling 4.5: a 480p result's id, finished at 1080p later by draft-to-video */
+  draftId?: string | null;
 }
 
 /** Where a request on fal's queue stands; a finished one carries its video's link. */
@@ -165,5 +167,5 @@ export async function falTask(model: string, id: string, urls?: { status?: strin
   const body = (await out.json().catch(() => ({}))) as Record<string, unknown>;
   if (!out.ok) return { status: "failed", videoUrl: null, error: JSON.stringify(body.detail ?? body).slice(0, 500) };
   const url = falUrl(body, "video");
-  return url ? { status: "succeeded", videoUrl: url, error: null } : { status: "failed", videoUrl: null, error: `no video in ${Object.keys(body).join(",")}` };
+  return url ? { status: "succeeded", videoUrl: url, error: null, draftId: typeof body.draft_id === "string" ? body.draft_id : null } : { status: "failed", videoUrl: null, error: `no video in ${Object.keys(body).join(",")}` };
 }

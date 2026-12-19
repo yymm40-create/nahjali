@@ -102,7 +102,7 @@ describe("«المخرج الخارق» on the video generators", () => {
     expect(videos).toContain("kling-3-pro");
     expect(videos).toContain(OMNI12_EDIT_ID);
     expect(videos).toEqual(expect.arrayContaining([KLING4_FLASH_ID, KLING4_FLASH_EDIT_ID]));
-    const notOffered = ["kling-3-pro", KLING4_ID, KLING4_EDIT_ID, KLING4_FLASH_ID, KLING4_FLASH_EDIT_ID, OMNI12_EDIT_ID, HAPPY_WAN_EDIT_ID, "pixverse-v7", "muse-video-2", "muse-video-2-edit"];
+    const notOffered = ["kling-3-pro", KLING4_ID, KLING4_EDIT_ID, KLING4_FLASH_ID, KLING4_FLASH_EDIT_ID, OMNI12_EDIT_ID, HAPPY_WAN_EDIT_ID, "pixverse-v7", "muse-video-2", "muse-video-2-edit", "kling-4.5", "kling-4.5-final"];
     expect(offered).toEqual(videos.filter((id) => !notOffered.includes(id)).sort());
     expect(offered).toEqual(expect.arrayContaining(["wan-3-0", "happy-wan", "seedance-real-face"]));
     expect(GENERATORS.filter((g) => g.output !== "video").some(directorOffered)).toBe(false);

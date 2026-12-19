@@ -24,7 +24,8 @@ import { checkLipsyncs } from "./lipsync";
 import { checkRangeEdits, rangeEditSpliceDone, rangeEditSpliceUrl, rangeEditUploads, startRangeEdit } from "./range-edit-server";
 import { buildVoiceTrack, OWN_TRACK, uploadedVoiceTrack, voiceTrackNote, wavSeconds } from "./voice-track";
 import { checkMp3 } from "@/lib/jawad/student/audio";
-import { clampVideoSeconds, DEFAULT_VIDEO_RESOLUTION, isFalWan, projectKind, videoCostUsd, VIDEO_KEEP_DAYS, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoUsd, type VideoModel, type VideoResolution } from "@config/film";
+import { K45_DRAFT_DAYS } from "@config/jawad/kling45";
+import { clampVideoSeconds, DEFAULT_VIDEO_RESOLUTION, isFalWan, isKling, projectKind, videoCostUsd, VIDEO_KEEP_DAYS, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoUsd, type VideoModel, type VideoResolution } from "@config/film";
 import {
   DIRECTOR_APP_INTEGRATION,
   DIRECTOR_PROMPT,
@@ -196,6 +197,7 @@ export type DirectorAction =
   | { action: "video_feedback"; assetId: string; text: string }
   | { action: "approve_video"; assetId: string }
   | { action: "unapprove_video"; assetId: string }
+  | { action: "finalize_video"; assetId: string }
   | { action: "reject_video"; assetId: string }
   // the film ⇄ the video section: send a film video there (for «التعديل الذكي»), or take a video from there
   | { action: "send_to_studio"; assetId: string }
@@ -629,6 +631,11 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       return { jobId: null };
     }
 
+    case "finalize_video": {
+      // Kling 4.5 «اعتمد بـ1080p»: the same shot of a 480p draft at full quality, as a new take of the same generation
+      return { jobId: null, ...(await finalizeKlingDraft(project, user, String(input.assetId ?? ""))) };
+    }
+
     case "unapprove_video": {
       // The client can always take an approval back, then generate another video or send another edit
       const a = (await directorVideos(project.id)).find((x) => x.id === input.assetId);
@@ -738,7 +745,9 @@ function videoRefs(v: DirectorVersion, lib: Record<string, FilmAsset>, chosen?: 
 
 /** «المراجع ممتلئة»: what is said when a generation has more references than the model takes. */
 export const refsFullWarning = (o: { dropped: string[]; max: number; model: VideoModel }) =>
-  o.dropped.length ? `⚠️ المراجع ممتلئة: ${VIDEO_MODELS[o.model].label} يقبل ${o.max} صور مرجعية بس، فما انرسل: ${o.dropped.join("، ")}. اطلب من المخرج يقلّلها أو يدمجها لو تبيها كلها.` : undefined;
+  o.dropped.length && o.max === 0
+    ? `ℹ️ ${VIDEO_MODELS[o.model].label} ما يقبل صور مرجعية، فالشخصيات والأماكن تنوصف بالكلام في البرومبت بس (ما انرسل: ${o.dropped.join("، ")}). لو تبي الشكل يثبت من الشيتات اختر مولد ثاني.`
+    : o.dropped.length ? `⚠️ المراجع ممتلئة: ${VIDEO_MODELS[o.model].label} يقبل ${o.max} صور مرجعية بس، فما انرسل: ${o.dropped.join("، ")}. اطلب من المخرج يقلّلها أو يدمجها لو تبيها كلها.` : undefined;
 
 /** «الحوار من الصوت فقط»: every quoted line written in Arabic is replaced by a pointer to the attached dialogue audio. */
 export function withoutSpokenArabic(prompt: string) {
@@ -758,6 +767,8 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   // the free trial covers Wan 3.0 only: a shot the person did not set on another model goes there
   const trialWan = !chosenModel && (await trialOnWan((await payerOf(project.id, user).catch(() => user)).id));
   const picked: VideoModel = chosenModel || (trialWan ? "wan-3.0" : v.data.video_model || project.video_model || "seedance-2.5");
+  // Kling takes no reference sound: the shot is made silent of dialogue and the voices go on it in the edit
+  if (useVoices && isKling(picked)) throw new UserError(`${VIDEO_MODELS[picked].label} ما يقبل صوت مرجعي؛ ولّده بدون الأصوات، وتنركب الأصوات عليه في المونتاج.`, 409);
   // «Seedance وجه واقعي» is off for the whole site: the film goes on with Seedance 2.5
   const model: VideoModel = picked === "seedance-real-face" && REALFACE_OFF ? "seedance-2.5" : picked;
   // the dialogue from the voices only: the quoted Arabic lines leave the prompt (checked before the language rule)
@@ -788,7 +799,7 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   const adVideo = isFalWan(model) && projectKind(project) === "ad" ? await adReferenceVideo(project.id) : null;
   // «📐 تخطيط الفيديو»: the generation's recorded plan goes as reference video 1 for its camera, cuts and blocking only
   // («Seedance وجه واقعي» takes no video); an ad's reference ad comes first when there is one
-  const planVideo = !adVideo && model !== "seedance-real-face" ? await planVideoOf(project.id, v.ref_key) : null;
+  const planVideo = !adVideo && model !== "seedance-real-face" && !isKling(model) ? await planVideoOf(project.id, v.ref_key) : null;
   if (planVideo) {
     prompt += PLAN_VIDEO_NOTE;
     // who each coloured capsule is — left out only when PixVerse's 2,048-byte prompt would not take it
@@ -805,7 +816,7 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   if (model === "seedance-2.0" && !isAdmin(user.email)) await requireSeedanceRoom(user);
   const { count } = await db().from("film_jobs").select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("operation", VIDEO_OP).eq("status", "running");
   if ((count ?? 0) >= MAX_VIDEOS_AT_ONCE) throw new UserError(`فيه ${MAX_VIDEOS_AT_ONCE} فيديوهات تتولد الحين، انتظر واحد يخلص.`, 409);
-  const meta = { model, durationSec, resolution, ratio: ratio || v.data.ratio || "16:9", generateAudio: v.data.generate_audio ?? true, ...(voiceTrack ? { voiceTrack } : {}), ...(refVideo ? { refVideo: refVideo.path, refVideoSec: refVideo.seconds, ...(planVideo ? { refVideoKind: "plan" as const } : {}) } : {}) };
+  const meta = { model, durationSec, resolution, ratio: ratio || v.data.ratio || "16:9", generateAudio: model === "kling-4.5" ? false : v.data.generate_audio ?? true, ...(voiceTrack ? { voiceTrack } : {}), ...(refVideo ? { refVideo: refVideo.path, refVideoSec: refVideo.seconds, ...(planVideo ? { refVideoKind: "plan" as const } : {}) } : {}) };
   const { data: asset, error } = await db()
     .from("film_assets")
     .insert({ project_id: project.id, kind: "video", ref_key: v.ref_key, version_id: v.id, status: "generating", meta })
@@ -837,6 +848,42 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   }
   after(() => submitVideo(project, job.id, asset.id, { prompt, refs, ...meta, voiceTrack }));
   return { warning: ready.warning };
+}
+
+/** A Kling 4.5 draft can be finished at 1080p for 14 days (fal keeps its draft id that long; an hour is kept spare). */
+export const klingDraftOpen = (a: Pick<FilmAsset, "kind" | "status" | "created_at" | "meta">, now = Date.now()) => {
+  const m = (a.meta ?? {}) as { model?: string; resolution?: string; draftId?: string };
+  return a.kind === "video" && ["generated", "approved"].includes(a.status) && m.model === "kling-4.5" && m.resolution === "480p" && typeof m.draftId === "string" && now - new Date(a.created_at).getTime() < K45_DRAFT_DAYS * 86_400_000 - 3_600_000;
+};
+
+/** «اعتمد بـ1080p»: a new take of the same generation, made by fal from the draft's own id (no prompt, no pictures). */
+async function finalizeKlingDraft(project: FilmProject, user: User, assetId: string) {
+  const { data } = await db().from("film_assets").select("*").eq("id", assetId).eq("project_id", project.id).maybeSingle();
+  const a = data as FilmAsset | null;
+  if (!a || !klingDraftOpen(a)) throw new UserError("هذا الفيديو مو مسودة Kling 4.5 بدقة 480p، أو انتهت مدتها (١٤ يوم).", 409);
+  const m = a.meta as { durationSec?: number; ratio?: string; draftId: string };
+  const durationSec = Math.max(3, Math.min(45, Math.round(m.durationSec ?? 5)));
+  const { count } = await db().from("film_jobs").select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("operation", VIDEO_OP).eq("status", "running");
+  if ((count ?? 0) >= MAX_VIDEOS_AT_ONCE) throw new UserError(`فيه ${MAX_VIDEOS_AT_ONCE} فيديوهات تتولد الحين، انتظر واحد يخلص.`, 409);
+  const meta = { model: "kling-4.5" as VideoModel, durationSec, resolution: "1080p" as VideoResolution, ratio: m.ratio || "16:9", generateAudio: false, finalOf: a.id };
+  const { data: asset, error } = await db().from("film_assets").insert({ project_id: project.id, kind: "video", ref_key: a.ref_key, version_id: a.version_id, status: "generating", meta }).select().single();
+  if (error) throw error;
+  const { job } = await startJob({
+    projectId: project.id,
+    user,
+    service: "seedance",
+    operation: VIDEO_OP,
+    idempotencyKey: `video:${asset.id}`,
+    estimateUsd: videoCostUsd("kling-4.5", "1080p", durationSec),
+    units: durationSec,
+    unit: "seconds",
+    assetId: asset.id,
+  }).catch(async (e) => {
+    await db().from("film_assets").delete().eq("id", asset.id);
+    throw e;
+  });
+  after(() => submitVideo(project, job.id, asset.id, { prompt: "", refs: [], ...meta, draftId: m.draftId }));
+  return { warning: undefined as string | undefined };
 }
 
 /**
@@ -876,7 +923,7 @@ async function submitVideo(
   project: FilmProject,
   jobId: string,
   assetId: string,
-  o: { prompt: string; refs: FilmAsset[]; model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan" },
+  o: { prompt: string; refs: FilmAsset[]; model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan"; draftId?: string },
 ) {
   const client = db();
   try {
@@ -887,7 +934,7 @@ async function submitVideo(
     // the reference ad's video: if it cannot be signed the generation stops (never made and charged without it)
     const refVideo = o.refVideo ? (await storage.from(FILM_BUCKET).createSignedUrl(o.refVideo, 7200)).data?.signedUrl : null;
     if (o.refVideo && !refVideo) throw new Error(o.refVideoKind === "plan" ? "تسجيل تخطيط الفيديو ما انقرا؛ ما انرسل التوليد." : "فيديو الإعلان المرجعي ما انقرا؛ ما انرسل التوليد.");
-    const taskId = await createVideoTask({ model: o.model, prompt: o.prompt, imageUrls, audioUrls: track ? [track] : [], videoUrls: refVideo ? [refVideo] : [], videoKind: o.refVideoKind === "plan" ? "plan" : "ad", durationSec: o.durationSec, resolution: o.resolution, ratio: o.ratio, generateAudio: o.generateAudio });
+    const taskId = await createVideoTask({ model: o.model, prompt: o.prompt, imageUrls, audioUrls: track ? [track] : [], videoUrls: refVideo ? [refVideo] : [], videoKind: o.refVideoKind === "plan" ? "plan" : "ad", durationSec: o.durationSec, resolution: o.resolution, ratio: o.ratio, generateAudio: o.generateAudio, ...(o.draftId ? { draftId: o.draftId } : {}) });
     await client.from("film_jobs").update({ provider_task_id: taskId }).eq("id", jobId);
     // Keep watching for a while; the page's polling (checkVideos) finishes the rest
     const until = Date.now() + WATCH_MS;
@@ -929,6 +976,11 @@ async function finishVideo(
     const up = await storage.from(FILM_BUCKET).upload(path, file, { contentType: "video/mp4", upsert: true });
     if (up.error) throw up.error;
     await client.from("film_assets").update({ status: "generated", storage_path: path, mime: "video/mp4", bytes: file.length, error: null }).eq("id", assetId);
+    // Kling 4.5's 480p draft: its id is kept for «اعتمد بـ1080p»
+    if (task.draftId) {
+      const { data: cur } = await client.from("film_assets").select("meta").eq("id", assetId).single();
+      await client.from("film_assets").update({ meta: { ...((cur?.meta ?? {}) as Record<string, unknown>), draftId: task.draftId } }).eq("id", assetId);
+    }
     // The real token count when the provider reports it, otherwise the estimate
     // ModelArk's tokens already count a reference video's seconds (its price is per token of the input video and the output)
     const cost = task.tokens ? videoUsd(model, resolution, task.tokens) : videoCostUsd(model, resolution, durationSec, refVideoSec);

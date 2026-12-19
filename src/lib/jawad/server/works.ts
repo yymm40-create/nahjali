@@ -2,6 +2,7 @@
 // their film projects, newest first, page by page. Server only; every link is a short-lived signed URL made after
 // checking the owner, so nobody can open another person's files.
 
+import { k45DraftOpen } from "@config/jawad/kling45";
 import { maskPlatformFault } from "@/lib/platform-fault";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generatorById } from "@config/jawad/generators";
@@ -61,6 +62,7 @@ export async function jobViews(jobs: JobRow[], opts: { owner?: boolean } = {}): 
       id: j.id,
       createdAt: j.created_at,
       finishedAt: j.finished_at,
+      ...(k45DraftOpen(j) ? { draftOpen: true } : {}),
       status: j.status,
       providerStatus: j.provider_status,
       progress: j.progress,

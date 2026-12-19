@@ -87,6 +87,8 @@ interface Video {
   edited: boolean;
   /** «📣 إعلان»: seconds of the reference ad's video sent with this take (written by the server only when it was) */
   refVideoSec?: number;
+  /** Kling 4.5: a 480p draft that «اعتمد بـ1080p» can still finish */
+  draftOpen?: boolean;
   /** «✂️ عدّل قطعة»: every edited piece is back, to be laid into the take here */
   splice?: SpliceInput & { error?: string };
   /** «✂️ عدّل قطعة»: the pieces this take re-made */
@@ -403,7 +405,11 @@ export default function VideosWorkspace({
    */
   async function generate(g: Generation) {
     let useVoices = false;
-    if (sendVoices(g) && modeOf(g) === "upload") {
+    // Kling takes no reference sound: no voices are made or sent; they are laid on in the edit
+    const kling = model === "kling-4" || model === "kling-4.5";
+    if (kling) {
+      // nothing to prepare
+    } else if (sendVoices(g) && modeOf(g) === "upload") {
       if (!trackOf(g)) {
         setVoiceError(`ارفع ملف حوار ${g.id} من جهازك أول (MP3 أو WAV)، أو اختر «أصنعه هنا».`);
         return;
@@ -497,6 +503,15 @@ export default function VideosWorkspace({
                     <div className="flex flex-wrap gap-2">
                       {v.download && !v.removed && (
                         <a className="btn btn-secondary min-h-10 px-4 text-sm" href={v.download}>⬇️ حمّل</a>
+                      )}
+                      {v.draftOpen && !v.removed && (
+                        <button
+                          className="btn btn-primary min-h-10 px-4 text-sm"
+                          title="نفس اللقطة بالضبط بدقة 1080p، بدون برومبت جديد"
+                          onClick={() => window.confirm("نعتمد هذي المسودة ونطلعها بدقة 1080p؟ تنحسب كتوليد جديد بسعر 1080p.") && send({ action: "finalize_video", assetId: v.id })}
+                        >
+                          ✨ اعتمد بـ1080p
+                        </button>
                       )}
                       {v.status === "generated" && !v.removed && (
                         <>
@@ -623,7 +638,7 @@ export default function VideosWorkspace({
       <section className="card space-y-3 p-4">
         <h2 className="text-lg font-extrabold">مولّد الفيديو</h2>
         <div className={`grid gap-2 ${realFaceOn || wanOn ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2"}`}>
-          {([["seedance-2.5", "الأحدث، والمخرج يفضّلها"], ["seedance-2.0", "أرخص"], ...(wanOn ? [["wan-3.0", `أرخص من 2.5 بكثير (تقريبًا ${Math.round((videoEstimateUsd("wan-3.0", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10)) * 100)}٪ من سعره) · أنيميشن قوي · لين ٣٠ ثانية`], ["pixverse-v7", `🆕 بيكس فيرس ٧: الأرخص بالثانية · دقيقة كاملة بلقطة وحدة · صوت من نفسه`], ["happy-wan", `🆕 هابي وان: الأحدث من علي بابا، بنفس سعر Wan 3.0 · صوت وحوار من نفسه · لين ٤٥ ثانية بلقطة وحدة`]] : []), ...(realFaceOn ? [["seedance-real-face", `للمشاهد الواقعية بوجوه حقيقية · ⚠️ غالي: تقريبًا ${Math.round(videoEstimateUsd("seedance-real-face", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10))}× سعر 2.5`]] : [])] as [VideoModel, string][]).map(([m, hint]) => (
+          {([["seedance-2.5", "الأحدث، والمخرج يفضّلها"], ["seedance-2.0", "أرخص"], ...(wanOn ? [["wan-3.0", `أرخص من 2.5 بكثير (تقريبًا ${Math.round((videoEstimateUsd("wan-3.0", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10)) * 100)}٪ من سعره) · أنيميشن قوي · لين ٣٠ ثانية`], ["pixverse-v7", `🆕 بيكس فيرس ٧: الأرخص بالثانية · دقيقة كاملة بلقطة وحدة · صوت من نفسه`], ["happy-wan", `🆕 هابي وان: الأحدث من علي بابا، بنفس سعر Wan 3.0 · صوت وحوار من نفسه · لين ٤٥ ثانية بلقطة وحدة`], ["kling-4", "Kling 4.0: حركة قوية · لين ٣٠ ثانية · لين ١٠ صور مرجعية · بدون صوت مرجعي"], ["kling-4.5", "🆕 Kling 4.5: محرّك ستوديوهات الأنمي · لين ٤٥ ثانية · مسودة 480p رخيصة تعتمدها بـ1080p · بدون صور مرجعية ولا صوت"]] : []), ...(realFaceOn ? [["seedance-real-face", `للمشاهد الواقعية بوجوه حقيقية · ⚠️ غالي: تقريبًا ${Math.round(videoEstimateUsd("seedance-real-face", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10))}× سعر 2.5`]] : [])] as [VideoModel, string][]).map(([m, hint]) => (
             <button
               key={m}
               className={`rounded-2xl border-2 p-3 text-start ${model === m ? "border-gold bg-gold/10" : "border-line"}`}
@@ -640,6 +655,12 @@ export default function VideosWorkspace({
         )}
         {model === "happy-wan" && (
           <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">HappyWan: يقبل لين {VIDEO_MODELS["happy-wan"].maxImages} صورة مرجعية و٤٥ ثانية صوت للحوار في الفيديو الواحد. المشهد كامل لين ٤٥ ثانية بلقطة وحدة، بصوت وحوار وموسيقى من نفسه.</p>
+        )}
+        {model === "kling-4.5" && (
+          <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">Kling 4.5: ما يقبل صور مرجعية ولا صوت؛ الشخصيات والمكان ينوصفون بالكلام في البرومبت، والأصوات تنركب في المونتاج. ولّد بجودة 480p مسودة رخيصة، ولو عجبتك اضغط «اعتمد بـ1080p» تحتها وتطلع نفس اللقطة بالجودة الكاملة (خلال ١٤ يوم).</p>
+        )}
+        {model === "kling-4" && (
+          <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">Kling 4.0: يقبل لين {VIDEO_MODELS["kling-4"].maxImages} صور مرجعية من الشيتات، ولين ٣٠ ثانية بلقطة وحدة، بدقة 720p أو 1080p (480p تطلع 720p). ما يقبل صوت مرجعي: الأصوات تنركب في المونتاج.</p>
         )}
         {model === "wan-3.0" && (
           <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">Wan 3.0: يقبل لين {VIDEO_MODELS["wan-3.0"].maxImages} صور مرجعية و١٥ ثانية صوت للحوار في الفيديو الواحد. ممتاز للأنيميشن والمشاهد الطويلة لين ٣٠ ثانية بلقطة وحدة.</p>

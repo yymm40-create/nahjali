@@ -109,6 +109,8 @@ export interface WorksPanelProps {
   onMarked: (type: WorkItem["type"], id: string, mark: Partial<WorkMark>) => void;
   /** «🖼️ أدوات الصورة» (امسح بالفرشاة · وسّع · ارفع الدقة) on a finished picture; absent when none is open to this person */
   onImageTool?: (o: OutputView) => void;
+  /** Kling 4.5 «اعتمد بـ1080p»: the same shot of a 480p draft at full quality */
+  onFinalize?: (j: JobView) => void;
 }
 
 export default function WorksPanel(p: WorksPanelProps) {
@@ -316,7 +318,7 @@ function OutputMedia({ o, onOpen, cover }: { o: OutputView; onOpen?: () => void;
   );
 }
 
-function JobCard({ j, onOpen, onReuse, onVariation, onUseAsRef, onCancel, onRetrySubmit, canUseAsRef, onEdited, onImageTool }: { j: JobView; onOpen: (i: number) => void } & WorksPanelProps) {
+function JobCard({ j, onOpen, onReuse, onVariation, onUseAsRef, onCancel, onRetrySubmit, canUseAsRef, onEdited, onImageTool, onFinalize }: { j: JobView; onOpen: (i: number) => void } & WorksPanelProps) {
   const [details, setDetails] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyLink = async (url: string) => {
@@ -495,6 +497,11 @@ function JobCard({ j, onOpen, onReuse, onVariation, onUseAsRef, onCancel, onRetr
           {j.status === "succeeded" && (
             <button type="button" className="jw-btn jw-btn-quiet !min-h-8 !px-2 text-xs" title="نفس الطلب مرة ثانية، نتيجة جديدة بنفس السعر" onClick={() => onVariation(j)}>
               <Icon name="sparkles" size={14} /> نسخة ثانية · {j.priceCoins}
+            </button>
+          )}
+          {j.status === "succeeded" && j.draftOpen && onFinalize && (
+            <button type="button" className="jw-btn jw-btn-primary !min-h-8 !px-2 text-xs" title="نفس اللقطة بالضبط بدقة 1080p، بدون برومبت جديد" onClick={() => onFinalize(j)}>
+              <Icon name="check" size={14} /> اعتمد بـ1080p
             </button>
           )}
           {j.status === "succeeded" &&
