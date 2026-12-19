@@ -24,7 +24,7 @@ import JourneyPicker from "../JourneyPicker";
 import { DEFAULT_FILM_JOURNEY, FILM_JOURNEY_KEY, isFilmJourney, type FilmJourney } from "@config/film-journey";
 
 /** The first screen of a scene: title + the user's own story. Saved as soon as it is created. */
-export default function NewProject() {
+export default function NewProject({ anime = false }: { anime?: boolean } = {}) {
   const router = useRouter();
   const filmBase = useFilmBase();
   const [values, setValues] = useState<FieldValues>({ title: "", story: "", fixedFacts: "", targetDurationSec: "" });
@@ -128,7 +128,7 @@ export default function NewProject() {
       if (link || upload) setStep("👂 سجاد يشوف الفيديو ويسمعه…");
       else if (pdf) setStep("📖 سجاد يقرا ملف الدرس…");
       if (ad && !link && !upload && brand.length) setStep("👀 سجاد يشوف صور براندك…");
-      const result = await postJson<{ intake: JourneyIntake }>("/api/film/intake", { draftId: draftId.current, kind, title: values.title, story: values.story, fixedFacts: values.fixedFacts, targetDurationSec: values.targetDurationSec, answers, previous: intake, model: claude.id, journey, ...(link ? { youtube: { sheetId } } : {}), ...(ad ? { brand: brandBody(), adFormat, adMotions, productPage, useKit } : {}) });
+      const result = await postJson<{ intake: JourneyIntake }>("/api/film/intake", { draftId: draftId.current, kind, title: values.title, story: values.story, fixedFacts: values.fixedFacts, targetDurationSec: values.targetDurationSec, answers, previous: intake, model: claude.id, journey, ...(anime ? { anime: true } : {}), ...(link ? { youtube: { sheetId } } : {}), ...(ad ? { brand: brandBody(), adFormat, adMotions, productPage, useKit } : {}) });
       setIntake(result.intake);
     } catch (e) {
       setError((e as Error).message);
@@ -167,8 +167,8 @@ export default function NewProject() {
       <div className="fs-room" aria-hidden><div className="beam" /><div className="dust" /><div className="grain" /></div>
       <div className="mx-auto max-w-2xl space-y-5 px-3 pb-20">
         <header className="fs-hero">
-          <p className="fs-kicker">{kind === "film" ? "فيلم جديد" : "عمل جديد"}</p>
-          <h1>ابدأ من فكرتك</h1>
+          <p className="fs-kicker">{anime ? "🌸 ستوديو الأنمي" : kind === "film" ? "فيلم جديد" : "عمل جديد"}</p>
+          <h1>{anime ? "أنميك من فكرتك" : "ابدأ من فكرتك"}</h1>
           <p>اكتبها بكلماتك ولو بأسطر قليلة. السيناريست بيبدأ منها، وما يغيّر قصتك بدون ما يسألك.</p>
         </header>
         <StepWhy step="new" sajjad={false} />
@@ -177,7 +177,7 @@ export default function NewProject() {
         {!intake && <section className="card space-y-2 p-3">
           <b className="block text-base">وش تبي تصنع؟</b>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {FILM_KINDS.map((k) =>
+            {FILM_KINDS.filter((k) => !anime || k.id === "scene" || k.id === "film").map((k) =>
               k.id === "series" ? (
                 <Link key={k.id} href={`${filmBase}/series`} className="kind-card">
                   <span className="kind-icon" aria-hidden>{k.icon}</span>

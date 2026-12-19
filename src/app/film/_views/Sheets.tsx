@@ -1,4 +1,5 @@
 import { credits } from "@/lib/film/credits";
+import { isAnimeProject, isAnimeStyle } from "@config/film-anime";
 import Coined from "@/components/Coined";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -69,7 +70,7 @@ export default async function SheetsView({ id, base }: { id: string; base: strin
         job={job ? { status: job.status, error: job.error } : null}
         imagesRunning={imageJobs.length + likenessJobs.length}
         seriesCast={series.map((c) => ({ id: c.id, kind: c.kind, name: c.name, url: seriesLinks[c.id] ?? "" }))}
-        styles={FILM_STYLES.map(({ id, family, school, name, description, feel, bestFor, photoreal }) => ({ id, family, school, name, description, feel, bestFor, photoreal, image: pictures[id] ?? null }))}
+        styles={FILM_STYLES.filter((s) => !isAnimeProject(project) || isAnimeStyle(s.id)).map(({ id, family, school, name, description, feel, bestFor, photoreal }) => ({ id, family, school, name, description, feel, bestFor, photoreal, image: pictures[id] ?? null }))}
       />
     </div>
   );

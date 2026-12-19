@@ -1,5 +1,6 @@
 "use client";
 
+import { continuityIssues, generationOrder, type ContinuityItem } from "@config/film-continuity";
 import { creditsRange } from "@/lib/film/credits";
 import Coined from "@/components/Coined";
 import Link from "next/link";
@@ -298,6 +299,7 @@ export default function DirectorWorkspace({ projectId, stage, versions, superDir
               <p className="text-sm font-bold text-muted">
                 {(mapV.data.generation_map ?? []).length} توليدات · المجموع <span dir="ltr">{(mapV.data.generation_map ?? []).reduce((n, g) => n + (g.duration_sec || 0), 0)}s</span>
               </p>
+              <ContinuityCheck map={mapV.data.generation_map ?? []} />
               <ol className="grid gap-2 sm:grid-cols-2">
                 {(mapV.data.generation_map ?? []).map((g) => (
                   <li key={g.id} className="space-y-1.5 rounded-2xl border border-line bg-surface-2 p-3 text-sm">
@@ -309,6 +311,14 @@ export default function DirectorWorkspace({ projectId, stage, versions, superDir
                     {(g.characters ?? []).length > 0 && (
                       <ul className="space-y-0.5 text-xs font-bold text-muted">
                         {(g.characters ?? []).map((c, i) => <li key={i}>🧑 {c}</li>)}
+                      </ul>
+                    )}
+                    {/* «بداية ونهاية كل لقطة»: where it starts and ends, and the one it continues from */}
+                    {(g.state_in || g.state_out || g.after) && (
+                      <ul className="space-y-0.5 text-xs font-bold">
+                        {g.after && <li className="text-gold">🔗 يكمّل من {g.after}</li>}
+                        {g.state_in && <li>▶️ يبدأ: {g.state_in}</li>}
+                        {g.state_out && <li>⏹️ ينتهي: {g.state_out}</li>}
                       </ul>
                     )}
                   </li>
@@ -405,3 +415,18 @@ export default function DirectorWorkspace({ projectId, stage, versions, superDir
   );
 }
 
+
+/** «فحص الاستمرارية»: the chain of starts and ends checked by the website, and the order to make the generations in. */
+function ContinuityCheck({ map }: { map: ContinuityItem[] }) {
+  if (!map.some((g) => g.state_in || g.state_out || g.after)) return null;
+  const issues = continuityIssues(map);
+  const order = generationOrder(map);
+  const chained = map.some((g) => g.after);
+  return (
+    <div className={`space-y-1 rounded-2xl border p-3 text-xs font-bold ${issues.length ? "border-red-400" : "border-line"}`}>
+      <p className="font-extrabold">{issues.length ? `⚠️ فحص الاستمرارية: ${issues.length} ملاحظة` : "✅ فحص الاستمرارية: البدايات والنهايات مترابطة"}</p>
+      {issues.map((x, i) => <p key={i}>• {x.text}</p>)}
+      {chained && <p className="text-muted">ترتيب التوليد: <span dir="ltr">{order.join(" → ")}</span></p>}
+    </div>
+  );
+}
