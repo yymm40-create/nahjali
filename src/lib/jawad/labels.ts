@@ -83,6 +83,8 @@ export interface JobView {
   /** «ترتيب أعمالي» (when its table exists): the folder this work sits in, and ⭐. Absent: not known. */
   folderId?: string | null;
   favourite?: boolean;
+  /** Kling 4.5: a 480p draft that «اعتمد بـ1080p» can still finish (within its 14 days) */
+  draftOpen?: boolean;
 }
 
 /** A picture or video made in the film maker, shown in the studio and linked to its project. */

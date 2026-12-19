@@ -1,5 +1,6 @@
 "use client";
 
+import { K45_FINAL_ID } from "@config/jawad/kling45";
 import SectionHint from "@/components/jawad/SectionHint";
 import PromptHelpers from "./PromptHelpers";
 import Link from "next/link";
@@ -1003,6 +1004,36 @@ export default function Studio({ section, studioSections, generators: allGenerat
     announceBalance(r.body.balance);
   }
 
+  /** Kling 4.5 «اعتمد بـ1080p»: the draft's own shot again at full quality (the price is shown and confirmed first). */
+  async function finalize(j: JobView, coins?: number): Promise<void> {
+    if (!user || !allowed) return setNotice("سجّل الدخول للتوليد.");
+    track("studio.variation");
+    setNotice("");
+    const r = await postJson<{ job: JobView; balance: number | null; coins?: number; code?: string }>("/api/jawad/generate", {
+      idempotencyKey: `k45f-${j.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40)}-${coins ?? 0}`,
+      sectionId: j.sectionId,
+      generatorId: K45_FINAL_ID,
+      refStyle: "none",
+      settings: { duration: j.settings.duration ?? 5 },
+      prompt: "",
+      instructions: "",
+      refs: [],
+      draftOf: j.id,
+      ...(coins != null ? { expectedCoins: coins } : {}),
+    }).catch(() => null);
+    if (!r) return setNotice("انقطع الاتصال، جرّب مرة ثانية.");
+    if (!r.ok) {
+      if (r.status === 409 && r.body.code === "price_changed" && typeof r.body.coins === "number") {
+        if (coins == null && window.confirm(`اعتماد اللقطة بدقة 1080p بـ ${coinStr(r.body.coins)}؟`)) return finalize(j, r.body.coins);
+        return;
+      }
+      return setNotice(r.body.error ?? "تعذّر بدء الاعتماد.");
+    }
+    setItems((cur) => [r.body.job, ...cur.filter((c) => c.id !== r.body.job.id)]);
+    announceBalance(r.body.balance);
+    setNotice("بدأنا نسخة 1080p من نفس اللقطة.");
+  }
+
   async function cancel(j: JobView) {
     const { ok, body } = await postJson<{ balance: number | null }>(`/api/jawad/jobs/${j.id}/cancel`, {});
     if (!ok) return setNotice(body.error ?? "تعذّر الإلغاء.");
@@ -1419,6 +1450,7 @@ export default function Studio({ section, studioSections, generators: allGenerat
             allowed={allowed}
             onReuse={reuse}
             onVariation={variation}
+            onFinalize={finalize}
             onUseAsRef={useAsRef}
             onCancel={cancel}
             onRetrySubmit={(j) => submit(j.priceCoins)}

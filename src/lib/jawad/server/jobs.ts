@@ -43,6 +43,8 @@ import { happyWanEditRequest, happyWanRequest } from "./happy-wan";
 import { pixverseV7Request } from "./pixverse-v7";
 import { PV7_ID } from "@config/jawad/pixverse-v7";
 import { museVideo2EditRequest, museVideo2Request } from "./muse-video-2";
+import { kling45FinalRequest, kling45Request } from "./kling45";
+import { K45_FINAL_ID, K45_ID, k45DraftOpen, k45Sec } from "@config/jawad/kling45";
 import { MV2_EDIT_ID, MV2_ID } from "@config/jawad/muse-video-2";
 import { seedanceFalRequest } from "./seedance-fal";
 import { kling4EditRequest, kling4Request } from "./kling4";
@@ -90,7 +92,7 @@ export interface JobRow {
    * modelPrompt: the prompt as the model receives it (each «@name» written the model's way, or Arabic words written
    * phonetically by «النطق الدقيق»), when it differs. diction: the words whose pronunciation was set.
    */
-  inputs: { settings: Settings; instructions?: string; refStyle?: RefStyle; origin?: string; saveAttempts?: number; modelPrompt?: string; signupFreeImage?: boolean; /** «عرض الـ٢٥ ريال» made it free */ offer10?: boolean; /** «لامحدود»: the pass that made it free, fast or held until `holdUntil` */ unlimited?: UnlimitedTicket["inputs"]; /** fal: the endpoint a video was sent to (text- or image-to-video) */ falModel?: string; /** fal: the links its queue answered with (followed instead of ones built from the model id) */ falUrls?: { status: string | null; response: string | null }; edit?: EditInputs; video?: VideoInputs; sfx?: VideoInputs; library?: { kind: LibraryKind; name: string; note: string }; diction?: { mode: string; words: { word: string; vocalized: string }[] }; /** the Claude model the person chose (config/claude-models.ts): «النطق الدقيق» runs on it, never dearer than its fixed price */ claude?: string; film?: { projectId: string; assetId?: string; genId?: string; title?: string }; /** «🎨 ذوقي» */ taste?: { id: string; name: string }; /** «طبّق هويتي» (and whether the logo went in) */ brand?: { logo: boolean }; /** «أدوات الصوت»: what a dub or a lip sync keeps until it is saved */ voiceTool?: VoiceToolInputs };
+  inputs: { settings: Settings; instructions?: string; refStyle?: RefStyle; origin?: string; saveAttempts?: number; modelPrompt?: string; signupFreeImage?: boolean; /** «عرض الـ٢٥ ريال» made it free */ offer10?: boolean; /** «لامحدود»: the pass that made it free, fast or held until `holdUntil` */ unlimited?: UnlimitedTicket["inputs"]; /** fal: the endpoint a video was sent to (text- or image-to-video) */ falModel?: string; /** fal: the links its queue answered with (followed instead of ones built from the model id) */ falUrls?: { status: string | null; response: string | null }; edit?: EditInputs; video?: VideoInputs; sfx?: VideoInputs; library?: { kind: LibraryKind; name: string; note: string }; diction?: { mode: string; words: { word: string; vocalized: string }[] }; /** the Claude model the person chose (config/claude-models.ts): «النطق الدقيق» runs on it, never dearer than its fixed price */ claude?: string; film?: { projectId: string; assetId?: string; genId?: string; title?: string }; /** «🎨 ذوقي» */ taste?: { id: string; name: string }; /** «طبّق هويتي» (and whether the logo went in) */ brand?: { logo: boolean }; /** «أدوات الصوت»: what a dub or a lip sync keeps until it is saved */ voiceTool?: VoiceToolInputs; /** Kling 4.5 «اعتمد بـ1080p»: the draft job finished */ draftOf?: string };
   refs: { uploadId: string; kind: string; role: RefRole; name?: string }[];
   price_coins: number;
   price_breakdown: { label: string; centi: number }[];
@@ -244,7 +246,7 @@ const ROLES: RefRole[] = ["first_frame", "last_frame", "reference"];
  * `server.library`: set only by the server (never from the request), for a character or place of «المكتبة» made from a
  * description; its picture is kept in the library when the job succeeds.
  */
-export async function createJob(user: { id: string; email?: string | null }, owner: boolean, b: GenerateBody, origin: string, server: { library?: { kind: LibraryKind; name: string; note: string }; team?: string | null; via?: "editor" | "content"; signupFreeImageEligible?: boolean; cartoon?: CartoonPlan; free?: boolean; /** «لامحدود»: put a request on the person's pass quality (everywhere but the studio, where the person picks and is warned) */ fitPass?: boolean } = {}): Promise<CreateResult> {
+export async function createJob(user: { id: string; email?: string | null }, owner: boolean, b: GenerateBody, origin: string, server: { library?: { kind: LibraryKind; name: string; note: string }; team?: string | null; via?: "editor" | "content"; signupFreeImageEligible?: boolean; cartoon?: CartoonPlan; free?: boolean; /** «لامحدود»: put a request on the person's pass quality (everywhere but the studio, where the person picks and is warned) */ fitPass?: boolean; /** Kling 4.5 «اعتمد بـ1080p»: the 480p draft job it finishes */ draftOf?: string } = {}): Promise<CreateResult> {
   const key = String(b.idempotencyKey ?? "");
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(key)) throw new UserError("طلب غير صحيح.", 400);
   const def = generatorById(String(b.generatorId ?? ""));
@@ -261,6 +263,14 @@ export async function createJob(user: { id: string; email?: string | null }, own
   if (existing.data) return { kind: "existing", job: existing.data as JobRow, balance: null };
   // a code that allows only some Seedance 2.0 generations (the owner's «الأكواد»): the ceiling is checked before anything is made
   if (def.id === SEEDANCE_20_GENERATOR && !owner) await requireSeedanceRoom(user);
+  // Kling 4.5 «اعتمد بـ1080p»: only the person's own 480p draft, within its 14 days; the length is the draft's own
+  let draftOf: string | null = null;
+  if (def.id === K45_FINAL_ID) {
+    const src = server.draftOf ? ((await db().from("jawad_jobs").select("*").eq("id", server.draftOf).eq("user_id", user.id).maybeSingle()).data as JobRow | null) : null;
+    if (!src || !k45DraftOpen(src)) throw new UserError("ما نقدر نعتمد هذي المسودة: يمكن انتهت مدتها (١٤ يوم) أو ما هي مسودة 480p.", 400);
+    b = { ...b, settings: { duration: k45Sec(src.inputs.settings) }, refs: [], refStyle: "none", prompt: String(src.prompt ?? "").slice(0, 200) };
+    draftOf = src.id;
+  }
 
   const rt = await loadRuntime();
   if (!rt.migrated) throw new UserError("منصة JAWAD AI قيد التجهيز (قاعدة البيانات).", 503);
@@ -396,7 +406,7 @@ export async function createJob(user: { id: string; email?: string | null }, own
       mode: e.mode.id,
       output_kind: def.output,
       prompt,
-      inputs: { settings: e.settings, instructions, refStyle, origin, ...(server.cartoon ? { cartoon: server.cartoon } : {}), ...(modelPrompt !== prompt ? { modelPrompt } : {}), ...(style ? { styleId: style.id } : {}), ...(look?.taste ? { taste: { id: look.taste.id, name: look.taste.name } } : {}), ...(look?.brand ? { brand: { logo: Boolean(extra?.logo) } } : {}), ...(video ? { video } : {}), ...(server.library ? { library: server.library } : {}), ...(signupFreeImage ? { signupFreeImage: true } : {}), ...(offer10 ? { offer10: true } : {}), ...(unlim ? { unlimited: unlim.inputs } : {}), ...(def.output === "audio" && findClaudeModel(b.model) ? { claude: String(b.model) } : {}) },
+      inputs: { settings: e.settings, instructions, refStyle, origin, ...(server.cartoon ? { cartoon: server.cartoon } : {}), ...(modelPrompt !== prompt ? { modelPrompt } : {}), ...(style ? { styleId: style.id } : {}), ...(look?.taste ? { taste: { id: look.taste.id, name: look.taste.name } } : {}), ...(look?.brand ? { brand: { logo: Boolean(extra?.logo) } } : {}), ...(video ? { video } : {}), ...(server.library ? { library: server.library } : {}), ...(signupFreeImage ? { signupFreeImage: true } : {}), ...(offer10 ? { offer10: true } : {}), ...(unlim ? { unlimited: unlim.inputs } : {}), ...(def.output === "audio" && findClaudeModel(b.model) ? { claude: String(b.model) } : {}), ...(draftOf ? { draftOf } : {}) },
       refs: meta.map((m) => ({ uploadId: m.id, kind: m.kind, role: m.role, name: m.name })),
       price_coins: chargeCoins,
       price_breakdown: freeLine ? [freeLine] : payLines,
@@ -786,7 +796,7 @@ async function submitFalVideo(job: JobRow, def: GeneratorDef, refs: UploadRow[])
 }
 
 /** The generators on fal's queue whose requests are built by their own pure function (the endpoint follows the mode). */
-const FAL_REQUESTS: Record<string, typeof wanRequest> = { "wan-3-0": wanRequest, "gemini-omni": (o) => omniRequest(o), [OMNI12_ID]: omni12Request, [OMNI12_EDIT_ID]: omni12EditRequest, [KLING4_ID]: kling4Request, [KLING4_EDIT_ID]: kling4EditRequest, [KLING4_FLASH_ID]: kling4Request, [KLING4_FLASH_EDIT_ID]: kling4EditRequest, [HAPPY_WAN_ID]: happyWanRequest, [HAPPY_WAN_EDIT_ID]: happyWanEditRequest, [SEEDANCE_FAL_ID]: seedanceFalRequest, [PV7_ID]: pixverseV7Request, [MV2_ID]: museVideo2Request, [MV2_EDIT_ID]: museVideo2EditRequest };
+const FAL_REQUESTS: Record<string, typeof wanRequest> = { "wan-3-0": wanRequest, "gemini-omni": (o) => omniRequest(o), [OMNI12_ID]: omni12Request, [OMNI12_EDIT_ID]: omni12EditRequest, [KLING4_ID]: kling4Request, [KLING4_EDIT_ID]: kling4EditRequest, [KLING4_FLASH_ID]: kling4Request, [KLING4_FLASH_EDIT_ID]: kling4EditRequest, [HAPPY_WAN_ID]: happyWanRequest, [HAPPY_WAN_EDIT_ID]: happyWanEditRequest, [SEEDANCE_FAL_ID]: seedanceFalRequest, [PV7_ID]: pixverseV7Request, [MV2_ID]: museVideo2Request, [MV2_EDIT_ID]: museVideo2EditRequest, [K45_ID]: kling45Request, [K45_FINAL_ID]: kling45FinalRequest };
 
 /**
  * Wan 3.0 and Gemini Omni on fal's queue: text, a first frame (and a last), or references (Wan: pictures, videos and
@@ -797,9 +807,11 @@ async function submitFalMapped(job: JobRow, def: GeneratorDef, refs: UploadRow[]
   const signed = refs.length ? (await storage.from(JAWAD_BUCKET).createSignedUrls(refs.map((r) => r.storage_path), 3 * 3600)).data ?? [] : [];
   const urls = refs.map((_, i) => signed[i]?.signedUrl ?? null);
   if (urls.some((u) => !u)) throw new ProviderError("rejected", "تعذّر تجهيز أحد المراجع.", "no signed url for a reference");
+  // «اعتمد بـ1080p»: the draft's id, read from the draft job saved by this engine (never from the browser)
+  const draftId = def.id === K45_FINAL_ID && job.inputs.draftOf ? (await db().from("jawad_jobs").select("provider_units").eq("id", job.inputs.draftOf).eq("user_id", job.user_id).maybeSingle()).data?.provider_units?.draftId : undefined;
   const { model, input } = build({
     modelId: def.model.id,
-    settings: job.inputs.settings,
+    settings: draftId ? { ...job.inputs.settings, draftId: String(draftId) } : job.inputs.settings,
     prompt: job.inputs.modelPrompt ?? job.prompt,
     // each reference's kind (what was uploaded) with its role in this job
     refs: refs.map((r, i) => ({ kind: r.kind, role: job.refs[i]?.role ?? "reference" })),
@@ -897,7 +909,8 @@ async function saveVideo(job: JobRow, task: ArkTask) {
     // The real cost from the provider's token count (rate of the resolution, with or without video input)
     const def = generatorById(job.generator_id);
     const usd = def?.provider.id === "fal" || def?.provider.id === "realface" ? def.costUsd({ settings: job.inputs.settings, prompt: job.prompt, instructions: "", refs: [] }, def.modes[0]) : task.tokens != null ? (task.tokens * videoRate(job)) / 1e6 : null;
-    await finishJob(claimed, "succeeded", { costUsd: usd, units: { tokens: task.tokens, duration: task.duration, ratio: task.ratio, resolution: task.resolution } });
+    const draftId = (task as ArkTask & { draftId?: string | null }).draftId;
+    await finishJob(claimed, "succeeded", { costUsd: usd, units: { tokens: task.tokens, duration: task.duration, ratio: task.ratio, resolution: task.resolution, ...(draftId ? { draftId } : {}) } });
   } catch (e) {
     const attempts = (claimed.inputs.saveAttempts ?? 0) + 1;
     console.error("jawad video save failed", job.id, e);
@@ -1005,7 +1018,7 @@ export async function advanceJob(job: JobRow, o: { force?: boolean } = {}) {
         })
     : fal
     ? await falTask(String(job.inputs.falModel ?? def!.model.id), job.provider_task_id, job.inputs.falUrls)
-        .then((t) => ({ id: job.provider_task_id!, model: job.model_id, status: t.status, videoUrl: t.videoUrl, error: t.error, tokens: null, createdAt: null, safetyIdentifier: null, duration: null, ratio: null, resolution: null }))
+        .then((t) => ({ id: job.provider_task_id!, model: job.model_id, status: t.status, videoUrl: t.videoUrl, error: t.error, tokens: null, createdAt: null, safetyIdentifier: null, duration: null, ratio: null, resolution: null, draftId: t.draftId ?? null }))
         .catch((e) => {
           console.error("jawad fal check failed", job.id, e);
           return null;

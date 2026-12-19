@@ -1,3 +1,4 @@
+import { klingDraftOpen } from "@/lib/film/director";
 import { credits } from "@/lib/film/credits";
 import Coined from "@/components/Coined";
 import Link from "next/link";
@@ -143,6 +144,8 @@ export default async function VideosView({ id, base }: { id: string; base: strin
           note: typeof v.meta?.montage_note === "string" ? (v.meta.montage_note as string) : "",
           edited: Boolean(v.meta?.edited),
           refVideoSec: Number(v.meta?.refVideoSec) || 0,
+          // Kling 4.5: a 480p draft «اعتمد بـ1080p» can still finish
+          ...(klingDraftOpen(v) ? { draftOpen: true } : {}),
           ...(splices[v.id] ? { splice: splices[v.id] } : {}),
           rangeEdits: rangeEditOf(v)?.edits.map((e) => ({ from: e.from, to: e.to, note: e.note, padded: e.padded })) ?? undefined,
           heldUntil: typeof (v.meta?.held as { until?: unknown } | undefined)?.until === "string" ? String((v.meta!.held as { until: string }).until) : undefined,

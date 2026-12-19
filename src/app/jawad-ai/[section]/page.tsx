@@ -1,3 +1,4 @@
+import { K45_FINAL_ID } from "@config/jawad/kling45";
 import { notFound } from "next/navigation";
 import Studio from "@/components/jawad/studio/Studio";
 import { coinBalance } from "@/lib/coins";
@@ -44,6 +45,8 @@ export default async function SectionPage({ params }: PageProps<"/jawad-ai/[sect
   const perms = await accessOf(user?.email);
   const generators = rt.generators
     .filter((generator) => sectionIds.has(generator.sectionId) && (generator.live || (owner && generator.keyConfigured && rt.migrated)))
+    // «اعتمد بـ1080p» of Kling 4.5 starts from the draft's own button, never as a card
+    .filter((generator) => generator.id !== K45_FINAL_ID)
     .filter((generator) => !user || perms.has(permForGenerator(generatorById(generator.id) ?? { id: generator.id, output: s.output! })))
     .map((generator) => ({ id: generator.id, name: generator.name, sectionId: generator.sectionId, sampleUrl: generator.sampleUrl, live: generator.live, reason: owner ? generator.reason : null }))
     .sort((a, b) => Number((generatorById(b.id)?.output ?? "") === s.output) - Number((generatorById(a.id)?.output ?? "") === s.output));

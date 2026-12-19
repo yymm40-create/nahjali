@@ -63,6 +63,7 @@ import {
   nb3ToolUsd,
   type Nb3DepthTask,
 } from "./nano-banana-3";
+import { K45_BASE, K45_CHECKED, K45_DRAFT_DAYS, K45_FINAL_ID, K45_ID, K45_MAX_S, K45_MIN_S, K45_RATIOS, K45_USD, k45FinalUsd, k45Res, k45Sec, k45Usd } from "./kling45";
 import { MV2_BASE, MV2_CHECKED, MV2_EDIT_ID, MV2_ID, MV2_MAX_S, MV2_MIN_S, MV2_RATIOS, MV2_SECOND_USD, mv2EditUsd, mv2InputSec, mv2RefName, mv2Sec, mv2Task, mv2Usd } from "./muse-video-2";
 import { PV7_BASE, PV7_CHECKED, PV7_ID, PV7_MAX_S, PV7_MIN_S, PV7_PROMPT_BYTES, PV7_RATIOS, PV7_RES_LABEL, PV7_RESOLUTIONS, PV7_SECOND_USD, pv7BilledSec, pv7RefName, pv7Res, pv7Sec, pv7Usd } from "./pixverse-v7";
 import {
@@ -3627,9 +3628,129 @@ const lipsync: GeneratorDef = {
   notes: ["لا يُحرّك وجه شخص إلا بإذنه، ولا وجوه مشاهير."],
 };
 
+
+// ───────────────────────────── Kuaishou · Kling 4.5 (fal.ai «kling/v4.5-preview», December 2026) ─────────────────────────────
+// Checked on 2026-12-20 (see config/jawad/kling45.ts): text, first frame, first and last frame; 3–45 s; 480p draft or 1080p;
+// no sound. A 480p draft can be turned into the same shot at 1080p («اعتمد بـ1080p», the second generator, never a studio
+// card: the draft's own button starts it). Live for everyone (the owner's order, 20 December 2026).
+
+const k45Sources = (paths: string[]) =>
+  paths.flatMap((p) => [
+    { label: `fal.ai — ${K45_BASE}/${p} (schema)`, url: `https://fal.ai/models/${K45_BASE}/${p}/api`, checked: K45_CHECKED },
+    { label: `fal.ai — ${K45_BASE}/${p} (price)`, url: `https://fal.ai/models/${K45_BASE}/${p}`, checked: K45_CHECKED },
+  ]);
+const k45Modes: ModeDef[] = [
+  { id: "text_to_video", label: "من النص", refStyle: "none", refs: {}, promptRequired: true },
+  { id: "first_frame", label: "إطار أول", refStyle: "frames", refs: { image: { min: 1, max: 1 } }, roles: ["first_frame"], promptRequired: false },
+  { id: "first_last_frame", label: "إطار أول وأخير", refStyle: "frames", refs: { image: { min: 2, max: 2 } }, roles: ["first_frame", "last_frame"], promptRequired: false },
+];
+const k45Files: GeneratorDef["files"] = { image: { mimes: ["image/png", "image/jpeg", "image/webp"], maxBytes: 30 * MB, minSide: 300, maxSide: 8192, minAspect: 0.4, maxAspect: 2.5 } };
+const k45Verify: GeneratorDef["verification"] = [
+  { item: "الدقة والمدة", status: "verified", note: "480p (مسودة) أو 1080p؛ من 3 إلى 45 ثانية؛ بلا صوت." },
+  { item: "السعر", status: "verified", note: `480p: $${K45_USD["480p"]} للثانية · 1080p: $${K45_USD["1080p"]} للثانية · اعتماد المسودة بـ1080p: $${K45_USD["1080p"]} للثانية.` },
+  { item: "الصوت والمراجع", status: "verified", note: "المخطط ما فيه صوت ولا negative prompt ولا صور مرجعية؛ الصور بس إطار أول وأخير." },
+];
+const kling45: GeneratorDef = {
+  id: K45_ID,
+  name: "Kling 4.5",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "fal", label: "Kuaishou Kling (fal.ai)" },
+  model: { id: `${K45_BASE}/text-to-video`, family: "Kling 4.5", version: "4.5 preview" },
+  api: { name: "fal.ai queue", endpoint: `POST ${K45_BASE}/text-to-video · image-to-video`, tracking: "async", progress: "none", cancel: "none" },
+  modes: k45Modes,
+  options: [
+    { key: "ratio", label: "نسبة الأبعاد", kind: "choice", ltr: true, default: "16:9", values: K45_RATIOS.map((r) => ({ value: r, label: r, ...(ASPECT_HINT[r] ? { hint: ASPECT_HINT[r] } : {}) })) },
+    {
+      key: "resolution",
+      label: "الجودة",
+      kind: "choice",
+      ltr: true,
+      default: "480p",
+      values: [
+        { value: "480p", label: "مسودة 480p", hint: "رخيصة: لو عجبتك تعتمدها بـ1080p بنفس اللقطة" },
+        { value: "1080p", label: "1080p", hint: "النهائي مباشرة" },
+      ],
+    },
+    { key: "duration", label: "المدة", kind: "int", min: K45_MIN_S, max: K45_MAX_S, default: 5, unit: "ثانية" },
+  ],
+  files: k45Files,
+  prompt: {
+    label: "البرومبت",
+    placeholder: "Describe the scene, the motion and the camera… (with frames: @image_1 is the first, @image_2 the last)",
+    max: 6000,
+    arabic: false,
+    arabicNote: "Kling يفهم الإنجليزية أفضل؛ اكتب البرومبت بالإنجليزية.",
+  },
+  priceKeys: (["480p", "1080p"] as const).map((r) => ({ key: `sec:${r}`, label: `كل ثانية · ${r}`, defaultCenti: centiFor(K45_USD[r]), basis: `سعر fal المنشور: $${K45_USD[r]} للثانية (${r})` })),
+  modeFor(_style, refs) {
+    if (!refs.length) return k45Modes[0];
+    return refs.length >= 2 ? k45Modes[2] : k45Modes[1];
+  },
+  rules(d, mode) {
+    const notes: string[] = [
+      "من ٣ إلى ٤٥ ثانية في مرة وحدة، وبدون صوت (ركّب الصوت في المونتاج).",
+      `ابدأ بمسودة 480p رخيصة؛ لو عجبتك اضغط «اعتمد بـ1080p» عليها خلال ${K45_DRAFT_DAYS} يوم وتطلع نفس اللقطة بالجودة الكاملة.`,
+    ];
+    const states: Partial<Record<string, Partial<OptionState>>> = {};
+    if (mode.refStyle === "frames") {
+      states.ratio = { fixed: { value: "auto", reason: "النسبة تتبع الصورة" } };
+      notes.push("الصورة الأولى @image_1 والأخيرة @image_2، والفيديو يتبع شكلها.");
+    }
+    if (hasArabic(d.prompt)) notes.push(kling45.prompt.arabicNote!);
+    return { options: opt(kling45.options, states), issues: [], notes };
+  },
+  price(d, mode, table) {
+    const res = k45Res(d.settings);
+    const per = table[`sec:${res}`];
+    if (per == null) return { ok: false, reason: "السعر غير محدد بعد." };
+    const sec = k45Sec(d.settings);
+    return total([{ label: `${sec} ث · ${res === "480p" ? "مسودة 480p" : "1080p"}`, centi: per * sec }], kling45.costUsd(d, mode));
+  },
+  costUsd: (d) => k45Usd(d.settings),
+  refLabel: (_kind, n) => `@image_${n}`,
+  sources: k45Sources(["text-to-video", "image-to-video"]),
+  verification: [
+    { item: "الأوضاع", status: "verified", note: "نص (text-to-video: aspect_ratio) · إطار أول و/أو أخير (image-to-video: start_image_url، end_image_url، الشكل يتبع الصورة)." },
+    ...k45Verify,
+  ],
+  notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا. المسودة 480p ترجع draft_id نحفظه للاعتماد."],
+};
+
+const k45FinalMode: ModeDef = { id: "draft_final", label: "اعتماد المسودة بـ1080p", refStyle: "none", refs: {}, promptRequired: false };
+const kling45Final: GeneratorDef = {
+  id: K45_FINAL_ID,
+  name: "Kling 4.5 · اعتماد بـ1080p",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "fal", label: "Kuaishou Kling (fal.ai)" },
+  model: { id: `${K45_BASE}/draft-to-video`, family: "Kling 4.5", version: "4.5 draft-to-video" },
+  api: { name: "fal.ai queue", endpoint: `POST ${K45_BASE}/draft-to-video`, tracking: "async", progress: "none", cancel: "none" },
+  modes: [k45FinalMode],
+  options: [{ key: "duration", label: "المدة", kind: "int", min: K45_MIN_S, max: K45_MAX_S, default: 5, unit: "ثانية" }],
+  files: {},
+  prompt: { label: "ملاحظة", placeholder: "", max: 200, arabic: true },
+  priceKeys: [{ key: "sec:1080p", label: "كل ثانية · 1080p", defaultCenti: centiFor(K45_USD["1080p"]), basis: `سعر fal المنشور لـ draft-to-video: $${K45_USD["1080p"]} للثانية` }],
+  modeFor: () => k45FinalMode,
+  rules() {
+    return { options: opt(kling45Final.options, {}), issues: [], notes: ["نفس اللقطة بالضبط بدقة 1080p، بدون برومبت جديد."] };
+  },
+  price(d, mode, table) {
+    const per = table["sec:1080p"];
+    if (per == null) return { ok: false, reason: "السعر غير محدد بعد." };
+    const sec = k45Sec(d.settings);
+    return total([{ label: `${sec} ث · 1080p`, centi: per * sec }], kling45Final.costUsd(d, mode));
+  },
+  costUsd: (d) => k45FinalUsd(d.settings),
+  sources: k45Sources(["draft-to-video"]),
+  verification: [{ item: "الاعتماد", status: "verified", note: "draft-to-video: draft_id من نتيجة 480p لنفس الحساب، خلال 14 يوم؛ الناتج 1080p." }, ...k45Verify],
+  notes: ["يبدأ من زر «اعتمد بـ1080p» تحت المسودة، مو من بطاقة في الاستوديو؛ المدة والمسودة تنقرا من المسودة نفسها."],
+};
+
 export { PV7_ID, MV2_ID, MV2_EDIT_ID };
+export { K45_ID, K45_FINAL_ID };
 export { NB3_ID, NB3_UPSCALE_ID, NB3_LAYERS_ID, NB3_SVG_ID, NB3_CUTOUT_ID, NB3_DEPTH_ID, NB3_VIDEO_ID };
-export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBanana3, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, pixverseV7, museVideo2, museVideo2Edit, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, nb3Upscale, nb3Layers, nb3Svg, nb3Cutout, nb3Depth, nb3Video, dubbing, voiceChanger, lipsync];
+export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBanana3, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, pixverseV7, museVideo2, museVideo2Edit, kling45, kling45Final, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, nb3Upscale, nb3Layers, nb3Svg, nb3Cutout, nb3Depth, nb3Video, dubbing, voiceChanger, lipsync];
 export const generatorById = (id: string) => GENERATORS.find((g) => g.id === id);
 
 /** The settings a generator starts with. */
