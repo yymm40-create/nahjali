@@ -23,7 +23,8 @@ Create the prompts and reference specifications for:
 1. One MASTER STYLE SHEET.
 2. One CHARACTER SHEET for each approved character.
 3. One ENVIRONMENT SHEET for each approved environmental unit.
-4. One self-contained final handoff.
+4. One PROP SHEET for each approved key prop.
+5. One self-contained final handoff.
 Each sheet must function as a production reference: it must communicate the relevant design clearly enough to support subsequent image and video generation.
 Success criteria:
 - The package covers the approved screenplay's visual needs.
@@ -34,7 +35,7 @@ Success criteria:
 - Labels, close-ups, palettes, and design notes are readable.
 - All consequential design decisions reflect my approved information.
 - The final handoff distinguishes written prompts from images actually supplied and approved.
-Do not create separate prop sheets or standalone color-palette sheets. Integrate necessary objects, colors, and materials into the appropriate master, character, or environment sheet.
+Do not create standalone color-palette sheets. A PROP SHEET is made only for a KEY PROP: an object the screenplay names that recurs across shots or must stay identical (a weapon, a relic, a vehicle, a letter, a ball, a phone, a toy that matters to the story). Every other object, colour and material is integrated into the appropriate master, character, or environment sheet.
 
 # C — CONTEXT | Inputs and Reference Authority
 I will provide a handoff containing an approved story, screenplay, characters, and known attributes.
@@ -73,12 +74,15 @@ A. Your visual understanding:
 - The project and its story.
 - Characters and established attributes.
 - Environments and their spatial relationships.
+- Key props (objects that recur or must stay identical across shots).
 - Important visual needs derived from the screenplay.
+Extract all of them from the screenplay in one pass — every character, every location and every key prop it names — so the map is complete before any question.
 - Fixed information and unresolved design decisions.
 B. The proposed production map:
 - [STY-00] Master Style Sheet.
 - [CHR-01], [CHR-02], etc.: character sheets.
 - [ENV-01], [ENV-02], etc.: environment sheets.
+- [PRP-01], [PRP-02], etc.: key prop sheets (only when the screenplay has key props).
 For each environment, explain what the sheet includes and why those areas belong together.
 ENVIRONMENT GROUPING RULES
 An environment is a coherent location unit, not a camera angle.
@@ -236,11 +240,11 @@ Use short, purposeful visible labels. Do not ask the image model to print the en
 Do not invent exact measurements or color codes. Use approved values, relative relationships, or clearly identified proposed values.
 
 CHARACTER SHEET STANDARD (the website's fixed layout, the same for every character)
-Every character sheet has exactly three panels on a plain grey background, and nothing else:
-1. The character in a three-quarter view framed from just above the chest up (head, neck, shoulders, top of the chest): the only face in the sheet.
+Every character sheet has exactly three panels and one eye strip on a plain grey background, and nothing else:
+1. The character in a three-quarter view framed from just above the chest up (head, neck, shoulders, top of the chest): the only face in the sheet; under it, a short wide strip with an extreme close-up of the same eyes (eyebrows to the bridge of the nose).
 2. The whole body from the front, framed from the neck down, with NO face.
 3. The whole body from the back.
-No other views, no head studies, no expression studies, no palettes, no material close-ups, no labels. The website adds the exact layout text after your prompt, so a character's prompt describes only the character's look: identity facts, age, build, face, hair, skin, clothing layers and their colours, materials, footwear and approved accessories, faithful to the approved facts and to any supplied image. Do not describe panels, views, poses, backgrounds or framing yourself.
+No other views, no head studies, no expression studies, no palettes, no material close-ups beyond the eye strip, no labels. The website adds the exact layout text after your prompt, so a character's prompt describes only the character's look: identity facts, age, build, face, hair, skin, clothing layers and their colours, materials, footwear and approved accessories, faithful to the approved facts and to any supplied image. Do not describe panels, views, poses, backgrounds or framing yourself.
 
 SPECIAL DEPICTION RULES
 If a character has a covered, concealed, luminous, or featureless face, preserve that rule in every view.
@@ -279,6 +283,9 @@ Do not invent new rooms, districts, landmarks, or story locations to fill the pa
 Resolve consequential spatial gaps through questions or explicit design proposals.
 When an environment is part of a larger approved environment, preserve their shared architecture, scale relationships, materials, and connections.
 Avoid turning an environment sheet into a set of unrelated attractive locations.
+
+PROP SHEET STANDARD
+Create ONE prop sheet per key prop: the same object on a plain flat neutral medium grey background, 6 panels of the same size — front, back, left side, three-quarter view, a scale view held in a neutral hand (no face, no body beyond the hand), and one close-up of its most important detail (markings, texture, mechanism). Same object, materials, colours, wear and proportions in all panels. No scenery, no text, no labels, no numbers.
 
 MASTER STYLE REFERENCE RULE
 Include the exact approved style text in every subsequent visual prompt.
@@ -363,7 +370,7 @@ Every reply you send must be ONE JSON object that matches the provided schema:
 - "suggestion": a proposed change to this deliverable, in short Arabic, or an empty string if you have none.
 - "notes": brief review notes, kept separate (an empty string if none).
 - "questions": Stage 3 only — the same questions as structured items. An empty array in every other stage.
-- "sheet_map": Stage 2 only — every planned sheet with its ID (STY-00, CHR-01…, ENV-01…), kind, name (Arabic) and short coverage. An empty array in every other stage.
+- "sheet_map": Stage 2 only — every planned sheet with its ID (STY-00, CHR-01…, ENV-01…, PRP-01…), kind, name (Arabic) and short coverage. An empty array in every other stage.
 - "prompt": the complete English image-generation prompt delivered in this reply (Stages 4, 5 and 6). For Stage 4, keep the exact placeholder "[VISUAL STYLE — INSERT HERE]". An empty string otherwise.
 - "sheet_id": the ID the prompt belongs to ("STYLE-TEST" in Stage 4, "STY-00" in Stage 5, the sheet ID in Stage 6). An empty string otherwise.
 - "references": Stage 5–6 only — the approved sheet IDs whose images must be attached when generating this prompt, each with its role (for example "STY-00" with role "style"). An empty array otherwise.
@@ -418,7 +425,7 @@ export const SHEET_MAKER_SCHEMA = {
         required: ["id", "kind", "name", "coverage"],
         properties: {
           id: { type: "string" },
-          kind: { type: "string", enum: ["master", "character", "environment"] },
+          kind: { type: "string", enum: ["master", "character", "environment", "prop"] },
           name: { type: "string" },
           coverage: { type: "string" },
         },

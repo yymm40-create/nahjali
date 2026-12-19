@@ -170,6 +170,8 @@ function SheetCard({ projectId, id, title, prompts, images, own = [], choice, ow
       {!busy && approved && (
         <button className="btn btn-ghost min-h-9 w-full text-xs" onClick={() => window.confirm("تتراجع عن اعتماد هذي الصورة؟ تقدر بعدها تولّد غيرها أو تعدّل.") && send({ action: "unapprove_image", assetId: approved.id })}>↩️ تراجع عن الاعتماد</button>
       )}
+      {/* «🧬 نسخة من العنصر»: the same character / place / prop with one change, as a new sheet of its own */}
+      {!busy && approved && id !== "STY-00" && <MakeVersion id={id} send={send} />}
 
       {!approved && (ready || writing) && canTest && test && (
         <label className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2 ${useTest ? "border-teal bg-teal/10" : "border-line"}`}>
@@ -352,6 +354,23 @@ export function BlockingBoard({ id, boards, busy, send, hint = "أشكال بس�
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** «🧬 نسخة من العنصر»: what changes in the new version (another outfit, older, wounded, at night, broken…). */
+function MakeVersion({ id, send }: { id: string; send: Send }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  if (!open) return <button className="btn btn-ghost min-h-9 w-full text-xs" onClick={() => setOpen(true)}>🧬 سو نسخة من هذا العنصر</button>;
+  return (
+    <div className="space-y-2 rounded-xl border border-line p-2">
+      <p className="text-xs font-bold text-muted">نفس العنصر بتغيير واحد (لبس ثاني، أكبر بالعمر، مجروح، بالليل، مكسور…). تنضاف للخريطة كشيت جديد ({id}-V2) وتعتمده مثل غيره.</p>
+      <textarea className="field min-h-16 text-sm" maxLength={600} value={note} onChange={(e) => setNote(e.target.value)} placeholder="وش يتغيّر في هالنسخة؟" />
+      <div className="flex gap-2">
+        <button className="btn btn-primary min-h-9 flex-1 text-xs" disabled={note.trim().length < 2} onClick={() => send({ action: "make_version", sheetId: id, note: note.trim() })}>🧬 سوّها</button>
+        <button className="btn btn-ghost min-h-9 px-3 text-xs" onClick={() => setOpen(false)}>إلغاء</button>
+      </div>
     </div>
   );
 }

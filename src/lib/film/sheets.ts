@@ -1,4 +1,5 @@
 import { sheetNameFromBody } from "@/lib/film/sheet-name";
+import { isAnimeProject, isAnimeStyle } from "@config/film-anime";
 import { after } from "next/server";
 import { maskPlatformFault } from "@/lib/platform-fault";
 import { gptImageGenerator, gptImageModel, type GptImagePick } from "@config/jawad/gpt-image";
@@ -59,7 +60,7 @@ export function chosenPortraits(assets: FilmAsset[], sheetId: string) {
 
 export interface MapItem {
   id: string;
-  kind: "master" | "character" | "environment";
+  kind: "master" | "character" | "environment" | "prop";
   name: string;
   coverage: string;
 }
@@ -264,7 +265,9 @@ export type SheetAction =
   /** choose (or un-choose) a single image: one per real photo */
   | { action: "convert_pick"; assetId: string }
   /** the sheet from the chosen single images only */
-  | { action: "convert_sheet"; sheetId: string; count?: number };
+  | { action: "convert_sheet"; sheetId: string; count?: number }
+  /** «🧬 نسخة من العنصر»: a version of an approved element (another outfit, age, state, damage…) as its own new sheet */
+  | { action: "make_version"; sheetId: string; note: string };
 
 /** jobId: a reply being written now · images: pictures started by this action (the page follows them) · warning: done, but something to know. */
 export type SheetResult = { jobId: string | null; images?: number; warning?: string; understanding?: string };
@@ -416,7 +419,9 @@ export async function sheetAction(project: FilmProject, user: { id: string; emai
     case "test_styles": {
       const test = latest(versions, "style_test");
       if (!test?.data.prompt) throw new UserError("برومبت لقطة الاختبار ما جهز للحين.", 409);
-      const ids = [...new Set(input.styleIds)].filter((s) => findStyle(s)).slice(0, 4);
+      // «ستوديو الأنمي»: only the basic anime styles
+      const anime = isAnimeProject(project);
+      const ids = [...new Set(input.styleIds)].filter((s) => findStyle(s) && (!anime || isAnimeStyle(s))).slice(0, 4);
       if (!ids.length) throw new UserError("اختر ستايل واحد على الأقل (٤ كحد أقصى).", 400);
       for (const styleId of ids) {
         const prompt = test.data.prompt.replace(STYLE_PLACEHOLDER, findStyle(styleId)!.text);
@@ -429,6 +434,7 @@ export async function sheetAction(project: FilmProject, user: { id: string; emai
       busy();
       const style = findStyle(input.styleId);
       if (!style) throw new UserError("ستايل غير معروف.", 400);
+      if (isAnimeProject(project) && !isAnimeStyle(style.id)) throw new UserError("ستوديو الأنمي يقبل ستايلات الأنمي بس.", 400);
       if (latest(versions, "style")?.status === "approved") throw new UserError("الستايل انقفل من قبل.", 409);
       if (!latest(versions, "style_test")) throw new UserError("لقطة الاختبار ما جهزت.", 409);
       await db().from("film_versions").insert({
@@ -731,6 +737,26 @@ export async function sheetAction(project: FilmProject, user: { id: string; emai
       return { jobId: await maybeFinish(project, user) };
     }
 
+    case "make_version": {
+      busy();
+      const note = String(input.note ?? "").trim();
+      if (note.length < 2 || note.length > 600) throw new UserError("اكتب وش يتغيّر في هالنسخة (٦٠٠ حرف كحد أقصى).", 400);
+      const plan = versionPlan(versions, assets, input.sheetId, note);
+      const { error: mapError } = await db().from("film_versions").update({ data: { ...plan.understanding.data, sheet_map: plan.map } }).eq("id", plan.understanding.id);
+      if (mapError) throw mapError;
+      const { data: v, error } = await db().from("film_versions").insert({
+        project_id: project.id, stage: STAGE, kind: "sheet_prompt", ref_key: plan.item.id, version: 1, body: plan.body,
+        data: { prompt: plan.prompt, references: [{ sheet_id: plan.from.id, role: "identity — the same subject, only the listed change" }] }, status: "approved", approved_at: new Date().toISOString(), created_by: "user",
+      }).select("id,kind,ref_key,version,body,data,status,stale,created_at").single();
+      if (error) throw error;
+      // the sheet maker reads it with the person's next message (no reply is asked for)
+      await addUserMessage(project.id, `ملاحظة: سويت نسخة من «${plan.from.name}» (${plan.from.id}) باسم ${plan.item.id} «${plan.item.name}»: ${note}`);
+      // a project already with the director: back to the sheets until the new version's picture is approved
+      if (project.stage === "director") await db().from("film_projects").update({ stage: "sheets" }).eq("id", project.id);
+      const r = await tryImage(v as SheetVersion);
+      return { jobId: null, ...r };
+    }
+
     case "rename": {
       const a = assets.find((x) => x.id === input.assetId);
       if (!a || a.status !== "approved") throw new UserError("الاسم يتغيّر للمراجع المعتمدة بس.", 409);
@@ -753,6 +779,30 @@ const keptName = (assets: FilmAsset[], sheetId: string) =>
  * «اصنع لها شيت»): their pictures stay, as uploads, with the choice they had before. Returns that choice (null: it was
  * not standing on their picture).
  */
+/** «🧬 نسخة من العنصر»: the new map item, its prompt and the map with it (pure, tested). The version's ID is the
+ * element's own with «-V2», «-V3»… so a character's version stays a character («CHR-01-V2»), a prop a prop. */
+export function versionPlan(versions: SheetVersion[], assets: FilmAsset[], sheetId: string, note: string) {
+  const understanding = versions.filter((v) => v.kind === "sheet_understanding" && v.status === "approved").at(-1);
+  const map = understanding?.data.sheet_map ?? [];
+  const from = map.find((m) => m.id === sheetId);
+  if (!understanding || !from || from.id === MASTER_ID) throw new UserError("اختر عنصر معتمد من الخريطة (مو الماستر).", 404);
+  if (!approvedImages(assets)[from.id]) throw new UserError("اعتمد صورة هذا العنصر أول؛ النسخة تنصنع منها.", 409);
+  const root = from.id.replace(/-V\d+$/, "");
+  let n = 2;
+  while (map.some((m) => m.id === `${root}-V${n}`)) n++;
+  const short = note.replace(/\s+/g, " ").slice(0, 40);
+  const item: MapItem = { id: `${root}-V${n}`, kind: from.kind, name: `${from.name.replace(/ — نسخة:.*$/, "")} — نسخة: ${short}`, coverage: note };
+  const base = versions.filter((v) => v.kind === "sheet_prompt" && v.ref_key === from.id && v.status === "approved").at(-1)?.data.prompt ?? "";
+  const prompt = [
+    `A VERSION of the attached reference ${from.kind === "character" ? "character" : from.kind === "prop" ? "object" : from.kind === "environment" ? "place" : "subject"}: the SAME ${from.kind === "character" ? "person — identical face, eyes, hair, skin tone, age and body proportions unless the change says otherwise" : "design, shape, proportions and identity"}, in the same art style.`,
+    `ONLY THIS CHANGES: ${note}`,
+    "Everything the change does not mention stays exactly as in the reference.",
+    base ? `\nThe original description, for everything that stays:\n${base}` : "",
+  ].filter(Boolean).join("\n");
+  const body = `🧬 نسخة من «${from.name}» (${from.id}): ${note}\n\n${FENCE}\n${prompt}\n${FENCE}`;
+  return { understanding, map: [...map, item], item, from, prompt, body };
+}
+
 async function backToSheet(versions: SheetVersion[], assets: FilmAsset[], sheetId: string): Promise<MapChoice | null> {
   const mapV = versions.filter((v) => v.kind === "sheet_understanding" && v.status === "approved").at(-1);
   const plan = mapV ? backToSheetPlan(mapV.data.choices ?? {}, assets, sheetId) : null;
@@ -797,7 +847,7 @@ export function mapItemFromPrompt(sheetId: string, versions: Pick<SheetVersion, 
   if (!/^[A-Z]{3}-\d{2}$/.test(sheetId) || sheetId === MASTER_ID) return null;
   const v = versions.filter((x) => x.kind === "sheet_prompt" && x.ref_key === sheetId).at(-1);
   if (!v) return null;
-  return { id: sheetId, kind: sheetId.startsWith("CHR-") ? "character" : "environment", name: sheetNameFromBody(v.body) || sheetId, coverage: "" };
+  return { id: sheetId, kind: sheetId.startsWith("CHR-") ? "character" : sheetId.startsWith("PRP-") ? "prop" : "environment", name: sheetNameFromBody(v.body) || sheetId, coverage: "" };
 }
 
 const ownPictureNote = (item: MapItem) => `ملاحظة: ${item.id} (${item.name}) اعتمدت له صورتي كما هي، بدون شيت. لا تكتب له برومبت إلا إذا طلبت شيته من جديد.`;
@@ -1087,7 +1137,7 @@ function blockingRegister(images: Record<string, FilmAsset>): string[] {
   ];
 }
 
-const KIND_LABEL: Record<MapItem["kind"], string> = { master: "Master style board", character: "Character sheet", environment: "Environment sheet" };
+const KIND_LABEL: Record<MapItem["kind"], string> = { master: "Master style board", character: "Character sheet", environment: "Environment sheet", prop: "Prop sheet" };
 
 /** The sheet maker's final handoff (its Stage 7), assembled from the approved records. */
 export function sheetHandoff(project: Pick<FilmProject, "title">, versions: SheetVersion[], map: MapItem[], choices: Record<string, MapChoice>, images: Record<string, FilmAsset>) {
@@ -1110,7 +1160,7 @@ export function sheetHandoff(project: Pick<FilmProject, "title">, versions: Shee
   }
   out.push(
     "## Reference register",
-    ...map.map((m) => `- ${m.id} · ${m.name} · ${images[m.id]?.meta?.at_name ?? atName(m.name)} — ${m.id === MASTER_ID ? "STYLE reference only" : m.kind === "environment" ? "environment / spatial reference" : "identity reference"} — image approved`),
+    ...map.map((m) => `- ${m.id} · ${m.name} · ${images[m.id]?.meta?.at_name ?? atName(m.name)} — ${m.id === MASTER_ID ? "STYLE reference only" : m.kind === "environment" ? "environment / spatial reference" : m.kind === "prop" ? "prop reference (the object stays exactly this)" : "identity reference"} — image approved`),
     ...blockingRegister(images),
     "## Status",
     "Every planned sheet has an approved prompt (or a supplied picture) and an approved image. No outstanding work.",

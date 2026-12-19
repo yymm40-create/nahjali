@@ -1,4 +1,6 @@
 import { after } from "next/server";
+import { lookLine, readLookPick, type LookPick } from "@config/film-look-chips";
+import { ANIME_DIRECTOR_RULES, isAnimeProject } from "@config/film-anime";
 import { blockingKey, blockingRefNote, boardPromptNote, isBlockingKey, type BlockingMark } from "./blocking";
 import { maskPlatformFault } from "@/lib/platform-fault";
 import { tellSajjad } from "./sajjad";
@@ -73,7 +75,7 @@ interface Reply {
   suggestion: string;
   notes: string;
   questions: { question: string; options: string[] }[];
-  generation_map: { id: string; name: string; duration_sec: number; summary?: string; characters?: string[] }[];
+  generation_map: { id: string; name: string; duration_sec: number; summary?: string; characters?: string[]; state_in?: string; state_out?: string; after?: string }[];
   gen_id: string;
   prompt: string;
   references: { name: string; role: string }[];
@@ -233,7 +235,7 @@ export type DirectorAction =
  * Wan 3.0 or «Seedance وجه واقعي» picked on the page was made with the director's Seedance 2.5. «model» is still read
  * when it names a video model (an older page).
  */
-type VideoChoice = { resolution: VideoResolution; ratio?: "16:9" | "9:16"; durationSec?: number; videoModel?: VideoModel; model?: string; useVoices?: boolean; voiceSource?: "make" | "upload"; arabicInPrompt?: boolean };
+type VideoChoice = { resolution: VideoResolution; ratio?: "16:9" | "9:16"; durationSec?: number; videoModel?: VideoModel; model?: string; useVoices?: boolean; voiceSource?: "make" | "upload"; arabicInPrompt?: boolean; look?: unknown };
 const videoModelOf = (c: VideoChoice): VideoModel | undefined => [c.videoModel, c.model].find((m): m is VideoModel => typeof m === "string" && m in VIDEO_MODELS);
 export const readChoice = (c: VideoChoice) => ({
   // «الأصوات قبل الفيديو»: the generation's spoken lines go with the request as reference audio — made here, or the
@@ -246,6 +248,8 @@ export const readChoice = (c: VideoChoice) => ({
   ratio: c.ratio === "9:16" || c.ratio === "16:9" ? c.ratio : undefined,
   seconds: c.durationSec ? clampVideoSeconds(Number(c.durationSec)) : undefined,
   model: videoModelOf(c),
+  // «لمسات جاهزة»: the mood, palette and pacing buttons (one line at the end of the prompt, for every generator)
+  look: readLookPick(c.look),
 });
 
 /** «📣 إعلان»: the ad's approved plan (its kind, opening, call and product moves) and the reference ad the director follows (its frame sheets and سجاد's reading), as message parts. */
@@ -450,7 +454,7 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       const v = versions.filter((x) => x.kind === "dir_generation" && x.ref_key === input.genId && x.status === "approved").at(-1);
       if (!v) throw new UserError("اعتمد هذا التوليد أول.", 409);
       const c = readChoice(input);
-      const started = await startVideo(project, user, v, await referenceLibrary(project.id), c.resolution, c.ratio, c.seconds, c.model, c.useVoices, c.voiceSource, c.arabicInPrompt);
+      const started = await startVideo(project, user, v, await referenceLibrary(project.id), c.resolution, c.ratio, c.seconds, c.model, c.useVoices, c.voiceSource, c.arabicInPrompt, c.look);
       return { jobId: null, warning: started.warning };
     }
 
@@ -763,7 +767,7 @@ function readyForVideo(v: DirectorVersion, lib: Record<string, FilmAsset>, chose
 }
 
 /** Creates the video asset + paid job, and sends the generation to Seedance in the background. */
-async function startVideo(project: FilmProject, user: User, v: DirectorVersion, lib: Record<string, FilmAsset>, resolution: VideoResolution, ratio?: string, seconds?: number, chosenModel?: VideoModel, useVoices = false, voiceSource: "make" | "upload" = "make", arabicInPrompt = true) {
+async function startVideo(project: FilmProject, user: User, v: DirectorVersion, lib: Record<string, FilmAsset>, resolution: VideoResolution, ratio?: string, seconds?: number, chosenModel?: VideoModel, useVoices = false, voiceSource: "make" | "upload" = "make", arabicInPrompt = true, look: LookPick = {}) {
   // the free trial covers Wan 3.0 only: a shot the person did not set on another model goes there
   const trialWan = !chosenModel && (await trialOnWan((await payerOf(project.id, user).catch(() => user)).id));
   const picked: VideoModel = chosenModel || (trialWan ? "wan-3.0" : v.data.video_model || project.video_model || "seedance-2.5");
@@ -775,7 +779,7 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   const own = !arabicInPrompt && useVoices ? { ...v, data: { ...v.data, prompt: withoutSpokenArabic(videoPrompt(v.data.prompt ?? "")) } } : v;
   const ready = readyForVideo(own, lib, model);
   const refs = [...ready.refs];
-  let prompt = ready.prompt;
+  let prompt = ready.prompt + lookLine(look);
   // «📐 صورة التموضع» of this generation goes with it: in the place of a place's board the director named, else last
   const board = approvedImages(await sheetAssets(project.id))[blockingKey(v.ref_key)];
   if (board?.storage_path) {
@@ -1077,9 +1081,11 @@ export async function runDirectorReply(projectId: string, jobId: string) {
     // cold vs ≈ $1.02 kept for an hour — the 2× write is paid once, every later reply reads)
     // «اختر رحلتك»: until his understanding is approved the director reads and restates; after it he plans and writes the shots
     const task = versions.some((v) => v.kind === "dir_understanding" && v.status === "approved") ? "director.shots" : "director.understanding";
-    const { data: owner } = await db().from("film_projects").select("user_id").eq("id", projectId).maybeSingle();
+    const { data: owner } = await db().from("film_projects").select("user_id,intake").eq("id", projectId).maybeSingle();
     const trialWan = await trialOnWan(owner?.user_id as string | undefined);
-    const result = await forTask(task, () => callClaudeJson<Reply>({ system, turns, schema: DIRECTOR_SCHEMA, maxTokens: MAX_TOKENS, cacheTtl: "1h", ...(trialWan ? { turnNote: TRIAL_WAN_NOTE } : {}) }));
+    // «ستوديو الأنمي»: every shot written as anime animation (any generator); per message, so the system stays cached
+    const note = [trialWan ? TRIAL_WAN_NOTE : "", isAnimeProject(owner) ? ANIME_DIRECTOR_RULES : ""].filter(Boolean).join("\n\n");
+    const result = await forTask(task, () => callClaudeJson<Reply>({ system, turns, schema: DIRECTOR_SCHEMA, maxTokens: MAX_TOKENS, cacheTtl: "1h", ...(note ? { turnNote: note } : {}) }));
     logReplyTokens("director", projectId, result.usage);
     const r = result.data;
     const kind = KIND_FOR(r);

@@ -1,5 +1,6 @@
 "use client";
 
+import { LOOK_CHIPS, type LookGroup, type LookPick } from "@config/film-look-chips";
 import VoiceDesigner from "../../VoiceDesigner";
 import { prepareLines, PREPARE_GROUP } from "../../prepare-lines";
 import { credits } from "@/lib/film/credits";
@@ -48,6 +49,10 @@ interface Generation {
   revision: { id: string; body: string } | null;
   id: string;
   name: string;
+  /** «بداية ونهاية كل لقطة»: the generation this one continues from (made first), and where it starts and ends */
+  after?: string;
+  stateIn?: string;
+  stateOut?: string;
   model: VideoModel;
   durationSec: number;
   ratio: string;
@@ -171,6 +176,8 @@ export default function VideosWorkspace({
     generations.filter((g) => g.ratio === "9:16").length > generations.length / 2 ? "9:16" : "16:9",
   );
   // Length of each video (4–15 s), starting from the director's plan; the price follows it
+  // «لمسات جاهزة»: per generation, one mood / palette / pacing pick each (added to the prompt for every generator)
+  const [looks, setLooks] = useState<Record<string, LookPick>>({});
   const [seconds, setSeconds] = useState<Record<string, number>>(() => Object.fromEntries(generations.map((g) => [g.id, clampVideoSeconds(g.durationSec)])));
   // (within the chosen Seedance's own limit: 30 s on 2.5, 15 s on 2.0)
   const secOf = (g: Generation) => clampVideoSeconds(seconds[g.id] ?? g.durationSec, model);
@@ -430,7 +437,7 @@ export default function VideosWorkspace({
       useVoices = true;
     }
     const sec = secOf(g);
-    await send({ action: "generate_video", genId: g.id, resolution, ratio, durationSec: sec, videoModel: model, useVoices, voiceSource: voiceChoice(g).voiceSource, arabicInPrompt });
+    await send({ action: "generate_video", genId: g.id, resolution, ratio, durationSec: sec, videoModel: model, useVoices, voiceSource: voiceChoice(g).voiceSource, arabicInPrompt, look: looks[g.id] ?? {} });
   }
   const runningNow = videos.filter((v) => v.status === "generating").length;
   const notStarted = generations.filter((g) => !videos.some((v) => v.ref_key === g.id && v.status !== "rejected" && v.status !== "failed") && !g.questions && !g.revision);
@@ -747,6 +754,30 @@ export default function VideosWorkspace({
                 <span className="chip">{g.audio ? "🔊 بصوت" : "🔇 بدون صوت"}</span>
               </div>
             </header>
+            <details className="rounded-2xl border border-line p-2 text-xs font-bold">
+              <summary className="cursor-pointer font-extrabold">🎨 لمسات جاهزة {Object.keys(looks[g.id] ?? {}).length ? `(${Object.keys(looks[g.id] ?? {}).length})` : ""}</summary>
+              <div className="mt-2 space-y-2">
+                {(Object.keys(LOOK_CHIPS) as LookGroup[]).map((grp) => (
+                  <div key={grp} className="flex flex-wrap items-center gap-1">
+                    <span className="text-muted">{LOOK_CHIPS[grp].ar}:</span>
+                    {LOOK_CHIPS[grp].items.map((c) => {
+                      const on = looks[g.id]?.[grp] === c.id;
+                      return <button key={c.id} type="button" aria-pressed={on} className={`chip ${on ? "border-gold bg-gold/20" : ""}`} onClick={() => setLooks((l) => ({ ...l, [g.id]: { ...l[g.id], [grp]: on ? undefined : c.id } }))}>{c.ar}</button>;
+                    })}
+                  </div>
+                ))}
+                <p className="text-muted">تنضاف للبرومبت مع أي مولّد تختاره.</p>
+              </div>
+            </details>
+            {(g.stateIn || g.stateOut) && (
+              <div className="space-y-0.5 rounded-2xl border border-line p-2 text-xs font-bold">
+                {g.stateIn && <p>▶️ يبدأ: {g.stateIn}</p>}
+                {g.stateOut && <p>⏹️ ينتهي: {g.stateOut}</p>}
+              </div>
+            )}
+            {g.after && !videos.some((v) => v.ref_key === g.after && (v.status === "approved" || v.status === "generated")) && (
+              <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">🔗 هذا التوليد يكمّل من {g.after}: ولّد {g.after} أول واعتمده، عشان تبدأ هذي من نهايته بالضبط.</p>
+            )}
             {planSec > 0 && !(isFalWan(model) && adRefVideoSec > 0) && (
               <p className="rounded-2xl border-2 border-teal bg-teal/10 p-3 text-sm font-bold">📐 تخطيط الفيديو ({planSec} ث) ينرسل مع هذا التوليد: المولّد ياخذ منه حركة الكاميرا والقطعات والحركة بس، والشكل من الصور. ثوانيه تنحسب مع السعر تحت.</p>
             )}

@@ -1,4 +1,5 @@
 import { klingDraftOpen } from "@/lib/film/director";
+import { generationOrder } from "@config/film-continuity";
 import { credits } from "@/lib/film/credits";
 import Coined from "@/components/Coined";
 import Link from "next/link";
@@ -59,7 +60,8 @@ export default async function VideosView({ id, base }: { id: string; base: strin
   const approved = versions.filter((v) => v.kind === "dir_generation" && v.status === "approved");
   if (!approved.length) redirect(`${base}/${id}/director`);
   // Generations in the map's order; each with its latest approved version
-  const ids = [...new Set([...map.map((g) => g.id), ...approved.map((v) => v.ref_key)])].filter((g) => approved.some((v) => v.ref_key === g));
+  // «بداية ونهاية كل لقطة»: a generation that continues another comes after it (the order to make them in)
+  const ids = [...new Set([...generationOrder(map), ...approved.map((v) => v.ref_key)])].filter((g) => approved.some((v) => v.ref_key === g));
   const generations = ids.map((g) => {
     const v = approved.filter((x) => x.ref_key === g).at(-1)!;
     // After video notes: the director's understanding as options, then the revised generation awaiting approval
@@ -68,6 +70,10 @@ export default async function VideosView({ id, base }: { id: string; base: strin
     return {
       id: g,
       name: map.find((m) => m.id === g)?.name ?? "",
+      // «بداية ونهاية كل لقطة»: the generation it continues from (made after it), and where it starts and ends
+      after: map.find((m) => m.id === g)?.after ?? "",
+      stateIn: map.find((m) => m.id === g)?.state_in ?? "",
+      stateOut: map.find((m) => m.id === g)?.state_out ?? "",
       model: v.data.video_model ?? "seedance-2.5",
       durationSec: v.data.duration_sec ?? 10,
       ratio: v.data.ratio ?? "16:9",

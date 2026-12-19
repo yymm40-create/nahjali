@@ -11,6 +11,8 @@ import { requireSeries } from "./series";
 import { productPageLines, readProductPage } from "./product-link";
 import { brandKitFor } from "@/lib/jawad/server/taste";
 
+import { ANIME_INTAKE_RULES, normalizeAnimePlan, type AnimePlan } from "@config/film-anime";
+
 const db = () => createAdminClient();
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 const KINDS = ["scene", "film", "series", "lesson", "ad"] as const;
@@ -31,6 +33,8 @@ export interface JourneyIntake {
   lesson?: LessonPlan | null;
   /** «📣 إعلان» (config/film-ad.ts): the ad's plan — only an ad has it, and it marks the project as one */
   ad?: AdPlan | null;
+  /** «ستوديو الأنمي» (config/film-anime.ts): only an anime work has it, and it marks the project as one */
+  anime?: AnimePlan | null;
 }
 
 /** An ad's plan as سجاد understood it, only from the person's words and pictures (empty where they said nothing). */
@@ -96,6 +100,8 @@ export interface JourneyIntakeBody {
   productPage?: unknown;
   /** «🎨 هويتي»: bring the person's saved brand kit (its colours and voice; the logo comes as a brand picture) */
   useKit?: unknown;
+  /** «ستوديو الأنمي»: true when the work is started from the anime branch */
+  anime?: unknown;
   /** the story given as a YouTube link (lib/film/story-link): the person's upload of the video's frames, when the page
    * could download it */
   youtube?: { sheetId?: unknown } | null;
@@ -232,6 +238,7 @@ export function normalizeJourneyIntake(value: unknown): JourneyIntake {
     questions: rows(raw.questions, (item, index) => ({ id: text(item.id, 80) || `q${index + 1}`, question: text(item.question, 500), why: text(item.why, 500), options: (Array.isArray(item.options) ? item.options : []).map((option) => text(option, 200)).filter(Boolean).slice(0, 3), required: item.required !== false })).filter((item) => item.question).slice(0, 4),
     ...(normalizeLessonPlan(raw.lesson) ? { lesson: normalizeLessonPlan(raw.lesson) } : {}),
     ...(normalizeAdPlan(raw.ad) ? { ad: normalizeAdPlan(raw.ad) } : {}),
+    ...(normalizeAnimePlan(raw.anime) ? { anime: normalizeAnimePlan(raw.anime) } : {}),
   };
 }
 
@@ -263,6 +270,8 @@ export async function understandJourney(user: { id: string; email?: string | nul
   const previous = body.previous && typeof body.previous === "object" ? JSON.stringify(body.previous).slice(0, 16000) : "{}";
   const lesson = kind === "lesson";
   const ad = kind === "ad";
+  // «ستوديو الأنمي»: a scene or a film made as anime
+  const anime = body.anime === true && (kind === "scene" || kind === "film");
   // «استوديو الإعلانات»: the ad's kind and the product's moves the person picked go as they are
   const pickedFormat = ad ? adFormat(body.adFormat) : null;
   const pickedMotions = ad ? readAdMotions(body.adMotions) : [];
@@ -284,7 +293,7 @@ export async function understandJourney(user: { id: string; email?: string | nul
 المدة المقترحة: ${text(body.targetDurationSec, 20) || "غير محددة"}
 إجابات المستخدم على أسئلتك السابقة: ${answers}
 فهمك السابق الذي يجب تحديثه بدل البدء من الصفر: ${previous}
-${context ? `\n${context}` : ""}${lesson ? `\n\n${LESSON_INTAKE_RULES}` : ""}${ad ? `\n\n${AD_INTAKE_RULES}` : ""}${adPicks ? `\n\n${adPicks}` : ""}${sources ? `\n\n${sources}` : ""}`;
+${context ? `\n${context}` : ""}${lesson ? `\n\n${LESSON_INTAKE_RULES}` : ""}${ad ? `\n\n${AD_INTAKE_RULES}` : ""}${anime ? `\n\n${ANIME_INTAKE_RULES}` : ""}${adPicks ? `\n\n${adPicks}` : ""}${sources ? `\n\n${sources}` : ""}`;
 
   // one plain call: the rules are the (cached) system, the reply's shape is enforced by the schema. The Managed Agent path
   // added the whole prompt + schema to a session that kept every earlier pass, was priced as Opus whatever the person
@@ -330,6 +339,8 @@ ${context ? `\n${context}` : ""}${lesson ? `\n\n${LESSON_INTAKE_RULES}` : ""}${a
       voice: kit?.voice.slice(0, 200) ?? "",
     };
   } else delete intake.ad;
+  if (anime) intake.anime = { on: true };
+  else delete intake.anime;
   return { intake, usd: claudeCost(r.usage) + (video?.usd ?? 0) };
 }
 

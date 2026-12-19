@@ -10,6 +10,7 @@ export const SECTION_IMPLEMENTATIONS = {
   "studio:video": { label: "استوديو الفيديو (مولدات الفيديو)", output: "video" as OutputKind },
   "studio:audio": { label: "استوديو الصوت (مولدات الصوت)", output: "audio" as OutputKind },
   film: { label: "صناعة الفيلم بالخطوات (المسار القائم)", output: null },
+  anime: { label: "ستوديو الأنمي (فرع صانع الأفلام: مشهد أو فيلم أنمي بستايلات الأنمي الأساسية وكل مولدات الفيديو)", output: null },
   student: { label: "الطالب الذكي (مواد دراسية إلى ملخصات وكتب وعروض وصوت واختبارات)", output: null },
   editor: { label: "حيدرة كت (مونتاج الفيديو: قص وترتيب ونصوص وتصدير)", output: null },
   islamic: { label: "الذكاء الإسلامي (أسئلة تُجاب من مكتبة المصادر التي يغذّيها المالك)", output: null },
@@ -43,6 +44,7 @@ export const DEFAULT_SECTIONS: SectionDef[] = [
   { id: "images", name: "الاستوديو الإبداعي", icon: "wand", implementation: "studio:image", sort: 10, enabled: true },
   { id: "video", name: "صناعة الفيديو", icon: "video", implementation: "studio:video", sort: 20, enabled: true },
   { id: "film", name: "الفيلم السينمائي", icon: "film", implementation: "film", sort: 30, enabled: true },
+  { id: "anime", name: "ستوديو الأنمي", icon: "sparkles", implementation: "anime", sort: 31, enabled: true },
   { id: "editor", name: "حيدرة كت", icon: "scissors", implementation: "editor", sort: 35, enabled: true },
   { id: "director", name: "جواد المخرج", icon: "film", implementation: "director", sort: 32, enabled: true },
   { id: "audio", name: "صناعة الصوت", icon: "audio", implementation: "studio:audio", sort: 40, enabled: true },
@@ -66,10 +68,10 @@ export const DEFAULT_SECTIONS: SectionDef[] = [
 ];
 
 /** Paths under /jawad-ai that a section id may not take. */
-export const RESERVED_SECTION_IDS = ["cartoon", "memory", "admin", "login", "username", "coins", "credits", "course", "learn", "api", "works", "film", "director", "student", "editor", "islamic", "games", "content", "designer", "photo", "kharq", "booklet", "zaynab", "ridha"];
+export const RESERVED_SECTION_IDS = ["cartoon", "memory", "admin", "login", "username", "coins", "credits", "course", "learn", "api", "works", "film", "director", "student", "editor", "islamic", "games", "content", "designer", "photo", "kharq", "booklet", "zaynab", "ridha", "anime"];
 
 /** Implementations with their own fixed pages (one section each, not added again by the owner). */
-export const FIXED_IMPLEMENTATIONS: string[] = ["cartoon", "film", "director", "student", "editor", "islamic", "games", "content", "designer", "photo", "kharq", "booklet", "ridha"];
+export const FIXED_IMPLEMENTATIONS: string[] = ["cartoon", "film", "director", "student", "editor", "islamic", "games", "content", "designer", "photo", "kharq", "booklet", "ridha", "anime"];
 
 export const STUDIO_SECTION_IDS = ["images", "video", "audio"] as const;
 export const STUDIO_ROOT_ID = "images";

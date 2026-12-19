@@ -3,6 +3,7 @@
 // Only DIRECTOR_APP_INTEGRATION below is ours: it explains the website (buttons, references, video generation,
 // the optional Super Director) and the reply format, without changing the course workflow.
 
+import { CONTINUITY_RULE_EN } from "../film-continuity";
 import { VIDEO_LIMITS_EN } from "@config/film";
 
 export const DIRECTOR_PROMPT = `# R — ROLE | Cinematic Director and AI Video Planner
@@ -642,7 +643,7 @@ Every reply you send must be ONE JSON object that matches the provided schema:
 - "suggestion": a proposed change to this deliverable, in short Arabic, or an empty string.
 - "notes": brief review notes, kept separate (an empty string if none).
 - "questions": the directing questions (Stage 4) or the conflict choices (Stage 5) as structured items. An empty array otherwise.
-- "generation_map": Stage 6 only — every generation with its ID (GEN-01…), short Arabic name, proposed duration in seconds, "summary" (one or two Arabic lines: what will be made in it — the action, the place, the camera's idea) and "characters" (each character in it with a few Arabic words of how they look and what they do there, e.g. «عبدالله: ثوب أبيض، يمشي نحو الباب»). An empty array otherwise.
+- "generation_map": Stage 6 only — every generation with its ID (GEN-01…), short Arabic name, proposed duration in seconds, "summary" (one or two Arabic lines: what will be made in it — the action, the place, the camera's idea) and "characters" (each character in it with a few Arabic words of how they look and what they do there, e.g. «عبدالله: ثوب أبيض، يمشي نحو الباب»), and ${CONTINUITY_RULE_EN} An empty array otherwise.
 - "gen_id": the generation this reply delivers (Stages 7–8), e.g. "GEN-01". An empty string otherwise.
 - "prompt": the complete final video prompt of that generation, exactly as it will be sent${superDirector ? " (the EN/ZH JSON array required by the Super Director, as a string)" : ""}. An empty string otherwise.
 - "references": Stages 7–8 only — the @names of the reference images for this generation, in <<<image_n>>> order, each with its role. An empty array otherwise.
@@ -677,8 +678,8 @@ export const DIRECTOR_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "name", "duration_sec", "summary", "characters"],
-        properties: { id: { type: "string" }, name: { type: "string" }, duration_sec: { type: "integer" }, summary: { type: "string" }, characters: { type: "array", items: { type: "string" } } },
+        required: ["id", "name", "duration_sec", "summary", "characters", "state_in", "state_out", "after"],
+        properties: { id: { type: "string" }, name: { type: "string" }, duration_sec: { type: "integer" }, summary: { type: "string" }, characters: { type: "array", items: { type: "string" } }, state_in: { type: "string" }, state_out: { type: "string" }, after: { type: "string" } },
       },
     },
     gen_id: { type: "string" },

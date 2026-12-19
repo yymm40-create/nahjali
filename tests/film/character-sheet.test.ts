@@ -10,7 +10,10 @@ describe("the film maker's one character sheet", () => {
     expect(CHARACTER_SHEET_LAYOUT).toContain("head and face are not visible in this panel at all");
     expect(CHARACTER_SHEET_LAYOUT).toContain("RIGHT PANEL: full-body back view");
     expect(CHARACTER_SHEET_LAYOUT).toContain("The only face in the whole sheet is in the left panel");
-    expect(CHARACTER_SHEET_LAYOUT).toContain("No other views, no expression studies");
+    // the eye strip under it: the eyes alone, close
+    expect(CHARACTER_SHEET_LAYOUT).toContain("EYE STRIP (directly under the left panel");
+    expect(CHARACTER_SHEET_LAYOUT).toContain("no nose tip, no mouth");
+    expect(CHARACTER_SHEET_LAYOUT).toContain("No other views, no expression studies, no other close-ups");
     // a covered or luminous face stays so
     expect(CHARACTER_SHEET_LAYOUT).toMatch(/covered, veiled, hidden in light or featureless/);
   });

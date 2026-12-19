@@ -73,6 +73,8 @@ type SeriesCast = { id: string; kind: "style" | "character" | "place"; name: str
 /** The series' picture standing for a map item: the style for the master, else the same name (or one containing the other). */
 function castFor(m: MapItem, cast: SeriesCast[]) {
   if (m.id === MASTER) return cast.find((c) => c.kind === "style") ?? null;
+  // a key prop («PRP-xx») has no series picture
+  if (m.kind === "prop") return null;
   const kind = m.kind === "character" ? "character" : "place";
   const n = (s: string) => s.replace(/[\s«»"'()]/g, "");
   const same = cast.filter((c) => c.kind === kind);
