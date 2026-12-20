@@ -99,7 +99,10 @@ export interface TalkState {
   messages: TalkMsg[];
 }
 
-export type TalkPending = { action: "read" } | { action: "make"; make: MakeId } | { action: "link"; url: string };
+export type TalkPending = { action: "read" } | { action: "make"; make: MakeId } | { action: "link"; url: string } | { action: "find"; sourceId: string };
+
+/** «دوّره أنت»: صادق looks for the topic in the file himself (the owner: «عادي يدور بنفسه … مع التنبيه ان لو هو قال الصفحات احسن»). */
+export const FIND_OPTION = { id: "find", label: "🔎 دوّره أنت في الملف", words: ["دوره", "دوره انت", "دور عليه", "دورها", "ابحث عنه", "ابحث انت", "انت دور", "لقه", "ما اعرف", "مااعرف", "ما ادري", "ماادري"] } as const;
 
 /** The sources the talk sees (from the project). */
 export interface TalkSource {
@@ -238,8 +241,31 @@ const wantQuestion = (s: TalkState) =>
     ? sadiq("اكتب سؤالك 👇")
     : sadiq("وش تبي أطلع لك؟ اختر أو اكتب طلبك بالضبط (مثل: «لخصها بنقاط قصيرة»).", { options: TALK_WANTS.map((w) => ({ id: w.id, label: w.label })) });
 
+/** After the material (or its pages): the pages of the next long PDF, then what to make (or the price, when known). */
+export function moveOn(s: TalkState, sources: TalkSource[]) {
+  const ask = pagesToAsk(s, sources)[0];
+  if (ask) {
+    s.step = "pages";
+    s.messages.push(askPages(ask));
+    return;
+  }
+  s.step = "want";
+  if (s.purpose === "ask" && s.ask) {
+    s.step = "go";
+    s.want = "answer";
+  } else s.messages.push(wantQuestion(s));
+}
+
 /** The PDF files long enough to ask which pages to read, without an answer yet. */
 export const pagesToAsk = (s: TalkState, sources: TalkSource[]) => sources.filter((x) => x.status === "ready" && x.kind === "pdf" && x.pages > ASK_PAGES_ABOVE && !s.pages[x.id]);
+
+/** A topic instead of page numbers: the numbers are better; looking for it is offered second, with why. */
+export function topicAsk(topic: string, src: TalkSource) {
+  return sadiq(
+    `حفظت إنك تبي «${topic.slice(0, 80)}».\n• الأحسن تكتب أرقام صفحاته (تلقاها في فهرس الملف): أسرع وأرخص وأدق.\n• وإذا ما تعرفها، أدوّره أنا: أتصفح الملف كله (${src.pages} صفحة) وألقى صفحاته، وبعدها أقرا اللي يخصه بس. هذا ينحسب عليك، وأقل من قراءة الملف كامل.`,
+    { options: [{ id: FIND_OPTION.id, label: FIND_OPTION.label }, { id: "all", label: `كله (${src.pages} صفحة)` }] },
+  );
+}
 
 function askPages(src: TalkSource) {
   return sadiq(`«${src.name}» فيه ${src.pages} صفحة. وش أقرا منه؟ اكتب الصفحات (مثل: من ١٢ إلى ٣٠، أو صفحة ٥ و ٩)، أو اختر «كله».\nكل ما قل اللي أقراه، صار أسرع وأرخص.`, {
@@ -255,23 +281,12 @@ function askPages(src: TalkSource) {
  * moves (the reading, what is made afterwards) are decided by the server after this returns step "go" / "done".
  * `sources`: the project's sources, to know when the material is in and which files to ask pages for.
  */
-export function advance(s0: TalkState, input: { text?: string; pick?: string; event?: "material" }, sources: TalkSource[]): { state: TalkState; pasted?: string; link?: string } {
+export function advance(s0: TalkState, input: { text?: string; pick?: string; event?: "material" }, sources: TalkSource[]): { state: TalkState; pasted?: string; link?: string; find?: string } {
   const s: TalkState = { ...s0, pages: { ...s0.pages }, messages: [...s0.messages] };
   const text = String(input.text ?? "").trim();
   const said = (t: string) => t && s.messages.push(userMsg(t));
   const ready = sources.filter((x) => x.status === "ready");
-  const next = () => {
-    // after the material: the pages of each long PDF, then what to make
-    const ask = pagesToAsk(s, sources)[0];
-    if (ask) {
-      s.step = "pages";
-      s.messages.push(askPages(ask));
-      return;
-    }
-    s.step = "want";
-    if (s.purpose === "ask" && s.ask) s.step = "go";
-    else s.messages.push(wantQuestion(s));
-  };
+  const next = () => moveOn(s, sources);
 
   // a file arriving later (more files, a transcript finished): only a long PDF without pages chosen changes anything
   if (input.event === "material" && s.step !== "source" && s.step !== "material") {
@@ -297,6 +312,28 @@ export function advance(s0: TalkState, input: { text?: string; pick?: string; ev
         // their own words: kept as the request itself (it guides the writing)
         s.purpose = "custom";
         s.purposeNote = text.slice(0, 1000);
+      }
+      // «سؤال سريع»: straight to the question (no level, no «where is the material»); the question may already be here
+      if (s.purpose === "ask") {
+        const bare = plain(text)
+          .replace(/(عندي|سؤال|سوال|سريع|ابي|اسال|ابغى|ودي)/g, "")
+          .replace(/[:؟?!.,،\s]+/g, " ")
+          .trim();
+        if (bare.length >= 12) s.ask = text.slice(0, 3000);
+        const ready0 = sources.filter((x) => x.status === "ready");
+        s.source = ready0.length ? "files" : "";
+        if (s.ask && !pagesToAsk(s, sources).length) {
+          s.want = "answer";
+          s.step = "go";
+          return { state: s };
+        }
+        if (ready0.length || s.ask) {
+          moveOn(s, sources);
+          return { state: s };
+        }
+        s.step = "want";
+        s.messages.push(sadiq("اكتب سؤالك 👇 وإذا عندك ملف أو صورة له، ارفعها من 📎 وأجاوبك منها."));
+        return { state: s };
       }
       s.step = "level";
       s.messages.push(askLevel());
@@ -371,6 +408,11 @@ export function advance(s0: TalkState, input: { text?: string; pick?: string; ev
         next();
         return { state: s };
       }
+      // «دوّره أنت» (pressed or typed): a paid look through the file for the topic kept
+      if (s.focus && (input.pick === "find" || (!input.pick && !parsePages(text, src.pages) && matchOption(text, [FIND_OPTION])))) {
+        said(text || FIND_OPTION.label);
+        return { state: s, find: src.id };
+      }
       const pressed = input.pick === "all" ? "all" : input.pick === "first10" ? range(1, 10, src.pages) : null;
       said(text || (input.pick === "all" ? "كله" : input.pick === "first10" ? "أول ١٠ صفحات" : ""));
       const pages = pressed ?? parsePages(text, src.pages);
@@ -383,13 +425,13 @@ export function advance(s0: TalkState, input: { text?: string; pick?: string; ev
         next();
         return { state: s };
       }
-      // a topic, not pages: the site cannot find it without reading the file, so the student is asked for its pages
+      // a topic, not pages: the page numbers are best (cheaper, faster, exact); صادق looking for it himself is the 2nd choice
+      if (!text) {
+        s.messages.push(askPages(src));
+        return { state: s };
+      }
       s.focus = [s.focus, text].filter(Boolean).join("\n").slice(0, 1000);
-      s.messages.push(
-        sadiq(`حفظت إنك تبي «${text.slice(0, 80)}». عشان ما أقرا الملف كله وأخسرك، اكتب أرقام صفحاته (تلقاها في فهرس الملف)، أو اختر «كله».`, {
-          options: [{ id: "all", label: `كله (${src.pages} صفحة)` }],
-        }),
-      );
+      s.messages.push(topicAsk(text, src));
       return { state: s };
     }
     case "want": {

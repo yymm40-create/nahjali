@@ -56,11 +56,17 @@ describe("«الطالب الذكي» · the free path", () => {
     expect(s.want).toBe("summary");
     expect(s.step).toBe("go");
   });
-  it("keeps a topic and asks for its pages instead of reading the whole file", () => {
+  it("keeps a topic: page numbers are advised first, «دوّره أنت» is the second choice", () => {
     let s: TalkState = { ...newTalk(), step: "pages" };
     s = advance(s, { text: "فصل الخلية" }, [pdf]).state;
     expect(s.step).toBe("pages");
     expect(s.focus).toContain("فصل الخلية");
+    const ask = s.messages[s.messages.length - 1];
+    expect(ask.text).toContain("الأحسن تكتب أرقام صفحاته");
+    expect(ask.options?.map((o) => o.id)).toEqual(["find", "all"]);
+    expect(advance(s, { pick: "find" }, [pdf]).find).toBe("s1");
+    expect(advance(s, { text: "دوره انت" }, [pdf]).find).toBe("s1");
+    expect(advance(s, { text: "من ٣ إلى ٥" }, [pdf]).find).toBeUndefined();
     s = advance(s, { pick: "all" }, [pdf]).state;
     expect(s.pages.s1).toBe("all");
   });
@@ -74,13 +80,18 @@ describe("«الطالب الذكي» · the free path", () => {
     const s = advance({ ...newTalk(), step: "material" as const }, { event: "material" }, [short]).state;
     expect(s.step).toBe("want");
   });
-  it("the quick question goes straight to its price once asked", () => {
+  it("the quick question skips the level and the source", () => {
     let s = advance(newTalk(), { pick: "ask" }, []).state;
-    s = advance(s, { pick: "ثانوي" }, []).state;
-    s = advance(s, { pick: "research" }, []).state;
     expect(s.step).toBe("want");
+    expect(s.level).toBe("");
     s = advance(s, { text: "ما هي البناء الضوئي؟" }, []).state;
     expect(s.want).toBe("answer");
+    expect(s.step).toBe("go");
+  });
+  it("a quick question asked in the first message goes straight to its price", () => {
+    const s = advance(newTalk(), { text: "عندي سؤال: ليش السماء زرقاء بالنهار؟" }, []).state;
+    expect(s.purpose).toBe("ask");
+    expect(s.ask).toContain("السماء");
     expect(s.step).toBe("go");
   });
   it("files attached from the first message skip «where is the material»", () => {

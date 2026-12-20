@@ -22,6 +22,7 @@ import {
   isGo,
   matchOption,
   MAKE_OPTIONS,
+  moveOn,
   pagesCount,
   pagesLabel,
   parsePages,
@@ -183,7 +184,7 @@ export async function talkAction(user: User, p: Project, b: Body, paid: PaidFn, 
   if (s.step === "go") {
     // a new wording of the request before agreeing to its price
     if (text || pick) {
-      s.messages.push(userMsg(text || pick || ""));
+      s.messages.push(userMsg(text || (pick === "go" ? "كمل" : pick) || ""));
       if (text) {
         const w = matchOption(text, TALK_WANTS.map((x) => ({ id: x.id, label: x.label })));
         s.want = w && text.length < 30 ? (w as TalkState["want"]) : s.purpose === "ask" ? "answer" : "custom";
@@ -230,6 +231,7 @@ export async function talkAction(user: User, p: Project, b: Body, paid: PaidFn, 
     s.pending = { action: "link", url: r.link };
     return offerLink(user, p, s, r.link, act);
   }
+  if (r.find) return offerFind(user, p, s, r.find, srcs, paid);
   if (s.step === "go") return offerRead(user, p, s, srcs, paid);
   await saveTalk(p.id, s);
   return { talk: s };
@@ -238,7 +240,8 @@ export async function talkAction(user: User, p: Project, b: Body, paid: PaidFn, 
 /** The reading's price (or the reading itself, when nothing is charged). */
 async function offerRead(user: User, p: Project, s: TalkState, srcs: Awaited<ReturnType<typeof talkSources>>, paid: PaidFn) {
   const chunks = chunksOf(s, srcs);
-  if (!chunks.length && s.source !== "research") {
+  // a quick question with no file is answered from what صادق knows (the cheapest answer)
+  if (!chunks.length && s.source !== "research" && s.purpose !== "ask") {
     s.step = "source";
     s.messages.push(sadiq("ما عندي مادة أقرا منها. ارفع ملفك أو الصق النص، أو اختر «ابحث لي».", { options: [{ id: "files", label: "📎 أرفع ملف أو صور" }, { id: "research", label: "🔎 ابحث لي" }] }));
     await saveTalk(p.id, s);
@@ -252,6 +255,108 @@ async function offerRead(user: User, p: Project, s: TalkState, srcs: Awaited<Ret
   await saveTalk(p.id, s);
   return { talk: s, quote: r.quote, balance: r.balance };
 }
+
+// ───────────────────────────── «دوّره أنت»: the topic looked for in the file (job «talk_find») ─────────────────────────────
+
+/** A look through the whole file is a short answer per 40 pages: the pages read once, a few numbers written. */
+const FIND_OUT_TOKENS = 1200;
+
+function findJob(s: TalkState, sourceId: string, srcs: Awaited<ReturnType<typeof talkSources>>) {
+  const src = srcs.find((x) => x.id === sourceId && x.kind === "pdf" && x.status === "ready");
+  if (!src) return null;
+  const chunks: Piece[][] = [];
+  for (let i = 1; i <= src.pages; i += PAGES_PER_CALL) chunks.push([{ kind: "pdf", sourceId: src.id, name: src.name, pages: range1(i, Math.min(src.pages, i + PAGES_PER_CALL - 1)) }]);
+  const usd = chunks.reduce((n, c) => n + claudeCeilingUsd(3000, FIND_OUT_TOKENS, (c[0] as { pages: number[] }).pages.length * TOKENS_PER_PAGE), 0);
+  return { usd, input: { sourceId: src.id, name: src.name, total: src.pages, topic: s.focus, chunks } };
+}
+const range1 = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+
+async function offerFind(user: User, p: Project, s: TalkState, sourceId: string, srcs: Awaited<ReturnType<typeof talkSources>>, paid: PaidFn) {
+  const f = findJob(s, sourceId, srcs);
+  if (!f) {
+    await saveTalk(p.id, s);
+    return { talk: s };
+  }
+  const r = await paid(user, {}, { projectId: p.id, kind: "talk_find", usd: f.usd, input: f.input, stage: "صادق يدور الموضوع في الملف" });
+  if (r.job) return started(p, s, r.job.id, "أدوّر الموضوع في الملف… 🔎");
+  s.pending = { action: "find", sourceId };
+  s.messages.push(
+    sadiq(`أتصفح «${f.input.name}» كله (${f.input.total} صفحة) وألقى صفحات الموضوع، وبعدها أعطيك سعر قراءتها. وتذكير: لو تكتب أرقام الصفحات بنفسك يكون أرخص وأسرع.`, {
+      quote: { coins: r.quote ?? 0, what: "الدوران في الملف" },
+      options: [{ id: "go", label: "ابدأ" }],
+    }),
+  );
+  await saveTalk(p.id, s);
+  return { talk: s, quote: r.quote, balance: r.balance };
+}
+
+interface FindInput {
+  sourceId: string;
+  name: string;
+  total: number;
+  topic: string;
+  chunks: Piece[][];
+}
+const FIND_SCHEMA = {
+  type: "object",
+  properties: { pages: { type: "array", items: { type: "integer" } } },
+  required: ["pages"],
+  additionalProperties: false,
+} as const;
+/** At most this many pages kept from a look (the student can always name more). */
+const FIND_MAX_PAGES = 60;
+
+async function findStep(job: Job): Promise<StepResult> {
+  const inp = job.input as unknown as FindInput;
+  const pr = (job.progress ?? {}) as { i?: number; found?: number[] };
+  const i = pr.i ?? 0;
+  const chunk = inp.chunks[i] ?? [];
+  const pages = (chunk[0] as { pages?: number[] } | undefined)?.pages ?? [];
+  const first = pages[0] ?? 1;
+  const r = await askJson<{ pages: number[] }>({
+    system: `You look through pages of a student's file to find where a topic is. Return ONLY the page numbers (of the WHOLE file) whose content is about the topic — its lesson, chapter or section, including the pages that continue it. The pages given are pages ${first}–${pages[pages.length - 1] ?? first} of the file: page 1 of this document is page ${first} of the file. Ignore the table of contents and the index. Return an empty list when the topic is not in these pages.`,
+    parts: [...(await piecesParts(job, chunk)), { type: "text", text: `The topic: «${inp.topic}»` }],
+    schema: FIND_SCHEMA,
+    maxTokens: FIND_OUT_TOKENS,
+    effort: "low",
+  });
+  const got = r.data.pages.map(Number).filter((n) => Number.isInteger(n) && n >= first && n <= (pages[pages.length - 1] ?? first));
+  const found = [...new Set([...(pr.found ?? []), ...got])].sort((a, b) => a - b);
+  const left = inp.chunks.length - (i + 1);
+  if (left > 0) return { done: false, usd: r.usd, stage: `تصفحت ${pages[pages.length - 1]} من ${inp.total} صفحة`, progress: { i: i + 1, found } };
+  return { done: true, usd: r.usd, stage: "لقيت الصفحات", progress: { i: i + 1, found }, result: { pages: found.slice(0, FIND_MAX_PAGES) } };
+}
+
+export const talkFindHandler: Handler = {
+  label: "صادق يدور الموضوع في الملف",
+  step: findStep,
+  onSuccess: async (job) => {
+    const inp = job.input as unknown as FindInput;
+    const pages = ((job.result as { pages?: number[] } | null)?.pages ?? []).filter((n) => n >= 1 && n <= inp.total);
+    const srcs = await talkSources(job.project_id);
+    await changeTalk(job.project_id, (s) => {
+      if (!pages.length) {
+        s.step = "pages";
+        s.messages.push(
+          sadiq(`ما لقيت «${inp.topic.split("\n").pop()?.slice(0, 60)}» في «${inp.name}». اكتب أرقام صفحاته، أو اختر «كله».`, { options: [{ id: "all", label: `كله (${inp.total} صفحة)` }] }),
+        );
+        return;
+      }
+      s.pages = { ...s.pages, [inp.sourceId]: pages };
+      s.messages.push(sadiq(`لقيته 👌 في ${pagesLabel(pages, inp.total)}، بقرا هذي بس.`));
+      moveOn(s, srcs);
+      // the request is known already (a quick question): its price is one press away
+      if (s.step === "go") s.messages.push(sadiq("أكمل؟", { options: [{ id: "go", label: "كمل" }] }));
+    });
+  },
+  onFail: async (job, message) => {
+    const inp = job.input as unknown as FindInput;
+    await changeTalk(job.project_id, (s) => {
+      s.step = "pages";
+      s.messages.push(sadiq(`${message}\nاكتب أرقام الصفحات، أو أعيد الدوران؟`, { options: [{ id: "find", label: "أعد الدوران" }, { id: "all", label: `كله (${inp.total} صفحة)` }] }));
+    });
+  },
+};
 
 async function offerLink(user: User, p: Project, s: TalkState, url: string, act: (body: Body) => Promise<unknown>) {
   const r = (await act({ action: "media_transcribe", url })) as { quote?: number; balance?: number; job?: { id: string } };
@@ -272,6 +377,13 @@ async function start(user: User, p: Project, s: TalkState, pending: TalkPending,
     return started(p, s, r.job?.id ?? "", "أكتب كلام الفيديو الحين… ⏳", "material");
   }
   if (pending.action === "make") return makeNow(user, p, s, pending.make, "", paid, b);
+  if (pending.action === "find") {
+    const f = findJob(s, pending.sourceId, srcs);
+    if (!f) throw new UserError("ما لقيت الملف. ارفعه مرة ثانية.");
+    const r = await paid(user, b, { projectId: p.id, kind: "talk_find", usd: f.usd, input: f.input, stage: "صادق يدور الموضوع في الملف" });
+    if (!r.job) throw new UserError("ما بدأ الدوران. جرّب مرة ثانية.");
+    return started(p, s, r.job.id, `أدوّر «${s.focus.split("\n").pop()?.slice(0, 60) ?? ""}» في الملف… 🔎`);
+  }
   const chunks = chunksOf(s, srcs);
   const r = await paid(user, b, { projectId: p.id, kind: "talk_read", usd: readUsd(s, chunks), input: readInput(s, chunks), stage: "صادق يقرا ويكتب" });
   if (!r.job) throw new UserError("ما بدأت القراءة. جرّب مرة ثانية.");
