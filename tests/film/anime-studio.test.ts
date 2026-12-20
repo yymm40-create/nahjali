@@ -10,8 +10,11 @@ import { DEFAULT_SECTIONS, sectionPath } from "@config/jawad/sections";
 
 describe("«ستوديو الأنمي»", () => {
   it("has only the basic anime styles, all real", () => {
-    expect(ANIME_STYLE_IDS.length).toBe(8);
-    for (const id of ANIME_STYLE_IDS) expect(findStyle(id)?.family).toBe("anime");
+    expect(ANIME_STYLE_IDS.length).toBe(11);
+    for (const id of ANIME_STYLE_IDS) expect(findStyle(id)).toBeTruthy();
+    for (const id of ANIME_STYLE_IDS.slice(0, 8)) expect(findStyle(id)?.family).toBe("anime");
+    // the football styles and the team's own
+    expect(isAnimeStyle("football-drift") && isAnimeStyle("football-anime") && isAnimeStyle("nahj-ali")).toBe(true);
     expect(isAnimeStyle("ghibli")).toBe(true);
     expect(isAnimeStyle("auteur")).toBe(false);
     expect(isAnimeStyle("stylistic-drift")).toBe(false);

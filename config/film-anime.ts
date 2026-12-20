@@ -7,7 +7,8 @@
 //   writes the shots as 2D anime animation (limited animation, smears, impact frames, speed lines).
 
 /** The basic anime styles, in this order (config/film-styles.ts ids). */
-export const ANIME_STYLE_IDS = ["ghibli", "shinkai", "modern-shonen", "seinen", "shoujo", "retro-cel", "3dcg-anime", "chibi"] as const;
+// + the football styles and the team's own (the owner, 20 December 2026: «اضف ستايل كورة بيكسار وستايل كورة ٢.٥ وستايل نهج علي»)
+export const ANIME_STYLE_IDS = ["ghibli", "shinkai", "modern-shonen", "seinen", "shoujo", "retro-cel", "3dcg-anime", "chibi", "football-drift", "football-anime", "nahj-ali"] as const;
 export const isAnimeStyle = (id: unknown) => typeof id === "string" && (ANIME_STYLE_IDS as readonly string[]).includes(id);
 
 /** The anime branch's entry. */
@@ -27,10 +28,10 @@ export const normalizeAnimePlan = (v: unknown): AnimePlan | null => (v && typeof
 
 /** What سجاد is told at the gate when the work is anime (added to his turn, never to the cached system). */
 export const ANIME_INTAKE_RULES = `## هذا عمل أنمي (فرع «ستوديو الأنمي»)
-- العمل كله أنمي ياباني ثنائي الأبعاد (أو 3DCG أنمي لو اختاره). الشخصيات والأماكن تنوصف كشخصيات أنمي: ملامح الوجه بأسلوب الأنمي، عيون معبّرة، شعر بخصل واضحة.
-- الستايل ينختار بعدين من ستايلات الأنمي الأساسية فقط (جيبلي، شينكاي، شونين حديث، ساينن، شوجو، ريترو سِل، 3DCG أنمي، موي/تشيبي). لا تقترح ستايل غير أنمي.
+- العمل أنمي أو كورة بروح الأنمي: أنمي ياباني ثنائي الأبعاد، أو ثلاثي الأبعاد لو اختار 3DCG أنمي أو كورة بيكسار حديث أو ستايل نهج علي. الشخصيات تنوصف بملامح معبّرة وعيون واضحة وشعر بخصل واضحة.
+- الستايل ينختار بعدين من ستايلات الأنمي الأساسية فقط (جيبلي، شينكاي، شونين حديث، ساينن، شوجو، ريترو سِل، 3DCG أنمي، موي/تشيبي، كورة بيكسار حديث، أنمي كورة 2.5D، ستايل نهج علي). لا تقترح ستايل غير أنمي.
 - لغة الأنمي في الحركة: لقطات تأسيسية للمكان، لحظات صمت وتأمل، تعابير مبالغ فيها وقت الكوميديا، خطوط سرعة ولقطات ضربة (impact frames) وقت الأكشن.
 - طلب الشخص يمشي كما هو: المدة والشكل وعدد الشخصيات والمولّد.`;
 
 /** What the director is told for an anime project (added to his turn). */
-export const ANIME_DIRECTOR_RULES = `ANIME PROJECT («ستوديو الأنمي»): every shot is Japanese 2D anime animation in the approved anime style — never live action, never Western 3D cartoon. Write the motion as anime is animated: held poses with limited animation, smear frames and speed lines on fast moves, impact frames on hits, hair and cloth secondary motion, sakuga bursts only on the climax, clean cel shading. Any video generator may be used.`;
+export const ANIME_DIRECTOR_RULES = `ANIME PROJECT («ستوديو الأنمي»): every shot follows the approved style exactly — never live action. With a 2D anime style it is Japanese 2D anime animation; with a 3D style (3DCG anime, «كورة بيكسار حديث», «ستايل نهج علي») it keeps that 3D look but moves with anime energy. Write the motion as anime is animated: held poses with limited animation, smear frames and speed lines on fast moves, impact frames on hits, hair and cloth secondary motion, sakuga bursts only on the climax, clean cel shading. Any video generator may be used.`;
