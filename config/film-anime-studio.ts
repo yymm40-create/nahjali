@@ -48,9 +48,22 @@ export interface AnimeElement {
   versions: AnimeElementVersion[];
 }
 
+/** How the director makes an episode: ONE generation for as many scenes as fit (the owner: «الاولوية للتوليد الواحد»), or one per scene when the person wants it cut up. */
+export type EpisodeBy = "one" | "scenes";
+/** A run of consecutive scenes made in one generation; its video's ref_key is the group id (EP1-G1). */
+export interface EpisodeGroup {
+  id: string;
+  scenes: string[];
+  model: VideoModel;
+  prompt?: string;
+  /** what the prompt was written for (scenes, their words, lengths, elements, model): a change asks for a new prompt */
+  sig?: string;
+}
 export interface AnimeEpisode {
   id: string;
   title: string;
+  by?: EpisodeBy;
+  groups?: EpisodeGroup[];
 }
 
 /** The three ways a scene's pictures go to the generator (Higgsfield: references · start/end frame · text). */
@@ -382,6 +395,15 @@ export function emptyAnimeState(idea = ""): AnimeState {
 }
 
 /** The anime state kept in film_projects.intake.anime (null when the project is not on Higgsfield's path). */
+function normalizeEpisode(e: AnimeEpisode): AnimeEpisode {
+  const groups = (Array.isArray(e.groups) ? e.groups : []).flatMap((g) =>
+    g && typeof g === "object" && typeof g.id === "string" && GROUP_KEY.test(g.id) && Array.isArray(g.scenes) && isAnimeModel(g.model)
+      ? [{ id: g.id, scenes: g.scenes.filter((x): x is string => typeof x === "string").slice(0, 60), model: g.model, ...(typeof g.prompt === "string" && g.prompt ? { prompt: g.prompt.slice(0, 60000) } : {}), ...(typeof g.sig === "string" ? { sig: g.sig.slice(0, 80) } : {}) }]
+      : [],
+  );
+  return { id: str(e.id, 20), title: str(e.title, 200), ...(e.by === "scenes" ? { by: "scenes" as const } : {}), ...(groups.length ? { groups } : {}) };
+}
+
 export function readAnimeState(intake: unknown): AnimeState | null {
   const a = intake && typeof intake === "object" ? (intake as { anime?: unknown }).anime : null;
   if (!a || typeof a !== "object" || (a as { v?: unknown }).v !== 2) return null;
@@ -396,7 +418,7 @@ export function readAnimeState(intake: unknown): AnimeState | null {
     brief: { idea: str(brief.idea, 6000), genre: GENRES.some((g) => g.id === brief.genre) ? String(brief.genre) : "auto", ratio: ["16:9", "9:16", "1:1"].includes(String(brief.ratio)) ? String(brief.ratio) : "16:9", language: "ar" },
     script: { text: str(script.text, 60000), ...(pdf && typeof pdf.fileId === "string" ? { pdf: { name: str(pdf.name, 200), fileId: pdf.fileId } } : {}) },
     extracted: r.extracted === true,
-    episodes: (Array.isArray(r.episodes) ? r.episodes : []).flatMap((e) => (e && typeof e === "object" && typeof (e as AnimeEpisode).id === "string" ? [{ id: str((e as AnimeEpisode).id, 20), title: str((e as AnimeEpisode).title, 200) }] : [])),
+    episodes: (Array.isArray(r.episodes) ? r.episodes : []).flatMap((e) => (e && typeof e === "object" && typeof (e as AnimeEpisode).id === "string" ? [normalizeEpisode(e as AnimeEpisode)] : [])),
     scenes: (Array.isArray(r.scenes) ? r.scenes : []).map((s) => normalizeScene(s, builder)).filter((s): s is AnimeScene => !!s),
     elements: (Array.isArray(r.elements) ? r.elements : []).map(normalizeElement).filter((e): e is AnimeElement => !!e),
     builder,
@@ -440,6 +462,7 @@ export const ANIME_PROMPT_RULES = `You are the smart director of an Arabic anime
 7. LOCATION MAP and POSITIONS — the place's layout and landmark; who is on which side of the frame; CAMERA RULE: the camera never crosses the line between them.
 8. FIRST FRAME — the composition at 0.0 s.
 9. SHOTS — the timeline with absolute times from 0.0 to the length, one shot per line: "0.0-2.5 | framing, angle, action". The cuts follow the chosen tempo (Auto: choose; ONE continuous shot when the tempo says so). Mark a still shot "HELD." Hold poses, then snap with 2–4 drawings; stillness is a held drawing, never slow motion. Impact frames, speed lines and flash frames ONLY on the exact frame of a hit — never before it, between shots or as a transition. End on STATE OUT exactly.
+9b. SEVERAL SCENES IN ONE GENERATION — when the brief gives SCENES IN THIS ONE GENERATION, it is still ONE prompt: one FIRST FRAME, then one SHOTS timeline running through the scenes in order with the absolute times given for each; a HARD CUT where one scene ends and the next begins; each scene reaches its own STATE OUT before the cut and the next starts from it; the same faces, clothes and palette all through.
 10. DIALOGUE — the given Arabic lines word for word inside «» on the shot where they are said, with who says them, on or off screen: "speaks in Modern Standard Arabic, exactly the words between « », a natural native performance". No English, no narrator. When the generator makes no sound: the line is mouthed only (lips move in sync), the voice is added in the edit. No dialogue given: "DIALOGUE: none; cries and breaths are wordless".
 11. AUDIO — when the generator makes sound: production sound only, timed to the picture (footsteps, cloth, wind, impacts); NO music, no score, no drums (music is added in the edit). No sound: "AUDIO: none".
 12. POSITIVE CONSTRAINTS — asymmetric frames, no main subject dead centre, the camera at least 30 degrees off the line, hard cuts only, normal speed, no text, letters, numbers or subtitles anywhere, five-fingered hands, each character once per shot, exactly the props named.
@@ -452,4 +475,67 @@ export function episodeTitle(project: string, episode: string): string {
   if (!e) return p;
   if (!p) return e;
   return p.includes(e) || e.includes(p) ? (p.length >= e.length ? p : e) : `${p} · ${e}`;
+}
+
+// ───────────── one generation for the episode ─────────────
+
+/** A group's id: the episode, then G and its number (EP1-G1). */
+export const groupKey = (episode: string, n: number) => `${episode}-G${n}`;
+export const GROUP_KEY = /^EP\d+-G\d+$/;
+
+/**
+ * The episode's scenes in as few generations as the generator allows (the owner, 20 December 2026: «الاولوية للتوليد
+ * الواحد … الا اذا الشخص يبي توليدات مقطعة»): consecutive scenes go together while they share a generator, their length
+ * (with the reference sheet's second on Kling 4.5) fits its longest take and their elements fit its references. A scene
+ * with a start/end frame is made alone (its frames are its own).
+ */
+export function episodeGroups(scenes: AnimeScene[]): AnimeScene[][] {
+  const out: AnimeScene[][] = [];
+  let cur: AnimeScene[] = [];
+  const fits = (run: AnimeScene[]) => {
+    const m = run[0].model;
+    const secs = run.reduce((n, s) => n + s.seconds, 0) + (m === "kling-4.5" ? 1 : 0);
+    const refs = new Set(run.flatMap((s) => (s.mode === "text" ? [] : s.refs.length ? s.refs : s.elements)));
+    return run.every((s) => s.model === m && s.mode !== "frames") && secs <= VIDEO_MODELS[m].maxSeconds && refs.size <= refsFor(m);
+  };
+  for (const s of scenes) {
+    if (s.mode === "frames") {
+      if (cur.length) out.push(cur);
+      out.push([s]);
+      cur = [];
+      continue;
+    }
+    if (cur.length && fits([...cur, s])) cur.push(s);
+    else {
+      if (cur.length) out.push(cur);
+      cur = [s];
+    }
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** The scene a group is made as: its scenes' lengths, elements and references together, the first scene's look and way in. */
+export function groupScene(id: string, run: AnimeScene[]): AnimeScene {
+  const first = run[0];
+  const uniq = (xs: string[]) => [...new Set(xs)];
+  const anyPics = run.some((s) => s.mode !== "text");
+  return {
+    ...first,
+    id,
+    title: run.map((s) => s.title).join(" · "),
+    summary: "",
+    dialogue: "",
+    elements: uniq(run.flatMap((s) => s.elements)),
+    refs: anyPics ? uniq(run.flatMap((s) => (s.mode === "text" ? [] : s.refs.length ? s.refs : s.elements))).slice(0, refsFor(first.model)) : [],
+    mode: anyPics ? "refs" : "text",
+    state_in: first.state_in,
+    state_out: run[run.length - 1].state_out,
+    after: first.after,
+    seconds: run.reduce((n, s) => n + s.seconds, 0),
+    sound: run.some((s) => s.sound),
+    prompt: undefined,
+    promptModel: undefined,
+    queued: undefined,
+  };
 }

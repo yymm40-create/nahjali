@@ -865,11 +865,11 @@ export async function finalizeKlingDraft(project: FilmProject, user: User, asset
   const { data } = await db().from("film_assets").select("*").eq("id", assetId).eq("project_id", project.id).maybeSingle();
   const a = data as FilmAsset | null;
   if (!a || !klingDraftOpen(a)) throw new UserError("هذا الفيديو مو مسودة Kling 4.5 بدقة 480p، أو انتهت مدتها (١٤ يوم).", 409);
-  const m = a.meta as { durationSec?: number; ratio?: string; draftId: string };
+  const m = a.meta as { durationSec?: number; ratio?: string; draftId: string; sheetMs?: number; scenes?: string[]; sceneSec?: number[]; anime?: boolean };
   const durationSec = Math.max(3, Math.min(45, Math.round(m.durationSec ?? 5)));
   const { count } = await db().from("film_jobs").select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("operation", VIDEO_OP).eq("status", "running");
   if ((count ?? 0) >= MAX_VIDEOS_AT_ONCE) throw new UserError(`فيه ${MAX_VIDEOS_AT_ONCE} فيديوهات تتولد الحين، انتظر واحد يخلص.`, 409);
-  const meta = { model: "kling-4.5" as VideoModel, durationSec, resolution: "1080p" as VideoResolution, ratio: m.ratio || "16:9", generateAudio: false, finalOf: a.id };
+  const meta = { model: "kling-4.5" as VideoModel, durationSec, resolution: "1080p" as VideoResolution, ratio: m.ratio || "16:9", generateAudio: false, finalOf: a.id, ...(m.anime ? { anime: true } : {}), ...(m.sheetMs ? { sheetMs: m.sheetMs } : {}), ...(Array.isArray(m.scenes) ? { scenes: m.scenes, sceneSec: m.sceneSec } : {}) };
   const { data: asset, error } = await db().from("film_assets").insert({ project_id: project.id, kind: "video", ref_key: a.ref_key, version_id: a.version_id, status: "generating", meta }).select().single();
   if (error) throw error;
   const { job } = await startJob({

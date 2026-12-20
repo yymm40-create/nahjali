@@ -23,10 +23,11 @@ import {
   type AnimeElementKind,
   type AnimeScene,
   type AnimeState,
+  episodeGroups,
 } from "@config/film-anime-studio";
 
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
-type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string };
+type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[] };
 type View = { state: AnimeState; pictures: Record<string, Pic[]>; videos: Record<string, Vid[]>; running: number };
 type Style = { id: string; name: string; school: string; picture: string | null };
 
@@ -511,17 +512,35 @@ function Director({ view, act, disabled }: { view: View; act: Act; disabled: boo
   const s = view.state;
   const [ep, setEp] = useState(s.episodes[0]?.id ?? "EP1");
   const scenes = s.scenes.filter((x) => x.episode === ep);
-  const done = new Set(Object.entries(view.videos).filter(([, v]) => v.some((x) => x.url)).map(([k]) => k));
+  const episode = s.episodes.find((e) => e.id === ep);
+  const split = episode?.by === "scenes";
+  // a one-generation video counts for every scene it holds
+  const all = Object.entries(view.videos).flatMap(([k, v]) => v.map((x) => ({ key: k, ...x })));
+  const holds = (x: { key: string; scenes?: string[] }) => x.scenes ?? [x.key];
+  const done = new Set(all.filter((x) => x.url).flatMap(holds));
+  const busy = new Set(all.filter((x) => x.status === "generating").flatMap(holds));
+  const plan = episodeGroups(scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)));
+  const groupVids = all.filter((x) => x.scenes && x.key.startsWith(`${ep}-G`) && (x.url || x.status === "generating"));
   const deliverable = s.deliverables.find((d) => d.episode === ep);
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap gap-2">{s.episodes.map((e) => <button key={e.id} type="button" className={`btn ${ep === e.id ? "btn-primary" : ""}`} onClick={() => setEp(e.id)}>{e.title}</button>)}</div>
       <div className="fs-glass space-y-2 rounded-2xl p-4">
-        <p className="text-sm font-bold">المخرج الذكي يكتب برومبت كل مشهد ما له برومبت، ويولّد المشاهد المستقلة كلها مع بعض. المشهد اللي يعتمد على نتيجة مشهد قبله ينتظره، ويبدأ بروحه أول ما يخلص.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={`rounded-full border px-3 py-1 text-xs font-bold ${!split ? "border-pink-500 bg-pink-100" : "border-black/10"}`} disabled={disabled} onClick={() => split && act({ action: "episode_by", episode: ep, by: "one" })}>🎬 توليد واحد (الأولوية)</button>
+          <button type="button" className={`rounded-full border px-3 py-1 text-xs font-bold ${split ? "border-pink-500 bg-pink-100" : "border-black/10"}`} disabled={disabled} onClick={() => !split && act({ action: "episode_by", episode: ep, by: "scenes" })}>✂️ توليدات مقطّعة: مشهد لكل توليد</button>
+        </div>
+        {split ? (
+          <p className="text-sm font-bold">المخرج الذكي يكتب برومبت كل مشهد ما له برومبت، ويولّد المشاهد المستقلة كلها مع بعض. المشهد اللي يعتمد على نتيجة مشهد قبله ينتظره، ويبدأ بروحه أول ما يخلص.</p>
+        ) : (
+          <p className="text-sm font-bold">
+            المخرج الذكي يجمع مشاهد الحلقة في توليد واحد ببرومبت واحد (لقطاتها بأوقاتها وقطع بين المشاهد)، ما دام طولها ومراجعها داخل حد المولّد؛ وإذا زادت يقسمها لأقل عدد توليدات.
+            {plan.length ? ` الحين: ${plan.length === 1 ? "توليد واحد" : `${plan.length} توليدات`} — ${plan.map((g) => `${g.map((x) => x.id.replace(`${ep}-`, "")).join("+")} (${g.reduce((n, x) => n + x.seconds, 0)} ث)`).join(" · ")}` : ""}
+          </p>
+        )}
         <ol className="space-y-1">
           {scenes.map((x) => {
-            const vids = view.videos[x.id] ?? [];
-            const st = done.has(x.id) ? "✅ متولّد" : vids.some((v) => v.status === "generating") ? "⏳ يتولد" : x.queued ? (x.after.some((a) => !done.has(a)) ? `🕒 ينتظر ${x.after.filter((a) => !done.has(a)).join("، ")}` : "🕒 بالدور") : "⬜ ما بدأ";
+            const st = done.has(x.id) ? "✅ متولّد" : busy.has(x.id) ? "⏳ يتولد" : x.queued ? (x.after.some((a) => !done.has(a)) ? `🕒 ينتظر ${x.after.filter((a) => !done.has(a)).join("، ")}` : "🕒 بالدور") : "⬜ ما بدأ";
             return (
               <li key={x.id} className="rounded-xl bg-white/60 p-2 text-sm">
                 <div className="flex flex-wrap justify-between gap-2"><b>{x.id} · {x.title}</b><span className="text-xs font-bold">{st}</span></div>
@@ -530,8 +549,19 @@ function Director({ view, act, disabled }: { view: View; act: Act; disabled: boo
             );
           })}
         </ol>
+        {groupVids.length > 0 && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {groupVids.map((v) => (
+              <div key={v.id} className="rounded-xl bg-white/60 p-2">
+                {v.url ? <video src={v.url} controls playsInline className="w-full rounded-lg" /> : <p className="text-xs font-bold">⏳ يتولد…</p>}
+                <p className="text-xs font-bold">{v.key} · {(v.scenes ?? []).join(" + ")} · {VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث</p>
+                {v.draftOpen && <button type="button" className="btn mt-1" disabled={disabled} onClick={() => act({ action: "video_final", assetId: v.id }, "✨ أعتمد بـ1080p…")}>✨ اعتمد بـ1080p</button>}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>🎬 ولّد الحلقة كلها</button>
+          <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>{split ? "🎬 ولّد الحلقة كلها" : "🎬 ولّد الحلقة بتوليد واحد"}</button>
           {scenes.some((x) => x.queued) && <button type="button" className="btn" disabled={disabled} onClick={() => act({ action: "director_stop", episode: ep }, "⏹️ أوقف الانتظار…")}>⏹️ وقّف اللي ينتظر</button>}
           <button
             type="button"
@@ -580,7 +610,7 @@ function All({ view }: { view: View }) {
         {vids.map((v) => (
           <div key={v.id} className="fs-glass space-y-1 rounded-xl p-2">
             <video src={v.url!} controls playsInline className="w-full rounded-lg" />
-            <p className="text-xs font-bold">{v.key} · {s.scenes.find((x) => x.id === v.key)?.title ?? ""}</p>
+            <p className="text-xs font-bold">{v.key} · {v.scenes ? v.scenes.join(" + ") : s.scenes.find((x) => x.id === v.key)?.title ?? ""}</p>
             <p className="text-[11px] text-muted">{VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · <a href={v.url!} download className="underline">تنزيل</a></p>
           </div>
         ))}

@@ -22,6 +22,11 @@ import {
   refsFor,
   type AnimeScene,
   episodeTitle,
+  episodeGroups,
+  DEFAULT_BUILDER,
+  normalizeScene,
+  groupScene,
+  groupKey,
 } from "@config/film-anime-studio";
 import { firstCut } from "@/lib/editor/first-cut";
 import { emptyTimeline } from "@/lib/editor/model";
@@ -122,5 +127,25 @@ describe("the assembled episode's title", () => {
     expect(episodeTitle("الضربة", "الضربة الأخيرة")).toBe("الضربة الأخيرة");
     expect(episodeTitle("نهج علي", "الحلقة ١")).toBe("نهج علي · الحلقة ١");
     expect(episodeTitle("نهج علي", "")).toBe("نهج علي");
+  });
+});
+
+describe("one generation for the episode", () => {
+  const sc = (id: string, seconds: number, over: Partial<AnimeScene> = {}) => normalizeScene({ id, episode: "EP1", title: id, model: "kling-4.5", mode: "refs", elements: ["CHR-01"], seconds, ...over }, DEFAULT_BUILDER)!;
+  it("puts the scenes that fit in one generation", () => {
+    const g = episodeGroups([sc("EP1-SC01", 5), sc("EP1-SC02", 15)]);
+    expect(g.map((r) => r.map((x) => x.id))).toEqual([["EP1-SC01", "EP1-SC02"]]);
+    const one = groupScene(groupKey("EP1", 1), g[0]);
+    expect(one.id).toBe("EP1-G1");
+    expect(one.seconds).toBe(20);
+    expect(one.mode).toBe("refs");
+  });
+  it("splits when the length passes the generator's longest take, and at a frames scene or another generator", () => {
+    const g = episodeGroups([sc("A", 20), sc("B", 20), sc("C", 10), sc("D", 5, { mode: "frames" }), sc("E", 5, { model: "wan-3.0" })]);
+    expect(g.map((r) => r.map((x) => x.id))).toEqual([["A", "B"], ["C"], ["D"], ["E"]]);
+  });
+  it("a group's references are its scenes' elements together", () => {
+    const g = groupScene("EP1-G1", [sc("A", 5, { elements: ["CHR-01", "LOC-01"] }), sc("B", 5, { elements: ["CHR-02", "LOC-01"] })]);
+    expect(g.refs).toEqual(["CHR-01", "LOC-01", "CHR-02"]);
   });
 });
