@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import StudentHome from "@/components/jawad/student/StudentHome";
+import StudentTalkStart from "@/components/jawad/student/StudentTalkStart";
 import { jawadLogin, jawadSession } from "@/lib/jawad/server/access";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
 import { listProjects } from "@/lib/jawad/student/actions";
@@ -18,6 +18,12 @@ export default async function StudentPage() {
   if (!section || (!section.enabled && !owner)) notFound();
   if (user && !(await can(user.email, "student"))) return <SectionClosed icon="🎒" name={section.name} />;
   const projects = user ? await listProjects(user.id).catch(() => null) : [];
-  return <StudentHome name={section.name} projects={projects} loginHref={user ? null : jawadLogin(STUDENT.base)} />;
+  // the section opens AS the conversation with صادق (the owner, 20 December 2026)
+  return (
+    <>
+      <h1 className="sr-only">{section.name}: صادق يلخص ويشرح ويحضّر لك من ملفك</h1>
+      <StudentTalkStart projects={projects} loginHref={user ? null : jawadLogin(STUDENT.base)} />
+    </>
+  );
 }
 
