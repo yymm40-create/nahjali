@@ -389,7 +389,7 @@ function SceneEditor({ scene, view, styles, act, disabled }: { scene: AnimeScene
         <p className="text-xs font-bold">العناصر في المشهد (@)</p>
         <div className="flex flex-wrap gap-1">
           {keys.map((k) => (
-            <button key={k.key} type="button" onClick={() => set({ elements: toggle(d.elements, k.key) })} className={`rounded-full border px-2 py-0.5 text-xs font-bold ${d.elements.includes(k.key) ? "border-pink-500 bg-pink-100" : "border-black/10"}`}>{k.label}</button>
+            <button key={k.key} type="button" onClick={() => set({ elements: toggle(d.elements, k.key), ...(d.mode === "refs" && (d.refs.includes(k.key) || !d.elements.includes(k.key)) ? { refs: toggle(d.refs, k.key, maxRefs) } : {}) })} className={`rounded-full border px-2 py-0.5 text-xs font-bold ${d.elements.includes(k.key) ? "border-pink-500 bg-pink-100" : "border-black/10"}`}>{k.label}</button>
           ))}
         </div>
       </div>

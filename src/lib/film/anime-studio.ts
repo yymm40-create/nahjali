@@ -251,7 +251,7 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       const n = state.scenes.filter((s) => s.episode === ep.id).length + 1;
       let id = `${ep.id}-SC${String(n).padStart(2, "0")}`;
       while (state.scenes.some((s) => s.id === id)) id += "B";
-      const s = normalizeScene({ id, episode: ep.id, title: String(input.title ?? "").slice(0, 200) || `مشهد ${n}`, model: "kling-4.5", mode: "text", builder: state.builder }, state.builder)!;
+      const s = normalizeScene({ id, episode: ep.id, title: String(input.title ?? "").slice(0, 200) || `مشهد ${n}`, model: "kling-4.5", mode: "refs", builder: state.builder }, state.builder)!;
       state.scenes.push(s);
       await saveState(project, state);
       return { ok: true };
@@ -401,7 +401,7 @@ async function extract(project: FilmProject, user: User, state: AnimeState) {
           after: s.after.map((a) => sceneIds.get(a)).filter(Boolean),
           seconds: s.seconds,
           model: old?.model ?? "kling-4.5",
-          mode: old?.mode ?? "text",
+          mode: old?.mode ?? "refs",
           refs: els.slice(0, MAX_SCENE_REFS),
           builder: { ...state.builder, genre: state.brief.genre },
         },
@@ -446,7 +446,8 @@ const PROMPT_SCHEMA = { type: "object", additionalProperties: false, required: [
 /** The scene's pictures, in the order they go to the generator (refs: up to the model's count; frames: start, end). */
 function scenePictures(state: AnimeState, s: AnimeScene, assets: FilmAsset[]): { key: string; asset: FilmAsset }[] {
   if (s.mode === "text") return [];
-  const keys = s.mode === "frames" ? [s.start, s.end].filter((x): x is string => !!x) : s.refs.slice(0, refsFor(s.model));
+  // references, as on Higgsfield: the elements called with @ in the scene (in the person's order when he set one)
+  const keys = s.mode === "frames" ? [s.start, s.end].filter((x): x is string => !!x) : (s.refs.length ? s.refs : s.elements).slice(0, refsFor(s.model));
   return keys.flatMap((key) => {
     const asset = pictureOf(assets, key);
     return asset ? [{ key, asset }] : [];
@@ -537,7 +538,7 @@ function digitSvg(d: number, x: number, y: number, w: number, h: number) {
 async function panelSheet(project: FilmProject, sceneId: string, ratio: string, pics: FilmAsset[]): Promise<FilmAsset> {
   const [W, H] = ratio === "9:16" ? [1152, 2048] : ratio === "1:1" ? [1536, 1536] : [2048, 1152];
   const n = pics.length;
-  let [cols, rows] = n <= 1 ? [1, 1] : n <= 2 ? [2, 1] : n <= 4 ? [2, 2] : n <= 6 ? [3, 2] : [4, 2];
+  let [cols, rows] = n <= 1 ? [1, 1] : n <= 2 ? [2, 1] : n <= 4 ? [2, 2] : n <= 6 ? [3, 2] : n <= 8 ? [4, 2] : [5, 2];
   if (H > W) [cols, rows] = [rows, cols];
   const gap = 12;
   const cw = Math.floor((W - gap * (cols + 1)) / cols);
@@ -572,7 +573,7 @@ async function startSceneVideo(project: FilmProject, user: User, state: AnimeSta
   const pics = scenePictures(state, s, assets);
   if (s.mode === "frames" && !pics.length) throw new UserError("اختر صورة البداية من عناصرك (ولازم تكون مرسومة).", 409);
   let warning: string | undefined;
-  if (s.mode === "refs" && pics.length < s.refs.slice(0, refsFor(s.model)).length) warning = "بعض العناصر ما لها صورة بعد؛ انوصفت بالكلام بدال صورتها.";
+  if (s.mode === "refs" && pics.length < (s.refs.length ? s.refs : s.elements).slice(0, refsFor(s.model)).length) warning = "بعض العناصر ما لها صورة بعد؛ انوصفت بالكلام بدال صورتها.";
   // Kling 4.5: the draft is 480p (finished later at 1080p); other generators take the chosen resolution
   let resolution: VideoResolution = s.model === "kling-4.5" ? (wanted === "480p" ? "480p" : "1080p") : wanted;
   // the reference sheet's quarter second comes on top (a second, as Higgsfield's team made their takes a little longer)
