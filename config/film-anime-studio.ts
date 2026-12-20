@@ -1,0 +1,447 @@
+// «ستوديو الأنمي» on Higgsfield Anime Studio's path (the owner, 20 December 2026: «احنا قلنا مساره نبي نفس هقسفيلد
+// ستوديو انمي»). An anime project is one page with tabs — الملخص · السكربت · العناصر · المشاهد · المخرج الذكي · كل
+// التوليدات — instead of the film maker's gated steps:
+// - the script (written, pasted, a TXT / Fountain file or a PDF) → «استخرج العناصر»: the episodes and scenes, and every
+//   character, place and prop;
+// - each element gets its «الشكل الأساسي» picture (a character: one 16:9 sheet — front, back, a three-quarter portrait and
+//   an eye strip; a place: an empty wide establishing shot with its way in, way out and landmark; a prop: alone on a plain
+//   background), steered by its controls; a lasting change is a NEW VERSION under the same element, never a repaint;
+// - a scene is made in «أداة الأنمي» (Anime Builder): the elements called with @, one of three ways in (up to 10 reference
+//   pictures · a start and an end frame · text only), the style, the palette, the genre, the cut pace and the drawings per
+//   second; the smart director writes the prompt (English only — no Chinese — held to the chosen generator's own limit),
+//   a cheap draft first, then «اعتمد» makes the same shot at full quality;
+// - the smart director orders an episode's scenes with each one's state in and out, generates the independent ones at
+//   once and each dependent one after the scene it follows, and assembles the episode into «التسليمات» (an edit in حيدرة كت).
+// Pure: shared by the server (src/lib/film/anime-studio.ts), the page and tests/film/anime-studio-path.test.ts.
+
+import { ANIME_STYLE_IDS } from "./film-anime";
+import { VIDEO_MODELS, type VideoModel } from "./film";
+
+export type AnimeElementKind = "character" | "location" | "prop";
+export const ELEMENT_PREFIX: Record<AnimeElementKind, string> = { character: "CHR", location: "LOC", prop: "PRP" };
+export const ELEMENT_LABEL: Record<AnimeElementKind, string> = { character: "شخصية", location: "مكان", prop: "غرض" };
+
+/** A character's controls («الستايل · الجسم · الوجه · الشعر»), in the person's words. */
+export interface CharacterControls {
+  body?: string;
+  face?: string;
+  hair?: string;
+  outfit?: string;
+}
+
+export interface AnimeElementVersion {
+  /** 1 = «الشكل الأساسي»; 2… = a lasting change */
+  v: number;
+  /** what changed, in the person's words (empty for the base look) */
+  note: string;
+}
+
+export interface AnimeElement {
+  id: string;
+  kind: AnimeElementKind;
+  name: string;
+  /** the look in English, for the picture (written at extraction, editable) */
+  look: string;
+  /** a line in Arabic: who or what it is */
+  about: string;
+  controls?: CharacterControls;
+  versions: AnimeElementVersion[];
+}
+
+export interface AnimeEpisode {
+  id: string;
+  title: string;
+}
+
+/** The three ways a scene's pictures go to the generator (Higgsfield: references · start/end frame · text). */
+export type SceneMode = "refs" | "frames" | "text";
+export const SCENE_MODES: { id: SceneMode; label: string; hint: string }[] = [
+  { id: "refs", label: "🖼️ صور مرجعية", hint: "لين ١٠ صور من عناصرك" },
+  { id: "frames", label: "🎬 صورة بداية ونهاية", hint: "اللقطة تبدأ من صورة وتنتهي بصورة" },
+  { id: "text", label: "✍️ نص بس", hint: "بدون صور؛ العناصر توصف بالكلام" },
+];
+export const MAX_SCENE_REFS = 10;
+
+export interface SceneBuilder {
+  style: string;
+  palette: string;
+  genre: string;
+  pace: string;
+  fps: number;
+}
+
+export interface AnimeScene {
+  id: string;
+  episode: string;
+  title: string;
+  /** what happens, in Arabic */
+  summary: string;
+  /** the Arabic lines spoken in it («الاسم: الجملة» per line) */
+  dialogue: string;
+  /** element keys called in it (CHR-01, LOC-02-V2 …) */
+  elements: string[];
+  state_in: string;
+  state_out: string;
+  /** the scene ids that must be generated before this one (their result changes this one) */
+  after: string[];
+  seconds: number;
+  model: VideoModel;
+  mode: SceneMode;
+  /** refs mode: the element keys whose pictures go, in order */
+  refs: string[];
+  /** frames mode: an element key or a generated still's asset id */
+  start?: string;
+  end?: string;
+  builder: SceneBuilder;
+  /** the generator makes its own sound (dialogue and effects) — off: silent, the voices go on in the edit */
+  sound: boolean;
+  /** the smart director's prompt (English), for `promptModel` */
+  prompt?: string;
+  promptModel?: VideoModel;
+  /** waiting for the scenes in `after`; the director starts it when they are done */
+  queued?: boolean;
+}
+
+export interface AnimeDeliverable {
+  episode: string;
+  editorId: string;
+  at: string;
+}
+
+export interface AnimeState {
+  on: true;
+  /** 2 = Higgsfield's path (a page with tabs); without it, an older anime project on the film maker's steps */
+  v: 2;
+  brief: { idea: string; genre: string; ratio: string; language: "ar" };
+  script: { text: string; pdf?: { name: string; fileId: string } | null };
+  extracted: boolean;
+  episodes: AnimeEpisode[];
+  scenes: AnimeScene[];
+  elements: AnimeElement[];
+  /** the builder's defaults for a new scene */
+  builder: SceneBuilder;
+  deliverables: AnimeDeliverable[];
+}
+
+// ───────────── Anime Builder («أداة الأنمي») ─────────────
+
+export interface Choice {
+  id: string;
+  label: string;
+  /** what goes in the prompt */
+  en: string;
+}
+
+// Higgsfield's own lists (its Anime Builder, read 20 December 2026): 20 palettes, 4 genres, 5 tempos and 4 drawing rates,
+// each with «تلقائي» (the director decides). The styles are the studio's own anime styles (config/film-anime.ts).
+const AUTO: Choice = { id: "auto", label: "تلقائي", en: "" };
+
+export const PALETTES: Choice[] = [
+  AUTO,
+  { id: "joy", label: "فرح", en: "Joy palette: warm saturated yellows, peach and sky blue, bright soft light" },
+  { id: "sadness", label: "حزن", en: "Sadness palette: desaturated blues and greys, low contrast, cold soft light" },
+  { id: "calm", label: "هدوء", en: "Calm palette: pale mint, soft white and light blue, even gentle light" },
+  { id: "rage", label: "غضب", en: "Rage palette: deep reds and black, hard contrast, hot rim light" },
+  { id: "fear", label: "خوف", en: "Fear palette: sickly greens and deep shadow, cold underlight" },
+  { id: "romance", label: "رومانسية", en: "Romance palette: rose, lavender and warm gold, soft bloom" },
+  { id: "nostalgia", label: "حنين", en: "Nostalgia palette: faded sepia and warm film tones, gentle grain" },
+  { id: "mystery", label: "غموض", en: "Mystery palette: indigo, teal and violet, pools of light in darkness" },
+  { id: "hope", label: "أمل", en: "Hope palette: dawn gold and clear blue, rising light" },
+  { id: "loneliness", label: "وحدة", en: "Loneliness palette: muted slate blue and grey, one small warm light far away" },
+  { id: "spring-bloom", label: "ربيع مزهر", en: "Spring Bloom palette: cherry pink, fresh green and soft white light" },
+  { id: "high-summer", label: "عز الصيف", en: "High Summer palette: vivid cyan sky, lush greens, hard bright sun" },
+  { id: "golden-autumn", label: "خريف ذهبي", en: "Golden Autumn palette: rust, amber and olive, low warm sun" },
+  { id: "deep-winter", label: "عمق الشتاء", en: "Deep Winter palette: icy blue, white and steel grey, crisp cold light" },
+  { id: "rainy-day", label: "يوم ممطر", en: "Rainy Day palette: wet blue-greys, reflections on every surface, muted light" },
+  { id: "thunderstorm", label: "عاصفة رعدية", en: "Thunderstorm palette: bruised purple-grey sky, white lightning flashes, dark wet ground" },
+  { id: "morning-fog", label: "ضباب الصبح", en: "Morning Fog palette: pale blue-grey haze, soft diffused light, shapes fading with distance" },
+  { id: "blizzard", label: "عاصفة ثلجية", en: "Blizzard palette: white-out snow, pale blue shadows, near-monochrome" },
+  { id: "heatwave", label: "موجة حر", en: "Heatwave palette: bleached orange and ochre, heat haze shimmer, harsh overhead sun" },
+  { id: "clear-sky", label: "سماء صافية", en: "Clear Sky palette: deep clean blue sky, crisp whites, sharp daylight" },
+];
+
+export const GENRES: Choice[] = [
+  AUTO,
+  { id: "fight", label: "قتال", en: "Fight: action staged with clear geography, held poses that snap into smears and impact frames on every hit" },
+  { id: "romance", label: "رومانسي", en: "Romance: lingering looks, small gestures, soft light and quiet held moments" },
+  { id: "family", label: "عائلي", en: "Family: warm everyday life, gentle comedy, readable faces and natural acting" },
+  { id: "thriller", label: "إثارة", en: "Thriller: tension, shadows, slow reveals and sudden sharp cuts" },
+];
+
+export const PACES: Choice[] = [
+  AUTO,
+  { id: "one-take", label: "لقطة وحدة", en: "ONE continuous shot, no cut inside it" },
+  { id: "slow", label: "بطيء", en: "slow tempo: shots of about 3–4 seconds" },
+  { id: "steady", label: "متوازن", en: "steady tempo: shots of about 2–3 seconds" },
+  { id: "fast", label: "سريع", en: "fast tempo: shots of about 1.5–2 seconds" },
+  { id: "rapid", label: "خاطف", en: "rapid tempo: shots of about 1–1.5 seconds" },
+];
+
+/** Drawings per second (0 = تلقائي): anime is drawn on threes, twos or ones. */
+export const FPS_OPTIONS = [0, 8, 12, 16, 24] as const;
+export const fpsLine = (fps: number) =>
+  !fps
+    ? "acting animated on twos, fast action on ones, with drawn smear frames on the fastest movements"
+    : fps <= 8
+      ? "limited animation on threes (8 drawings per second): poses held, then snapped"
+      : fps <= 12
+        ? "animated on twos (12 drawings per second), classic TV anime motion; the fastest strokes on ones"
+        : fps <= 16
+          ? "animated at 16 drawings per second: smoother than twos, still drawn"
+          : "full animation on ones (24 drawings per second), fluid sakuga motion";
+
+export const DEFAULT_BUILDER: SceneBuilder = { style: ANIME_STYLE_IDS[2], palette: "auto", genre: "auto", pace: "auto", fps: 0 };
+
+export const pick = (list: Choice[], id: string) => list.find((c) => c.id === id) ?? list[0];
+
+// ───────────── each generator's prompt limit (the smart director writes within it) ─────────────
+
+/**
+ * The longest prompt each generator's API takes, in characters (checked 20 December 2026 on fal's OpenAPI schemas and
+ * BytePlus' docs): Kling 4.5 52,000 · Kling 4.0 26,000 · HappyWan 25,000 · Wan 3.0 20,000; PixVerse V7 is held to the
+ * 2,048 bytes the site already sends it; Seedance publishes no hard limit and asks for under 1,000 English words (~6,000
+ * characters). The smart director writes within it — never over — and its length follows the shot, not the limit.
+ */
+export const PROMPT_LIMIT: Record<VideoModel, number> = {
+  "seedance-2.5": 6000,
+  "seedance-2.0": 6000,
+  "seedance-real-face": 6000,
+  "wan-3.0": 20000,
+  "happy-wan": 25000,
+  "pixverse-v7": 2048,
+  "kling-4": 26000,
+  "kling-4.5": 52000,
+};
+/**
+ * The length the director aims for: about 450 characters a second of video (Higgsfield's own Kling 4.5 prompts run
+ * 2,000–16,000 characters for 4–45 s), at least 1,500, never above 90% of the generator's limit.
+ */
+export const promptTarget = (m: VideoModel, seconds = 10) => Math.min(Math.floor(PROMPT_LIMIT[m] * 0.9), Math.max(1500, Math.round(seconds * 450)));
+
+/** Held to the limit at the last full sentence (or line) that fits. */
+export function fitPrompt(prompt: string, m: VideoModel): string {
+  const max = PROMPT_LIMIT[m];
+  const p = prompt.trim();
+  if (Buffer.byteLength(p, "utf8") <= max) return p;
+  let cut = p;
+  while (Buffer.byteLength(cut, "utf8") > max) cut = cut.slice(0, Math.floor(cut.length * 0.95));
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("\n"));
+  return (end > max * 0.6 ? cut.slice(0, end + 1) : cut).trim();
+}
+
+/**
+ * Which ways in a generator takes. Kling 4.5 takes no reference pictures, so — as Higgsfield does on it — its references
+ * go as ONE numbered panel sheet sent as the start frame: the video holds it a quarter of a second, then hard-cuts into
+ * the film (that quarter is trimmed in the edit).
+ */
+export const modesFor = (m: VideoModel): SceneMode[] => (m === "kling-4.5" || m === "seedance-2.5" || m === "seedance-2.0" ? ["refs", "frames", "text"] : ["refs", "text"]);
+/** Kling 4.5's panel sheet: at most 8 panels; the others take references as pictures. */
+export const SHEET_PANELS = 8;
+export const refsFor = (m: VideoModel) => (m === "kling-4.5" ? SHEET_PANELS : Math.min(MAX_SCENE_REFS, VIDEO_MODELS[m].maxImages));
+/** The sheet is held 6 frames (a quarter of a second) before the hard cut. */
+export const SHEET_HOLD_MS = 250;
+/** Takes up to four at once (Higgsfield: «up to 4 takes per prompt»). */
+export const MAX_TAKES = 4;
+
+/** The generators on offer in the studio (all of them; «Seedance وجه واقعي» is for real faces, not anime). */
+export const ANIME_MODELS = (Object.keys(VIDEO_MODELS) as VideoModel[]).filter((m) => m !== "seedance-real-face");
+export const isAnimeModel = (m: unknown): m is VideoModel => typeof m === "string" && (ANIME_MODELS as string[]).includes(m);
+
+// ───────────── element pictures ─────────────
+
+/** "CHR-01" for the base look, "CHR-01-V2" for a later version. */
+export const elementKey = (id: string, v: number) => (v > 1 ? `${id}-V${v}` : id);
+export const parseKey = (key: string): { id: string; v: number } | null => {
+  const m = /^((?:CHR|LOC|PRP)-\d{2})(?:-V(\d+))?$/.exec(key);
+  return m ? { id: m[1], v: m[2] ? Number(m[2]) : 1 } : null;
+};
+export const ANIME_KEY = /^(?:CHR|LOC|PRP)-\d{2}(?:-V\d+)?$/;
+
+const CHARACTER_LAYOUT =
+  "ONE 16:9 character sheet on a plain light grey background, no text, no labels, no numbers: LEFT a full-body turnaround — front view and back view standing side by side in a neutral pose, same scale, head to toe; RIGHT a large three-quarter portrait (head and shoulders) with a calm expression; under the left panel a thin EYE STRIP: a tight close-up of both eyes (iris shape, colour, highlights, lashes) so the eyes never drift between shots. Same character, same outfit and colours in every panel, clean line art and flat cel shading.";
+const LOCATION_LAYOUT =
+  "ONE 16:9 wide establishing shot of the place, EMPTY of people, eye level, everything in clear view: a visible way in and way out and one clear landmark that makes the place recognisable from any angle. No text.";
+const PROP_LAYOUT = "The object ALONE, centred, whole and in clear view, three-quarter angle, on a plain light grey background with a soft shadow. No hands, no people, no text.";
+
+/** The picture's prompt: the chosen style, the element's look (and controls), the layout of its kind, and a version's change. */
+export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; styleText: string; change?: string }): string {
+  const c = o.controls ?? {};
+  const controls = o.kind === "character" ? [c.body && `Body: ${c.body}.`, c.face && `Face: ${c.face}.`, c.hair && `Hair: ${c.hair}.`, c.outfit && `Outfit: ${c.outfit}.`].filter(Boolean).join(" ") : "";
+  const layout = o.kind === "character" ? CHARACTER_LAYOUT : o.kind === "location" ? LOCATION_LAYOUT : PROP_LAYOUT;
+  return [
+    `STYLE (follow exactly): ${o.styleText}`,
+    `${o.kind === "character" ? "CHARACTER" : o.kind === "location" ? "PLACE" : "PROP"}: ${o.look.trim()}${controls ? ` ${controls}` : ""}`,
+    o.change ? `THIS VERSION: the same ${o.kind === "location" ? "place" : o.kind === "prop" ? "object" : "character"} as the attached picture, changed only like this: ${o.change.trim()}. Everything else stays exactly as in the attached picture.` : "",
+    layout,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+// ───────────── the smart director's order ─────────────
+
+/** Scenes that can start now: not generated yet and every scene they follow already has a video. */
+export function readyScenes(scenes: AnimeScene[], done: Set<string>): AnimeScene[] {
+  return scenes.filter((s) => !done.has(s.id) && s.after.every((a) => done.has(a) || !scenes.some((x) => x.id === a)));
+}
+
+/** A dependency loop (a scene waiting, through others, for itself), or null. */
+export function afterLoop(scenes: AnimeScene[]): string | null {
+  const by = new Map(scenes.map((s) => [s.id, s]));
+  const seen = new Set<string>();
+  const stack = new Set<string>();
+  const visit = (id: string): string | null => {
+    if (stack.has(id)) return id;
+    if (seen.has(id)) return null;
+    seen.add(id);
+    stack.add(id);
+    for (const a of by.get(id)?.after ?? []) {
+      const hit = visit(a);
+      if (hit) return hit;
+    }
+    stack.delete(id);
+    return null;
+  };
+  for (const s of scenes) {
+    const hit = visit(s.id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+// ───────────── reading the state ─────────────
+
+const str = (v: unknown, max = 4000) => (typeof v === "string" ? v.slice(0, max) : "");
+const strs = (v: unknown, max = 40) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, max) : []);
+
+export function normalizeBuilder(v: unknown, base: SceneBuilder = DEFAULT_BUILDER): SceneBuilder {
+  const b = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const fps = Number(b.fps);
+  return {
+    style: (ANIME_STYLE_IDS as readonly string[]).includes(String(b.style)) ? String(b.style) : base.style,
+    palette: PALETTES.some((p) => p.id === b.palette) ? String(b.palette) : base.palette,
+    genre: GENRES.some((p) => p.id === b.genre) ? String(b.genre) : base.genre,
+    pace: PACES.some((p) => p.id === b.pace) ? String(b.pace) : base.pace,
+    fps: (FPS_OPTIONS as readonly number[]).includes(fps) ? fps : base.fps,
+  };
+}
+
+export function normalizeScene(v: unknown, builder: SceneBuilder): AnimeScene | null {
+  const s = (v && typeof v === "object" ? v : null) as Record<string, unknown> | null;
+  if (!s || typeof s.id !== "string" || !s.id) return null;
+  const model = isAnimeModel(s.model) ? s.model : "kling-4.5";
+  const modes = modesFor(model);
+  const mode = modes.includes(s.mode as SceneMode) ? (s.mode as SceneMode) : modes[0];
+  return {
+    id: str(s.id, 20),
+    episode: str(s.episode, 20) || "EP1",
+    title: str(s.title, 200),
+    summary: str(s.summary, 3000),
+    dialogue: str(s.dialogue, 3000),
+    elements: strs(s.elements).filter((k) => ANIME_KEY.test(k)),
+    state_in: str(s.state_in, 600),
+    state_out: str(s.state_out, 600),
+    after: strs(s.after, 20),
+    seconds: Math.max(3, Math.min(VIDEO_MODELS[model].maxSeconds, Math.round(Number(s.seconds) || 10))),
+    model,
+    mode,
+    refs: strs(s.refs, MAX_SCENE_REFS).filter((k) => ANIME_KEY.test(k)),
+    ...(typeof s.start === "string" && s.start ? { start: s.start.slice(0, 60) } : {}),
+    ...(typeof s.end === "string" && s.end ? { end: s.end.slice(0, 60) } : {}),
+    builder: normalizeBuilder(s.builder, builder),
+    sound: model === "kling-4.5" ? false : s.sound !== false,
+    ...(typeof s.prompt === "string" && s.prompt.trim() ? { prompt: s.prompt.slice(0, 6000) } : {}),
+    ...(isAnimeModel(s.promptModel) ? { promptModel: s.promptModel } : {}),
+    ...(s.queued === true ? { queued: true } : {}),
+  };
+}
+
+function normalizeElement(v: unknown): AnimeElement | null {
+  const e = (v && typeof v === "object" ? v : null) as Record<string, unknown> | null;
+  if (!e || typeof e.id !== "string" || !/^(CHR|LOC|PRP)-\d{2}$/.test(e.id)) return null;
+  const kind: AnimeElementKind = e.id.startsWith("CHR") ? "character" : e.id.startsWith("LOC") ? "location" : "prop";
+  const c = (e.controls && typeof e.controls === "object" ? e.controls : {}) as Record<string, unknown>;
+  const versions = (Array.isArray(e.versions) ? e.versions : [])
+    .map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : null))
+    .filter((x): x is Record<string, unknown> => !!x && Number(x.v) >= 1)
+    .map((x) => ({ v: Math.round(Number(x.v)), note: str(x.note, 600) }));
+  if (!versions.some((x) => x.v === 1)) versions.unshift({ v: 1, note: "" });
+  return {
+    id: e.id,
+    kind,
+    name: str(e.name, 80) || e.id,
+    look: str(e.look, 3000),
+    about: str(e.about, 600),
+    ...(kind === "character" ? { controls: { body: str(c.body, 300), face: str(c.face, 300), hair: str(c.hair, 300), outfit: str(c.outfit, 300) } } : {}),
+    versions: versions.sort((a, b) => a.v - b.v),
+  };
+}
+
+export function emptyAnimeState(idea = ""): AnimeState {
+  return { on: true, v: 2, brief: { idea, genre: "auto", ratio: "16:9", language: "ar" }, script: { text: "" }, extracted: false, episodes: [], scenes: [], elements: [], builder: DEFAULT_BUILDER, deliverables: [] };
+}
+
+/** The anime state kept in film_projects.intake.anime (null when the project is not on Higgsfield's path). */
+export function readAnimeState(intake: unknown): AnimeState | null {
+  const a = intake && typeof intake === "object" ? (intake as { anime?: unknown }).anime : null;
+  if (!a || typeof a !== "object" || (a as { v?: unknown }).v !== 2) return null;
+  const r = a as Record<string, unknown>;
+  const brief = (r.brief && typeof r.brief === "object" ? r.brief : {}) as Record<string, unknown>;
+  const script = (r.script && typeof r.script === "object" ? r.script : {}) as Record<string, unknown>;
+  const pdf = script.pdf && typeof script.pdf === "object" ? (script.pdf as Record<string, unknown>) : null;
+  const builder = normalizeBuilder(r.builder);
+  return {
+    on: true,
+    v: 2,
+    brief: { idea: str(brief.idea, 6000), genre: GENRES.some((g) => g.id === brief.genre) ? String(brief.genre) : "auto", ratio: ["16:9", "9:16", "1:1"].includes(String(brief.ratio)) ? String(brief.ratio) : "16:9", language: "ar" },
+    script: { text: str(script.text, 60000), ...(pdf && typeof pdf.fileId === "string" ? { pdf: { name: str(pdf.name, 200), fileId: pdf.fileId } } : {}) },
+    extracted: r.extracted === true,
+    episodes: (Array.isArray(r.episodes) ? r.episodes : []).flatMap((e) => (e && typeof e === "object" && typeof (e as AnimeEpisode).id === "string" ? [{ id: str((e as AnimeEpisode).id, 20), title: str((e as AnimeEpisode).title, 200) }] : [])),
+    scenes: (Array.isArray(r.scenes) ? r.scenes : []).map((s) => normalizeScene(s, builder)).filter((s): s is AnimeScene => !!s),
+    elements: (Array.isArray(r.elements) ? r.elements : []).map(normalizeElement).filter((e): e is AnimeElement => !!e),
+    builder,
+    deliverables: (Array.isArray(r.deliverables) ? r.deliverables : []).flatMap((d) => (d && typeof d === "object" && typeof (d as AnimeDeliverable).editorId === "string" ? [{ episode: str((d as AnimeDeliverable).episode, 20), editorId: (d as AnimeDeliverable).editorId, at: str((d as AnimeDeliverable).at, 40) }] : [])),
+  };
+}
+
+/** The next free id of a kind (CHR-03 …). */
+export function nextElementId(elements: AnimeElement[], kind: AnimeElementKind): string {
+  const p = ELEMENT_PREFIX[kind];
+  const n = Math.max(0, ...elements.filter((e) => e.kind === kind).map((e) => Number(e.id.slice(4)) || 0)) + 1;
+  return `${p}-${String(n).padStart(2, "0")}`;
+}
+
+/** The @name a scene's prompt calls an element by. */
+export const atOf = (e: Pick<AnimeElement, "name">, v = 1) => "@" + e.name.trim().replace(/\s+/g, "_") + (v > 1 ? `_v${v}` : "");
+
+// ───────────── what Claude is told ─────────────
+
+/** «استخرج العناصر»: the script read into episodes, scenes and elements (Arabic for the person, English for the pictures). */
+export const ANIME_EXTRACT_RULES = `You are the script breakdown artist of an Arabic anime studio (JAWAD AI «ستوديو الأنمي»). Read the whole script (or the idea when there is no script) and return:
+- episodes: in order; ids EP1, EP2…; an Arabic title each. A short work is one episode.
+- scenes: every scene in story order; ids like EP1-S1; episode = its episode id; title and summary in Arabic (summary: what happens, beat by beat, 2–6 lines); dialogue: the spoken lines in Modern Standard Arabic (فصحى), one per line as «الاسم: الجملة», or "" when silent — copy the script's lines faithfully, never invent a line the script does not have; elements: the ids of every character, place and prop that appears; state_in / state_out: in Arabic, the visible state at the scene's first and last moment that matters for continuity (wounds, torn or changed clothes, broken or moved props, time of day, weather, who stands where); after: the ids of earlier scenes whose OUTCOME this scene shows (a wound received, a thing broken, a place destroyed, a costume changed) — only real dependencies, never just "the scene before"; independent scenes have []; seconds: the length it needs, 3–45.
+- elements: every recurring or important character (kind character), place (location) and key prop (prop) — ids CHR-01…, LOC-01…, PRP-01…; name in Arabic (short, as the script calls it); about: one Arabic line; look: an English visual description for drawing it in the chosen style — a character's age, build, face, eyes (shape, size, colour), hair, outfit and colours, a signature detail; a place's layout, landmark, light and mood; a prop's shape, material, colour and size. No text or logos in any look.
+Keep the script's story exactly; do not add or remove events. Twelve-year-olds and families watch: nothing indecent.`;
+
+/**
+ * The smart director writes one scene's video prompt, the way Higgsfield's team writes for Kling 4.5 (ITOKIRI, December
+ * 2026): blocks in a fixed order, the eyes locked, one palette, flashes only on hits, absolute shot times, positions and
+ * the camera line, production sound only, positive rules at the end. English only — never Chinese.
+ */
+export const ANIME_PROMPT_RULES = `You are the smart director of an Arabic anime studio. Write ONE video prompt for the scene below, in ENGLISH ONLY (never Chinese, never a second language version), as plain text with block headings in capitals, in this order (leave out a block that does not apply):
+
+1. START FRAME = REFERENCE SHEET — only when the way in is a reference sheet: "The video opens on a still image that is NOT part of the film: a reference sheet of N numbered panels. Hold it completely still for the first 6 frames, a quarter of a second, then HARD CUT straight into the film; the sheet never comes back. The film is full-frame animation: no panels, borders, numbers, collage or split screen. The panels are design reference only — people, places and things look exactly like their panels (faces, hair, clothes, colours, line and drawing style) — but poses, framing and action come only from the text. Nothing morphs out of the sheet: the cut is a cut. All times count from that cut." Then INPUT MAP: "PANEL n = …" for each panel. When a panel shows a place: "take no figure from it".
+   With reference pictures instead: name each by its tag exactly as given (<<<image_1>>> …) where the element first appears. With a start (and end) frame: the shot begins exactly on the start picture (and ends exactly on the end picture).
+2. FACES — one locked line per character, repeated word for word in every prompt of the work: eye shape, size and colour, nose, mouth, skin, hair — and "never larger, rounder or shinier eyes, never a different or prettier face".
+3. SCENE CONTEXT — runtime, genre and tone in one or two lines; what has happened just before (from IT FOLLOWS and STATE IN).
+4. LOOK — the chosen style written as drawing technique (line, fills, shading, grain), the drawing rate, smear frames on the fastest moves. "No 3D, no CG shading" for 2D styles; for a 3D style keep its own look with anime motion.
+5. PALETTE — lock the colours: name 5–6 colours and the one energy colour. Follow the chosen palette (Auto: choose one that fits the scene).
+6. CHARACTERS — each by their @name: look, and BODY IN THIS SCENE (every wound, torn or changed piece of clothing, carried object so far, from STATE IN).
+7. LOCATION MAP and POSITIONS — the place's layout and landmark; who is on which side of the frame; CAMERA RULE: the camera never crosses the line between them.
+8. FIRST FRAME — the composition at 0.0 s.
+9. SHOTS — the timeline with absolute times from 0.0 to the length, one shot per line: "0.0-2.5 | framing, angle, action". The cuts follow the chosen tempo (Auto: choose; ONE continuous shot when the tempo says so). Mark a still shot "HELD." Hold poses, then snap with 2–4 drawings; stillness is a held drawing, never slow motion. Impact frames, speed lines and flash frames ONLY on the exact frame of a hit — never before it, between shots or as a transition. End on STATE OUT exactly.
+10. DIALOGUE — the given Arabic lines word for word inside «» on the shot where they are said, with who says them, on or off screen: "speaks in Modern Standard Arabic, exactly the words between « », a natural native performance". No English, no narrator. When the generator makes no sound: the line is mouthed only (lips move in sync), the voice is added in the edit. No dialogue given: "DIALOGUE: none; cries and breaths are wordless".
+11. AUDIO — when the generator makes sound: production sound only, timed to the picture (footsteps, cloth, wind, impacts); NO music, no score, no drums (music is added in the edit). No sound: "AUDIO: none".
+12. POSITIVE CONSTRAINTS — asymmetric frames, no main subject dead centre, the camera at least 30 degrees off the line, hard cuts only, normal speed, no text, letters, numbers or subtitles anywhere, five-fingered hands, each character once per shot, exactly the props named.
+
+Length: write what the shot needs — about the TARGET length given, NEVER over the generator's LIMIT (count characters). Everything visible, concrete and physical; no camera brand names, no "masterpiece/8k" filler. Families and twelve-year-olds watch: nothing indecent, no gore. Return JSON {"prompt": "..."}.`;

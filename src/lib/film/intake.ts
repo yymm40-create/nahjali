@@ -392,7 +392,7 @@ async function brandPictures(userId: string, value: unknown) {
 }
 
 /** One of the person's own uploads (owned, ready, of this kind), with a short-lived link. */
-async function ownUpload(userId: string, id: unknown, kind: "image" | "video" | "doc") {
+export async function ownUpload(userId: string, id: unknown, kind: "image" | "video" | "doc") {
   if (!isUuid(id)) return null;
   const { data } = await db().from("jawad_uploads").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
   if (!data || (data as UploadRow).kind !== kind) return null;

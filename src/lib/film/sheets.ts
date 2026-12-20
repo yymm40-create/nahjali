@@ -1215,10 +1215,10 @@ async function userMessages(projectId: string, head: string): Promise<string[]> 
   return (data ?? []).map((m) => String(m.content ?? ""));
 }
 
-type ImageJob = { sheetId: string; prompt: string; refs: FilmAsset[]; kind: "test" | "sheet" | "portrait"; quality?: "medium" | "high"; versionId: string | null; meta: Record<string, unknown>; /** «نسخة GPT Image»: the person's pick, read when the job is made */ gpt?: GptImagePick };
+export type ImageJob = { sheetId: string; prompt: string; refs: FilmAsset[]; kind: "test" | "sheet" | "portrait"; quality?: "medium" | "high"; versionId: string | null; meta: Record<string, unknown>; /** «نسخة GPT Image»: the person's pick, read when the job is made */ gpt?: GptImagePick };
 
 /** Creates the asset + paid job for one picture and generates it in the background. */
-async function startImage(project: FilmProject, user: { id: string; email?: string | null }, o: ImageJob) {
+export async function startImage(project: FilmProject, user: { id: string; email?: string | null }, o: ImageJob) {
   const p = await prepareImage(project, user, o);
   after(() => runImage(project, p.jobId, p.assetId, o));
 }

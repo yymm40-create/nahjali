@@ -12,9 +12,11 @@ import { ANIME_PATH, ANIME_STYLE_IDS, isAnimeProject } from "@config/film-anime"
 import { stylePicturesSafe } from "@/lib/film/style-pictures";
 import { FilmBaseProvider } from "@/app/film/FilmBase";
 import FilmDecor from "@/app/film/FilmDecor";
+import NewAnime from "./NewAnime";
+import { readAnimeState } from "@config/film-anime-studio";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "ستوديو الأنمي", description: "مشهد أو فيلم أنمي من فكرتك: سجاد والسيناريست وصانع الشيت والمخرج، بستايلات الأنمي الأساسية وكل مولدات الفيديو." };
+export const metadata = { title: "ستوديو الأنمي", description: "أنمي من السكربت للحلقة: استخرج الشخصيات والأماكن والأغراض، ارسم كل عنصر ونسخه، وابنِ كل مشهد بأداة الأنمي، والمخرج الذكي يكتب البرومبت ويولّد ويركّب الحلقة — بكل مولدات الفيديو." };
 
 const FILM = "/jawad-ai/film";
 const stageLabel = (key: string) => FILM_STAGES.find((s) => s.key === key)?.label ?? key;
@@ -51,24 +53,17 @@ export default async function AnimeStudio() {
             <header className="fs-hero">
               <p className="fs-kicker">🌸 ستوديو الأنمي</p>
               <h1>أنميك، من الفكرة إلى الشاشة</h1>
-              <p>نفس رحلة صانع الأفلام (سجاد، السيناريست، صانع الشيت، المخرج، المونتاج) بس كل شي أنمي: ستايلات الأنمي الأساسية، والمخرج يكتب اللقطات بلغة الأنمي، وتقدر تولّد بأي مولّد فيديو — Seedance وWan وHappyWan وPixVerse وKling 4.0 وKling 4.5.</p>
+              <p>نفس مسار ستوديو الأنمي في هقسفيلد: ترفع السكربت وتستخرج منه الحلقات والمشاهد والشخصيات والأماكن والأغراض، ترسم كل عنصر ونسخه، تبني كل مشهد بأداة الأنمي (الستايل والباليت والنوع والإيقاع والرسمات في الثانية)، والمخرج الذكي يكتب البرومبت على حد كل مولّد ويولّد الحلقة ويركّبها. كل المولدات: Kling 4.5 وKling 4.0 وSeedance وWan وHappyWan وPixVerse.</p>
             </header>
 
             <section className="space-y-3" aria-labelledby="an-start">
               <h2 id="an-start" className="fs-group">وش تبي تصنع؟</h2>
-              <div className="fs-posters fs-starts">
-                <Link href={`${FILM}/new?anime=1`} className="fs-poster new">
-                  <span className="ic" aria-hidden>🌸</span>
-                  <span className="st">أنمي</span>
-                  <h3>مشهد أو فيلم أنمي</h3>
-                  <p>اكتب فكرتك، وسجاد يفهمها كأنمي ويسأل الناقص.</p>
-                </Link>
-              </div>
+              <NewAnime />
             </section>
 
             <section className="space-y-3" aria-labelledby="an-styles">
               <h2 id="an-styles" className="fs-group">ستايلات الأنمي <small>({styles.length})</small></h2>
-              <p className="text-xs font-bold text-muted">تختار واحد منها في صانع الشيت بعد ما تختبرها على لقطة من قصتك.</p>
+              <p className="text-xs font-bold text-muted">تختار واحد منها في ملخص مشروعك، وكل مشهد يقدر ياخذ ستايله في أداة الأنمي.</p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {styles.map((s) => (
                   <div key={s.id} className="fs-glass overflow-hidden rounded-2xl">
@@ -88,16 +83,16 @@ export default async function AnimeStudio() {
               {projects.length ? (
                 <div className="fs-posters">
                   {projects.map((p) => (
-                    <Link key={p.id} href={`${FILM}/${p.id}`} className="fs-poster">
-                      <span className="ic" aria-hidden>{stageIcon(p.stage)}</span>
-                      <span className="st">{stageLabel(p.stage)}</span>
+                    <Link key={p.id} href={readAnimeState(p.intake) ? `${ANIME_PATH}/${p.id}` : `${FILM}/${p.id}`} className="fs-poster">
+                      <span className="ic" aria-hidden>{readAnimeState(p.intake) ? "🌸" : stageIcon(p.stage)}</span>
+                      <span className="st">{readAnimeState(p.intake) ? "ستوديو الأنمي" : stageLabel(p.stage)}</span>
                       <h3 className="line-clamp-3">{p.title}</h3>
                       <p>آخر تعديل {new Date(p.updated_at).toLocaleDateString("ar-SA")}</p>
                     </Link>
                   ))}
                 </div>
               ) : (
-                <p className="fs-glass p-4 text-sm font-bold text-muted">ما عندك مشاريع أنمي للحين. ابدأ «مشهد أو فيلم أنمي» فوق.</p>
+                <p className="fs-glass p-4 text-sm font-bold text-muted">ما عندك مشاريع أنمي للحين. ابدأ مشروع أنمي فوق.</p>
               )}
             </section>
           </div>
