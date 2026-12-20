@@ -67,7 +67,7 @@ describe("«ستوديو الأنمي» on Higgsfield's path", () => {
 
   it("gives Kling 4.5 references as a panel sheet, and the others their own ways in", () => {
     expect(modesFor("kling-4.5")).toEqual(["refs", "frames", "text"]);
-    expect(refsFor("kling-4.5")).toBe(8);
+    expect(refsFor("kling-4.5")).toBe(10);
     expect(modesFor("wan-3.0")).toEqual(["refs", "text"]);
     expect(refsFor("kling-4")).toBe(10);
   });

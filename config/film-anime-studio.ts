@@ -235,8 +235,8 @@ export function fitPrompt(prompt: string, m: VideoModel): string {
  * the film (that quarter is trimmed in the edit).
  */
 export const modesFor = (m: VideoModel): SceneMode[] => (m === "kling-4.5" || m === "seedance-2.5" || m === "seedance-2.0" ? ["refs", "frames", "text"] : ["refs", "text"]);
-/** Kling 4.5's panel sheet: at most 8 panels; the others take references as pictures. */
-export const SHEET_PANELS = 8;
+/** Kling 4.5's panel sheet: up to 10 panels, like Higgsfield Anime Studio's 10 references; the others take references as pictures. */
+export const SHEET_PANELS = 10;
 export const refsFor = (m: VideoModel) => (m === "kling-4.5" ? SHEET_PANELS : Math.min(MAX_SCENE_REFS, VIDEO_MODELS[m].maxImages));
 /** The sheet is held 6 frames (a quarter of a second) before the hard cut. */
 export const SHEET_HOLD_MS = 250;
