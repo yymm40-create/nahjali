@@ -19,6 +19,7 @@ import type { Block, Doc } from "@/lib/jawad/student/model";
 import OutputPanel from "./OutputPanel";
 import type { ProjectHook } from "./StudentProject";
 import { ErrorLine } from "./ui";
+import TalkComposer from "./TalkComposer";
 
 const isMedia = (f: File) => /^(video|audio)\//.test(f.type) || /\.(mp4|mov|webm|mkv|mp3|m4a|wav|ogg|aac|flac)$/i.test(f.name);
 
@@ -38,7 +39,10 @@ function lengthOf(f: File) {
   });
 }
 
-export default function StudentTalk({ initial }: { initial: ProjectState }) {
+/** What was pressed, said or attached on the opening page before the material existed: done first, here. */
+export type TalkStart = { body?: Record<string, unknown>; files?: File[] };
+
+export default function StudentTalk({ initial, start }: { initial: ProjectState; start?: TalkStart }) {
   const { assistant: A, base, face } = useBranch();
   const p = useProject(initial);
   const talk = p.state.talk as TalkState;
@@ -47,9 +51,7 @@ export default function StudentTalk({ initial }: { initial: ProjectState }) {
   const [sending, setSending] = useState(false);
   const [uploads, setUploads] = useState<{ name: string; progress: number; error?: string }[]>([]);
   const [mediaAsk, setMediaAsk] = useState<{ path: string; name: string; seconds: number; coins: number } | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const boxRef = useRef<HTMLTextAreaElement>(null);
 
   const send = useCallback(
     async (body: Record<string, unknown>) => {
@@ -88,9 +90,8 @@ export default function StudentTalk({ initial }: { initial: ProjectState }) {
     if (await send({ text: t })) setText("");
   };
 
-  const upload = async (files: FileList | null) => {
-    if (!files?.length) return;
-    const list = [...files];
+  const upload = async (list: File[]) => {
+    if (!list.length) return;
     setUploads(list.map((f) => ({ name: f.name, progress: 0 })));
     let added = 0;
     for (const [i, f] of list.entries()) {
@@ -117,11 +118,22 @@ export default function StudentTalk({ initial }: { initial: ProjectState }) {
         setUploads((u) => u.map((y, k) => (k === i ? { ...y, error: e instanceof Error ? e.message : String(e) } : y)));
       }
     }
-    if (fileRef.current) fileRef.current.value = "";
     // (each file that arrived moves the talk on by itself: see the «material» effect above)
     void added;
     setTimeout(() => setUploads((u) => u.filter((x) => x.error)), 1500);
   };
+
+  // the opening page's first press / message / files
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !start) return;
+    started.current = true;
+    void (async () => {
+      if (start.body) await send(start.body);
+      if (start.files?.length) await upload(start.files);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const last = talk.messages[talk.messages.length - 1];
   const working = talk.step === "working" || p.state.jobs.some((j) => (j.status === "queued" || j.status === "running") && j.kind.startsWith("talk"));
@@ -131,7 +143,7 @@ export default function StudentTalk({ initial }: { initial: ProjectState }) {
     <div className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-3xl flex-col px-3 py-4 sm:px-4">
       <header className="mb-3 flex items-center justify-between gap-2">
         <Link href={base} className="jw-btn !min-h-9 !px-3 !text-sm">
-          <Icon name="chevronRight" size={16} /> موادي
+          <Icon name="chevronRight" size={16} /> محادثة جديدة
         </Link>
         <b className="truncate text-sm">{p.state.project.title}</b>
         {p.state.balance !== null ? (
@@ -201,33 +213,17 @@ export default function StudentTalk({ initial }: { initial: ProjectState }) {
       )}
       <ErrorLine error={error ?? p.error} />
 
-      <div className="sticky bottom-0 mt-3 bg-gradient-to-t from-[var(--jw-bg,#fff)] via-[var(--jw-bg,#fff)] pt-2 pb-3">
-        <div className="jw-panel flex items-end gap-2 p-2">
-          <button type="button" className="jw-btn !min-h-11 !px-3" onClick={() => fileRef.current?.click()} aria-label="أرفع ملف أو صور" title="PDF أو صور أو فيديو أو تسجيل" disabled={working}>
-            📎
-          </button>
-          <input ref={fileRef} type="file" multiple hidden accept="application/pdf,image/*,video/*,audio/*,.pdf,.mp3,.m4a,.wav,.mp4,.mov,.webm" onChange={(e) => upload(e.target.files)} />
-          <textarea
-            ref={boxRef}
-            className="jw-textarea !min-h-11 flex-1 resize-none"
-            rows={Math.min(6, Math.max(1, text.split("\n").length))}
-            value={text}
-            placeholder={working ? `${A} يشتغل…` : placeholder}
-            disabled={working}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void submit();
-              }
-            }}
-            aria-label={`رسالتك إلى ${A}`}
-          />
-          <button type="button" className="jw-btn jw-btn-primary !min-h-11 !px-4" onClick={submit} disabled={!text.trim() || sending || working} aria-label="أرسل">
-            {sending ? <span className="jw-spinner !border-white/40 !border-t-white" aria-hidden /> : <Icon name="chevronLeft" size={18} />}
-          </button>
-        </div>
-      </div>
+      <TalkComposer
+        value={text}
+        onChange={setText}
+        onSend={submit}
+        onFiles={(f) => void upload(f)}
+        onError={setError}
+        disabled={working}
+        sending={sending}
+        placeholder={working ? `${A} يشتغل…` : placeholder}
+        label={`رسالتك إلى ${A}`}
+      />
     </div>
   );
 }

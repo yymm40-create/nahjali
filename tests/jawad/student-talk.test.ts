@@ -83,4 +83,15 @@ describe("«الطالب الذكي» · the free path", () => {
     expect(s.want).toBe("answer");
     expect(s.step).toBe("go");
   });
+  it("files attached from the first message skip «where is the material»", () => {
+    let s = advance(newTalk(), { text: "أبي أراجع للاختبار" }, [pdf]).state;
+    expect(s.purpose).toBe("exam");
+    s = advance(s, { pick: "جامعي" }, [pdf]).state;
+    expect(s.source).toBe("files");
+    expect(s.step).toBe("pages");
+    const waiting: TalkSource = { ...pdf, status: "pending" };
+    const w = advance(advance(newTalk(), { pick: "exam" }, [waiting]).state, { pick: "جامعي" }, [waiting]).state;
+    expect(w.step).toBe("material");
+    expect(advance(w, { event: "material" }, [pdf]).state.step).toBe("pages");
+  });
 });

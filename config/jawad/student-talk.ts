@@ -9,7 +9,17 @@
 
 import { LEVELS, PURPOSES } from "./student";
 
-export const TALK_PURPOSES = [...PURPOSES.filter((p) => p.id !== "other").map((p) => ({ id: p.id as string, label: p.label })), { id: "ask", label: "سؤال سريع" }];
+/** Words a student types for each purpose («أبي أراجع للاختبار», «اشرح لي»…), so the first message is understood free. */
+const PURPOSE_WORDS: Record<string, readonly string[]> = {
+  exam: ["اراجع", "راجع", "مراجعه", "للاختبار", "الاختبار", "اختبار", "امتحان", "للامتحان", "الامتحان", "اختبارات"],
+  understand: ["اشرح", "شرح", "افهم", "فهم", "فهمني", "ما فهمت", "مافهمت", "ابسط", "اسهل"],
+  research: ["بحث", "ابحث", "تقرير", "بحوث"],
+  teach: ["احضر", "تحضير درس", "احضر درس", "اشرح لغيري", "لطلابي", "طلابي"],
+  present: ["عرض", "عرض تقديمي", "مشروع", "بريزنتيشن", "برزنتيشن"],
+  debate: ["مناظره", "مناظرات"],
+  ask: ["سؤال", "عندي سؤال", "اسال", "سوال"],
+};
+export const TALK_PURPOSES = [...PURPOSES.filter((p) => p.id !== "other").map((p) => ({ id: p.id as string, label: p.label })), { id: "ask", label: "سؤال سريع" }].map((p) => ({ ...p, words: PURPOSE_WORDS[p.id] ?? [] }));
 
 export const TALK_LEVELS = LEVELS.map((l) => ({ id: l as string, label: l as string }));
 
@@ -278,7 +288,11 @@ export function advance(s0: TalkState, input: { text?: string; pick?: string; ev
       const optionLabel = TALK_PURPOSES.find((p) => p.id === input.pick)?.label;
       said(text || optionLabel || "");
       const p = matchOption(text, TALK_PURPOSES, input.pick);
-      if (p) s.purpose = p;
+      if (p) {
+        s.purpose = p;
+        // their own words beyond a bare option name are kept: they guide the writing
+        if (text && plain(text) !== plain(TALK_PURPOSES.find((x) => x.id === p)?.label ?? "")) s.purposeNote = text.slice(0, 1000);
+      }
       else {
         // their own words: kept as the request itself (it guides the writing)
         s.purpose = "custom";
@@ -291,6 +305,18 @@ export function advance(s0: TalkState, input: { text?: string; pick?: string; ev
     case "level": {
       said(text || TALK_LEVELS.find((l) => l.id === input.pick)?.label || "");
       s.level = matchOption(text, TALK_LEVELS, input.pick) ?? text.slice(0, 120);
+      // files attached from the first message on: no need to ask where the material comes from
+      if (ready.length) {
+        s.source = "files";
+        next();
+        return { state: s };
+      }
+      if (sources.some((x) => x.status === "pending")) {
+        s.source = "files";
+        s.step = "material";
+        s.messages.push(sadiq("وصلتني ملفاتك، لحظة أجهزها…"));
+        return { state: s };
+      }
       s.step = "source";
       s.messages.push(askSource(s));
       return { state: s };
