@@ -38,6 +38,8 @@ import { startBody } from "./offer";
 import { canTogether, pdfKinds, TOGETHER_KEY } from "./merge-parts";
 import { robotTurn } from "@/lib/claude-run";
 import { isAdmin } from "@config/site";
+import { newTalk } from "@config/jawad/student-talk";
+import { talkAction, talkOf, talkVideo } from "./talk";
 import { LINK_CEILING_HOURS, MEDIA_MAX_BYTES, MEDIA_TYPES, SCRIBE_USD_PER_HOUR, mediaLink, mediaUsd } from "./media";
 
 import { storage } from "@/lib/storage";
@@ -87,6 +89,8 @@ export async function projectState(user: User, id: string) {
     outputs: outs.map(outputView),
     jobs: jobs.map(jobView),
     balance,
+    /** the conversation (a material made by talking with صادق); null for the older step pages */
+    talk: talkOf(p),
   };
 }
 
@@ -144,6 +148,13 @@ function cleanBrief(v: unknown): Brief {
 export async function createProject(user: User, b: Body, branch: Branch = STUDENT_BRANCH) {
   const row = { user_id: user.id, title: text(b.title, 200) || "مادة جديدة", level: text(b.level, 120), audience: text(b.audience, 300) };
   const brief = cleanBrief(b.brief);
+  // «الطالب الذكي» is a conversation now (the owner, 20 December 2026): every new material of the section starts one
+  if (b.talk && branch === STUDENT_BRANCH) {
+    const { data, error } = await sdb().from("student_projects").insert({ ...row, title: text(b.title, 200) || "محادثة جديدة", brief, branch, chat: newTalk() }).select("id").single();
+    if (error?.code === "42703" || error?.code === "PGRST204") throw new UserError("محادثة «الطالب الذكي» قيد التجهيز: شغّل ملف SQL رقم 0145.", 503);
+    if (error || !data) throw error ?? new Error("no project");
+    return data.id as string;
+  }
   let { data, error } = await sdb().from("student_projects").insert({ ...row, brief, branch }).select("id").single();
   // before SQL 0035 (no «brief» column) the material is made without it; before 0065 there is no branch (only the student's)
   if ((error?.code === "42703" || error?.code === "PGRST204") && branch !== STUDENT_BRANCH) throw new UserError("«الخطيب الذكي» ما تجهّز بعد: شغّل ملف SQL رقم 0065 في Supabase.", 503);
@@ -190,6 +201,11 @@ export async function projectAction(user: User, id: string, b: Body) {
   const p = await getProject(user.id, id);
   const db = sdb();
   switch (b.action) {
+    case "talk":
+      // the conversation: free questions answered by the site, paid steps priced first (lib/jawad/student/talk)
+      return talkAction(user, p, b, paid, (body): Promise<unknown> => projectAction(user, id, body) as Promise<unknown>);
+    case "talk_video":
+      return talkVideo(user.id, p, String(b.jobId ?? ""));
     case "meta": {
       // «الطلب» edited again (the student went back to the first page): the name, level, audience and purpose; the
       // research focus and places too. The source mode and the switch stay as they are. Outputs made before keep

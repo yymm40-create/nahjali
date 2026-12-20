@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Brief, Design } from "@config/jawad/student";
+import type { TalkState } from "@config/jawad/student-talk";
 
 export interface JobView {
   id: string;
@@ -94,6 +95,8 @@ export interface ProjectState {
   outputs: OutputView[];
   jobs: JobView[];
   balance: number | null;
+  /** the conversation with صادق (a material made by talking); null for the older step pages */
+  talk?: TalkState | null;
 }
 
 export async function post<T = Record<string, unknown>>(url: string, body: Record<string, unknown>): Promise<T> {

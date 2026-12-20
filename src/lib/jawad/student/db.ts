@@ -23,6 +23,8 @@ export interface Project {
   brief?: unknown;
   /** «student» (the section) or «khateeb» (the hidden branch, SQL 0065); absent before it runs */
   branch?: string;
+  /** the conversation (config/jawad/student-talk.ts, SQL 0145): a material made by talking; null for the older step pages */
+  chat?: unknown;
   last_activity_at: string;
   created_at: string;
 }

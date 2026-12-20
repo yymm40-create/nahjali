@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { can } from "@/lib/access";
 import SectionClosed from "@/components/jawad/SectionClosed";
 import StudentProject from "@/components/jawad/student/StudentProject";
+import StudentTalk from "@/components/jawad/student/StudentTalk";
 import { UserError } from "@/lib/api";
 import { requireJawadUser } from "@/lib/jawad/server/access";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
@@ -24,5 +25,7 @@ export default async function StudentProjectPage({ params }: { params: Promise<{
     throw e;
   });
   if (!state) notFound();
+  // a material made by talking with صادق opens as the conversation; the older ones keep their step pages
+  if (state.talk) return <StudentTalk initial={JSON.parse(JSON.stringify(state))} />;
   return <StudentProject initial={JSON.parse(JSON.stringify(state))} />;
 }

@@ -52,7 +52,7 @@ export const IMAGE_USD = 0.06;
 
 const str = { type: "string" };
 const strs = { type: "array", items: str };
-const BLOCK_SCHEMA = {
+export const BLOCK_SCHEMA = {
   type: "object",
   properties: {
     t: { type: "string", enum: BLOCK_TYPES.filter((t) => t !== "image") },
@@ -68,7 +68,7 @@ const BLOCK_SCHEMA = {
 };
 const BLOCKS_SCHEMA = { type: "object", properties: { blocks: { type: "array", items: BLOCK_SCHEMA } }, required: ["blocks"], additionalProperties: false };
 
-const BLOCK_GUIDE = `Blocks (field "t"): h = sub-heading (text) · p = paragraph (text; **bold** and ==highlight== allowed sparingly) · list = bullet list (items[].text, optional items[].title) · note = a short margin note / tip · term = a term (title) and its definition (text) · quote = exact words from the material (text) and where (title) · addition = your own addition (only if allowed) · research = from the research (text + sources) · cards = parallel units (items: title + text) · steps = ordered steps (items) · compare = a table (rows[0] is the header row) · question = a review question · scene = a short scene / case (title + text).
+export const BLOCK_GUIDE = `Blocks (field "t"): h = sub-heading (text) · p = paragraph (text; **bold** and ==highlight== allowed sparingly) · list = bullet list (items[].text, optional items[].title) · note = a short margin note / tip · term = a term (title) and its definition (text) · quote = exact words from the material (text) and where (title) · addition = your own addition (only if allowed) · research = from the research (text + sources) · cards = parallel units (items: title + text) · steps = ordered steps (items) · compare = a table (rows[0] is the header row) · question = a review question · scene = a short scene / case (title + text).
 Unused fields: empty string / empty array.`;
 
 /** The student's own words about an output always win (the owner's rule): over the defaults, the density and taste. */
@@ -98,7 +98,7 @@ const DENSITY: Record<string, string> = {
   low: "few words: the essentials only, short sentences",
 };
 
-const designOf = (o: Output): Design => (o.settings.design as Design) ?? defaultDesign(o.kind === "book" ? "notebook" : "editorial");
+export const designOf = (o: Output): Design => (o.settings.design as Design) ?? defaultDesign(o.kind === "book" ? "notebook" : "editorial");
 
 // ───────────────────────────── estimates (USD ceilings, shown as coins before the student confirms) ─────────────────────────────
 
