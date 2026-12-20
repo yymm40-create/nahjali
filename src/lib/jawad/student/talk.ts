@@ -46,10 +46,9 @@ import { autoSettings } from "./defaults";
 import type { Handler, Job, StepResult } from "./jobs";
 import { emptyImage, type Block, type Chapter, type Doc, type DocPlan } from "./model";
 import { BLOCK_GUIDE, BLOCK_SCHEMA, designOf } from "./outputs";
-import { colorsOf } from "./render/css";
 import { docDocx } from "./render/docx";
-import { docHtml } from "./render/html";
-import { designFonts, fontFacesData, framePdf, htmlToPdf } from "./render/server";
+import { fontFacesData, htmlToPdf } from "./render/server";
+import { POSTER, posterHtml } from "./render/poster";
 import { researchCeiling } from "./research";
 
 type User = { id: string; email?: string | null };
@@ -726,9 +725,8 @@ async function fileStep(job: Job): Promise<StepResult> {
     await putFile(path, buf, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     await saveOutput(o.id, { files: { ...o.files, docx: path } });
   } else {
-    // printed as it reads in the chat: its title on top, no cover / contents / chapter labels (the test of 20 Dec 2026)
-    const r = await htmlToPdf(docHtml(doc, design, { fontFaces: await fontFacesData(designFonts(design)), page: "A4", compact: true }), { numbered: true });
-    const pdf = design.frame !== false ? await framePdf(r.pdf, { color: colorsOf(design, design.main).accent, size: "A4", skipFirst: true }) : r.pdf;
+    // the owner's pick of 20 Dec 2026: «ج · بوستر قلم تظليل», A4 landscape in two columns (render/poster.ts)
+    const { pdf } = await htmlToPdf(posterHtml(doc, { fontFaces: await fontFacesData([POSTER.font]) }), { numbered: true });
     const path = `${base}-book.pdf`;
     await putFile(path, pdf, "application/pdf");
     await saveOutput(o.id, { files: { ...o.files, pdf: path } });

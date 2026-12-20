@@ -106,3 +106,31 @@ describe("«الطالب الذكي» · the free path", () => {
     expect(advance(w, { event: "material" }, [pdf]).state.step).toBe("pages");
   });
 });
+
+describe("chat result PDF (poster look)", () => {
+  it("prints landscape, two columns, every block type, nothing unescaped", async () => {
+    const { posterHtml } = await import("@/lib/jawad/student/render/poster");
+    const B = (t: string, o: object = {}) => ({ t, text: "", title: "", items: [], rows: [], sources: [], segments: [], ...o }) as never;
+    const html = posterHtml(
+      {
+        title: "عنوان <x>",
+        subtitle: "",
+        chapters: [
+          { title: "أول", blocks: [B("p", { text: "**مهم** عادي" }), B("note", { text: "انتبه" }), B("compare", { rows: [["أ", "ب"], ["١", "٢"]] }), B("steps", { items: [{ title: "١", text: "x" }] }), B("cards", { items: [{ title: "c", text: "d" }] }), B("question", { text: "س؟" })] },
+          { title: "الخلاصة", blocks: [B("p", { text: "خلاصة" })] },
+        ],
+      },
+      { fontFaces: "" },
+    );
+    expect(html).toContain("size:A4 landscape");
+    expect(html).toContain("column-count:2");
+    expect(html).toContain("عنوان &lt;x&gt;");
+    expect(html).toContain("<b>مهم</b>");
+    expect(html).toContain('class="blk note"');
+    expect(html).toContain('class="blk box"');
+    expect(html).toContain('class="step"');
+    expect(html).toContain('class="blk q"');
+    expect(html).toContain('class="blk sum"');
+    expect(html).not.toContain("الفصل");
+  });
+});
