@@ -68,6 +68,10 @@ export interface UnlimitedPass {
   maxSec?: number;
   /** one generator of a weekly / monthly plan (config/jawad/subscriptions.ts), not a pass of «لامحدود» */
   sub?: boolean;
+  /** never sold: only given (the annual plan's gift) */
+  hidden?: boolean;
+  /** its limits are this many times the 15-second pass's, whatever its longest video (default: longest video / 15) */
+  scale?: number;
 }
 
 /** The owner's prices (14 December 2026): a day, 3 days, a week (the 12 hours are half the day). Real face is off (no new prices). */
@@ -99,6 +103,12 @@ const ALL_PASSES: UnlimitedPass[] = [
   { key: "nanopro", kind: "image", generatorId: "google-nano-banana-pro", name: "Nano Banana Pro", match: { resolution: ["1K", "2K"] }, price24: 39, price72: 89, price168: 149, price720: 539, line: "أفضل تعديل للصور وتثبيت الشخصيات (1K و2K)", sample: { resolution: "2K", count: 1 } },
 ];
 
+/**
+ * «أنمي سريع»: the annual plan's gift (config/jawad/annual.ts) — Kling 4.5 at 480p in «ستوديو الأنمي» and wherever Kling 4.5 is
+ * made. Never sold; given with no slow lane (130 seconds every 12 hours, then paid as usual).
+ */
+const ANIME_GIFT_PASS: UnlimitedPass = { key: "anime-kling45-480", kind: "video", generatorId: "kling-4.5", name: "أنمي سريع · Kling 4.5", quality: "480p", match: { resolution: ["480p"] }, price24: 0, hidden: true, scale: 1, line: "هدية الخطة السنوية: أنمي سريع ببلاش", sample: { resolution: "480p", duration: 10, ratio: "9:16" } };
+
 /** The longest video a generator makes (seconds): the options a person can pick above 15, and the price grows with them. */
 const LONGER: Record<string, number[]> = { "byteplus-seedance-2-5": [30], "wan-3-0": [30], "happy-wan": [30, 45] };
 /** A price rounded up to a number ending in 9. */
@@ -110,12 +120,12 @@ const LONG_PASSES: UnlimitedPass[] = ALL_PASSES.flatMap((p) =>
     return { ...p, key: `${p.key}-${sec}`, maxSec: sec, best: false, price24: nine(p.price24 * k), ...(p.price72 ? { price72: nine(p.price72 * k) } : {}), ...(p.price168 ? { price168: nine(p.price168 * k) } : {}), ...(p.price720 ? { price720: nine(p.price720 * k) } : {}), sample: { ...p.sample, duration: sec }, line: `${p.line} · فيديو لين ${sec} ثانية` };
   }),
 );
-ALL_PASSES.push(...LONG_PASSES);
+ALL_PASSES.push(...LONG_PASSES, ANIME_GIFT_PASS);
 /** How many times the 15-second pass a pass is (its limits and its price are in proportion). */
-export const passScale = (p: UnlimitedPass) => (p.kind === "video" ? (p.maxSec ?? UNLIMITED.maxVideoSec) / UNLIMITED.maxVideoSec : 1);
+export const passScale = (p: UnlimitedPass) => p.scale ?? (p.kind === "video" ? (p.maxSec ?? UNLIMITED.maxVideoSec) / UNLIMITED.maxVideoSec : 1);
 
 /** The passes on sale (none for a generator the owner turned off). */
-export const UNLIMITED_PASSES: UnlimitedPass[] = ALL_PASSES.filter((p) => !(REALFACE_OFF && p.generatorId === REALFACE_ID));
+export const UNLIMITED_PASSES: UnlimitedPass[] = ALL_PASSES.filter((p) => !p.hidden && !(REALFACE_OFF && p.generatorId === REALFACE_ID));
 /** Any pass by its key (one already bought stays readable); `forSale` only those still sold. */
 export const unlimitedPass = (key: string, forSale = false): UnlimitedPass | null =>
   key.startsWith("sub:") ? (forSale ? null : subPass(key)) : ((forSale ? UNLIMITED_PASSES : ALL_PASSES).find((p) => p.key === key) ?? null);

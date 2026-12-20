@@ -5,8 +5,8 @@ import { coinsOf, costOf } from "@config/jawad/generators";
 describe("riyal pricing: cost → rounded up to half a riyal → + margin (rounded up)", () => {
   beforeEach(() => setPricing(null));
 
-  it("defaults: 3.75 per dollar, half-riyal step, 60% profit on everything (no struck price)", () => {
-    expect(getPricing()).toEqual({ usdToSar: 3.75, stepHalalas: 50, marginPct: 60 });
+  it("defaults: 3.75 per dollar, half-riyal step, 80% profit on everything (no struck price)", () => {
+    expect(getPricing()).toEqual({ usdToSar: 3.75, stepHalalas: 50, marginPct: 80 });
   });
 
   it("rounds UP to the step: 0.45 → 0.50, 1.10 → 1.50, 1.50 stays", () => {
@@ -24,12 +24,12 @@ describe("riyal pricing: cost → rounded up to half a riyal → + margin (round
   });
 
   it("the customer's price: rounded cost + rounded profit", () => {
-    // cost 0.45 → 0.50; profit 60% of 0.45 = 0.27 → 0.50 ⇒ 1.00
+    // cost 0.45 → 0.50; profit 80% of 0.45 = 0.36 → 0.50 ⇒ 1.00
     expect(sellHalalas(45)).toBe(100);
-    // cost 1.10 → 1.50; profit 0.66 → 1.00 ⇒ 2.50
+    // cost 1.10 → 1.50; profit 0.88 → 1.00 ⇒ 2.50
     expect(sellHalalas(110)).toBe(250);
-    // cost 10.00 → 10.00; profit 6.00 → 6.00 ⇒ 16.00
-    expect(sellHalalas(1000)).toBe(1600);
+    // cost 10.00 → 10.00; profit 8.00 → 8.00 ⇒ 18.00
+    expect(sellHalalas(1000)).toBe(1800);
     expect(sellHalalas(0)).toBe(0);
   });
 
@@ -46,7 +46,7 @@ describe("riyal pricing: cost → rounded up to half a riyal → + margin (round
   it("the generators' price keys (hundredths of a halala of cost) sell the same way", () => {
     expect(costOf(4500)).toBe(45);
     expect(coinsOf(4500)).toBe(100);
-    expect(coinsOf(100000)).toBe(1600);
+    expect(coinsOf(100000)).toBe(1800);
   });
 
   it("the owner's settings change every price, and bad values fall back", () => {

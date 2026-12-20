@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { jawadLogin, jawadSession } from "@/lib/jawad/server/access";
 import { subsToday } from "@/lib/jawad/server/subscriptions";
 import { SUB_PLANS, isSubPeriod, subNow, subOfferOn } from "@config/jawad/subscriptions";
+import Link from "next/link";
+import Riyal from "@/components/Riyal";
+import { ANNUAL } from "@config/jawad/annual";
 import PlanPicker from "./PlanPicker";
 import { OfferHead } from "@/components/jawad/SubsOffer";
 import "@/components/jawad/landing.css";
@@ -32,6 +35,12 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
         </div>
       </header>
       {subOfferOn(now) && <div className="ul-in so so-on"><div className="so-box"><OfferHead now={now} /></div></div>}
+      <div className="ul-in pt-4">
+        <Link href={ANNUAL.path} className="block rounded-2xl bg-white p-4 text-center shadow-sm ring-2 ring-[var(--u-accent)]">
+          <b>🗓️ {ANNUAL.name}: رصيد <Riyal halalas={ANNUAL.monthlySar * ANNUAL.months * 100} size={15} /> بـ<Riyal halalas={ANNUAL.priceSar * 100} size={15} /></b>
+          <span className="block text-sm opacity-80">رصيد <Riyal halalas={ANNUAL.monthlySar * 100} size={13} /> كل شهر لمدة سنة + هدية ٣ أيام أنمي سريع ببلاش ←</span>
+        </Link>
+      </div>
       {sp.paid && <p className="ul-ok">تم الدفع ✓ اشتراكك شغّال.</p>}
       {sp.unpaid && <p className="ul-err">ما وصلنا الدفع. إذا انخصم منك، تواصل معنا ونضبطها لك.</p>}
       <PlanPicker plans={SUB_PLANS} mine={mine} login={user ? null : jawadLogin("/jawad-ai/subscriptions")} initialPeriod={isSubPeriod(sp.p) ? sp.p : "month"} now={now} />

@@ -5,6 +5,7 @@ import { settleCourseFormPayment } from "@/lib/course/orders";
 import { settleOffer10Payment } from "@/lib/jawad/server/offer10";
 import { settleUnlimitedPayment } from "@/lib/jawad/server/unlimited";
 import { settleSubPayment } from "@/lib/jawad/server/subscriptions";
+import { settleAnnualPayment } from "@/lib/jawad/server/annual";
 import { UNLIMITED } from "@config/jawad/unlimited";
 import { COURSE } from "@config/course";
 import { OFFER10 } from "@config/jawad/offer10";
@@ -53,6 +54,12 @@ export async function settleFormPayment(paymentId: string, hint = ""): Promise<{
     case "sub": {
       // «الاشتراكات»: a weekly / monthly plan (a renewal starts where the running one ends)
       const r = await settleSubPayment(ref, p);
+      if (r.paid) await notifyPaid(kind, p);
+      return { kind, paid: r.paid, to: landing(kind, r.paid, paths) };
+    }
+    case "annual": {
+      // «الخطة السنوية»: paid once, the month's balance lands now and every month on the same day
+      const r = await settleAnnualPayment(ref, p);
       if (r.paid) await notifyPaid(kind, p);
       return { kind, paid: r.paid, to: landing(kind, r.paid, paths) };
     }

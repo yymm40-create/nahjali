@@ -75,13 +75,13 @@ function readCodes(v: unknown): TopupCode[] {
 }
 
 /**
- * «المشهد السينمائي» (owner, 17 October 2026; re-priced with the margins of 13 November 2026: 60٪ on everything, Claude
+ * «المشهد السينمائي» (owner, 17 October 2026; re-priced with the margins of 21 December 2026: 80٪ on everything, Claude
  * its real cost + 30٪): the balance one cinematic scene costs, end to end —
  * the owner's basis: Seedance 2.0 at its 15-second limit in 480p, ONE take, 4 sheets with no redraws, and ONE reply
  * each from the screenwriter, the sheet maker and the director plus the small helpers, at what the film code reserves
- * for each = ¤29.68, rounded up to the whole riyal (the owner's cap: never above ¤50). The trial is ¤10.
+ * for each = ¤31.68, rounded up to the whole riyal (the owner's cap: never above ¤50). The trial is ¤10.
  */
-export const SCENE_PACK_SAR = 30;
+export const SCENE_PACK_SAR = 32;
 
 /**
  * «الطالب الذكي» (owner, 18 October 2026): ¤12 — one PDF of 5–10 pages turned into ONE output (a summary or an
