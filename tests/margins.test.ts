@@ -10,16 +10,16 @@ import { JAWAD_KNOWLEDGE } from "@config/jawad/knowledge";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-describe("الربح: ٦٠٪ على كل شي في البرنامج، إلا روبوتات Claude (وحيدرا ماكس) ٣٠٪ — بدون خصم ولا سعر مشطوب", () => {
+describe("الربح: ٨٠٪ على كل شي في البرنامج، إلا روبوتات Claude (وحيدرا ماكس) ٣٠٪ — بدون خصم ولا سعر مشطوب", () => {
   it("has the owner's margins by default", () => {
-    expect(DEFAULT_PRICING).toEqual({ usdToSar: 3.75, stepHalalas: 50, marginPct: 60 });
-    expect([marginFor("image"), marginFor("video"), marginFor("claude"), marginFor("max"), marginFor("other")]).toEqual([60, 60, 30, 30, 60]);
+    expect(DEFAULT_PRICING).toEqual({ usdToSar: 3.75, stepHalalas: 50, marginPct: 80 });
+    expect([marginFor("image"), marginFor("video"), marginFor("claude"), marginFor("max"), marginFor("other")]).toEqual([80, 80, 30, 30, 80]);
   });
 
   it("prices each kind at its margin (cost 1000 halalas)", () => {
-    expect(sellKind(1000, "image")).toBe(1600);
-    expect(sellKind(1000, "video")).toBe(1600);
-    expect(sellKind(1000, "other")).toBe(1600);
+    expect(sellKind(1000, "image")).toBe(1800);
+    expect(sellKind(1000, "video")).toBe(1800);
+    expect(sellKind(1000, "other")).toBe(1800);
     // Claude: the real cost + 30٪, to the halala, never rounded up to half a riyal; «حيدرا ماكس» the same
     expect(sellKind(1000, "claude")).toBe(1300);
     expect(sellKind(7, "claude")).toBe(10);
@@ -46,7 +46,7 @@ describe("الربح: ٦٠٪ على كل شي في البرنامج، إلا ر�
     if (e.price.ok) {
       const cost = costOf(e.price.lines.reduce((s, l) => s + l.centi, 0));
       expect(e.price.coins).toBe(sellKind(cost, "video"));
-      // the videos and the rest share the one margin (60٪)
+      // the videos and the rest share the one margin (80٪)
       expect(e.price.coins).toBe(sellKind(cost, "other"));
       expect(e.price.coins).toBe(coinsOf(e.price.lines.reduce((s, l) => s + l.centi, 0), "video"));
     }
@@ -81,11 +81,11 @@ describe("الربح: ٦٠٪ على كل شي في البرنامج، إلا ر�
     // one profit setting, under a new key (the old per-kind margins still stored no longer apply)
     expect(read("src/lib/coins.ts")).toContain('price_profit_pct: "marginPct"');
     expect(read("src/lib/coins.ts")).not.toContain('price_margin_pct: "marginPct"');
-    expect(read("src/lib/film/limits.ts")).toMatch(/price_profit_pct: \{[^}]*default: 60/);
+    expect(read("src/lib/film/limits.ts")).toMatch(/price_profit_pct: \{[^}]*default: 80/);
   });
 
   it("is in what Claude knows about the site", () => {
-    expect(JAWAD_KNOWLEDGE).toContain("60٪ on EVERYTHING in the program");
+    expect(JAWAD_KNOWLEDGE).toContain("80٪ on EVERYTHING in the program");
     expect(JAWAD_KNOWLEDGE).toContain("its real usage + 30٪");
     expect(JAWAD_KNOWLEDGE).toContain("NO DISCOUNT");
     expect(JAWAD_KNOWLEDGE).not.toContain("«أسبوع العرض» (the owner, 26 October");

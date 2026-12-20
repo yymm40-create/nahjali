@@ -49,6 +49,8 @@ export interface Bought {
    * balance, then slow, like any pass) and `paymentId` starts with «gift:». It is never counted as an income.
    */
   gift?: { hours: number };
+  /** a gift with no slow lane (the annual plan's «أنمي سريع»): past each cycle's fast balance it is paid as usual */
+  noSlow?: boolean;
 }
 
 export interface PassWindow {
@@ -262,7 +264,7 @@ async function passesStatus(userId: string, bought: Bought[], now: number): Prom
           const used = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
           const all = inCycle.reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
           const cap = cycleFast(pass.kind, b.hours, passScale(pass));
-          const limit = cycleLimit(pass.kind, b.hours, passScale(pass));
+          const limit = b.noSlow ? cap : cycleLimit(pass.kind, b.hours, passScale(pass));
           const next = Date.parse(b.paidAt) + (cycle + 1) * UNLIMITED.cycleHours * H;
           return { pass: pass.key, name: pass.name, quality: pass.quality, kind: pass.kind, generatorId: pass.generatorId, hours: b.hours, ...(pass.kind === "video" ? { maxSec: pass.maxSec ?? UNLIMITED.maxVideoSec } : {}), until: new Date(endOf(b, now)).toISOString(), fastLeft: Math.max(0, Math.min(cap - used, limit - all)), fastCap: cap, left: Math.max(0, limit - all), limit, refill: cycle + 1 < b.hours / UNLIMITED.cycleHours ? new Date(next).toISOString() : null };
         })(),
@@ -297,6 +299,7 @@ export async function unlimitedTicket(userId: string, generatorId: string, setti
     if (all + units > cycleLimit(pass.kind, b.hours, passScale(pass))) continue;
     const used = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
     if (used + units <= cycleFast(pass.kind, b.hours, passScale(pass))) return { inputs: { pass: pass.key, paid: b.paidAt, fast: true, units, cycle }, pass, holdMs: 0 };
+    if (b.noSlow) continue;
     // slow: one after another — its wait starts when the slow one before it may go, never all of them at once
     const slow = inCycle.filter((j) => j.inputs.unlimited && !j.inputs.unlimited.fast);
     const last = Math.max(now, ...slow.map((j) => Date.parse(j.inputs.unlimited?.holdUntil ?? "") || 0));
@@ -317,7 +320,8 @@ export async function passFit(userId: string, generatorId: string, settings: Rec
   const bought = (await readBought(userId).catch(() => [] as Bought[])).filter((b) => running(b, now));
   for (const b of bought) {
     const pass = unlimitedPass(b.pass);
-    if (!pass || pass.generatorId !== generatorId) continue;
+    // a gift with no slow lane never changes what the person chose (a 1080p shot stays 1080p, paid as usual)
+    if (!pass || pass.generatorId !== generatorId || b.noSlow) continue;
     if (passCovers(pass, generatorId, settings)) return null;
     const patch = Object.fromEntries(Object.entries(pass.match).map(([k, v]) => [k, v[0]]));
     if (passCovers(pass, generatorId, { ...settings, ...patch })) return patch;
@@ -567,6 +571,19 @@ export async function giftPass(userId: string, passKeys: string[], hours: number
   const given = keys.map((pass, i) => ({ pass, hours: 12 as const, paidAt: new Date(now + i).toISOString(), paymentId: `gift:${crypto.randomUUID()}`, gift: { hours: Math.round(h * 60) / 60 } }));
   await writeBought(userId, [...bought, ...given], extras);
   return given.map((b) => ({ pass: b.pass, until: new Date(endOf(b, now)).toISOString() }));
+}
+
+/**
+ * The annual plan's gift (config/jawad/annual.ts): its hidden pass for `hours` from `now`, with a fresh fast balance every 12
+ * hours and no slow lane. Once per payment (a second call for the same payment changes nothing).
+ */
+export async function giveNoSlowGift(userId: string, passKey: string, hours: UnlimitedHours, paymentId: string, now = Date.now()): Promise<boolean> {
+  if (!unlimitedPass(passKey)) return false;
+  const id = `gift:${paymentId}`;
+  const [bought, extras] = await Promise.all([readBought(userId), readExtras(userId)]);
+  if (bought.some((b) => b.paymentId === id)) return false;
+  await writeBought(userId, [...bought, { pass: passKey, hours, paidAt: new Date(now).toISOString(), paymentId: id, gift: { hours }, noSlow: true }], extras);
+  return true;
 }
 
 /** The owner: takes back a window not yet over. */

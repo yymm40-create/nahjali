@@ -30,11 +30,11 @@ export interface Pricing {
 }
 
 /**
- * The owner's margins (13 November 2026): 60٪ on everything in the program — pictures, videos, sound, the owner's fixed
+ * The owner's margins (13 November 2026; the profit raised to 80٪ on 21 December 2026: «خله ربحنا ٨٠٪»): 80٪ on everything in the program — pictures, videos, sound, the owner's fixed
  * fees, «سيدنس الواقعي» too — except Claude's own work (the robots' replies and «حيدرا ماكس»'s programs): its real usage
  * + 30٪ (`claudeHalalas`). No discount, no struck price.
  */
-export const DEFAULT_PRICING: Pricing = { usdToSar: 3.75, stepHalalas: 50, marginPct: 60 };
+export const DEFAULT_PRICING: Pricing = { usdToSar: 3.75, stepHalalas: 50, marginPct: 80 };
 
 /** What a price is for. "max" is «حيدرا ماكس»'s work: priced like Claude's (its real usage), at its profit. */
 export type PriceKind = "image" | "video" | "claude" | "max" | "other";

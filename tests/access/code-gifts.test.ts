@@ -65,9 +65,9 @@ describe("at cost: what the tool costs us, with Claude's input and output counte
     expect(priceOf(usd, "claude", true)).toBe(costHalalas(usd));
     expect(priceOf(usd, "claude", true)).toBe(160);
     expect(claudeHalalas(usd)).toBe(208); // normal: cost + 30%
-    // a video: the normal price carries 60% and is rounded to half riyals; at cost it is the cost to the halala
+    // a video: the normal price carries 80% and is rounded to half riyals; at cost it is the cost to the halala
     const video = 2.109;
-    expect(coinsFor(video, "video")).toBe(1300);
+    expect(coinsFor(video, "video")).toBe(1450);
     expect(priceOf(video, "video", true)).toBe(costHalalas(video));
     expect(priceOf(video, "video", true)).toBe(791);
     expect(priceOf(0, "image", true)).toBe(0);

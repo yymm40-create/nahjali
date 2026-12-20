@@ -8,6 +8,10 @@
     {
       "path": "/api/cron/jawad-held",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/annual",
+      "schedule": "7 * * * *"
     }
   ]
 }
