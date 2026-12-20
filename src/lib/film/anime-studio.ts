@@ -3,6 +3,7 @@
 // the sheet maker's painter; its videos are film_assets videos keyed by the scene (EP1-SC01…), made by the director's
 // engine (so Kling 4.5's «اعتمد بـ1080p», the polling and «لامحدود» all work as they do for a film). Server only.
 
+import { createHash } from "node:crypto";
 import { after } from "next/server";
 import sharp from "sharp";
 import { UserError } from "@/lib/api";
@@ -52,6 +53,11 @@ import {
   type AnimeScene,
   type AnimeState,
   episodeTitle,
+  episodeGroups,
+  groupScene,
+  groupKey,
+  GROUP_KEY,
+  type EpisodeBy,
 } from "@config/film-anime-studio";
 import { createEditorProject, importAssets, requireEditorProject, runCommands, assetInfo, assetViews } from "@/lib/editor/server";
 import { firstCut } from "@/lib/editor/first-cut";
@@ -97,7 +103,7 @@ export interface AnimeView {
   /** element key → its pictures (newest first) */
   pictures: Record<string, { id: string; url: string | null; status: string; chosen: boolean; error: string | null }[]>;
   /** scene id → its videos (newest first) */
-  videos: Record<string, { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string }[]>;
+  videos: Record<string, { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[] }[]>;
   running: number;
 }
 
@@ -116,7 +122,7 @@ const takeOf = (assets: FilmAsset[], sceneId: string) =>
 export async function animeView(project: FilmProject): Promise<AnimeView> {
   const state = animeState(project);
   const assets = await assetsOf(project.id);
-  const mine = assets.filter((a) => (a.kind === "image" ? ANIME_KEY.test(a.ref_key) : state.scenes.some((s) => s.id === a.ref_key)) && a.status !== "rejected");
+  const mine = assets.filter((a) => (a.kind === "image" ? ANIME_KEY.test(a.ref_key) : state.scenes.some((s) => s.id === a.ref_key) || GROUP_KEY.test(a.ref_key)) && a.status !== "rejected");
   const paths = mine.map((a) => a.storage_path).filter((p): p is string => !!p);
   const signed = paths.length ? ((await storage.from(FILM_BUCKET).createSignedUrls(paths, 3600)).data ?? []) : [];
   const url = (p: string | null) => (p ? signed.find((s) => s.path === p)?.signedUrl ?? null : null);
@@ -127,8 +133,8 @@ export async function animeView(project: FilmProject): Promise<AnimeView> {
       const chosen = pictureOf(mine, a.ref_key)?.id === a.id;
       (pictures[a.ref_key] ??= []).push({ id: a.id, url: url(a.storage_path), status: a.status, chosen, error: a.error });
     } else {
-      const m = (a.meta ?? {}) as { model?: string; resolution?: string; durationSec?: number; finalOf?: string };
-      (videos[a.ref_key] ??= []).push({ id: a.id, url: url(a.storage_path), status: a.status, chosen: takeOf(mine, a.ref_key)?.id === a.id, error: a.error, model: m.model ?? "", resolution: m.resolution ?? "", seconds: Number(m.durationSec ?? 0), draftOpen: klingDraftOpen(a), finalOf: m.finalOf ?? null, createdAt: a.created_at });
+      const m = (a.meta ?? {}) as { model?: string; resolution?: string; durationSec?: number; finalOf?: string; scenes?: string[] };
+      (videos[a.ref_key] ??= []).push({ id: a.id, url: url(a.storage_path), status: a.status, chosen: takeOf(mine, a.ref_key)?.id === a.id, error: a.error, model: m.model ?? "", resolution: m.resolution ?? "", seconds: Number(m.durationSec ?? 0), draftOpen: klingDraftOpen(a), finalOf: m.finalOf ?? null, createdAt: a.created_at, ...(Array.isArray(m.scenes) ? { scenes: m.scenes } : {}) });
     }
   }
   const running = mine.filter((a) => a.status === "generating" || a.status === "queued").length;
@@ -154,7 +160,8 @@ export type AnimeAction =
   | { action: "scene_generate"; id: string; resolution?: string; takes?: number }
   | { action: "video_final"; assetId: string }
   | { action: "video_pick"; assetId: string }
-  | { action: "director_run"; episode: string }
+  | { action: "director_run"; episode: string; by?: EpisodeBy }
+  | { action: "episode_by"; episode: string; by: EpisodeBy }
   | { action: "director_stop"; episode: string }
   | { action: "assemble"; episode: string };
 
@@ -286,13 +293,27 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       return { ok: true };
     case "video_pick": {
       const { data: a } = await db().from("film_assets").select("*").eq("id", input.assetId).eq("project_id", project.id).maybeSingle();
-      if (!a || a.kind !== "video" || !state.scenes.some((s) => s.id === a.ref_key) || !a.storage_path) throw new UserError("الفيديو ما انلقى.", 404);
+      if (!a || a.kind !== "video" || !(state.scenes.some((s) => s.id === a.ref_key) || GROUP_KEY.test(a.ref_key)) || !a.storage_path) throw new UserError("الفيديو ما انلقى.", 404);
       await db().from("film_assets").update({ status: "generated" }).eq("project_id", project.id).eq("kind", "video").eq("ref_key", a.ref_key).eq("status", "approved");
       await db().from("film_assets").update({ status: "approved" }).eq("id", a.id);
       return { ok: true };
     }
-    case "director_run":
-      return directorRun(project, user, state, input.episode);
+    case "episode_by": {
+      const ep = state.episodes.find((e) => e.id === input.episode);
+      if (!ep) throw new UserError("الحلقة ما انلقت.", 404);
+      if (input.by === "scenes") ep.by = "scenes";
+      else delete ep.by;
+      await saveState(project, state);
+      return { ok: true };
+    }
+    case "director_run": {
+      const ep = state.episodes.find((e) => e.id === input.episode);
+      if (ep && input.by) {
+        if (input.by === "scenes") ep.by = "scenes";
+        else delete ep.by;
+      }
+      return ep?.by === "scenes" ? directorRun(project, user, state, input.episode) : directorRunOne(project, user, state, input.episode);
+    }
     case "director_stop": {
       for (const s of state.scenes) if (s.episode === input.episode) delete s.queued;
       await saveState(project, state);
@@ -458,7 +479,7 @@ function scenePictures(state: AnimeState, s: AnimeScene, assets: FilmAsset[]): {
 /** Kling 4.5's references go as one numbered panel sheet (the start frame), as Higgsfield does on it. */
 const usesSheet = (s: AnimeScene) => s.model === "kling-4.5" && s.mode === "refs";
 
-function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[]) {
+function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[], run?: AnimeScene[]) {
   const style = findStyle(s.builder.style);
   const sheet = usesSheet(s);
   const els = s.elements.flatMap((key) => {
@@ -484,17 +505,33 @@ function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[]) {
     `GENRE: ${gen.id === "auto" ? "Auto — from the scene" : gen.en}`,
     `TEMPO: ${pace.id === "auto" ? "Auto — choose the cuts the scene needs" : pace.en}`,
     `DRAWINGS: ${fpsLine(s.builder.fps)}`,
-    `SCENE ${s.id} «${s.title}»: ${s.summary}`,
-    `STATE IN: ${s.state_in || "—"}\nSTATE OUT: ${s.state_out || "—"}`,
+    ...(run && run.length > 1
+      ? [`SCENES IN THIS ONE GENERATION (${run.length}, in order; times count from the start of the film${sheet ? ", after the sheet" : ""}):\n${groupLines(run)}`]
+      : [
+          `SCENE ${s.id} «${s.title}»: ${(run?.[0] ?? s).summary}`,
+          `STATE IN: ${s.state_in || "—"}\nSTATE OUT: ${s.state_out || "—"}`,
+        ]),
     prev.length ? `IT FOLLOWS: ${prev.map((p) => `${p.id} (ended: ${p.state_out || p.summary.slice(0, 200)})`).join("; ")}` : "",
     `ELEMENTS:\n${els.join("\n") || "- (none listed)"}`,
-    s.dialogue.trim() ? `DIALOGUE (Modern Standard Arabic, word for word):\n${s.dialogue.trim()}` : "DIALOGUE: none",
+    run && run.length > 1 ? "" : (run?.[0] ?? s).dialogue.trim() ? `DIALOGUE (Modern Standard Arabic, word for word):\n${(run?.[0] ?? s).dialogue.trim()}` : "DIALOGUE: none",
   ]
     .filter(Boolean)
     .join("\n\n");
 }
 
-async function writePrompts(project: FilmProject, user: User, state: AnimeState, scenes: AnimeScene[]) {
+/** Each scene of a one-generation group with its time window, states and lines. */
+function groupLines(run: AnimeScene[]) {
+  let t = 0;
+  return run
+    .map((x) => {
+      const a = t;
+      t += x.seconds;
+      return [`— ${a.toFixed(1)}-${t.toFixed(1)} s · SCENE ${x.id} «${x.title}»: ${x.summary}`, `  STATE IN: ${x.state_in || "—"} · STATE OUT: ${x.state_out || "—"}`, x.dialogue.trim() ? `  DIALOGUE (Modern Standard Arabic, word for word):\n  ${x.dialogue.trim().replace(/\n/g, "\n  ")}` : "  DIALOGUE: none"].join("\n");
+    })
+    .join("\n");
+}
+
+async function writePrompts(project: FilmProject, user: User, state: AnimeState, scenes: AnimeScene[], runs?: Map<string, AnimeScene[]>) {
   const assets = await assetsOf(project.id);
   const { job } = await startJob({ projectId: project.id, user, service: "anthropic", operation: OP, idempotencyKey: `anime-prompt:${crypto.randomUUID()}`, estimateUsd: 0.15 * scenes.length, units: 0, unit: "tokens" });
   let cost = 0;
@@ -503,7 +540,7 @@ async function writePrompts(project: FilmProject, user: User, state: AnimeState,
     await Promise.all(
       scenes.map(async (s) => {
         const pics = scenePictures(state, s, assets);
-        const r = await forTask("director.shots", () => callClaudeJson<{ prompt: string }>({ system: ANIME_PROMPT_RULES, turns: [{ role: "user", content: sceneBrief(state, s, pics) }], schema: PROMPT_SCHEMA, maxTokens: Math.min(32000, Math.ceil(promptTarget(s.model, s.seconds) / 2.5) + 3000), effort: "medium" }));
+        const r = await forTask("director.shots", () => callClaudeJson<{ prompt: string }>({ system: ANIME_PROMPT_RULES, turns: [{ role: "user", content: sceneBrief(state, s, pics, runs?.get(s.id)) }], schema: PROMPT_SCHEMA, maxTokens: Math.min(32000, Math.ceil(promptTarget(s.model, s.seconds) / 2.5) + 3000), effort: "medium" }));
         cost += claudeCost(r.usage);
         tokens += totalTokens(r.usage);
         s.prompt = fitPrompt(r.data.prompt, s.model);
@@ -567,7 +604,7 @@ async function panelSheet(project: FilmProject, sceneId: string, ratio: string, 
   return data as FilmAsset;
 }
 
-async function startSceneVideo(project: FilmProject, user: User, state: AnimeState, s: AnimeScene, wanted: VideoResolution, takes = 1): Promise<string | undefined> {
+async function startSceneVideo(project: FilmProject, user: User, state: AnimeState, s: AnimeScene, wanted: VideoResolution, takes = 1, run?: AnimeScene[]): Promise<string | undefined> {
   if (!s.prompt) throw new UserError("ما فيه برومبت لهذا المشهد بعد.", 409);
   if (!modesFor(s.model).includes(s.mode)) throw new UserError(`${VIDEO_MODELS[s.model].label} ما يقبل هذي الطريقة؛ غيّرها من أداة الأنمي.`, 409);
   const assets = await assetsOf(project.id);
@@ -588,7 +625,7 @@ async function startSceneVideo(project: FilmProject, user: User, state: AnimeSta
   if ((count ?? 0) + n > MAX_VIDEOS_AT_ONCE) throw new UserError(`فيه ${count ?? 0} فيديوهات تتولد الحين (الحد ${MAX_VIDEOS_AT_ONCE})، انتظر شوي.`, 409);
   const refs = sheet ? [await panelSheet(project, s.id, state.brief.ratio, pics.map((p) => p.asset))] : pics.map((p) => p.asset);
   const frames = s.mode === "frames" || sheet;
-  const meta = { model: s.model, durationSec, resolution, ratio: state.brief.ratio, generateAudio: s.sound && s.model !== "kling-4.5", anime: true, ...(frames ? { frames: true } : {}), ...(sheet ? { sheetMs: SHEET_HOLD_MS } : {}) };
+  const meta = { model: s.model, durationSec, resolution, ratio: state.brief.ratio, generateAudio: s.sound && s.model !== "kling-4.5", anime: true, ...(frames ? { frames: true } : {}), ...(sheet ? { sheetMs: SHEET_HOLD_MS } : {}), ...(run ? { scenes: run.map((x) => x.id), sceneSec: run.map((x) => x.seconds) } : {}) };
   for (let i = 0; i < n; i++) await startOneTake(project, user, s, meta, refs, resolution, durationSec);
   return warning;
 }
@@ -642,6 +679,72 @@ async function directorRun(project: FilmProject, user: User, state: AnimeState, 
   return { ok: true as const, warning };
 }
 
+/** What a group's prompt was written for: a change in any of it asks the director for a new one. */
+function groupSig(run: AnimeScene[]) {
+  const text = JSON.stringify(run.map((x) => [x.id, x.title, x.summary, x.dialogue, x.state_in, x.state_out, x.seconds, x.elements, x.refs, x.mode, x.model, x.builder, x.sound]));
+  return createHash("sha1").update(text).digest("hex");
+}
+
+/**
+ * «🎬 ولّد الحلقة» on the one-generation path (the default): the episode's scenes without a take go in as few
+ * generations as the generator allows (episodeGroups), each with one prompt the director writes for all its scenes.
+ */
+async function directorRunOne(project: FilmProject, user: User, state: AnimeState, episode: string) {
+  const ep = state.episodes.find((e) => e.id === episode);
+  const scenes = state.scenes.filter((s) => s.episode === episode);
+  if (!ep || !scenes.length) throw new UserError("ما فيه مشاهد في هذي الحلقة.", 409);
+  const assets = await assetsOf(project.id);
+  const covered = coveredScenes(assets);
+  const todo = scenes.filter((s) => !covered.has(s.id));
+  if (!todo.length) throw new UserError("كل مشاهد الحلقة متولّدة أو تتولد الحين.", 409);
+  for (const s of todo) delete s.queued;
+  const old = ep.groups ?? [];
+  const taken = new Set(assets.filter((a) => a.kind === "video" && GROUP_KEY.test(a.ref_key) && a.ref_key.startsWith(`${episode}-G`)).map((a) => a.ref_key));
+  // a group made of the same scenes, words and settings keeps its prompt (no new Claude call); a new one takes a free id
+  const runs = episodeGroups(todo).map((run) => ({ run, sig: groupSig(run) }));
+  const reused = runs.map(({ sig }) => old.find((g) => g.sig === sig && g.prompt && !taken.has(g.id)));
+  const reserved = new Set([...taken, ...reused.flatMap((g) => (g ? [g.id] : []))]);
+  let n = 0;
+  const nextId = () => {
+    do n++;
+    while (reserved.has(groupKey(episode, n)));
+    reserved.add(groupKey(episode, n));
+    return groupKey(episode, n);
+  };
+  const groups = runs.map(({ run, sig }, i) => ({ g: reused[i] ?? { id: nextId(), scenes: run.map((x) => x.id), model: run[0].model, sig }, run }));
+  const made = groups.map(({ g, run }) => ({ g, run, scene: { ...groupScene(g.id, run), prompt: g.prompt, promptModel: g.prompt ? g.model : undefined } }));
+  const missing = made.filter((m) => !m.scene.prompt);
+  if (missing.length) {
+    await writePrompts(project, user, state, missing.map((m) => m.scene), new Map(missing.map((m) => [m.scene.id, m.run])));
+    for (const m of missing) m.g.prompt = m.scene.prompt;
+  }
+  ep.groups = made.map((m) => m.g);
+  await saveState(project, state);
+  let warning: string | undefined;
+  for (const m of made) {
+    try {
+      warning = (await startSceneVideo(project, user, state, m.scene, DEFAULT_VIDEO_RESOLUTION, 1, m.run)) ?? warning;
+    } catch (e) {
+      warning = `${m.g.id} (${m.run.map((x) => x.id).join("، ")}): ${e instanceof Error ? e.message : "تعذّر"}`;
+      break;
+    }
+  }
+  return { ok: true as const, warning };
+}
+
+/** Scenes that have a take, or are in one being made: their own, or a one-generation group's that holds them. */
+function coveredScenes(assets: FilmAsset[]) {
+  const out = new Set<string>();
+  for (const a of assets) {
+    if (a.kind !== "video" || !(["generated", "approved", "generating"].includes(a.status))) continue;
+    if (a.status !== "generating" && !a.storage_path) continue;
+    const scenes = (a.meta as { scenes?: unknown } | null)?.scenes;
+    if (GROUP_KEY.test(a.ref_key) && Array.isArray(scenes)) for (const x of scenes) out.add(String(x));
+    else out.add(a.ref_key);
+  }
+  return out;
+}
+
 /** Starts every queued scene whose earlier scenes are done (called by the run and by the page's polling). */
 export async function startQueued(project: FilmProject, user: User, state = animeState(project)): Promise<string | undefined> {
   const queued = state.scenes.filter((s) => s.queued);
@@ -676,23 +779,47 @@ async function assemble(project: FilmProject, user: User, state: AnimeState, epi
   const ep = state.episodes.find((e) => e.id === episode);
   if (!ep) throw new UserError("الحلقة ما انلقت.", 404);
   const assets = await assetsOf(project.id);
-  const cut = state.scenes.filter((s) => s.episode === episode).flatMap((s) => {
+  // a one-generation take stands for all its scenes, unless one of them was made again on its own after it
+  const scenes = state.scenes.filter((s) => s.episode === episode);
+  const groupTakes = assets.filter((a) => a.kind === "video" && GROUP_KEY.test(a.ref_key) && ["generated", "approved"].includes(a.status) && a.storage_path && Array.isArray((a.meta as { scenes?: unknown } | null)?.scenes));
+  const groupFor = (s: AnimeScene) => {
+    const own = takeOf(assets, s.id);
+    const g = groupTakes.filter((a) => ((a.meta as { scenes: string[] }).scenes).includes(s.id)).sort((x, y) => (x.status === "approved" ? -1 : 0) - (y.status === "approved" ? -1 : 0) || y.created_at.localeCompare(x.created_at))[0];
+    if (!g) return null;
+    const its = (g.meta as { scenes: string[] }).scenes;
+    const newer = its.some((id) => {
+      const t = takeOf(assets, id);
+      return t && t.created_at > g.created_at;
+    });
+    return newer && own ? null : g;
+  };
+  const cut: { s: AnimeScene; take: FilmAsset; seconds: number; name: string }[] = [];
+  const used = new Set<string>();
+  for (const s of scenes) {
+    const g = groupFor(s);
+    if (g) {
+      if (used.has(g.id)) continue;
+      used.add(g.id);
+      const its = scenes.filter((x) => (g.meta as { scenes: string[] }).scenes.includes(x.id));
+      cut.push({ s, take: g, seconds: its.reduce((n, x) => n + x.seconds, 0), name: `${ep.title} · ${its.map((x) => x.id).join("+")}` });
+      continue;
+    }
     const take = takeOf(assets, s.id);
-    return take ? [{ s, take }] : [];
-  });
+    if (take) cut.push({ s, take, seconds: s.seconds, name: `${ep.title} · ${s.id} ${s.title}` });
+  }
   if (!cut.length) throw new UserError("ما فيه مشاهد متولّدة في هذي الحلقة بعد.", 409);
   // the episode's name once: never «… الضربة الأخيرة · الضربة الأخيرة» when the project's title already says it
   const title = episodeTitle(project.title, ep.title);
   const id = await createEditorProject(project.user_id, { title, kind: "horizontal" });
   let p = await requireEditorProject(id, user.id);
-  await importAssets(p, { items: cut.map(({ s, take }) => ({ source: "film", id: take.id, durationMs: Number(take.meta?.durationSec ?? s.seconds) * 1000, name: `${ep.title} · ${s.id} ${s.title}`.slice(0, 120) })) });
+  await importAssets(p, { items: cut.map(({ take, seconds, name }) => ({ source: "film", id: take.id, durationMs: Number(take.meta?.durationSec ?? seconds) * 1000, name: name.slice(0, 120) })) });
   p = await requireEditorProject(id, user.id);
   const tl = readTimeline(p.timeline);
   const views = await assetViews(p.id);
-  const shots = cut.flatMap(({ s, take }) => {
+  const shots = cut.flatMap(({ take, seconds }) => {
     const a = views.find((x) => x.sourceId === take.id);
     const skipMs = Number(take.meta?.sheetMs ?? 0) || null;
-    return a ? [{ assetId: a.id, plannedMs: s.seconds * 1000, skipMs }] : [];
+    return a ? [{ assetId: a.id, plannedMs: seconds * 1000, skipMs }] : [];
   });
   const cmds = firstCut(tl, shots, new Map(views.map((a) => [a.id, assetInfo(a)])), { title, ratio: state.brief.ratio });
   if (cmds.length) await runCommands(p, cmds, "film");
