@@ -1,0 +1,600 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, postJson } from "@/lib/fetch";
+import StoryPdfUpload from "@/app/film/StoryPdfUpload";
+import { VIDEO_MODELS, type VideoModel } from "@config/film";
+import {
+  ANIME_MODELS,
+  atOf,
+  ELEMENT_LABEL,
+  elementKey,
+  FPS_OPTIONS,
+  GENRES,
+  MAX_TAKES,
+  modesFor,
+  PACES,
+  PALETTES,
+  PROMPT_LIMIT,
+  refsFor,
+  SCENE_MODES,
+  type AnimeElement,
+  type AnimeElementKind,
+  type AnimeScene,
+  type AnimeState,
+} from "@config/film-anime-studio";
+
+type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
+type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string };
+type View = { state: AnimeState; pictures: Record<string, Pic[]>; videos: Record<string, Vid[]>; running: number };
+type Style = { id: string; name: string; school: string; picture: string | null };
+
+const TABS = [
+  { id: "brief", label: "📝 الملخص" },
+  { id: "script", label: "📜 السكربت" },
+  { id: "assets", label: "🎨 العناصر" },
+  { id: "builder", label: "🎬 المشاهد" },
+  { id: "director", label: "🎥 المخرج الذكي" },
+  { id: "all", label: "🗂️ كل التوليدات" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+const KINDS: AnimeElementKind[] = ["character", "location", "prop"];
+const input = "w-full rounded-xl border border-black/10 bg-white/70 p-2 text-sm font-bold";
+
+export default function AnimeWorkspace({ projectId, title, initial, styles }: { projectId: string; title: string; initial: View; styles: Style[] }) {
+  const [view, setView] = useState<View>(initial);
+  const [tab, setTab] = useState<Tab>(initial.state.extracted ? "assets" : initial.state.script.text || initial.state.script.pdf ? "script" : "brief");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const url = `/api/film/projects/${projectId}/anime`;
+
+  const act = useCallback(
+    async (body: Record<string, unknown>, label = "⏳ لحظة…") => {
+      setBusy(label);
+      setError("");
+      setNote("");
+      try {
+        const r = await postJson<{ view: View; warning?: string; editorId?: string }>(url, body);
+        setView(r.view);
+        if (r.warning) setNote(r.warning);
+        return r;
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "تعذّر.");
+        return null;
+      } finally {
+        setBusy("");
+      }
+    },
+    [url],
+  );
+
+  // pictures and videos being made, or scenes waiting their turn: the page follows them
+  const waiting = view.running > 0 || view.state.scenes.some((s) => s.queued);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(async () => {
+      const r = await api<{ view: View; warning?: string }>(url).catch(() => null);
+      if (r) {
+        setView(r.view);
+        if (r.warning) setNote(r.warning);
+      }
+    }, 7000);
+    return () => clearInterval(t);
+  }, [waiting, url]);
+
+  const s = view.state;
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 px-3 pb-24 pt-6">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <Link href="/jawad-ai/anime" className="text-xs font-bold text-muted">← ستوديو الأنمي</Link>
+          <h1 className="display text-2xl">🌸 {title}</h1>
+        </div>
+        {waiting && <span className="fs-glass rounded-full px-3 py-1 text-xs font-bold">⏳ {view.running} يتولد الحين{s.scenes.some((x) => x.queued) ? " · مشاهد تنتظر دورها" : ""}</span>}
+      </header>
+
+      <nav className="flex flex-wrap gap-2" aria-label="تبويبات المشروع">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`btn ${tab === t.id ? "btn-primary" : ""}`} aria-current={tab === t.id ? "page" : undefined}>
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {busy && <p className="fs-glass rounded-xl p-3 text-sm font-bold">{busy}</p>}
+      {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">{error}</p>}
+      {note && <p className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-800">{note}</p>}
+
+      {tab === "brief" && <Brief title={title} state={s} styles={styles} act={act} disabled={!!busy} />}
+      {tab === "script" && <Script state={s} act={act} disabled={!!busy} goAssets={() => setTab("assets")} />}
+      {tab === "assets" && <Assets view={view} act={act} disabled={!!busy} />}
+      {tab === "builder" && <Builder view={view} styles={styles} act={act} disabled={!!busy} />}
+      {tab === "director" && <Director view={view} act={act} disabled={!!busy} />}
+      {tab === "all" && <All view={view} />}
+    </div>
+  );
+}
+
+type Act = (body: Record<string, unknown>, label?: string) => Promise<{ view: View; warning?: string; editorId?: string } | null>;
+
+// ───────────── الملخص ─────────────
+
+function Brief({ title, state, styles, act, disabled }: { title: string; state: AnimeState; styles: Style[]; act: Act; disabled: boolean }) {
+  const [name, setName] = useState(title);
+  const [idea, setIdea] = useState(state.brief.idea);
+  const [genre, setGenre] = useState(state.brief.genre);
+  const [ratio, setRatio] = useState(state.brief.ratio);
+  const [style, setStyle] = useState(state.builder.style);
+  return (
+    <section className="fs-glass space-y-3 rounded-2xl p-4">
+      <label className="block space-y-1 text-sm font-bold">اسم العمل<input className={input} value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label className="block space-y-1 text-sm font-bold">الفكرة<textarea className={input} rows={5} value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="وش القصة؟ مين أبطالها؟ وين تصير؟" /></label>
+      <div className="flex flex-wrap gap-3">
+        <label className="space-y-1 text-sm font-bold">النوع
+          <select className={input} value={genre} onChange={(e) => setGenre(e.target.value)}>{GENRES.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}</select>
+        </label>
+        <label className="space-y-1 text-sm font-bold">الشكل
+          <select className={input} value={ratio} onChange={(e) => setRatio(e.target.value)}>
+            <option value="16:9">عرضي 16:9</option>
+            <option value="9:16">طولي 9:16</option>
+            <option value="1:1">مربع 1:1</option>
+          </select>
+        </label>
+      </div>
+      <p className="text-sm font-bold">ستايل العمل (كل العناصر تنرسم فيه)</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {styles.map((st) => (
+          <button key={st.id} type="button" onClick={() => setStyle(st.id)} className={`overflow-hidden rounded-xl border-2 text-right ${style === st.id ? "border-pink-500" : "border-transparent"}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the style's stored picture */}
+            {st.picture ? <img src={st.picture} alt={st.name} className="aspect-video w-full object-cover" loading="lazy" /> : <div className="aspect-video w-full bg-black/10" />}
+            <b className="block p-1 text-xs">{st.name}</b>
+          </button>
+        ))}
+      </div>
+      <button type="button" className="btn btn-primary" disabled={disabled} onClick={() => act({ action: "brief", title: name, idea, genre, ratio, style }, "💾 أحفظ…")}>💾 احفظ الملخص</button>
+    </section>
+  );
+}
+
+// ───────────── السكربت ─────────────
+
+function Script({ state, act, disabled, goAssets }: { state: AnimeState; act: Act; disabled: boolean; goAssets: () => void }) {
+  const [text, setText] = useState(state.script.text);
+  const [pdf, setPdf] = useState(state.script.pdf ?? null);
+  const file = useRef<HTMLInputElement>(null);
+  const extract = async () => {
+    const saved = await act({ action: "script", text, pdf }, "💾 أحفظ السكربت…");
+    if (!saved) return;
+    if (state.extracted && !confirm("الاستخراج من جديد يبدّل قائمة الحلقات والمشاهد (العناصر بنفس الاسم تبقى بصورها). أكمل؟")) return;
+    const r = await act({ action: "extract" }, "🔎 أقرأ السكربت وأستخرج الحلقات والمشاهد والشخصيات والأماكن والأغراض… (دقيقة أو دقيقتين)");
+    if (r) goAssets();
+  };
+  return (
+    <section className="fs-glass space-y-3 rounded-2xl p-4">
+      <p className="text-sm font-bold text-muted">اكتب السكربت أو الصقه، أو ارفع ملف TXT أو Fountain أو PDF. بعدها «استخرج العناصر» يطلع لك الحلقات والمشاهد وكل الشخصيات والأماكن والأغراض.</p>
+      <textarea className={input} rows={14} value={text} onChange={(e) => setText(e.target.value)} placeholder="المشهد ١ — …" />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn" onClick={() => file.current?.click()}>📄 ارفع TXT أو Fountain</button>
+        <input
+          ref={file}
+          type="file"
+          accept=".txt,.fountain,.md,text/plain"
+          hidden
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (f) setText((await f.text()).slice(0, 60000));
+            e.target.value = "";
+          }}
+        />
+        <span className="text-xs font-bold text-muted">{text.length.toLocaleString("ar")} حرف</span>
+      </div>
+      <StoryPdfUpload pdf={pdf} onPdf={setPdf} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn" disabled={disabled} onClick={() => act({ action: "script", text, pdf }, "💾 أحفظ…")}>💾 احفظ</button>
+        <button type="button" className="btn btn-primary" disabled={disabled || (!text.trim() && !pdf && !state.brief.idea.trim())} onClick={extract}>🔎 استخرج العناصر</button>
+      </div>
+      {state.extracted && (
+        <div className="space-y-2">
+          {state.episodes.map((ep) => (
+            <div key={ep.id} className="rounded-xl bg-white/60 p-3">
+              <b>{ep.title}</b>
+              <ol className="mt-1 list-inside list-decimal text-sm">
+                {state.scenes.filter((x) => x.episode === ep.id).map((x) => <li key={x.id}>{x.title} <small className="text-muted">({x.seconds} ث)</small></li>)}
+              </ol>
+            </div>
+          ))}
+          <p className="text-xs font-bold text-muted">{state.elements.filter((e) => e.kind === "character").length} شخصية · {state.elements.filter((e) => e.kind === "location").length} مكان · {state.elements.filter((e) => e.kind === "prop").length} غرض</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ───────────── العناصر ─────────────
+
+function PicStrip({ pics, act, disabled }: { pics: Pic[]; act: Act; disabled: boolean }) {
+  const shown = pics.find((p) => p.chosen) ?? pics[0];
+  return (
+    <div className="space-y-1">
+      {shown?.url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link
+        <a href={shown.url} target="_blank" rel="noreferrer"><img src={shown.url} alt="" className="aspect-video w-full rounded-xl object-cover" /></a>
+      ) : (
+        <div className="grid aspect-video w-full place-items-center rounded-xl bg-black/10 text-xs font-bold text-muted">{shown?.status === "generating" ? "⏳ ترسم…" : shown?.status === "failed" ? `❌ ${shown.error ?? "تعذّر"}` : "ما انرسم بعد"}</div>
+      )}
+      {pics.length > 1 && (
+        <div className="flex gap-1 overflow-x-auto">
+          {pics.map((p) =>
+            p.url ? (
+              <button key={p.id} type="button" disabled={disabled || p.chosen} onClick={() => act({ action: "picture_pick", assetId: p.id }, "✅ أختارها…")} className={`shrink-0 overflow-hidden rounded-md border-2 ${p.chosen ? "border-pink-500" : "border-transparent"}`} title="اختر هذي">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link */}
+                <img src={p.url} alt="" className="h-10 w-16 object-cover" />
+              </button>
+            ) : (
+              <span key={p.id} className="grid h-10 w-16 shrink-0 place-items-center rounded-md bg-black/10 text-[10px]">{p.status === "generating" ? "⏳" : "❌"}</span>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; act: Act; disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(e.name);
+  const [about, setAbout] = useState(e.about);
+  const [look, setLook] = useState(e.look);
+  const [controls, setControls] = useState<Record<string, string>>({ body: e.controls?.body ?? "", face: e.controls?.face ?? "", hair: e.controls?.hair ?? "", outfit: e.controls?.outfit ?? "" });
+  const [change, setChange] = useState("");
+  const save = () => act({ action: "element_save", id: e.id, name, about, look, ...(e.kind === "character" ? { controls } : {}) }, "💾 أحفظ…");
+  return (
+    <div className="fs-glass space-y-2 rounded-2xl p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <b>{e.name}</b> <small className="text-muted">{e.id} · {atOf(e)}</small>
+          <p className="text-xs text-muted">{e.about}</p>
+        </div>
+        <button type="button" className="text-xs font-bold text-muted" onClick={() => setOpen((o) => !o)}>{open ? "إخفاء" : "✏️ عدّل"}</button>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {e.versions.map((v) => {
+          const key = elementKey(e.id, v.v);
+          const pics = view.pictures[key] ?? [];
+          return (
+            <div key={key} className="space-y-1">
+              <p className="text-xs font-bold">{v.v === 1 ? "الشكل الأساسي" : `نسخة ${v.v}: ${v.note}`}</p>
+              <PicStrip pics={pics} act={act} disabled={disabled} />
+              <button type="button" className="btn w-full text-xs" disabled={disabled} onClick={() => act({ action: "element_draw", key }, "🎨 أبدأ الرسم…")}>{pics.length ? "🔁 ارسم من جديد" : "🎨 ارسمه"}</button>
+            </div>
+          );
+        })}
+      </div>
+      {open && (
+        <div className="space-y-2 border-t border-black/10 pt-2">
+          <input className={input} value={name} onChange={(x) => setName(x.target.value)} placeholder="الاسم" />
+          <input className={input} value={about} onChange={(x) => setAbout(x.target.value)} placeholder="سطر عنه" />
+          <textarea className={input} rows={4} dir="ltr" value={look} onChange={(x) => setLook(x.target.value)} placeholder="Look (English)" />
+          {e.kind === "character" && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([["body", "الجسم"], ["face", "الوجه"], ["hair", "الشعر"], ["outfit", "الملابس"]] as const).map(([k, l]) => (
+                <label key={k} className="text-xs font-bold">{l}<input className={input} value={controls[k]} onChange={(x) => setControls({ ...controls, [k]: x.target.value })} /></label>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn" disabled={disabled} onClick={save}>💾 احفظ</button>
+            <button type="button" className="btn text-red-700" disabled={disabled} onClick={() => confirm(`أشيل «${e.name}» من المشروع؟`) && act({ action: "element_remove", id: e.id }, "🗑️ أشيله…")}>🗑️ شيله</button>
+          </div>
+        </div>
+      )}
+      <div className="flex gap-2">
+        <input className={input} value={change} onChange={(x) => setChange(x.target.value)} placeholder="🧬 نسخة جديدة: وش تغيّر؟ (المعطف انشق، المكان تدمّر…)" />
+        <button type="button" className="btn shrink-0" disabled={disabled || !change.trim()} onClick={async () => (await act({ action: "element_version", id: e.id, note: change }, "🧬 أسوي النسخة وأرسمها…")) && setChange("")}>🧬 سوّها</button>
+      </div>
+    </div>
+  );
+}
+
+function Assets({ view, act, disabled }: { view: View; act: Act; disabled: boolean }) {
+  const [kind, setKind] = useState<AnimeElementKind>("character");
+  const [name, setName] = useState("");
+  const s = view.state;
+  const undrawn = s.elements.filter((e) => !(view.pictures[e.id] ?? []).length);
+  return (
+    <section className="space-y-4">
+      {undrawn.length > 0 && (
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={disabled}
+          onClick={async () => {
+            for (const e of undrawn) if (!(await act({ action: "element_draw", key: e.id }, `🎨 أبدأ رسم ${e.name}…`))) break;
+          }}
+        >
+          🎨 ارسم الشكل الأساسي لكل العناصر ({undrawn.length})
+        </button>
+      )}
+      {KINDS.map((k) => {
+        const list = s.elements.filter((e) => e.kind === k);
+        return (
+          <div key={k} className="space-y-2">
+            <h2 className="fs-group">{k === "character" ? "👤 الشخصيات" : k === "location" ? "🏞️ الأماكن" : "🗝️ الأغراض"} <small>({list.length})</small></h2>
+            <div className="grid gap-3 md:grid-cols-2">{list.map((e) => <ElementCard key={e.id} e={e} view={view} act={act} disabled={disabled} />)}</div>
+          </div>
+        );
+      })}
+      <div className="fs-glass flex flex-wrap gap-2 rounded-2xl p-3">
+        <select className={input + " w-auto"} value={kind} onChange={(e) => setKind(e.target.value as AnimeElementKind)}>{KINDS.map((k) => <option key={k} value={k}>{ELEMENT_LABEL[k]}</option>)}</select>
+        <input className={input + " flex-1"} value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم العنصر الجديد" />
+        <button type="button" className="btn" disabled={disabled || !name.trim()} onClick={async () => (await act({ action: "element_add", kind, name }, "➕ أضيفه…")) && setName("")}>➕ أضف</button>
+      </div>
+    </section>
+  );
+}
+
+// ───────────── المشاهد (أداة الأنمي) ─────────────
+
+function allKeys(s: AnimeState) {
+  return s.elements.flatMap((e) => e.versions.map((v) => ({ key: elementKey(e.id, v.v), label: `${atOf(e, v.v)}${v.v > 1 ? ` (${v.note.slice(0, 20)})` : ""}`, kind: e.kind })));
+}
+
+function VideoList({ vids, act, disabled }: { vids: Vid[]; act: Act; disabled: boolean }) {
+  if (!vids.length) return null;
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {vids.map((v) => (
+        <div key={v.id} className={`space-y-1 rounded-xl border-2 p-1 ${v.chosen ? "border-pink-500" : "border-transparent"}`}>
+          {v.url ? <video src={v.url} controls playsInline className="w-full rounded-lg" /> : <div className="grid aspect-video place-items-center rounded-lg bg-black/10 text-xs font-bold">{v.status === "generating" ? "⏳ يتولد…" : `❌ ${v.error ?? "تعذّر"}`}</div>}
+          <p className="text-[11px] font-bold text-muted">{VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث{v.finalOf ? " · النسخة النهائية" : ""}</p>
+          <div className="flex flex-wrap gap-1">
+            {v.url && !v.chosen && <button type="button" className="btn text-xs" disabled={disabled} onClick={() => act({ action: "video_pick", assetId: v.id }, "✅ أختاره…")}>✅ اختره للحلقة</button>}
+            {v.draftOpen && <button type="button" className="btn btn-primary text-xs" disabled={disabled} onClick={() => act({ action: "video_final", assetId: v.id }, "✨ أبدأ النسخة بـ1080p…")}>✨ اعتمد بـ1080p</button>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SceneEditor({ scene, view, styles, act, disabled }: { scene: AnimeScene; view: View; styles: Style[]; act: Act; disabled: boolean }) {
+  const [d, setD] = useState<AnimeScene>(scene);
+  const [takes, setTakes] = useState(1);
+  const [resolution, setResolution] = useState("480p");
+  const keys = useMemo(() => allKeys(view.state), [view.state]);
+  const modes = modesFor(d.model);
+  const maxRefs = refsFor(d.model);
+  const set = (patch: Partial<AnimeScene>) => setD((x) => ({ ...x, ...patch }));
+  const save = () => act({ action: "scene_save", scene: d }, "💾 أحفظ المشهد…");
+  const dirty = JSON.stringify(d) !== JSON.stringify(scene);
+  const toggle = (list: string[], key: string, max = 40) => (list.includes(key) ? list.filter((k) => k !== key) : list.length < max ? [...list, key] : list);
+  const limit = PROMPT_LIMIT[d.model];
+  return (
+    <div className="fs-glass space-y-3 rounded-2xl p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <b>{d.id}</b>
+        <input className={input + " flex-1"} value={d.title} onChange={(e) => set({ title: e.target.value })} />
+      </div>
+      <label className="block text-xs font-bold">وش يصير<textarea className={input} rows={3} value={d.summary} onChange={(e) => set({ summary: e.target.value })} /></label>
+      <label className="block text-xs font-bold">الحوار (فصحى، «الاسم: الجملة»)<textarea className={input} rows={2} value={d.dialogue} onChange={(e) => set({ dialogue: e.target.value })} /></label>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-xs font-bold">الحالة في البداية<input className={input} value={d.state_in} onChange={(e) => set({ state_in: e.target.value })} /></label>
+        <label className="text-xs font-bold">الحالة في النهاية<input className={input} value={d.state_out} onChange={(e) => set({ state_out: e.target.value })} /></label>
+      </div>
+
+      <div className="space-y-1">
+        <p className="text-xs font-bold">العناصر في المشهد (@)</p>
+        <div className="flex flex-wrap gap-1">
+          {keys.map((k) => (
+            <button key={k.key} type="button" onClick={() => set({ elements: toggle(d.elements, k.key) })} className={`rounded-full border px-2 py-0.5 text-xs font-bold ${d.elements.includes(k.key) ? "border-pink-500 bg-pink-100" : "border-black/10"}`}>{k.label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-xl bg-white/50 p-3 space-y-2">
+        <p className="text-sm font-bold">🛠️ أداة الأنمي</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <label className="text-xs font-bold">المولّد
+            <select className={input} value={d.model} onChange={(e) => {
+              const m = e.target.value as VideoModel;
+              const ms = modesFor(m);
+              set({ model: m, mode: ms.includes(d.mode) ? d.mode : ms[0], seconds: Math.min(d.seconds, VIDEO_MODELS[m].maxSeconds), sound: m === "kling-4.5" ? false : d.sound });
+            }}>{ANIME_MODELS.map((m) => <option key={m} value={m}>{VIDEO_MODELS[m].label}</option>)}</select>
+          </label>
+          <label className="text-xs font-bold">المدة (ثانية)<input type="number" min={3} max={VIDEO_MODELS[d.model].maxSeconds} className={input} value={d.seconds} onChange={(e) => set({ seconds: Number(e.target.value) || 3 })} /></label>
+          <label className="text-xs font-bold">الستايل
+            <select className={input} value={d.builder.style} onChange={(e) => set({ builder: { ...d.builder, style: e.target.value } })}>{styles.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</select>
+          </label>
+          <label className="text-xs font-bold">الباليت
+            <select className={input} value={d.builder.palette} onChange={(e) => set({ builder: { ...d.builder, palette: e.target.value } })}>{PALETTES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
+          </label>
+          <label className="text-xs font-bold">النوع
+            <select className={input} value={d.builder.genre} onChange={(e) => set({ builder: { ...d.builder, genre: e.target.value } })}>{GENRES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
+          </label>
+          <label className="text-xs font-bold">إيقاع القطع
+            <select className={input} value={d.builder.pace} onChange={(e) => set({ builder: { ...d.builder, pace: e.target.value } })}>{PACES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
+          </label>
+          <label className="text-xs font-bold">الرسمات في الثانية
+            <select className={input} value={d.builder.fps} onChange={(e) => set({ builder: { ...d.builder, fps: Number(e.target.value) } })}>{FPS_OPTIONS.map((f) => <option key={f} value={f}>{f ? f : "تلقائي"}</option>)}</select>
+          </label>
+          {d.model !== "kling-4.5" && (
+            <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={d.sound} onChange={(e) => set({ sound: e.target.checked })} /> صوت مدمج (حوار ومؤثرات)</label>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-1">
+          {SCENE_MODES.filter((m) => modes.includes(m.id)).map((m) => (
+            <button key={m.id} type="button" onClick={() => set({ mode: m.id })} className={`rounded-full border px-3 py-1 text-xs font-bold ${d.mode === m.id ? "border-pink-500 bg-pink-100" : "border-black/10"}`} title={m.hint}>{m.label}</button>
+          ))}
+        </div>
+        {d.mode === "refs" && (
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-muted">الصور المرجعية بالترتيب (لين {maxRefs}){d.model === "kling-4.5" ? " — تنجمع في لوحة مرقّمة تنرسل صورة بداية، مثل هقسفيلد" : ""}</p>
+            <div className="flex flex-wrap gap-1">
+              {keys.map((k) => {
+                const n = d.refs.indexOf(k.key);
+                return <button key={k.key} type="button" onClick={() => set({ refs: toggle(d.refs, k.key, maxRefs) })} className={`rounded-full border px-2 py-0.5 text-xs font-bold ${n >= 0 ? "border-pink-500 bg-pink-100" : "border-black/10"}`}>{n >= 0 ? `${n + 1}. ` : ""}{k.label}</button>;
+              })}
+            </div>
+          </div>
+        )}
+        {d.mode === "frames" && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-xs font-bold">صورة البداية<select className={input} value={d.start ?? ""} onChange={(e) => set({ start: e.target.value || undefined })}><option value="">—</option>{keys.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select></label>
+            <label className="text-xs font-bold">صورة النهاية (اختياري)<select className={input} value={d.end ?? ""} onChange={(e) => set({ end: e.target.value || undefined })}><option value="">—</option>{keys.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select></label>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-bold">✍️ برومبت المخرج الذكي</p>
+          <span className="text-xs font-bold text-muted">{(d.prompt ?? "").length.toLocaleString("ar")} / {limit.toLocaleString("ar")} حرف</span>
+        </div>
+        <textarea className={input} dir="ltr" rows={8} value={d.prompt ?? ""} onChange={(e) => set({ prompt: e.target.value.slice(0, limit) })} placeholder="المخرج الذكي يكتبه بالإنجليزي على حد المولّد." />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {dirty && <button type="button" className="btn" disabled={disabled} onClick={save}>💾 احفظ</button>}
+        <button type="button" className="btn" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_write", id: d.id }, "✍️ المخرج الذكي يكتب البرومبت…"); }}>✍️ خل المخرج يكتب البرومبت</button>
+        {d.model !== "kling-4.5" && (
+          <select className={input + " w-auto"} value={resolution} onChange={(e) => setResolution(e.target.value)}>
+            <option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option>
+          </select>
+        )}
+        <select className={input + " w-auto"} value={takes} onChange={(e) => setTakes(Number(e.target.value))} aria-label="عدد المحاولات">
+          {Array.from({ length: MAX_TAKES }, (_, i) => <option key={i} value={i + 1}>{i + 1} {i ? "محاولات" : "محاولة"}</option>)}
+        </select>
+        <button type="button" className="btn btn-primary" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_generate", id: d.id, resolution: d.model === "kling-4.5" ? "480p" : resolution, takes }, "🎬 المخرج يجهّز ويبدأ التوليد…"); }}>
+          🎬 {d.model === "kling-4.5" ? "ولّد مسودة 480p" : "ولّد"}
+        </button>
+        <button type="button" className="btn text-red-700" disabled={disabled} onClick={() => confirm(`أشيل ${d.id}؟`) && act({ action: "scene_remove", id: d.id }, "🗑️ أشيله…")}>🗑️</button>
+      </div>
+      {d.model === "kling-4.5" && <p className="text-xs font-bold text-muted">Kling 4.5: المسودة 480p أرخص؛ إذا عجبتك اضغط «اعتمد بـ1080p» وتطلع نفس اللقطة بجودة كاملة.</p>}
+      <VideoList vids={view.videos[d.id] ?? []} act={act} disabled={disabled} />
+    </div>
+  );
+}
+
+function Builder({ view, styles, act, disabled }: { view: View; styles: Style[]; act: Act; disabled: boolean }) {
+  const s = view.state;
+  const [ep, setEp] = useState(s.episodes[0]?.id ?? "EP1");
+  const scenes = s.scenes.filter((x) => x.episode === ep);
+  const [open, setOpen] = useState(scenes[0]?.id ?? "");
+  const scene = s.scenes.find((x) => x.id === open);
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {s.episodes.map((e) => <button key={e.id} type="button" className={`btn ${ep === e.id ? "btn-primary" : ""}`} onClick={() => setEp(e.id)}>{e.title}</button>)}
+        <button type="button" className="btn" disabled={disabled} onClick={() => act({ action: "scene_add", episode: ep }, "➕ أضيف مشهد…")}>➕ مشهد</button>
+      </div>
+      {!scenes.length && <p className="fs-glass rounded-xl p-3 text-sm font-bold text-muted">ما فيه مشاهد. استخرجها من «السكربت» أو أضف مشهد.</p>}
+      <div className="flex flex-wrap gap-1">
+        {scenes.map((x) => {
+          const vids = view.videos[x.id] ?? [];
+          const mark = vids.some((v) => v.url) ? "✅" : vids.some((v) => v.status === "generating") ? "⏳" : x.queued ? "🕒" : "⬜";
+          return <button key={x.id} type="button" className={`rounded-full border px-3 py-1 text-xs font-bold ${open === x.id ? "border-pink-500 bg-pink-100" : "border-black/10"}`} onClick={() => setOpen(x.id)}>{mark} {x.id.split("-").pop()} {x.title.slice(0, 24)}</button>;
+        })}
+      </div>
+      {/* a fresh editor whenever the saved scene changes (a save, the director's prompt) */}
+      {scene && <SceneEditor key={JSON.stringify(scene)} scene={scene} view={view} styles={styles} act={act} disabled={disabled} />}
+    </section>
+  );
+}
+
+// ───────────── المخرج الذكي ─────────────
+
+function Director({ view, act, disabled }: { view: View; act: Act; disabled: boolean }) {
+  const s = view.state;
+  const [ep, setEp] = useState(s.episodes[0]?.id ?? "EP1");
+  const scenes = s.scenes.filter((x) => x.episode === ep);
+  const done = new Set(Object.entries(view.videos).filter(([, v]) => v.some((x) => x.url)).map(([k]) => k));
+  const deliverable = s.deliverables.find((d) => d.episode === ep);
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap gap-2">{s.episodes.map((e) => <button key={e.id} type="button" className={`btn ${ep === e.id ? "btn-primary" : ""}`} onClick={() => setEp(e.id)}>{e.title}</button>)}</div>
+      <div className="fs-glass space-y-2 rounded-2xl p-4">
+        <p className="text-sm font-bold">المخرج الذكي يكتب برومبت كل مشهد ما له برومبت، ويولّد المشاهد المستقلة كلها مع بعض. المشهد اللي يعتمد على نتيجة مشهد قبله ينتظره، ويبدأ بروحه أول ما يخلص.</p>
+        <ol className="space-y-1">
+          {scenes.map((x) => {
+            const vids = view.videos[x.id] ?? [];
+            const st = done.has(x.id) ? "✅ متولّد" : vids.some((v) => v.status === "generating") ? "⏳ يتولد" : x.queued ? (x.after.some((a) => !done.has(a)) ? `🕒 ينتظر ${x.after.filter((a) => !done.has(a)).join("، ")}` : "🕒 بالدور") : "⬜ ما بدأ";
+            return (
+              <li key={x.id} className="rounded-xl bg-white/60 p-2 text-sm">
+                <div className="flex flex-wrap justify-between gap-2"><b>{x.id} · {x.title}</b><span className="text-xs font-bold">{st}</span></div>
+                <p className="text-xs text-muted">▶️ {x.state_in || "—"} ← ⏹️ {x.state_out || "—"}{x.after.length ? ` · بعد ${x.after.join("، ")}` : ""} · {VIDEO_MODELS[x.model].label} · {x.seconds} ث</p>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>🎬 ولّد الحلقة كلها</button>
+          {scenes.some((x) => x.queued) && <button type="button" className="btn" disabled={disabled} onClick={() => act({ action: "director_stop", episode: ep }, "⏹️ أوقف الانتظار…")}>⏹️ وقّف اللي ينتظر</button>}
+          <button
+            type="button"
+            className="btn"
+            disabled={disabled || !scenes.some((x) => done.has(x.id))}
+            onClick={async () => {
+              const r = await act({ action: "assemble", episode: ep }, "🎞️ أركّب الحلقة في حيدرة كت…");
+              if (r?.editorId) window.open(`/jawad-ai/editor/${r.editorId}`, "_blank");
+            }}
+          >
+            🎞️ ركّب الحلقة
+          </button>
+        </div>
+      </div>
+      <div className="fs-glass space-y-2 rounded-2xl p-4">
+        <p className="text-sm font-bold">📦 التسليمات</p>
+        {s.deliverables.length ? (
+          <ul className="space-y-1">
+            {s.deliverables.map((d) => (
+              <li key={d.editorId} className="text-sm"><Link className="font-bold underline" href={`/jawad-ai/editor/${d.editorId}`}>{s.episodes.find((e) => e.id === d.episode)?.title ?? d.episode}</Link> <small className="text-muted">— ركّبتها {new Date(d.at).toLocaleString("ar-SA")}، صدّرها من حيدرة كت</small></li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs font-bold text-muted">لما تركّب حلقة تطلع هنا، وتفتحها في حيدرة كت وتصدّرها.</p>
+        )}
+        {deliverable && <p className="text-xs text-muted">ركّبها من جديد إذا غيّرت المشاهد؛ تنصنع نسخة جديدة.</p>}
+      </div>
+    </section>
+  );
+}
+
+// ───────────── كل التوليدات ─────────────
+
+function All({ view }: { view: View }) {
+  const s = view.state;
+  const pics = Object.entries(view.pictures).flatMap(([key, list]) => list.filter((p) => p.url).map((p) => ({ key, ...p })));
+  const vids = Object.entries(view.videos).flatMap(([key, list]) => list.filter((v) => v.url).map((v) => ({ key, ...v })));
+  const nameOf = (key: string) => {
+    const e = s.elements.find((x) => key === x.id || key.startsWith(`${x.id}-V`));
+    return e ? `${e.name}${key.includes("-V") ? ` (${key.split("-").pop()})` : ""}` : key;
+  };
+  return (
+    <section className="space-y-4">
+      <h2 className="fs-group">🎬 الفيديوهات ({vids.length})</h2>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {vids.map((v) => (
+          <div key={v.id} className="fs-glass space-y-1 rounded-xl p-2">
+            <video src={v.url!} controls playsInline className="w-full rounded-lg" />
+            <p className="text-xs font-bold">{v.key} · {s.scenes.find((x) => x.id === v.key)?.title ?? ""}</p>
+            <p className="text-[11px] text-muted">{VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · <a href={v.url!} download className="underline">تنزيل</a></p>
+          </div>
+        ))}
+      </div>
+      <h2 className="fs-group">🎨 الصور ({pics.length})</h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {pics.map((p) => (
+          <a key={p.id} href={p.url!} target="_blank" rel="noreferrer" className="fs-glass overflow-hidden rounded-xl">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link */}
+            <img src={p.url!} alt={nameOf(p.key)} className="aspect-video w-full object-cover" loading="lazy" />
+            <p className="p-1 text-xs font-bold">{nameOf(p.key)}</p>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}

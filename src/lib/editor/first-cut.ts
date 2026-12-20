@@ -10,6 +10,8 @@ export interface Shot {
   assetId: string;
   /** the director's planned length (ms); a longer video is cut to it, from its start */
   plannedMs?: number | null;
+  /** «ستوديو الأنمي»: the opening ms that are not the film (Kling 4.5's reference sheet held before its hard cut) */
+  skipMs?: number | null;
 }
 
 /** A video a little longer than planned keeps its extra (a planned 5 s shot that came out 5.3 s stays whole). */
@@ -37,8 +39,17 @@ export function firstCut(tl: Timeline, shots: Shot[], infos: Map<string, AssetIn
   const usable = shots.filter((s) => infos.has(s.assetId));
   if (!main || !usable.length) return cmds;
 
-  const placed = usable.map((s) => ({ ...step({ type: "add_clip", assetId: s.assetId, trackId: main.id }), plannedMs: s.plannedMs }));
+  const placed = usable.map((s) => ({ ...step({ type: "add_clip", assetId: s.assetId, trackId: main.id }), plannedMs: s.plannedMs, skipMs: s.skipMs }));
   const clip = (id: string) => t.tracks.flatMap((x) => x.clips).find((c) => c.id === id);
+
+  // the opening frames that are not the film leave first (from the last scene back), and the gaps close
+  const skipped = [...placed].reverse().filter((p) => {
+    const c = clip(p.id);
+    if (!c || !p.skipMs || infos.get(c.assetId ?? "")?.kind !== "video") return false;
+    step({ type: "trim_clip", clipId: p.ref, edge: "start", to: c.start + p.skipMs });
+    return true;
+  });
+  if (skipped.length) step({ type: "close_gaps", trackId: main.id });
 
   // from the last scene back, so a cut never moves a scene still to be cut
   for (const p of [...placed].reverse()) {

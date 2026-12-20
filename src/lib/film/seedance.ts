@@ -53,6 +53,8 @@ export interface VideoRequest {
   ratio: string;
   generateAudio: boolean;
   resolution: VideoResolution;
+  /** «ستوديو الأنمي»: imageUrls are the start frame and (if two) the end frame of the shot, not references */
+  frames?: boolean;
 }
 
 /** A task of «Seedance وجه واقعي» carries this prefix, so it is followed at its own provider. */
@@ -120,7 +122,9 @@ export function klingFilmRequest(r: VideoRequest & { draftId?: string }): { mode
   if (r.model === "kling-4.5") {
     if (r.draftId) return kling45FinalRequest({ modelId: K45_BASE, settings: { draftId: r.draftId }, prompt: "", refs: [], urls: [] });
     const prompt = r.prompt.replace(/<<<\s*(image|audio|video)_(\d+)\s*>>>/gi, "").replace(/[ \t]{2,}/g, " ").trim();
-    return kling45Request({ modelId: K45_BASE, settings: { duration: sec, resolution: r.resolution === "480p" ? "480p" : "1080p", ratio: r.ratio || "16:9" }, prompt, refs: [], urls: [] });
+    // «ستوديو الأنمي»: a start frame (and an end frame) → image-to-video, the shape following the pictures
+    const frames = r.frames ? r.imageUrls.slice(0, 2) : [];
+    return kling45Request({ modelId: K45_BASE, settings: { duration: sec, resolution: r.resolution === "480p" ? "480p" : "1080p", ratio: r.ratio || "16:9" }, prompt, refs: frames.map((_, i) => ({ kind: "image", role: i ? "last_frame" : "first_frame" })), urls: frames });
   }
   const prompt = r.prompt.replace(/<<<\s*(image|audio|video)_(\d+)\s*>>>/gi, (_m, kind: string, n: string) => `@${kind[0].toUpperCase()}${kind.slice(1).toLowerCase()}${n}`);
   const images = r.imageUrls.slice(0, VIDEO_MODELS["kling-4"].maxImages);
@@ -162,7 +166,8 @@ export async function createVideoTask(r: VideoRequest & { draftId?: string }): P
     return REAL_FACE + id;
   }
   const content: Record<string, unknown>[] = [{ type: "text", text: r.prompt }];
-  for (const url of r.imageUrls) content.push({ type: "image_url", image_url: { url }, role: "reference_image" });
+  // «ستوديو الأنمي»: a start frame (and an end frame) instead of references
+  r.imageUrls.forEach((url, i) => content.push({ type: "image_url", image_url: { url }, role: r.frames ? (i ? "last_frame" : "first_frame") : "reference_image" }));
   for (const url of r.audioUrls ?? []) content.push({ type: "audio_url", audio_url: { url }, role: "reference_audio" });
   // «📐 تخطيط الفيديو»: the recorded plan as <<<video_1>>> (ModelArk's reference video)
   for (const url of (r.videoUrls ?? []).slice(0, 1)) content.push({ type: "video_url", video_url: { url }, role: "reference_video" });

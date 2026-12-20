@@ -20,6 +20,9 @@ import { accessOfProject } from "@/lib/film/admin-access";
 import { projectJourney } from "@/lib/film/journey";
 import { JourneyBar, JourneyProvider } from "../JourneyPicker";
 import { projectKind } from "@config/film";
+import { redirect } from "next/navigation";
+import { readAnimeState } from "@config/film-anime-studio";
+import { ANIME_PATH } from "@config/film-anime";
 
 /**
  * Every page of a film project lives inside the scene's one shell («المشهد»: the steps' rail, the meter, the library,
@@ -30,6 +33,8 @@ export default async function ProjectLayoutView({ id, base, children }: { id: st
   // Without access the page itself redirects
   if (!allowed) return children;
   const project = await requireProject(id, user.id);
+  // «ستوديو الأنمي» on Higgsfield's path: its own page with tabs, not the film maker's steps
+  if (readAnimeState(project.intake)) redirect(`${ANIME_PATH}/${id}`);
   const bar = await accessBar(project.id, project.user_id, user.id);
   const access = bar ? <ProjectAccessBar bar={bar} /> : null;
   // «اختر رحلتك»: the mind that writes this film's texts, shown on every page of it (its owner may change it)
