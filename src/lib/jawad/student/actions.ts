@@ -5,7 +5,7 @@ import { UserError } from "@/lib/api";
 import { coinBalance, coinsRequired, priceOf } from "@/lib/coins";
 import { sniff } from "@/lib/jawad/media";
 import { coinsFor } from "@config/coins";
-import { unlimitedFor } from "@/lib/access";
+import { studentFreeFor } from "@/lib/access";
 import { FONTS, OUTPUT_KINDS, PURPOSES, isDoc, isPaged, maxAvailable, pagesOf, SOURCE_MODES, STUDENT, STYLES, STYLE_ROLES, readBrief, readSourceRole, readWish, researchPlaces, type Brief, type Design } from "@config/jawad/student";
 import { kindOffered, STUDENT_BRANCH, type Branch } from "@config/jawad/khateeb";
 import { claudeCeilingUsd, fetchCeilingUsd, tokenRatioOf, withTokenRatio } from "./claude";
@@ -56,7 +56,7 @@ const NOT_NOW = "هذه الخطوة غير متاحة الآن.";
  * «GPT Image 2 or Claude» (Claude's pages cost nothing on top of the writing).
  */
 async function drawPrices(user: User) {
-  const free = (await unlimitedFor(user.email)) || !(await coinsRequired());
+  const free = (await studentFreeFor(user.email)) || !(await coinsRequired());
   // GPT Image 2's pages: GPT Image 2's profit (30٪)
   const c = (usd: number) => (free ? 0 : coinsFor(usd, "image"));
   return { free, page: { high: c(pageUsd("high")), medium: c(pageUsd("medium")) }, slide: { high: c(slideImageUsd("high")), medium: c(slideImageUsd("medium")) }, map: { high: c(mapImageUsd("high")), medium: c(mapImageUsd("medium")) } };
@@ -168,7 +168,7 @@ export async function createProject(user: User, b: Body, branch: Branch = STUDEN
 /** Quote first (nothing runs), then run with the same key once the student confirmed. */
 async function paid(user: User, b: Body, o: { projectId: string; outputId?: string; kind: string; usd: number | StepParts; input?: Record<string, unknown>; stage?: string; started?: () => Promise<void>; /** said to the student with the price, before they agree */ note?: string }) {
   // nothing is charged (the owner, a free guest, or while coins are switched off): no price to agree to
-  const free = (await unlimitedFor(user.email)) || !(await coinsRequired());
+  const free = (await studentFreeFor(user.email)) || !(await coinsRequired());
   // a step made of Claude's writing and pictures carries its split: each part at its own profit (and the job keeps it
   // for the final settle)
   const split = typeof o.usd === "number" ? null : o.usd;

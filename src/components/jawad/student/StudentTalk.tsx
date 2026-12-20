@@ -140,7 +140,7 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
   const placeholder = talk.step === "pages" ? "مثال: من ١٢ إلى ٣٠" : talk.step === "done" ? `اسأل ${A} أو اطلب تعديل…` : "اكتب هنا…";
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-3xl flex-col px-3 py-4 sm:px-4">
+    <div className="mx-auto flex max-w-3xl flex-col px-3 py-4 sm:px-4">
       <header className="mb-3 flex items-center justify-between gap-2">
         <Link href={base} className="jw-btn !min-h-9 !px-3 !text-sm">
           <Icon name="chevronRight" size={16} /> محادثة جديدة
@@ -155,7 +155,7 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
         )}
       </header>
 
-      <ol className="flex-1 space-y-3" aria-live="polite">
+      <ol className="space-y-3" aria-live="polite">
         {talk.messages.map((m) => (
           <li key={m.id} className={m.role === "user" ? "flex justify-start" : "flex items-start justify-end gap-2"}>
             {m.role === "user" ? (
