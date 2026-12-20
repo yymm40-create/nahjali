@@ -9,6 +9,8 @@ import sharp from "sharp";
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { storage } from "@/lib/storage";
+import { isUuid } from "@/lib/jawad/server/uploads";
+import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { callClaudeJson, claudeCost, totalTokens, type ClaudePart } from "./anthropic";
 import { forTask } from "./claude-model";
 import { startImage } from "./sheets";
@@ -153,6 +155,7 @@ export type AnimeAction =
   | { action: "element_draw"; key: string }
   | { action: "element_version"; id: string; note: string }
   | { action: "picture_pick"; assetId: string }
+  | { action: "element_upload"; key: string; fileId: string }
   | { action: "scene_save"; scene: Partial<AnimeScene> & { id: string } }
   | { action: "scene_add"; episode: string; title?: string }
   | { action: "scene_remove"; id: string }
@@ -230,6 +233,9 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       await drawElement(project, user, state, elementKey(e.id, v));
       return { ok: true };
     }
+    case "element_upload":
+      await uploadElementPicture(project, user.id, state, input.key, input.fileId);
+      return { ok: true };
     case "picture_pick": {
       const { data: a } = await db().from("film_assets").select("*").eq("id", input.assetId).eq("project_id", project.id).maybeSingle();
       if (!a || a.kind !== "image" || !ANIME_KEY.test(a.ref_key) || !a.storage_path) throw new UserError("الصورة ما انلقت.", 404);
@@ -459,6 +465,37 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
   }
   const prompt = elementPrompt({ kind: e.kind, look: e.look || e.about, controls: e.controls, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined });
   await startImage(project, user, { sheetId: key, prompt, refs, kind: "sheet", versionId: null, meta: { anime: true } });
+}
+
+// ───────────── «⬆️ ارفع صورته»: the person's own picture as the element's ─────────────
+
+const PIC_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+
+/**
+ * One of the person's ready image uploads becomes the element's (or version's) picture, chosen at once: it goes to the
+ * generators as that element's reference exactly like a drawn one (a sheet of his own, a master, a photo), and a version
+ * is drawn from it. Free: no generation.
+ */
+async function uploadElementPicture(project: FilmProject, userId: string, state: AnimeState, key: string, fileId: unknown) {
+  const k = parseKey(String(key));
+  const e = k && state.elements.find((x) => x.id === k.id);
+  if (!k || !e || !e.versions.some((v) => v.v === k.v)) throw new UserError("العنصر ما انلقى.", 404);
+  if (!isUuid(fileId)) throw new UserError("ارفع الصورة أول.", 400);
+  const { data: row } = await db().from("jawad_uploads").select("*").eq("id", String(fileId)).eq("user_id", userId).maybeSingle();
+  if (!row || row.kind !== "image" || row.status !== "ready" || !row.storage_path) throw new UserError("الصورة ما انلقت أو ما جهزت. ارفعها من جديد.", 400);
+  const mime = String(row.mime ?? "");
+  const ext = PIC_EXT[mime];
+  if (!ext) throw new UserError("ارفع الصورة PNG أو JPG أو WebP.", 400);
+  const { data: blob, error: dl } = await storage.from(JAWAD_BUCKET).download(row.storage_path);
+  if (dl || !blob) throw new UserError("تعذّر نسخ الصورة للمشروع؛ جرّب مرة ثانية.", 502);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const refKey = elementKey(k.id, k.v);
+  const path = `${projectDir(project)}/anime/upload-${refKey}-${Date.now()}.${ext}`;
+  const up = await storage.from(FILM_BUCKET).upload(path, bytes, { contentType: mime, upsert: false });
+  if (up.error) throw up.error;
+  await db().from("film_assets").update({ status: "generated" }).eq("project_id", project.id).eq("kind", "image").eq("ref_key", refKey).eq("status", "approved");
+  const { error } = await db().from("film_assets").insert({ project_id: project.id, kind: "image", ref_key: refKey, storage_path: path, mime, bytes: bytes.length, status: "approved", meta: { anime: true, uploaded: true, fileName: String(row.file_name ?? "").slice(0, 120) } });
+  if (error) throw error;
 }
 
 // ───────────── the smart director: prompts ─────────────
