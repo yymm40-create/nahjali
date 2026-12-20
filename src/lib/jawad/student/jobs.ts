@@ -27,7 +27,7 @@ export function jobMix(kind: string, input?: Record<string, unknown> | null): Pr
   if (m && typeof m === "object") return m as PriceMix;
   return CLAUDE_ONLY_KINDS.has(kind) || kind === "plan" ? "claude" : kind === "pictures" ? "image" : "other";
 }
-import { unlimitedFor } from "@/lib/access";
+import { studentFreeFor } from "@/lib/access";
 import { sdb } from "./db";
 import { HANDLERS } from "./handlers";
 
@@ -96,7 +96,7 @@ export async function createJob(
 
   // the step's estimate is held when it is created (reserveCoins, below): a wallet that does not cover it is refused,
   // what the step did not use goes back when it is done (settleCoins), and a wallet never goes below zero
-  const pays = o.estimateUsd > 0 && !(await unlimitedFor(user.email)) && (await coinsRequired());
+  const pays = o.estimateUsd > 0 && !(await studentFreeFor(user.email)) && (await coinsRequired());
 
   const { data, error } = await db
     .from("student_jobs")

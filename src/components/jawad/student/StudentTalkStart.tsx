@@ -60,7 +60,7 @@ export default function StudentTalkStart({ projects, loginHref }: { projects: Mi
   if (state && start) return <StudentTalk initial={state} start={start} />;
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-3xl flex-col px-3 py-4 sm:px-4">
+    <div className="mx-auto flex max-w-3xl flex-col px-3 py-4 sm:px-4">
       <header className="mb-3 flex items-center justify-between gap-2">
         <h1 className="flex items-center gap-2 text-lg font-bold">
           <RobotFace id={face} size={34} /> {A}
@@ -85,7 +85,7 @@ export default function StudentTalkStart({ projects, loginHref }: { projects: Mi
         </ul>
       )}
 
-      <ol className="flex-1 space-y-3" aria-live="polite">
+      <ol className="space-y-3" aria-live="polite">
         <li className="flex items-start justify-end gap-2">
           <div className="w-full max-w-[92%] space-y-2">
             <div className="rounded-2xl rounded-tl-md border border-jw-line bg-jw-surface px-4 py-2.5 whitespace-pre-wrap">{opening.text}</div>

@@ -31,6 +31,13 @@ export const isPerm = (v: unknown): v is Perm => typeof v === "string" && (ALL_P
  * (None at the moment: the owner put «صانع الألعاب» and «صانع المحتوى» inside the all-opening code.)
  */
 export const NAMED_ONLY: Perm[] = [];
+/**
+ * «الطالب الذكي» free by name (the owner, 20 December 2026: «تجربة مجانية غير محددة بالوقت والمحاولات»): the section
+ * opens for these e-mails and every step in it (reading, video, PDF, pictures, voices) is free, with no end date and no
+ * count; every other section stays as it is for them (closed or paid).
+ */
+export const STUDENT_FREE_EMAILS: string[] = ["zhoor669.zm@gmail.com"];
+export const studentFreeEmail = (email?: string | null) => Boolean(email) && STUDENT_FREE_EMAILS.includes(email!.trim().toLowerCase());
 /** What the all-opening secret code opens (everything but the named-only sections). */
 export const OPEN_PERMS: Perm[] = ALL_PERMS.filter((p) => !NAMED_ONLY.includes(p));
 /** What every signed-in person may use once the owner opens the site (/admin «فتح الموقع للجميع»): every section (the booklet is «كتيب الجداول الذكي» in JAWAD AI now). */

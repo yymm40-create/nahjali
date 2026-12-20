@@ -5,7 +5,7 @@
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdmin } from "@config/site";
-import { ALL_PERMS, isPerm, NO_PERKS, OPEN_PERMS, PUBLIC_PERMS, perksByCodes, permsByCodes, unlimitedByCodes, type Access, type CodeRow, type CodeUse, type Perm } from "@config/access";
+import { ALL_PERMS, isPerm, NO_PERKS, OPEN_PERMS, PUBLIC_PERMS, perksByCodes, permsByCodes, studentFreeEmail, unlimitedByCodes, type Access, type CodeRow, type CodeUse, type Perm } from "@config/access";
 import { isClaudeModelKey } from "@config/claude-models";
 import { isPublicOpen } from "@/lib/launch";
 import { isAtCostEmail } from "@/lib/at-cost";
@@ -71,7 +71,7 @@ async function load(email: string): Promise<Access> {
   // the owner's codes this person entered: each opens only its own sections, while it lives (a missing table = none)
   const codes = mine.length ? ((await db.from("site_codes").select("*").in("id", mine.map((u) => u.codeId))).data ?? []).map(codeFromRow) : [];
   // the site is open to everyone (the owner's launch switch): every section, paid from the wallet
-  const perms = new Set<Perm>([...(open ? PUBLIC_PERMS : []), ...(byCode ? OPEN_PERMS : []), ...((data?.perms as string[] | undefined) ?? []).filter(isPerm), ...permsByCodes(codes, mine)]);
+  const perms = new Set<Perm>([...(open ? PUBLIC_PERMS : []), ...(byCode ? OPEN_PERMS : []), ...((data?.perms as string[] | undefined) ?? []).filter(isPerm), ...permsByCodes(codes, mine), ...(studentFreeEmail(email) ? (["student"] as Perm[]) : [])]);
   // free («بلا حدود»): the all-opening code, the e-mail marked so, or an unlimited code that still opens
   const unlimited = byCode || Boolean(data?.unlimited) || unlimitedByCodes(codes, mine);
   const byCodes = perksByCodes(codes, mine);
@@ -102,6 +102,9 @@ export const can = async (email: string | null | undefined, perm: Perm) => (awai
 
 /** Makes for free, without a wallet: the owners, the all-opening code, an e-mail or a code marked «بلا حدود». */
 export const unlimitedFor = async (email: string | null | undefined) => (await fullAccessOf(email)).unlimited;
+
+/** «الطالب الذكي» is free for this person: unlimited, or an e-mail on STUDENT_FREE_EMAILS (config/access.ts). */
+export const studentFreeFor = async (email: string | null | undefined) => studentFreeEmail(email) || (await unlimitedFor(email));
 
 /** Has something open (any section, named-only ones included): the secret-code question isn't asked again. */
 export const hasAnyAccess = async (email: string | null | undefined) => (await accessOf(email)).size > 0;
