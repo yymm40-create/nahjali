@@ -165,8 +165,31 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
             )}
           </li>
         ))}
+        {sending && !working && (
+          <li className="flex items-start justify-end gap-2" role="status">
+            <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-jw-line bg-jw-surface px-4 py-2.5 text-sm text-jw-muted">
+              <span className="jw-spinner" aria-hidden /> {A} يكتب…
+            </div>
+            <span className="mt-1 shrink-0">
+              <RobotFace id={face} size={30} />
+            </span>
+          </li>
+        )}
       </ol>
       <div ref={endRef} />
+      {/* what reached صادق (the test of 20 Dec 2026: a file sent first showed nothing) */}
+      {p.state.sources.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs" aria-label="الملفات اللي وصلت">
+          <span className="text-jw-muted">وصلني:</span>
+          {p.state.sources.map((x) => (
+            <span key={x.id} className="jw-chip !px-2.5 !py-0.5">
+              {x.kind === "pdf" ? "📄" : x.kind === "image" ? "🖼️" : "📝"} {x.name}
+              {x.kind === "pdf" && x.pages ? ` · ${x.pages} صفحة` : ""}
+              {x.status === "pending" ? " · يجهز…" : x.status === "rejected" ? " · ✗" : " ✓"}
+            </span>
+          ))}
+        </div>
+      )}
 
       {mediaAsk && (
         <div className="jw-panel mt-3 flex flex-wrap items-center justify-between gap-2 p-3 text-sm">

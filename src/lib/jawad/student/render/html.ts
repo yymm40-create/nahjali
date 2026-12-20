@@ -20,6 +20,8 @@ export interface RenderOpts {
   scale?: number;
   /** a sermon to read aloud: no cover, no contents, no chapter labels, the parts flow on in a larger type */
   plain?: boolean;
+  /** a result written in the chat with صادق, printed: its title on top, no cover, no contents, no «الفصل N», the parts flow on */
+  compact?: boolean;
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -100,8 +102,9 @@ export function docHtml(doc: Doc, design: Design, o: RenderOpts) {
   const story = styleFor(design, "story");
   const size = o.page ?? "A4";
   const plain = Boolean(o.plain);
-  const fixed = (o.pages ?? 0) > 0 || plain;
-  const front = plain ? { cover: false, toc: false } : fixed ? frontPages(o.pages!, doc.chapters.length) : { cover: true, toc: doc.chapters.length > 1 };
+  const compact = Boolean(o.compact);
+  const fixed = (o.pages ?? 0) > 0 || plain || compact;
+  const front = plain || compact ? { cover: false, toc: false } : fixed ? frontPages(o.pages!, doc.chapters.length) : { cover: true, toc: doc.chapters.length > 1 };
   const k = o.scale ?? 1;
   const css = `${designCss(design, o.fontFaces)}
 @page{size:${size};margin:${size === "A4" ? "20mm 18mm 22mm" : "15mm 13mm 17mm"}}
@@ -139,7 +142,7 @@ ${plain ? ".blk-p{line-height:2.15;text-align:right}.chapter-open{padding:0;marg
     front.toc ? `<section class="toc s-${main}"><h2>المحتويات</h2><ol>${doc.chapters.map((c) => `<li>${rich(c.title)}</li>`).join("")}</ol></section>` : "",
     ...doc.chapters.map(
       (c, i) =>
-        `<section class="chapter s-${main}"><div class="chapter-open s-${story}">${doc.chapters.length > 1 && !plain ? `<div class="num">الفصل ${i + 1}</div>` : ""}<h2>${rich(c.title)}</h2></div>${c.blocks.map((b) => blockHtml(b, design, o)).join("\n")}</section>`,
+        `<section class="chapter s-${main}"><div class="chapter-open s-${story}">${doc.chapters.length > 1 && !plain && !compact ? `<div class="num">الفصل ${i + 1}</div>` : ""}<h2>${rich(c.title)}</h2></div>${c.blocks.map((b) => blockHtml(b, design, o)).join("\n")}</section>`,
     ),
     sourcesHtml(o),
     `</main>`,
