@@ -21,6 +21,7 @@ import {
   readyScenes,
   refsFor,
   type AnimeScene,
+  episodeTitle,
 } from "@config/film-anime-studio";
 import { firstCut } from "@/lib/editor/first-cut";
 import { emptyTimeline } from "@/lib/editor/model";
@@ -112,5 +113,14 @@ describe("«ستوديو الأنمي» on Higgsfield's path", () => {
     const cmds = firstCut(tl, [{ assetId: "a1", plannedMs: 10000, skipMs: 250 }], infos as never);
     expect(cmds.some((c) => c.type === "trim_clip" && c.edge === "start")).toBe(true);
     expect(cmds.some((c) => c.type === "close_gaps")).toBe(true);
+  });
+});
+
+describe("the assembled episode's title", () => {
+  it("names the episode once", () => {
+    expect(episodeTitle("تجربة الأنمي — الضربة الأخيرة", "الضربة الأخيرة")).toBe("تجربة الأنمي — الضربة الأخيرة");
+    expect(episodeTitle("الضربة", "الضربة الأخيرة")).toBe("الضربة الأخيرة");
+    expect(episodeTitle("نهج علي", "الحلقة ١")).toBe("نهج علي · الحلقة ١");
+    expect(episodeTitle("نهج علي", "")).toBe("نهج علي");
   });
 });
