@@ -71,3 +71,15 @@ describe("ready look buttons and key props", () => {
     expect(SHEET_MAKER_PROMPT).not.toContain("Do not create separate prop sheets");
   });
 });
+
+describe("the football styles' pictures", () => {
+  it("show a ball with anime impact effects", async () => {
+    const { stylePicturePrompt } = await import("@config/film-styles");
+    for (const id of ["football-drift", "football-anime"]) {
+      const p = stylePicturePrompt(id);
+      expect(p).toContain("strikes the ball");
+      expect(p).toContain("impact-frame effects");
+    }
+    expect(stylePicturePrompt("ghibli")).not.toContain("strikes the ball");
+  });
+});

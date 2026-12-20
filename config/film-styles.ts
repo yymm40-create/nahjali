@@ -153,9 +153,15 @@ export const familySchools = (family: string) => [...new Set(FILM_STYLES.filter(
  * What the style's sample picture is drawn from: its family's scene (so the styles of one family compare on the same
  * thing), no writing in the picture, and the style's own text as the look — the same text the generators get.
  */
+// A style whose picture needs its own scene instead of its family's (the owner, 20 December 2026: the football styles
+// «بكورة مع تأثير صدمات الانمي»)
+const FOOTBALL_SCENE =
+  "A young footballer in a team kit strikes the ball with a powerful volley on a stadium pitch at golden hour, the ball blazing toward the goal; anime impact-frame effects around the kick — radiating speed lines, a bright shockwave ring bursting from the ball, a flash of impact light and flying grass, the crowd blurred in the stands";
+const STYLE_SCENES: Record<string, string> = { "football-drift": FOOTBALL_SCENE, "football-anime": FOOTBALL_SCENE };
+
 export function stylePicturePrompt(id: string): string {
   const s = findStyle(id);
   if (!s) throw new Error(`unknown style ${id}`);
   const f = STYLE_FAMILIES.find((x) => x.id === s.family)!;
-  return `${f.scene}. A wide 16:9 frame, the subject clear and well staged, modest clothing. No writing, letters or captions anywhere in the picture.\n\nART STYLE: ${s.text}`;
+  return `${STYLE_SCENES[id] ?? f.scene}. A wide 16:9 frame, the subject clear and well staged, modest clothing. No writing, letters or captions anywhere in the picture.\n\nART STYLE: ${s.text}`;
 }
