@@ -79,6 +79,9 @@ async function talkSources(projectId: string): Promise<(TalkSource & { path: str
   return (await sources(projectId)).map((x) => ({ id: x.id, kind: x.kind, name: x.name, pages: x.pages, status: x.status, path: x.path, body: x.body, ord: x.ord }));
 }
 
+/** A result's look when printed: white paper, indigo, IBM Plex Sans Arabic (the owner's taste: no black, beige or green; Plex). */
+const TALK_DESIGN = { ...defaultDesign("bento"), fonts: { heading: "plex", body: "plex", accent: "plex" } };
+
 // ───────────────────────────── what one reading takes ─────────────────────────────
 
 /** Most PDF pages, pictures and characters of typed text sent in one call (Claude reads up to 100 pages a request). */
@@ -557,7 +560,7 @@ async function resultOutput(userId: string, p: Project, kind: Output["kind"], do
       title: doc.title.slice(0, 200) || OUTPUT_KINDS.find((x) => x.kind === kind)!.name,
       status: "done",
       approved: true,
-      settings: { ...autoSettings(kind, level), design: defaultDesign("editorial"), fromTalk: true },
+      settings: { ...autoSettings(kind, level), design: TALK_DESIGN, fromTalk: true },
       plan,
       plan_approved: true,
       content: doc,
@@ -723,7 +726,8 @@ async function fileStep(job: Job): Promise<StepResult> {
     await putFile(path, buf, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     await saveOutput(o.id, { files: { ...o.files, docx: path } });
   } else {
-    const r = await htmlToPdf(docHtml(doc, design, { fontFaces: await fontFacesData(designFonts(design)), page: "A4" }), { numbered: true });
+    // printed as it reads in the chat: its title on top, no cover / contents / chapter labels (the test of 20 Dec 2026)
+    const r = await htmlToPdf(docHtml(doc, design, { fontFaces: await fontFacesData(designFonts(design)), page: "A4", compact: true }), { numbered: true });
     const pdf = design.frame !== false ? await framePdf(r.pdf, { color: colorsOf(design, design.main).accent, size: "A4", skipFirst: true }) : r.pdf;
     const path = `${base}-book.pdf`;
     await putFile(path, pdf, "application/pdf");
