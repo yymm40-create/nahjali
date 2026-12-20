@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, postJson } from "@/lib/fetch";
 import StoryPdfUpload from "@/app/film/StoryPdfUpload";
+import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
 import { VIDEO_MODELS, type VideoModel } from "@config/film";
 import {
   ANIME_MODELS,
@@ -216,6 +217,43 @@ function Script({ state, act, disabled, goAssets }: { state: AnimeState; act: Ac
 
 // ───────────── العناصر ─────────────
 
+/** «⬆️ ارفع صورته»: the person's own picture (a sheet, a master, a photo) becomes the element's, chosen at once. Free. */
+function UploadPicture({ elementKey: key, act, disabled }: { elementKey: string; act: Act; disabled: boolean }) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    setError("");
+    try {
+      const probe = await probeFile(file);
+      if (probe.kind !== "image") throw new Error("هذي مو صورة. اختر PNG أو JPG أو WebP.");
+      setBusy("⬆️ 0٪");
+      const post = async <T,>(url: string, data: unknown) => {
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cache: "no-store" });
+        const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+        if (!res.ok) throw new Error(body.error ?? "تعذّر رفع الصورة.");
+        return body;
+      };
+      const signed = await post<{ id: string; signedUrl: string }>("/api/jawad/uploads", { kind: "image", mime: probe.mime, bytes: file.size, fileName: file.name });
+      await putWithProgress(signed.signedUrl, file, probe.mime, (p) => setBusy(`⬆️ ${Math.round(p * 100)}٪`));
+      setBusy("🔎");
+      const conf = await post<{ upload: { id: string; status: string; error: string | null } }>("/api/jawad/uploads/confirm", { id: signed.id });
+      if (conf.upload?.status !== "ready") throw new Error(conf.upload?.error ?? "تعذّر فحص الصورة.");
+      await act({ action: "element_upload", key, fileId: conf.upload.id }, "🖼️ أحط صورتك…");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+  return (
+    <label className={`btn cursor-pointer text-xs ${disabled || busy ? "pointer-events-none opacity-60" : ""}`} title={error || "ارفع صورة من جهازك (شيت، ماستر، صورة) وتصير صورة هذا العنصر"}>
+      <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={disabled || !!busy} onChange={(x) => { void choose(x.target.files?.[0]); x.target.value = ""; }} />
+      {busy || (error ? "⚠️ ارفع مرة ثانية" : "⬆️ ارفع صورته")}
+    </label>
+  );
+}
+
 function PicStrip({ pics, act, disabled }: { pics: Pic[]; act: Act; disabled: boolean }) {
   const shown = pics.find((p) => p.chosen) ?? pics[0];
   return (
@@ -269,7 +307,10 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
             <div key={key} className="space-y-1">
               <p className="text-xs font-bold">{v.v === 1 ? "الشكل الأساسي" : `نسخة ${v.v}: ${v.note}`}</p>
               <PicStrip pics={pics} act={act} disabled={disabled} />
-              <button type="button" className="btn w-full text-xs" disabled={disabled} onClick={() => act({ action: "element_draw", key }, "🎨 أبدأ الرسم…")}>{pics.length ? "🔁 ارسم من جديد" : "🎨 ارسمه"}</button>
+              <div className="flex gap-1">
+                <button type="button" className="btn flex-1 text-xs" disabled={disabled} onClick={() => act({ action: "element_draw", key }, "🎨 أبدأ الرسم…")}>{pics.length ? "🔁 ارسم من جديد" : "🎨 ارسمه"}</button>
+                <UploadPicture elementKey={key} act={act} disabled={disabled} />
+              </div>
             </div>
           );
         })}
