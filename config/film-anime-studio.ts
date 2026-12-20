@@ -445,3 +445,11 @@ export const ANIME_PROMPT_RULES = `You are the smart director of an Arabic anime
 12. POSITIVE CONSTRAINTS — asymmetric frames, no main subject dead centre, the camera at least 30 degrees off the line, hard cuts only, normal speed, no text, letters, numbers or subtitles anywhere, five-fingered hands, each character once per shot, exactly the props named.
 
 Length: write what the shot needs — about the TARGET length given, NEVER over the generator's LIMIT (count characters). Everything visible, concrete and physical; no camera brand names, no "masterpiece/8k" filler. Families and twelve-year-olds watch: nothing indecent, no gore. Return JSON {"prompt": "..."}.`;
+
+/** The assembled episode's title: the project's title, then the episode's name only when the title does not already hold it. */
+export function episodeTitle(project: string, episode: string): string {
+  const p = project.trim(), e = episode.trim();
+  if (!e) return p;
+  if (!p) return e;
+  return p.includes(e) || e.includes(p) ? (p.length >= e.length ? p : e) : `${p} · ${e}`;
+}

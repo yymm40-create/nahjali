@@ -51,6 +51,7 @@ import {
   type AnimeElementKind,
   type AnimeScene,
   type AnimeState,
+  episodeTitle,
 } from "@config/film-anime-studio";
 import { createEditorProject, importAssets, requireEditorProject, runCommands, assetInfo, assetViews } from "@/lib/editor/server";
 import { firstCut } from "@/lib/editor/first-cut";
@@ -680,7 +681,8 @@ async function assemble(project: FilmProject, user: User, state: AnimeState, epi
     return take ? [{ s, take }] : [];
   });
   if (!cut.length) throw new UserError("ما فيه مشاهد متولّدة في هذي الحلقة بعد.", 409);
-  const title = `${project.title} · ${ep.title}`;
+  // the episode's name once: never «… الضربة الأخيرة · الضربة الأخيرة» when the project's title already says it
+  const title = episodeTitle(project.title, ep.title);
   const id = await createEditorProject(project.user_id, { title, kind: "horizontal" });
   let p = await requireEditorProject(id, user.id);
   await importAssets(p, { items: cut.map(({ s, take }) => ({ source: "film", id: take.id, durationMs: Number(take.meta?.durationSec ?? s.seconds) * 1000, name: `${ep.title} · ${s.id} ${s.title}`.slice(0, 120) })) });
