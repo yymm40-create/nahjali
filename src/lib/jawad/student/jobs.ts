@@ -15,7 +15,7 @@ import { chargeAfter, coinsRequired, priceOf, refundCoins, releaseCoins, reserve
 import type { PriceKind } from "@config/coins";
 
 /** The steps that are Claude's usage alone (reading the material, researching): priced at the real cost + 10%. */
-export const CLAUDE_ONLY_KINDS = new Set(["understand", "research", "islamic", "tafsir", "poems", "extract", "style"]);
+export const CLAUDE_ONLY_KINDS = new Set(["understand", "research", "islamic", "tafsir", "poems", "extract", "style", "talk_read"]);
 
 /**
  * What a student job is priced as. Its own split (written with the job when it was asked for: Claude's writing and

@@ -15,6 +15,14 @@ import RobotFace from "@/components/RobotFace";
 
 const STAGE_INDEX: Record<string, number> = { sources: 0, review: 0, understanding: 1, scope: 2, outputs: 2 };
 
+/** «الطالب الذكي» is a conversation (the owner, 20 December 2026). */
+const TALK_HOW = [
+  { emoji: "💬", grad: STEP_LOOK[0].grad, title: "قل لـ{A} وش تبي", text: "مراجعة، شرح، بحث، تحضير، أو سؤال سريع. اضغط أو اكتب بكلامك، وهالأسئلة كلها ببلاش." },
+  { emoji: "📎", grad: STEP_LOOK[1].grad, title: "حط مادتك، واختر وش يقرا", text: "PDF، صور، نص، رابط فيديو، أو خلّه يبحث لك. تحدد الصفحات اللي تبيها بس، فيصير أسرع وأرخص." },
+  { emoji: "✨", grad: STEP_LOOK[2].grad, title: "النتيجة في المحادثة", text: "وبعدها إذا تبي: PDF، Word، عرض، صوت، خريطة ذهنية، اختبار، مطوية، أو فيديو شرح بالكود." },
+];
+const TALK_STARTERS = ["أبي أراجع للاختبار", "اشرح لي درس بطريقة أسهل", "عندي سؤال سريع", "أبي بحث عن موضوع"];
+
 const HOW = [
   { emoji: "📤", grad: STEP_LOOK[0].grad, title: "اسم المادة ومحتواها", text: "اكتب اسمها، وحط ملفاتك: PDF، صور، يوتيوب، تسجيل، نص — أو خلّ {A} يبحث لك." },
   { emoji: "🧠", grad: STEP_LOOK[1].grad, title: "اعتمد الفهم", text: "{A} يفرّغ ويقرأ كل شي، ويقول لك وش فهم، وأنت تعتمد." },
@@ -44,6 +52,8 @@ export default function StudentHome({
 
   // stays "busy" until the next page opens, so the button never looks like it did nothing
   const [going, setGoing] = useState(false);
+  // «الطالب الذكي»: every new material is a conversation; what was typed here is its first message
+  const [first, setFirst] = useState("");
   // Arrived from JAWAD's home with what they typed: it names the material and the form is brought into view
   useEffect(() => {
     const idea = new URLSearchParams(window.location.search).get("idea")?.trim();
@@ -51,10 +61,25 @@ export default function StudentHome({
     window.history.replaceState(null, "", window.location.pathname);
     const t = setTimeout(() => {
       setTitle((cur) => cur || idea.slice(0, 80));
+      setFirst((cur) => cur || idea.slice(0, 500));
       document.getElementById("new-material")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 0);
     return () => clearTimeout(t);
   }, []);
+  const startTalk = (said?: string) => {
+    if (loginHref) {
+      setGoing(true);
+      router.push(loginHref);
+      return;
+    }
+    return run(async () => {
+      const r = await post<{ id: string }>("/api/jawad/student/projects", { title: "محادثة جديدة", level: "", audience: "", branch, talk: true });
+      const t = (said ?? first).trim();
+      if (t) await post(`/api/jawad/student/projects/${r.id}`, { action: "talk", text: t, key: newKey() }).catch(() => null);
+      setGoing(true);
+      router.push(`${base}/${r.id}`);
+    });
+  };
   const create = () => {
     if (loginHref) {
       setGoing(true);
@@ -103,7 +128,7 @@ export default function StudentHome({
                 <br />
                 واصنع من مادتك أي شيء
               </h1>
-              <p className="max-w-xl text-lg text-jw-muted">ارفع دروسك، ويحوّلها {A} إلى ملخصات وكتب مصممة وعروض تقديمية وتسجيلات صوتية واختبارات — وأنت تعتمد كل خطوة.</p>
+              <p className="max-w-xl text-lg text-jw-muted">قل لـ{A} وش تبي، ويقرا بس الصفحات اللي تحددها، ويكتب لك النتيجة في المحادثة. وبعدها إذا تبي، يحولها PDF أو Word أو عرض أو صوت أو اختبار أو فيديو شرح.</p>
             </>
           )}
           {/* «صادق»: the section's assistant, by name */}
@@ -112,7 +137,7 @@ export default function StudentHome({
           </p>
           <div className="flex flex-wrap gap-3">
             <button type="button" className="jw-btn jw-btn-primary !min-h-12 !px-7 !text-base" onClick={() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}>
-              <Icon name="plus" size={18} /> ابدأ مادة جديدة
+              <Icon name="plus" size={18} /> {branch === "khateeb" ? "ابدأ مادة جديدة" : "ابدأ محادثة"}
             </button>
             {loginHref && (
               <a href={loginHref} className="jw-btn !min-h-12 !px-6">
@@ -163,13 +188,13 @@ export default function StudentHome({
       <section className="space-y-5" aria-labelledby="how">
         <h2 id="how" className="st-section-title text-xl">كيف يعمل؟</h2>
         <ol className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          {HOW.map((h, i) => (
+          {(branch === "khateeb" ? HOW : TALK_HOW).map((h, i) => (
             <li key={h.title} className="jw-panel st-rise space-y-3 p-5" style={{ animationDelay: `${i * 0.08}s` }}>
               <div className="flex items-center justify-between">
                 <Tile emoji={h.emoji} grad={h.grad} />
                 <span className="text-3xl font-black text-jw-surface-3">{i + 1}</span>
               </div>
-              <b className="block text-lg">{h.title}</b>
+              <b className="block text-lg">{h.title.replaceAll("{A}", A)}</b>
               <p className="text-sm text-jw-muted">{h.text.replaceAll("{A}", A)}</p>
             </li>
           ))}
@@ -198,7 +223,48 @@ export default function StudentHome({
         </ul>
       </section>
 
-      {/* ───────── new material ───────── */}
+      {/* ───────── new material: a conversation with صادق (the old form stays for «الخطيب الذكي») ───────── */}
+      {branch !== "khateeb" && (
+        <section ref={formRef} className="jw-panel st-rise mx-auto max-w-3xl space-y-5 p-6 sm:p-8" aria-labelledby="new-material">
+          <div className="space-y-1 text-center">
+            <RobotFace id={face} size={56} />
+            <h2 id="new-material" className="text-2xl font-bold">
+              ابدأ محادثة مع {A}
+            </h2>
+            <p className="text-sm text-jw-muted">قل له وش تبي بكلامك، أو اضغط ابدأ ويسألك هو. أول الأسئلة ببلاش.</p>
+          </div>
+          <textarea
+            className="jw-textarea"
+            rows={3}
+            value={first}
+            onChange={(e) => setFirst(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void startTalk();
+              }
+            }}
+            placeholder={`مثال: أبي ملخص للفصل الثالث من كتاب العلوم للاختبار`}
+            aria-label={`رسالتك الأولى إلى ${A}`}
+          />
+          <div className="flex flex-wrap justify-center gap-2">
+            {TALK_STARTERS.map((t) => (
+              <button key={t} type="button" className="jw-btn !min-h-9 !rounded-full !px-4 !text-sm" disabled={busy || going} onClick={() => startTalk(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <GptImagePicker />
+          <ErrorLine error={error} />
+          <div className="text-center">
+            <button type="button" className="jw-btn jw-btn-primary !min-h-12 !px-10 !text-base" onClick={() => startTalk()} disabled={busy || going}>
+              {busy || going ? <span className="jw-spinner !border-white/40 !border-t-white" aria-hidden /> : <Icon name="sparkles" size={18} />}
+              {loginHref ? "سجّل دخولك وابدأ" : going ? "جارٍ الفتح…" : "ابدأ المحادثة"}
+            </button>
+          </div>
+        </section>
+      )}
+      {branch === "khateeb" && (
       <section ref={formRef} className="jw-panel st-rise mx-auto max-w-3xl space-y-6 p-6 sm:p-8" aria-labelledby="new-material">
         <div className="space-y-1 text-center">
           <span className="text-4xl" aria-hidden>
@@ -246,6 +312,7 @@ export default function StudentHome({
           {loginHref && <p className="mt-2 text-xs text-jw-muted">التصفح مفتوح للجميع. لتصنع من مادتك سجّل دخولك أولًا، وترجع هنا مباشرة.</p>}
         </div>
       </section>
+      )}
 
       {/* ───────── my materials ───────── */}
       {!loginHref && (
