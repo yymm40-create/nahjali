@@ -94,12 +94,3 @@ describe("«الوجه نور بدون ملامح»", () => {
     expect(light).toContain("soft white glowing light");
   });
 });
-
-describe("«تلقائي» length at the studio's door", () => {
-  it("grows with the idea, from 10 to 30 seconds in steps of 5", async () => {
-    const { autoSeconds } = await import("@config/film-anime-studio");
-    expect(autoSeconds("ولد يلعب كورة")).toBe(10);
-    expect(autoSeconds(Array(40).fill("كلمة").join(" "))).toBe(25);
-    expect(autoSeconds(Array(300).fill("كلمة").join(" "))).toBe(30);
-  });
-});

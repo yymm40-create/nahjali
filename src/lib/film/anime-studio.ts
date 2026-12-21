@@ -17,7 +17,7 @@ import { startImage } from "./sheets";
 import { finalizeKlingDraft, klingDraftOpen, MAX_VIDEOS_AT_ONCE, submitVideo, VIDEO_OP } from "./director";
 import { failJob, payerOf, startJob, succeedJob } from "./usage";
 import { ownUpload } from "./intake";
-import { passCoversList, passFit } from "@/lib/jawad/server/unlimited";
+import { passFit } from "@/lib/jawad/server/unlimited";
 import { generatorOfFilmModel } from "./studio-models";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
 import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoCostUsd, type VideoResolution } from "@config/film";
@@ -62,8 +62,6 @@ import {
   groupKey,
   GROUP_KEY,
   type EpisodeBy,
-  autoSeconds,
-  AUTO_STEPS,
 } from "@config/film-anime-studio";
 import { createEditorProject, importAssets, requireEditorProject, runCommands, assetInfo, assetViews } from "@/lib/editor/server";
 import { firstCut } from "@/lib/editor/first-cut";
@@ -94,13 +92,12 @@ export interface QuickAnime {
   builder?: Partial<SceneBuilder>;
   /** 0 or missing = تلقائي: the length comes from how much the idea says (autoSeconds) */
   seconds?: number;
-  takes?: number;
 }
 
-/** A new anime project: its name and idea, then the page with its tabs. With `quick` (the chat at the studio's door, the
- *  owner, 21 December 2026: «شلون اكتب كل شي بعدين يوديني صفحة الملخص وفيه نفس الشي اعيده»): the idea becomes its first
- *  scene with the chosen look, and the director writes it and starts the generation right away — nothing asked again. */
-export async function createAnimeProject(user: User, title: string, idea: string, opts: { style?: string; ratio?: string; quick?: QuickAnime } = {}): Promise<{ id: string; warning?: string }> {
+/** A new anime project: its name and idea, then the page with its tabs. With `quick` (the chat at the studio's door): the
+ *  idea becomes the script with the chosen look and length, and the page reads it at once into its scenes and characters
+ *  (the owner, 21 December 2026: «مايولد لين الشخص بعد ماتنصنع الشخصيات يولد») — nothing is generated until the person does. */
+export async function createAnimeProject(user: User, title: string, idea: string, opts: { style?: string; ratio?: string; quick?: QuickAnime } = {}): Promise<{ id: string }> {
   // the chat sends only the idea: its first words name the work
   const t = (title.trim() || idea.trim().split(/\s+/).slice(0, 6).join(" ")).slice(0, 120);
   if (!t) throw new UserError("اكتب فكرتك للمخرج.", 400);
@@ -109,31 +106,15 @@ export async function createAnimeProject(user: User, title: string, idea: string
   if (opts.quick?.builder) state.builder = normalizeBuilder(opts.quick.builder, state.builder);
   if (opts.ratio && ["16:9", "9:16", "1:1"].includes(opts.ratio)) state.brief = { ...state.brief, ratio: opts.ratio };
   if (opts.quick) {
-    state.episodes = [{ id: "EP1", title: "الحلقة ١" }];
-    // «تلقائي» for someone with a running «لامحدود» pass: no longer than the pass covers, so it stays free
+    state.script = { text: idea.trim().slice(0, 60000) };
     const asked = Math.round(Number(opts.quick.seconds)) || 0;
-    let auto = autoSeconds(idea);
-    if (!asked) {
-      const ok = await passCoversList(user.id, generatorOfFilmModel("kling-4.5"), AUTO_STEPS.map((d) => ({ resolution: "480p", duration: d }))).catch(() => []);
-      const top = AUTO_STEPS.filter((_, i) => ok[i]).pop();
-      if (top) auto = Math.min(auto, top);
-    }
-    const seconds = Math.max(3, Math.min(VIDEO_MODELS["kling-4.5"].maxSeconds, asked || auto));
-    const scene = normalizeScene({ id: "EP1-SC01", episode: "EP1", title: t, summary: idea.trim().slice(0, 4000), seconds, model: "kling-4.5", mode: "refs", builder: state.builder }, state.builder);
-    if (scene) state.scenes = [scene];
+    if (asked > 0) state.brief = { ...state.brief, seconds: Math.max(3, Math.min(VIDEO_MODELS["kling-4.5"].maxSeconds, asked)) };
   }
   const row: Record<string, unknown> = { user_id: user.id, title: t, story: idea.trim().slice(0, 6000) || t, kind: "film", workflow_version: 2, intake: { anime: state } };
-  const { data, error } = await db().from("film_projects").insert(row).select("*").single();
+  const { data, error } = await db().from("film_projects").insert(row).select("id").single();
   if (error || !data) throw error ?? new Error("insert failed");
   await countUse(user.id, "film.project_created");
-  if (!opts.quick || !state.scenes.length) return { id: data.id as string };
-  // the generation: a failure (no balance…) still opens the project, with the reason shown there
-  try {
-    const r = await animeAction(data as FilmProject, user, { action: "scene_generate", id: state.scenes[0].id, resolution: "480p", takes: Math.max(1, Math.min(4, Math.round(Number(opts.quick.takes) || 1))) });
-    return { id: data.id as string, warning: r.warning };
-  } catch (e) {
-    return { id: data.id as string, warning: e instanceof UserError ? e.message : "ما قدرنا نبدأ التوليد، جرّب من المشاهد." };
-  }
+  return { id: data.id as string };
 }
 
 // ───────────── what the page shows ─────────────
@@ -417,6 +398,7 @@ async function extract(project: FilmProject, user: User, state: AnimeState) {
         `اسم العمل: ${project.title}`,
         `الفكرة (الملخص): ${state.brief.idea || "—"}`,
         `النوع: ${pick(GENRES, state.brief.genre).label} · الشكل: ${state.brief.ratio}`,
+        ...(state.brief.seconds ? [`المدة الكلية اللي اختارها: ${state.brief.seconds} ثانية — خل مجموع ثواني المشاهد بقدرها.`] : []),
         `الستايل: ${style?.name ?? state.builder.style} — ${style?.text ?? ""}`,
         text ? `## السكربت\n${text}` : pdf ? "## السكربت ملف PDF مرفق بعد هذا النص: اقرأه كله." : "## ما فيه سكربت: ابنِ الحلقات والمشاهد من الفكرة نفسها بأمانة، بلا إضافة أحداث كبيرة من عندك.",
       ].join("\n\n"),

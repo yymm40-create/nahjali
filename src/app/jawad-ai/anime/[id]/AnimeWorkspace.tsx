@@ -45,14 +45,12 @@ type Tab = (typeof TABS)[number]["id"];
 const KINDS: AnimeElementKind[] = ["character", "location", "prop"];
 const input = "w-full rounded-xl border border-black/10 bg-white/70 p-2 text-sm font-bold";
 
-export default function AnimeWorkspace({ projectId, title, initial, styles, firstNote }: { projectId: string; title: string; initial: View; styles: Style[]; firstNote?: string }) {
+export default function AnimeWorkspace({ projectId, title, initial, styles, autoRead = false }: { projectId: string; title: string; initial: View; styles: Style[]; autoRead?: boolean }) {
   const [view, setView] = useState<View>(initial);
-  // a project started from the studio's chat opens on its scene, where its video is being made
-  const [tab, setTab] = useState<Tab>(initial.state.extracted ? "assets" : initial.state.scenes.length ? "builder" : initial.state.script.text || initial.state.script.pdf ? "script" : "brief");
+  const [tab, setTab] = useState<Tab>(initial.state.extracted ? "assets" : initial.state.script.text || initial.state.script.pdf ? "script" : "brief");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  // the chat's generation could not start (no balance…): its reason, shown once
-  const [note, setNote] = useState(firstNote ?? "");
+  const [note, setNote] = useState("");
   const url = `/api/film/projects/${projectId}/anime`;
 
   const act = useCallback(
@@ -74,6 +72,16 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, firs
     },
     [url],
   );
+
+  // a work started from the studio's chat: its idea is read at once into scenes and characters, then the characters' tab
+  const readOnce = useRef(false);
+  useEffect(() => {
+    if (!autoRead || readOnce.current || initial.state.extracted) return;
+    readOnce.current = true;
+    void act({ action: "extract" }, "🔎 المخرج يكتب القصة ويطلع المشاهد والشخصيات والأماكن… (دقيقة أو دقيقتين)").then((r) => {
+      if (r) setTab("assets");
+    });
+  }, [autoRead, act, initial.state.extracted]);
 
   // pictures and videos being made, or scenes waiting their turn: the page follows them
   const waiting = view.running > 0 || view.state.scenes.some((s) => s.queued);

@@ -55,9 +55,8 @@ export default async function AnimeStudio() {
     stylePicturesSafe(),
     user ? passCoversList(user.id, generatorOfFilmModel("kling-4.5"), LENGTHS.map((d) => ({ resolution: "480p", duration: d }))).catch(() => [] as boolean[]) : Promise.resolve([] as boolean[]),
   ]);
-  const freeLengths = LENGTHS.filter((_, i) => covered[i]);
-  // «تلقائي» stays inside what the pass covers, so it is free too when any length is
-  const free = freeLengths.length ? [0, ...freeLengths] : [];
+  const freeLengths: number[] = LENGTHS.filter((_, i) => covered[i]);
+  const free = freeLengths;
   const projects = ((data ?? []) as FilmProject[]).filter((p) => !p.series_id && isAnimeProject(p));
   const styles = ANIME_STYLE_IDS.map((id) => FILM_STYLES.find((s) => s.id === id)).filter((s) => !!s);
 
