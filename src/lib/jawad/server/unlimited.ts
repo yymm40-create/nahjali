@@ -330,6 +330,18 @@ export async function passFit(userId: string, generatorId: string, settings: Rec
   return subFit(userId, generatorId, settings, now, scope).catch(() => null);
 }
 
+/**
+ * Which of these settings a running «لامحدود» pass of this generator covers (one read, no balance check): the ♾️ marks on a
+ * page's choices, e.g. the anime studio's quality and length lists. What is not covered is paid as usual.
+ */
+export async function passCoversList(userId: string, generatorId: string, list: Record<string, unknown>[], now = Date.now()): Promise<boolean[]> {
+  const passes = (await readBought(userId).catch(() => [] as Bought[])).filter((b) => running(b, now)).flatMap((b) => {
+    const pass = unlimitedPass(b.pass);
+    return pass && pass.generatorId === generatorId ? [pass] : [];
+  });
+  return list.map((x) => passes.some((p) => passCovers(p, generatorId, x)));
+}
+
 /** Still waiting before it may be sent? */
 export const heldNow = (inputs: { unlimited?: { holdUntil?: string } } | null | undefined, now = Date.now()) => {
   const t = inputs?.unlimited?.holdUntil ? Date.parse(inputs.unlimited.holdUntil) : NaN;

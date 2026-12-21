@@ -10,6 +10,11 @@
 .an-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: 6px; }
 .an-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .an-chip { border: 1px solid rgba(0, 0, 0, .14); background: #fff; color: #222; border-radius: 999px; padding: 6px 10px; font-size: .8rem; font-weight: 800; white-space: nowrap; }
+.an-drop { position: relative; display: inline-flex; }
+.an-list { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 50; min-width: 130px; max-height: 240px; overflow-y: auto; margin: 0; padding: 5px; list-style: none; background: #fff; border: 1px solid rgba(0, 0, 0, .12); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .16); }
+.an-list button { display: block; width: 100%; text-align: right; padding: 6px 10px; border-radius: 8px; font-size: .8rem; font-weight: 800; color: #222; background: none; white-space: nowrap; }
+.an-list button:hover { background: rgba(0, 0, 0, .05); }
+.an-list button.on { color: var(--u-accent, #e8572a); background: rgba(232, 87, 42, .08); }
 .an-chip.on { border-color: var(--u-accent, #e8572a); color: var(--u-accent, #e8572a); background: rgba(232, 87, 42, .07); }
 .an-auto { display: inline-flex; align-items: center; gap: 7px; border: 1px solid rgba(0, 0, 0, .14); background: #fff; color: #555; border-radius: 999px; padding: 6px 10px; font-size: .8rem; font-weight: 800; }
 .an-auto .sw { width: 30px; height: 17px; border-radius: 99px; background: #ccc; position: relative; transition: background .2s; }
