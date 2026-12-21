@@ -9,7 +9,7 @@ import { FPS_OPTIONS, GENRES, PACES, PALETTES, type Choice } from "@config/film-
 const KEEP = "jawad:anime-pending";
 
 type Style = { id: string; name: string; picture: string | null };
-type Draft = { idea: string; style: string; genre: string; palette: string; pace: string; fps: number; ratio: string; seconds: number; takes: number };
+type Draft = { idea: string; style: string; genre: string; palette: string; pace: string; fps: number; ratio: string; seconds: number };
 type Tab = "style" | "genre" | "palette" | "pace" | "fps";
 
 const RATIOS = ["16:9", "9:16", "1:1"];
@@ -27,12 +27,13 @@ const choiceLabel = (list: Choice[], id: string) => list.find((c) => c.id === id
 
 /** «ستوديو الأنمي»: one box, like Higgsfield's Anime Studio (the owner, 21 December 2026: «رح ستوديو انمي وشف المحادثة
  *  كيف»): the look above it (الستايل · النوع · الألوان ‹ الإيقاع · الرسمات) opens in a window on the same page, the shot
- *  under it (النسبة · المدة · المحاولات), and «ولّد» makes the project and starts the video at once — no page asks again.
- *  Signed out, everything works; «ولّد» keeps it all, asks for the sign-in once, then generates. */
+ *  under it (النسبة · المدة), and «ولّد» makes the work: the director reads the idea into its scenes and characters, and
+ *  the video is generated only by the person, from the scenes, once the characters are made. Signed out, everything works;
+ *  «ولّد» keeps it all, asks for the sign-in once, then goes on. */
 /** `free`: the lengths a running «لامحدود» pass makes free (♾️ beside them); the rest is paid as usual. */
 export default function NewAnime({ login = null, styles, free = [] }: { login?: string | null; styles: Style[]; free?: number[] }) {
   const router = useRouter();
-  const [d, setD] = useState<Draft>({ idea: "", style: "", genre: "auto", palette: "auto", pace: "auto", fps: 0, ratio: "16:9", seconds: 0, takes: 1 });
+  const [d, setD] = useState<Draft>({ idea: "", style: "", genre: "auto", palette: "auto", pace: "auto", fps: 0, ratio: "16:9", seconds: 0 });
   const [open, setOpen] = useState<Tab | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,16 +45,17 @@ export default function NewAnime({ login = null, styles, free = [] }: { login?: 
     setError("");
     try {
       const builder = { ...(x.style ? { style: x.style } : {}), genre: x.genre, palette: x.palette, pace: x.pace, fps: x.fps };
-      const r = await postJson<{ id: string; warning?: string }>("/api/film/anime", { idea: x.idea, ratio: x.ratio, quick: { builder, seconds: x.seconds, takes: x.takes } });
+      const r = await postJson<{ id: string }>("/api/film/anime", { idea: x.idea, ratio: x.ratio, quick: { builder, seconds: x.seconds } });
       try { localStorage.removeItem(KEEP); } catch {}
-      router.push(`/jawad-ai/anime/${r.id}${r.warning ? `?w=${encodeURIComponent(r.warning)}` : ""}`);
+      // the work opens and reads the idea into its scenes and characters; the video waits for the person
+      router.push(`/jawad-ai/anime/${r.id}?go=1`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذّر.");
       setBusy(false);
     }
   }
 
-  // back from the sign-in: what they wrote and chose comes back and goes straight to the generation
+  // back from the sign-in: what they wrote and chose comes back and the work starts by itself
   useEffect(() => {
     if (resumed.current) return;
     resumed.current = true;
@@ -112,11 +114,6 @@ export default function NewAnime({ login = null, styles, free = [] }: { login?: 
           <div className="an-row">
             <button type="button" className="an-chip" onClick={() => set({ ratio: RATIOS[(RATIOS.indexOf(d.ratio) + 1) % RATIOS.length] })} aria-label="النسبة">▭ {d.ratio}</button>
             <Drop label="المدة" icon="⏱" value={d.seconds} options={SECONDS.map((n) => ({ v: n, t: (n ? `${n} ثانية` : "تلقائي") + (free.includes(n) ? " ♾️" : ""), short: (n ? `${n} ث` : "تلقائي") + (free.includes(n) ? " ♾️" : "") }))} onPick={(v) => set({ seconds: v })} />
-            <span className="an-count">
-              <button type="button" onClick={() => set({ takes: Math.max(1, d.takes - 1) })} aria-label="أقل">−</button>
-              <b>{d.takes}/4</b>
-              <button type="button" onClick={() => set({ takes: Math.min(4, d.takes + 1) })} aria-label="أكثر">+</button>
-            </span>
           </div>
           <button type="button" className="an-gen" onClick={send} disabled={busy || !d.idea.trim()}>{busy ? "⏳" : "ولّد ✦"}</button>
         </div>

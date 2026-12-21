@@ -128,7 +128,8 @@ export interface AnimeState {
   on: true;
   /** 2 = Higgsfield's path (a page with tabs); without it, an older anime project on the film maker's steps */
   v: 2;
-  brief: { idea: string; genre: string; ratio: string; language: "ar" };
+  /** seconds: the whole length the person chose at the studio's door (0 / missing = تلقائي) */
+  brief: { idea: string; genre: string; ratio: string; language: "ar"; seconds?: number };
   script: { text: string; pdf?: { name: string; fileId: string } | null };
   extracted: boolean;
   episodes: AnimeEpisode[];
@@ -421,7 +422,7 @@ export function readAnimeState(intake: unknown): AnimeState | null {
   return {
     on: true,
     v: 2,
-    brief: { idea: str(brief.idea, 6000), genre: GENRES.some((g) => g.id === brief.genre) ? String(brief.genre) : "auto", ratio: ["16:9", "9:16", "1:1"].includes(String(brief.ratio)) ? String(brief.ratio) : "16:9", language: "ar" },
+    brief: { idea: str(brief.idea, 6000), genre: GENRES.some((g) => g.id === brief.genre) ? String(brief.genre) : "auto", ratio: ["16:9", "9:16", "1:1"].includes(String(brief.ratio)) ? String(brief.ratio) : "16:9", language: "ar", ...(Number(brief.seconds) > 0 ? { seconds: Math.min(45, Math.round(Number(brief.seconds))) } : {}) },
     script: { text: str(script.text, 60000), ...(pdf && typeof pdf.fileId === "string" ? { pdf: { name: str(pdf.name, 200), fileId: pdf.fileId } } : {}) },
     extracted: r.extracted === true,
     episodes: (Array.isArray(r.episodes) ? r.episodes : []).flatMap((e) => (e && typeof e === "object" && typeof (e as AnimeEpisode).id === "string" ? [normalizeEpisode(e as AnimeEpisode)] : [])),
@@ -544,13 +545,4 @@ export function groupScene(id: string, run: AnimeScene[]): AnimeScene {
     promptModel: undefined,
     queued: undefined,
   };
-}
-
-/** The lengths «تلقائي» may land on. */
-export const AUTO_STEPS = [10, 15, 20, 25, 30];
-
-/** «تلقائي» length: about 1.6 words a second of film, in steps of 5, from 10 to 30 seconds. */
-export function autoSeconds(idea: string): number {
-  const words = idea.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(10, Math.min(30, Math.round(words / 1.6 / 5) * 5));
 }
