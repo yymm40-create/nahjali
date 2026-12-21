@@ -474,7 +474,7 @@ function SceneEditor({ scene, view, styles, act, disabled }: { scene: AnimeScene
         </div>
         {d.mode === "refs" && (
           <div className="space-y-1">
-            <p className="text-xs font-bold text-muted">الصور المرجعية بالترتيب (لين {maxRefs}){d.model === "kling-4.5" ? " — تنجمع في لوحة مرقّمة تنرسل صورة بداية، مثل هقسفيلد" : ""}</p>
+            <p className="text-xs font-bold text-muted">الصور المرجعية بالترتيب (لين {maxRefs}){d.model === "kling-4.5" ? " — تنجمع في لوحة مرقّمة تنرسل صورة بداية" : ""}</p>
             <div className="flex flex-wrap gap-1">
               {keys.map((k) => {
                 const n = d.refs.indexOf(k.key);

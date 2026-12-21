@@ -1,0 +1,30 @@
+/* «ستوديو الأنمي»: our ad on top, the studio's sticker logo, then one chat box to the director (the owner, 21 December 2026) */
+.an-top { display: flex; flex-direction: column; align-items: center; gap: 0; }
+.an-ad { height: min(50vh, 460px); width: auto; max-width: 100%; aspect-ratio: 9 / 16; border-radius: 22px; background: #000; object-fit: cover; box-shadow: 0 18px 50px rgba(0, 0, 0, .25); }
+.an-logo { width: min(46%, 180px); height: auto; margin-top: -18px; position: relative; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .25)); }
+
+.an-chat { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.an-box { background: #fff; border: 1px solid rgba(0, 0, 0, .08); border-radius: 24px; padding: 14px 14px 12px; box-shadow: 0 12px 34px rgba(0, 0, 0, .1); }
+.an-box textarea { width: 100%; border: 0 !important; outline: 0 !important; box-shadow: none !important; resize: none; background: transparent; font-size: 1.05rem; font-weight: 800; color: #111; line-height: 1.6; }
+.an-box textarea::placeholder { color: #9a9a9a; }
+.an-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.an-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.an-chip { border: 1px solid rgba(0, 0, 0, .14); background: #fff; color: #222; border-radius: 999px; padding: 6px 10px; font-size: .8rem; font-weight: 800; white-space: nowrap; }
+.an-chip.on { border-color: var(--u-accent, #e8572a); color: var(--u-accent, #e8572a); background: rgba(232, 87, 42, .07); }
+.an-auto { display: inline-flex; align-items: center; gap: 7px; border: 1px solid rgba(0, 0, 0, .14); background: #fff; color: #555; border-radius: 999px; padding: 6px 10px; font-size: .8rem; font-weight: 800; }
+.an-auto .sw { width: 30px; height: 17px; border-radius: 99px; background: #ccc; position: relative; transition: background .2s; }
+.an-auto .sw::after { content: ""; position: absolute; top: 2px; right: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: right .2s; }
+.an-auto.on { border-color: var(--u-accent, #e8572a); color: var(--u-accent, #e8572a); background: rgba(232, 87, 42, .07); }
+.an-auto.on .sw { background: var(--u-accent, #e8572a); }
+.an-auto.on .sw::after { right: 15px; }
+.an-send { flex: none; width: 48px; height: 48px; border-radius: 15px; background: var(--u-accent, #e8572a); color: #fff; font-size: 1.5rem; font-weight: 900; box-shadow: 0 8px 20px rgba(232, 87, 42, .35); }
+.an-send:disabled { opacity: .45; box-shadow: none; }
+.an-pop { background: #fff; border: 1px solid rgba(0, 0, 0, .08); border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .08); }
+.an-pop b { font-size: .9rem; }
+.an-pop textarea { width: 100%; border: 1px solid rgba(0, 0, 0, .1); border-radius: 14px; padding: 10px; font-size: .9rem; font-weight: 700; resize: vertical; }
+.an-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; max-height: 320px; overflow-y: auto; }
+.an-style { border: 2px solid transparent; border-radius: 14px; overflow: hidden; background: #f3f3f3; text-align: center; }
+.an-style img, .an-style > span { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #e5e5e5; }
+.an-style small { display: block; padding: 5px 4px; font-size: .75rem; font-weight: 800; }
+.an-style.on { border-color: var(--u-accent, #e8572a); }
+.an-err { color: #b42318; font-size: .85rem; font-weight: 800; text-align: center; }
