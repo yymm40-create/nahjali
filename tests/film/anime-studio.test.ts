@@ -83,3 +83,14 @@ describe("the football styles' pictures", () => {
     expect(stylePicturePrompt("ghibli")).not.toContain("strikes the ball");
   });
 });
+
+describe("«الوجه نور بدون ملامح»", () => {
+  it("drops the eye strip and draws the face as light", async () => {
+    const { elementPrompt } = await import("@config/film-anime-studio");
+    const eyes = elementPrompt({ kind: "character", look: "a knight", styleText: "anime" });
+    const light = elementPrompt({ kind: "character", look: "a knight", faceLight: true, styleText: "anime" });
+    expect(eyes).toContain("EYE STRIP");
+    expect(light).not.toContain("EYE STRIP");
+    expect(light).toContain("soft white glowing light");
+  });
+});

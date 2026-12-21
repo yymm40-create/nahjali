@@ -14,8 +14,10 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "ستوديو الأنمي" };
 
 /** One anime project on Higgsfield's path: the brief, the script, the elements, the scenes, the smart director, every generation. */
-export default async function AnimeProjectPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AnimeProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ w?: string | string[] }> }) {
   const { id } = await params;
+  // «?w=»: why the chat's generation did not start (no balance…)
+  const w = (await searchParams).w;
   const { user, allowed } = await requireFilmUser(`${ANIME_PATH}/${id}`);
   if (!allowed) redirect(ANIME_PATH);
   const project = await requireProject(id, user.id);
@@ -31,7 +33,7 @@ export default async function AnimeProjectPage({ params }: { params: Promise<{ i
       <FilmDecor />
       <div className="fs">
         <div className="fs-room" aria-hidden><div className="beam" /><div className="dust" /><div className="grain" /></div>
-        <AnimeWorkspace projectId={id} title={project.title} initial={view} styles={styles} />
+        <AnimeWorkspace projectId={id} title={project.title} initial={view} styles={styles} firstNote={typeof w === "string" ? w.slice(0, 300) : undefined} />
       </div>
     </div>
   );
