@@ -67,11 +67,9 @@ function buildPlace(scene: THREE.Scene, plan: VideoPlan) {
       b.position.set(s * (W / 2 + 3), h / 2, -D / 2 + 5 + i * 10);
       scene.add(b);
     }
-  } else {
-    const grid = new THREE.GridHelper(Math.max(W, D) + pad * 2, Math.round((Math.max(W, D) + pad * 2) / 2), 0x6b6e75, 0x6b6e75);
-    grid.position.y = 0.01;
-    scene.add(grid);
   }
+  // no helper grid on open ground: the generator copies guide lines from the recording into the video (Higgsfield's
+  // workshop: «امسح الخطوط المساعدة من المرجع قبل التوليد»)
   if (goal) {
     const post = mat("#ffffff");
     const netM = new THREE.MeshBasicMaterial({ color: "#f0f0f0", wireframe: true, transparent: true, opacity: 0.55 });

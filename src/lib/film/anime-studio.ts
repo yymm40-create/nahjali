@@ -12,6 +12,8 @@ import { storage } from "@/lib/storage";
 import { isUuid } from "@/lib/jawad/server/uploads";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { callClaudeJson, claudeCost, totalTokens, type ClaudePart } from "./anthropic";
+import { filmSkillsNote, pickFilmSkills } from "./skill-picker";
+import { FILM_SECRETS_DIRECTOR } from "@config/film-secrets";
 import { forTask } from "./claude-model";
 import { SCREENWRITER_PROMPT } from "@config/film-prompts/screenwriter";
 import { startImage } from "./sheets";
@@ -644,7 +646,13 @@ async function writePrompts(project: FilmProject, user: User, state: AnimeState,
     await Promise.all(
       scenes.map(async (s) => {
         const pics = scenePictures(state, s, assets);
-        const r = await forTask("director.shots", () => callClaudeJson<{ prompt: string }>({ system: ANIME_PROMPT_RULES, turns: [{ role: "user", content: sceneBrief(state, s, pics, runs?.get(s.id)) }], schema: PROMPT_SCHEMA, maxTokens: Math.min(32000, Math.ceil(promptTarget(s.model, s.seconds) / 2.5) + 3000), effort: "medium" }));
+        const brief = sceneBrief(state, s, pics, runs?.get(s.id));
+        // «قدرة المخرج الخارق»: the skills this scene needs, from the library
+        const skills = await pickFilmSkills(`Anime studio: write ONE ${s.model} video prompt (${s.seconds} s) for this scene.\n${brief}`);
+        cost += skills.usd;
+        tokens += skills.tokens;
+        const note = [FILM_SECRETS_DIRECTOR, filmSkillsNote(skills.ids)].filter(Boolean).join("\n\n");
+        const r = await forTask("director.shots", () => callClaudeJson<{ prompt: string }>({ system: ANIME_PROMPT_RULES, turns: [{ role: "user", content: note ? `${brief}\n\n${note}` : brief }], schema: PROMPT_SCHEMA, maxTokens: Math.min(32000, Math.ceil(promptTarget(s.model, s.seconds) / 2.5) + 3000), effort: "medium" }));
         cost += claudeCost(r.usage);
         tokens += totalTokens(r.usage);
         s.prompt = fitPrompt(r.data.prompt, s.model);

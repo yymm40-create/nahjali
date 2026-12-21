@@ -8,6 +8,8 @@ import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { filmPathsInUse } from "@/lib/editor/server";
 import { callClaudeJson, claudeCost, totalTokens } from "./anthropic";
+import { filmSkillsNote, pickFilmSkills } from "./skill-picker";
+import { FILM_SECRETS_DIRECTOR } from "@config/film-secrets";
 import { forTask, keepClaude } from "./claude-model";
 import { addMessage, stageTurns } from "./conversation";
 import { adDirectorNote } from "@config/film-ad";
@@ -1068,6 +1070,10 @@ const KIND_FOR = (r: Reply): DirectorKind => {
   return "dir_note";
 };
 
+/** A turn's words, for the skill picker (pictures left out). */
+const turnText = (t: { content: unknown }): string =>
+  typeof t.content === "string" ? t.content : Array.isArray(t.content) ? t.content.map((p: { type?: string; text?: string }) => (p?.type === "text" ? p.text ?? "" : "")).join("\n") : "";
+
 export async function runDirectorReply(projectId: string, jobId: string) {
   try {
     const versions = await directorVersions(projectId);
@@ -1084,7 +1090,9 @@ export async function runDirectorReply(projectId: string, jobId: string) {
     const { data: owner } = await db().from("film_projects").select("user_id,intake").eq("id", projectId).maybeSingle();
     const trialWan = await trialOnWan(owner?.user_id as string | undefined);
     // «ستوديو الأنمي»: every shot written as anime animation (any generator); per message, so the system stays cached
-    const note = [trialWan ? TRIAL_WAN_NOTE : "", isAnimeProject(owner) ? ANIME_DIRECTOR_RULES : ""].filter(Boolean).join("\n\n");
+    // «قدرة المخرج الخارق»: while he plans and writes the shots, the skills this step needs ride with it (from the library)
+    const skills = task === "director.shots" ? await pickFilmSkills(`Film director, writing the next step (generation map or one generation's analysis and Seedance/Kling/Wan/PixVerse video prompt).\n${turns.slice(-2).map(turnText).join("\n\n")}`) : { ids: [], usd: 0, tokens: 0 };
+    const note = [trialWan ? TRIAL_WAN_NOTE : "", isAnimeProject(owner) ? ANIME_DIRECTOR_RULES : "", task === "director.shots" ? FILM_SECRETS_DIRECTOR : "", filmSkillsNote(skills.ids)].filter(Boolean).join("\n\n");
     const result = await forTask(task, () => callClaudeJson<Reply>({ system, turns, schema: DIRECTOR_SCHEMA, maxTokens: MAX_TOKENS, cacheTtl: "1h", ...(note ? { turnNote: note } : {}) }));
     logReplyTokens("director", projectId, result.usage);
     const r = result.data;
@@ -1131,7 +1139,7 @@ export async function runDirectorReply(projectId: string, jobId: string) {
     if (error) throw error;
     // The reply joins the conversation only once its deliverable is stored, so a failure stays retryable
     await client.from("film_messages").insert({ project_id: projectId, stage: STAGE, role: "assistant", content: result.raw });
-    await succeedJob(jobId, { costUsd: claudeCost(result.usage) + handoffUsd, units: totalTokens(result.usage) });
+    await succeedJob(jobId, { costUsd: claudeCost(result.usage) + handoffUsd + skills.usd, units: totalTokens(result.usage) + skills.tokens });
   } catch (err) {
     console.error("director reply failed", err);
     await failJob(jobId, err);

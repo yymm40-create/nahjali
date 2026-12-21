@@ -12,6 +12,7 @@ import { addMessage, stageTurns } from "./conversation";
 import { FILM_IMAGE_MODEL, generateFilmImage, IMAGE_ESTIMATE_USD, IMAGE_SIZES } from "./images";
 import { failJob, JOB_STALE_MS, logReplyTokens, replyTokens, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmJob, type FilmProject } from "./types";
+import { FILM_SECRETS_SHEETS } from "@config/film-secrets";
 import { GENERATOR_FACTS, SHEET_APP_INTEGRATION, SHEET_MAKER_PROMPT, SHEET_MAKER_SCHEMA, STYLE_PLACEHOLDER } from "@config/film-prompts/sheet-maker";
 import { STYLE_TEST_KEY, promptWithTestStyle, sheetEditHead, sheetEdits, styleTestPictures, testRefFor, type TestRefChoice } from "./style-test-ref";
 import { findStyle, type FilmStyle } from "@config/film-styles";
@@ -27,7 +28,7 @@ import { CONVERT_SHEETS, convertSheetPrompt, LIKENESS_SCHEMA, LIKENESS_SYSTEM, P
 
 import { storage } from "@/lib/storage";
 const STAGE = "sheets";
-const SYSTEM = `${SHEET_MAKER_PROMPT}\n\n${SHEET_APP_INTEGRATION}`;
+const SYSTEM = `${SHEET_MAKER_PROMPT}\n\n${SHEET_APP_INTEGRATION}\n\n${FILM_SECRETS_SHEETS}`;
 const ESTIMATE_USD = 0.8;
 const MAX_TOKENS = 32000;
 export const MASTER_ID = "STY-00";
