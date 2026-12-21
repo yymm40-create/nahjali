@@ -283,6 +283,16 @@ const LOCATION_LAYOUT =
 const PROP_LAYOUT = "The object ALONE, centred, whole and in clear view, three-quarter angle, on a plain light grey background with a soft shadow. No hands, no people, no text.";
 
 /** The picture's prompt: the chosen style, the element's look (and controls), the layout of its kind, and a version's change. */
+/**
+ * «عباية راس» / «عباية زينبية» (the owner, 21 December 2026): always the head abaya of «السيدة فاطمة بنت أسد تتجه للكعبة»
+ * v2 — ONE piece from the top of the head to the feet, never a shoulder abaya.
+ */
+export const ZAYNABI_ABAYA_EN =
+  "a single-piece, very loose, flowing full-head abaya (Zaynabi head abaya) that starts at the very top of the head and falls in ONE piece over the whole body to the feet, leaving only the hands visible — never a shoulder abaya, never a separate headscarf; deep black fabric with subtle dark-indigo cel highlights, folds sweeping gently";
+const ABAYA_WORDS = /عباي|عباء|zaynabi|head abaya|full-head abaya/i;
+/** True when an element's words ask for the head abaya. */
+export const wantsZaynabiAbaya = (...texts: (string | undefined)[]) => texts.some((t) => !!t && ABAYA_WORDS.test(t));
+
 export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; styleText: string; change?: string }): string {
   const c = o.controls ?? {};
   const controls = o.kind === "character" ? [c.body && `Body: ${c.body}.`, c.face && `Face: ${c.face}.`, c.hair && `Hair: ${c.hair}.`, c.outfit && `Outfit: ${c.outfit}.`].filter(Boolean).join(" ") : "";
@@ -290,6 +300,7 @@ export function elementPrompt(o: { kind: AnimeElementKind; look: string; control
   return [
     `STYLE (follow exactly): ${o.styleText}`,
     `${o.kind === "character" ? "CHARACTER" : o.kind === "location" ? "PLACE" : "PROP"}: ${o.look.trim()}${controls ? ` ${controls}` : ""}`,
+    wantsZaynabiAbaya(o.look, o.change, controls) ? `ABAYA (exactly this, it overrides any other abaya wording): ${ZAYNABI_ABAYA_EN}.` : "",
     o.change ? `THIS VERSION: the same ${o.kind === "location" ? "place" : o.kind === "prop" ? "object" : "character"} as the attached picture, changed only like this: ${o.change.trim()}. Everything else stays exactly as in the attached picture.` : "",
     layout,
   ]
@@ -447,6 +458,7 @@ export const atOf = (e: Pick<AnimeElement, "name">, v = 1) => "@" + e.name.trim(
 
 /** «استخرج العناصر»: the script read into episodes, scenes and elements (Arabic for the person, English for the pictures). */
 export const ANIME_EXTRACT_RULES = `You are the script breakdown artist of an Arabic anime studio (JAWAD AI «ستوديو الأنمي»). Read the whole script (or the idea when there is no script) and return:
+(Costume rule from the owner: whenever the script or the person says «عباية راس», «عباية زينبية» or just «عباية» for a woman, her look describes it EXACTLY as: ${ZAYNABI_ABAYA_EN}.)
 - episodes: in order; ids EP1, EP2…; an Arabic title each. A short work is one episode.
 - scenes: every scene in story order; ids like EP1-S1; episode = its episode id; title and summary in Arabic (summary: what happens, beat by beat, 2–6 lines); dialogue: the spoken lines in Modern Standard Arabic (فصحى), one per line as «الاسم: الجملة», or "" when silent — copy the script's lines faithfully, never invent a line the script does not have; elements: the ids of every character, place and prop that appears; state_in / state_out: in Arabic, the visible state at the scene's first and last moment that matters for continuity (wounds, torn or changed clothes, broken or moved props, time of day, weather, who stands where); after: the ids of earlier scenes whose OUTCOME this scene shows (a wound received, a thing broken, a place destroyed, a costume changed) — only real dependencies, never just "the scene before"; independent scenes have []; seconds: the length it needs, 3–45.
 - elements: every recurring or important character (kind character), place (location) and key prop (prop) — ids CHR-01…, LOC-01…, PRP-01…; name in Arabic (short, as the script calls it); about: one Arabic line; look: an English visual description for drawing it in the chosen style — a character's age, build, face, eyes (shape, size, colour), hair, outfit and colours, a signature detail (when the script says a character's face is light or shows no features, write instead "FACE = LIGHT: a soft white glow, no features" and no eyes or face details); a place's layout, landmark, light and mood; a prop's shape, material, colour and size. No text or logos in any look.
@@ -458,6 +470,7 @@ Keep the script's story exactly; do not add or remove events. Twelve-year-olds a
  * the camera line, production sound only, positive rules at the end. English only — never Chinese.
  */
 export const ANIME_PROMPT_RULES = `You are the smart director of an Arabic anime studio. Write ONE video prompt for the scene below, in ENGLISH ONLY (never Chinese, never a second language version), as plain text with block headings in capitals, in this order (leave out a block that does not apply):
+(Costume rule from the owner: a woman in «عباية راس» / «عباية زينبية» / an abaya always wears EXACTLY: ${ZAYNABI_ABAYA_EN}.)
 
 1. START FRAME = REFERENCE SHEET — only when the way in is a reference sheet: "The video opens on a still image that is NOT part of the film: a reference sheet of N numbered panels. Hold it completely still for the first 6 frames, a quarter of a second, then HARD CUT straight into the film; the sheet never comes back. The film is full-frame animation: no panels, borders, numbers, collage or split screen. The panels are design reference only — people, places and things look exactly like their panels (faces, hair, clothes, colours, line and drawing style) — but poses, framing and action come only from the text. Nothing morphs out of the sheet: the cut is a cut. All times count from that cut." Then INPUT MAP: "PANEL n = …" for each panel. When a panel shows a place: "take no figure from it".
    With reference pictures instead: name each by its tag exactly as given (<<<image_1>>> …) where the element first appears. With a start (and end) frame: the shot begins exactly on the start picture (and ends exactly on the end picture).
