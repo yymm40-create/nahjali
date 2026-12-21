@@ -16,6 +16,11 @@ import { FilmBaseProvider } from "@/app/film/FilmBase";
 import FilmDecor from "@/app/film/FilmDecor";
 import NewAnime from "./NewAnime";
 import { readAnimeState } from "@config/film-anime-studio";
+import { passCoversList } from "@/lib/jawad/server/unlimited";
+import { generatorOfFilmModel } from "@/lib/film/studio-models";
+
+// the lengths in the box's list (0 = تلقائي); a running «لامحدود» pass marks the ones it makes free
+const LENGTHS = [5, 10, 15, 20, 25, 30, 35, 40, 45];
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "ستوديو الأنمي", description: "اكتب فكرتك للمخرج الذكي، ويصنع لك الأنمي من السكربت للحلقة." };
@@ -45,10 +50,14 @@ export default async function AnimeStudio() {
       </div>
     );
   }
-  const [{ data }, pictures] = await Promise.all([
+  const [{ data }, pictures, covered] = await Promise.all([
     user ? supabase.from("film_projects").select("*").order("updated_at", { ascending: false }) : Promise.resolve({ data: [] as FilmProject[] }),
     stylePicturesSafe(),
+    user ? passCoversList(user.id, generatorOfFilmModel("kling-4.5"), LENGTHS.map((d) => ({ resolution: "480p", duration: d }))).catch(() => [] as boolean[]) : Promise.resolve([] as boolean[]),
   ]);
+  const freeLengths = LENGTHS.filter((_, i) => covered[i]);
+  // «تلقائي» stays inside what the pass covers, so it is free too when any length is
+  const free = freeLengths.length ? [0, ...freeLengths] : [];
   const projects = ((data ?? []) as FilmProject[]).filter((p) => !p.series_id && isAnimeProject(p));
   const styles = ANIME_STYLE_IDS.map((id) => FILM_STYLES.find((s) => s.id === id)).filter((s) => !!s);
 
@@ -65,7 +74,7 @@ export default async function AnimeStudio() {
               <img className="an-logo" src="/jawad-ai/anime/logo.webp" alt="ستوديو الأنمي" width={589} height={720} />
               <h1 className="sr-only">ستوديو الأنمي</h1>
             </div>
-            <NewAnime login={user ? null : jawadLogin(ANIME_PATH)} styles={styles.map((st) => ({ id: st.id, name: st.name, picture: pictures[st.id] ?? null }))} />
+            <NewAnime login={user ? null : jawadLogin(ANIME_PATH)} styles={styles.map((st) => ({ id: st.id, name: st.name, picture: pictures[st.id] ?? null }))} free={free} />
 
             {user && (<section className="space-y-3" aria-labelledby="an-mine">
               <h2 id="an-mine" className="fs-group">مشاريع الأنمي {projects.length > 0 && <small>({projects.length})</small>}</h2>

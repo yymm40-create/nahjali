@@ -17,7 +17,7 @@ import { startImage } from "./sheets";
 import { finalizeKlingDraft, klingDraftOpen, MAX_VIDEOS_AT_ONCE, submitVideo, VIDEO_OP } from "./director";
 import { failJob, payerOf, startJob, succeedJob } from "./usage";
 import { ownUpload } from "./intake";
-import { passFit } from "@/lib/jawad/server/unlimited";
+import { passCoversList, passFit } from "@/lib/jawad/server/unlimited";
 import { generatorOfFilmModel } from "./studio-models";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
 import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoCostUsd, type VideoResolution } from "@config/film";
@@ -62,6 +62,8 @@ import {
   groupKey,
   GROUP_KEY,
   type EpisodeBy,
+  autoSeconds,
+  AUTO_STEPS,
 } from "@config/film-anime-studio";
 import { createEditorProject, importAssets, requireEditorProject, runCommands, assetInfo, assetViews } from "@/lib/editor/server";
 import { firstCut } from "@/lib/editor/first-cut";
@@ -90,6 +92,7 @@ async function saveState(project: FilmProject, state: AnimeState) {
 
 export interface QuickAnime {
   builder?: Partial<SceneBuilder>;
+  /** 0 or missing = تلقائي: the length comes from how much the idea says (autoSeconds) */
   seconds?: number;
   takes?: number;
 }
@@ -107,7 +110,15 @@ export async function createAnimeProject(user: User, title: string, idea: string
   if (opts.ratio && ["16:9", "9:16", "1:1"].includes(opts.ratio)) state.brief = { ...state.brief, ratio: opts.ratio };
   if (opts.quick) {
     state.episodes = [{ id: "EP1", title: "الحلقة ١" }];
-    const seconds = Math.max(3, Math.min(VIDEO_MODELS["kling-4.5"].maxSeconds, Math.round(Number(opts.quick.seconds) || 10)));
+    // «تلقائي» for someone with a running «لامحدود» pass: no longer than the pass covers, so it stays free
+    const asked = Math.round(Number(opts.quick.seconds)) || 0;
+    let auto = autoSeconds(idea);
+    if (!asked) {
+      const ok = await passCoversList(user.id, generatorOfFilmModel("kling-4.5"), AUTO_STEPS.map((d) => ({ resolution: "480p", duration: d }))).catch(() => []);
+      const top = AUTO_STEPS.filter((_, i) => ok[i]).pop();
+      if (top) auto = Math.min(auto, top);
+    }
+    const seconds = Math.max(3, Math.min(VIDEO_MODELS["kling-4.5"].maxSeconds, asked || auto));
     const scene = normalizeScene({ id: "EP1-SC01", episode: "EP1", title: t, summary: idea.trim().slice(0, 4000), seconds, model: "kling-4.5", mode: "refs", builder: state.builder }, state.builder);
     if (scene) state.scenes = [scene];
   }

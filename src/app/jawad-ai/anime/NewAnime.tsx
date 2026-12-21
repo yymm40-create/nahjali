@@ -13,7 +13,8 @@ type Draft = { idea: string; style: string; genre: string; palette: string; pace
 type Tab = "style" | "genre" | "palette" | "pace" | "fps";
 
 const RATIOS = ["16:9", "9:16", "1:1"];
-const SECONDS = [5, 10, 15];
+// 0 = تلقائي: the length comes from how much the idea says
+const SECONDS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45];
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "style", label: "الستايل", icon: "🖌️" },
   { id: "genre", label: "النوع", icon: "📖" },
@@ -28,9 +29,10 @@ const choiceLabel = (list: Choice[], id: string) => list.find((c) => c.id === id
  *  كيف»): the look above it (الستايل · النوع · الألوان ‹ الإيقاع · الرسمات) opens in a window on the same page, the shot
  *  under it (النسبة · المدة · المحاولات), and «ولّد» makes the project and starts the video at once — no page asks again.
  *  Signed out, everything works; «ولّد» keeps it all, asks for the sign-in once, then generates. */
-export default function NewAnime({ login = null, styles }: { login?: string | null; styles: Style[] }) {
+/** `free`: the lengths a running «لامحدود» pass makes free (♾️ beside them); the rest is paid as usual. */
+export default function NewAnime({ login = null, styles, free = [] }: { login?: string | null; styles: Style[]; free?: number[] }) {
   const router = useRouter();
-  const [d, setD] = useState<Draft>({ idea: "", style: "", genre: "auto", palette: "auto", pace: "auto", fps: 0, ratio: "16:9", seconds: 10, takes: 1 });
+  const [d, setD] = useState<Draft>({ idea: "", style: "", genre: "auto", palette: "auto", pace: "auto", fps: 0, ratio: "16:9", seconds: 0, takes: 1 });
   const [open, setOpen] = useState<Tab | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -109,8 +111,7 @@ export default function NewAnime({ login = null, styles }: { login?: string | nu
         <div className="an-bar">
           <div className="an-row">
             <button type="button" className="an-chip" onClick={() => set({ ratio: RATIOS[(RATIOS.indexOf(d.ratio) + 1) % RATIOS.length] })} aria-label="النسبة">▭ {d.ratio}</button>
-            <span className="an-chip an-fixed">480p</span>
-            <button type="button" className="an-chip" onClick={() => set({ seconds: SECONDS[(SECONDS.indexOf(d.seconds) + 1) % SECONDS.length] })} aria-label="المدة">⏱ {d.seconds} ث</button>
+            <Drop label="المدة" icon="⏱" value={d.seconds} options={SECONDS.map((n) => ({ v: n, t: (n ? `${n} ثانية` : "تلقائي") + (free.includes(n) ? " ♾️" : ""), short: (n ? `${n} ث` : "تلقائي") + (free.includes(n) ? " ♾️" : "") }))} onPick={(v) => set({ seconds: v })} />
             <span className="an-count">
               <button type="button" onClick={() => set({ takes: Math.max(1, d.takes - 1) })} aria-label="أقل">−</button>
               <b>{d.takes}/4</b>
@@ -168,5 +169,30 @@ export default function NewAnime({ login = null, styles }: { login?: string | nu
         </div>
       )}
     </div>
+  );
+}
+
+/** A chip that opens a small list under it (the length, the quality). */
+function Drop<T extends string | number>({ label, icon, value, options, onPick }: { label: string; icon: string; value: T; options: { v: T; t: string; short: string }[]; onPick: (v: T) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", off);
+    return () => document.removeEventListener("pointerdown", off);
+  }, [open]);
+  const now = options.find((o) => o.v === value);
+  return (
+    <span className="an-drop" ref={box}>
+      <button type="button" className={"an-chip" + (open ? " on" : "")} onClick={() => setOpen((o) => !o)} aria-label={label} aria-expanded={open}>{icon} {now?.short ?? String(value)} ▾</button>
+      {open && (
+        <ul className="an-list" role="listbox" aria-label={label}>
+          {options.map((o) => (
+            <li key={String(o.v)}><button type="button" role="option" aria-selected={o.v === value} className={o.v === value ? "on" : ""} onClick={() => { onPick(o.v); setOpen(false); }}>{o.t}</button></li>
+          ))}
+        </ul>
+      )}
+    </span>
   );
 }

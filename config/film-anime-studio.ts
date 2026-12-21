@@ -545,3 +545,12 @@ export function groupScene(id: string, run: AnimeScene[]): AnimeScene {
     queued: undefined,
   };
 }
+
+/** The lengths «تلقائي» may land on. */
+export const AUTO_STEPS = [10, 15, 20, 25, 30];
+
+/** «تلقائي» length: about 1.6 words a second of film, in steps of 5, from 10 to 30 seconds. */
+export function autoSeconds(idea: string): number {
+  const words = idea.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(10, Math.min(30, Math.round(words / 1.6 / 5) * 5));
+}
