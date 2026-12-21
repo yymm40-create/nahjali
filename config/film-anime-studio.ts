@@ -293,6 +293,14 @@ const ABAYA_WORDS = /عباي|عباء|zaynabi|head abaya|full-head abaya/i;
 /** True when an element's words ask for the head abaya. */
 export const wantsZaynabiAbaya = (...texts: (string | undefined)[]) => texts.some((t) => !!t && ABAYA_WORDS.test(t));
 
+/**
+ * «أي معصوم يكون النور نفس صورة الإمام علي» (the owner, 21 December 2026): every face-light character is drawn with the
+ * face light of Imam Ali's battle sheet from «ضربة علي» (public/film/masoom-light.jpg), attached as the LAST picture.
+ */
+export const MASOOM_LIGHT_REF = "/film/masoom-light.jpg";
+export const MASOOM_LIGHT_NOTE =
+  "FACE LIGHT REFERENCE: the LAST attached picture shows the face light to copy. Draw the face EXACTLY like it: one soft radiant white-gold glowing oval where the face would be, a faint warm halo around the head, no eyes, nose, mouth or skin. Take ONLY the face light from that picture — never its clothes, turban, cloak, armour, weapons, colours, pose or background.";
+
 export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; styleText: string; change?: string }): string {
   const c = o.controls ?? {};
   const controls = o.kind === "character" ? [c.body && `Body: ${c.body}.`, c.face && `Face: ${c.face}.`, c.hair && `Hair: ${c.hair}.`, c.outfit && `Outfit: ${c.outfit}.`].filter(Boolean).join(" ") : "";
@@ -300,6 +308,7 @@ export function elementPrompt(o: { kind: AnimeElementKind; look: string; control
   return [
     `STYLE (follow exactly): ${o.styleText}`,
     `${o.kind === "character" ? "CHARACTER" : o.kind === "location" ? "PLACE" : "PROP"}: ${o.look.trim()}${controls ? ` ${controls}` : ""}`,
+    o.kind === "character" && o.faceLight ? MASOOM_LIGHT_NOTE : "",
     wantsZaynabiAbaya(o.look, o.change, controls) ? `ABAYA (exactly this, it overrides any other abaya wording): ${ZAYNABI_ABAYA_EN}.` : "",
     o.change ? `THIS VERSION: the same ${o.kind === "location" ? "place" : o.kind === "prop" ? "object" : "character"} as the attached picture, changed only like this: ${o.change.trim()}. Everything else stays exactly as in the attached picture.` : "",
     layout,
@@ -458,6 +467,7 @@ export const atOf = (e: Pick<AnimeElement, "name">, v = 1) => "@" + e.name.trim(
 
 /** «استخرج العناصر»: the script read into episodes, scenes and elements (Arabic for the person, English for the pictures). */
 export const ANIME_EXTRACT_RULES = `You are the script breakdown artist of an Arabic anime studio (JAWAD AI «ستوديو الأنمي»). Read the whole script (or the idea when there is no script) and return:
+(Holy-figure rule from the owner: every Ma'sum — the Prophet ﷺ, Fatima al-Zahra and the Twelve Imams, peace be upon them — is a face-light character: start the look with "FACE = LIGHT:" and never describe eyes or facial features.)
 (Costume rule from the owner: whenever the script or the person says «عباية راس», «عباية زينبية» or just «عباية» for a woman, her look describes it EXACTLY as: ${ZAYNABI_ABAYA_EN}.)
 - episodes: in order; ids EP1, EP2…; an Arabic title each. A short work is one episode.
 - scenes: every scene in story order; ids like EP1-S1; episode = its episode id; title and summary in Arabic (summary: what happens, beat by beat, 2–6 lines); dialogue: the spoken lines in Modern Standard Arabic (فصحى), one per line as «الاسم: الجملة», or "" when silent — copy the script's lines faithfully, never invent a line the script does not have; elements: the ids of every character, place and prop that appears; state_in / state_out: in Arabic, the visible state at the scene's first and last moment that matters for continuity (wounds, torn or changed clothes, broken or moved props, time of day, weather, who stands where); after: the ids of earlier scenes whose OUTCOME this scene shows (a wound received, a thing broken, a place destroyed, a costume changed) — only real dependencies, never just "the scene before"; independent scenes have []; seconds: the length it needs, 3–45.
