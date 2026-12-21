@@ -39,7 +39,9 @@ import {
   MAX_SCENE_REFS,
   modesFor,
   nextElementId,
+  normalizeBuilder,
   normalizeScene,
+  type SceneBuilder,
   PACES,
   PALETTES,
   parseKey,
@@ -86,19 +88,41 @@ async function saveState(project: FilmProject, state: AnimeState) {
   project.intake = intake;
 }
 
-/** A new anime project on Higgsfield's path: its name and idea, then the page with its tabs. */
-export async function createAnimeProject(user: User, title: string, idea: string, opts: { style?: string; ratio?: string } = {}) {
+export interface QuickAnime {
+  builder?: Partial<SceneBuilder>;
+  seconds?: number;
+  takes?: number;
+}
+
+/** A new anime project: its name and idea, then the page with its tabs. With `quick` (the chat at the studio's door, the
+ *  owner, 21 December 2026: «شلون اكتب كل شي بعدين يوديني صفحة الملخص وفيه نفس الشي اعيده»): the idea becomes its first
+ *  scene with the chosen look, and the director writes it and starts the generation right away — nothing asked again. */
+export async function createAnimeProject(user: User, title: string, idea: string, opts: { style?: string; ratio?: string; quick?: QuickAnime } = {}): Promise<{ id: string; warning?: string }> {
   // the chat sends only the idea: its first words name the work
   const t = (title.trim() || idea.trim().split(/\s+/).slice(0, 6).join(" ")).slice(0, 120);
   if (!t) throw new UserError("اكتب فكرتك للمخرج.", 400);
   const state = emptyAnimeState(idea.trim().slice(0, 6000));
   if (isAnimeStyle(opts.style)) state.builder = { ...state.builder, style: String(opts.style) };
+  if (opts.quick?.builder) state.builder = normalizeBuilder(opts.quick.builder, state.builder);
   if (opts.ratio && ["16:9", "9:16", "1:1"].includes(opts.ratio)) state.brief = { ...state.brief, ratio: opts.ratio };
+  if (opts.quick) {
+    state.episodes = [{ id: "EP1", title: "الحلقة ١" }];
+    const seconds = Math.max(3, Math.min(VIDEO_MODELS["kling-4.5"].maxSeconds, Math.round(Number(opts.quick.seconds) || 10)));
+    const scene = normalizeScene({ id: "EP1-SC01", episode: "EP1", title: t, summary: idea.trim().slice(0, 4000), seconds, model: "kling-4.5", mode: "refs", builder: state.builder }, state.builder);
+    if (scene) state.scenes = [scene];
+  }
   const row: Record<string, unknown> = { user_id: user.id, title: t, story: idea.trim().slice(0, 6000) || t, kind: "film", workflow_version: 2, intake: { anime: state } };
-  const { data, error } = await db().from("film_projects").insert(row).select("id").single();
+  const { data, error } = await db().from("film_projects").insert(row).select("*").single();
   if (error || !data) throw error ?? new Error("insert failed");
   await countUse(user.id, "film.project_created");
-  return data.id as string;
+  if (!opts.quick || !state.scenes.length) return { id: data.id as string };
+  // the generation: a failure (no balance…) still opens the project, with the reason shown there
+  try {
+    const r = await animeAction(data as FilmProject, user, { action: "scene_generate", id: state.scenes[0].id, resolution: "480p", takes: Math.max(1, Math.min(4, Math.round(Number(opts.quick.takes) || 1))) });
+    return { id: data.id as string, warning: r.warning };
+  } catch (e) {
+    return { id: data.id as string, warning: e instanceof UserError ? e.message : "ما قدرنا نبدأ التوليد، جرّب من المشاهد." };
+  }
 }
 
 // ───────────── what the page shows ─────────────
@@ -152,7 +176,7 @@ export type AnimeAction =
   | { action: "brief"; title?: string; idea?: string; genre?: string; ratio?: string; style?: string }
   | { action: "script"; text?: string; pdf?: { name: string; fileId: string } | null }
   | { action: "extract" }
-  | { action: "element_save"; id: string; name?: string; about?: string; look?: string; controls?: Record<string, string> }
+  | { action: "element_save"; id: string; name?: string; about?: string; look?: string; controls?: Record<string, string>; faceLight?: boolean }
   | { action: "element_add"; kind: AnimeElementKind; name: string; about?: string; look?: string }
   | { action: "element_remove"; id: string }
   | { action: "element_draw"; key: string }
@@ -201,6 +225,10 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       if (e.kind === "character" && input.controls && typeof input.controls === "object") {
         const c = input.controls;
         e.controls = { body: String(c.body ?? "").slice(0, 300), face: String(c.face ?? "").slice(0, 300), hair: String(c.hair ?? "").slice(0, 300), outfit: String(c.outfit ?? "").slice(0, 300) };
+      }
+      if (e.kind === "character" && typeof input.faceLight === "boolean") {
+        if (input.faceLight) e.faceLight = true;
+        else delete e.faceLight;
       }
       await saveState(project, state);
       return { ok: true };
@@ -404,7 +432,7 @@ async function extract(project: FilmProject, user: User, state: AnimeState) {
     // a new element never takes an id an earlier element had (its pictures stay with that id)
     const id = same && !elements.some((x) => x.id === same.id) ? same.id : nextElementId([...state.elements, ...elements], kind);
     idMap.set(e.id, id);
-    elements.push({ ...(same ?? { versions: [{ v: 1, note: "" }] }), id, kind, name: e.name.trim().slice(0, 80) || id, about: e.about.slice(0, 600), look: e.look.slice(0, 3000), ...(kind === "character" ? { controls: same?.controls ?? {} } : {}) } as AnimeElement);
+    elements.push({ ...(same ?? { versions: [{ v: 1, note: "" }] }), id, kind, name: e.name.trim().slice(0, 80) || id, about: e.about.slice(0, 600), look: e.look.slice(0, 3000), ...(kind === "character" ? { controls: same?.controls ?? {}, ...(same?.faceLight || /FACE = LIGHT/i.test(e.look) ? { faceLight: true } : {}) } : {}) } as AnimeElement);
   }
   const episodes = (d.episodes.length ? d.episodes : [{ id: "EP1", title: "الحلقة ١" }]).map((e, i) => ({ id: `EP${i + 1}`, title: e.title.slice(0, 200) || `الحلقة ${i + 1}`, was: e.id }));
   const epOf = (id: string) => episodes.find((e) => e.was === id)?.id ?? episodes[0].id;
@@ -466,7 +494,7 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
     if (!prev) throw new UserError("ارسم الشكل الأساسي أول؛ النسخة تنرسم منه.", 409);
     refs.push(prev);
   }
-  const prompt = elementPrompt({ kind: e.kind, look: e.look || e.about, controls: e.controls, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined });
+  const prompt = elementPrompt({ kind: e.kind, look: e.look || e.about, controls: e.controls, faceLight: e.faceLight, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined });
   await startImage(project, user, { sheetId: key, prompt, refs, kind: "sheet", versionId: null, meta: { anime: true } });
 }
 
@@ -529,7 +557,7 @@ function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[], r
     const ver = e.versions.find((x) => x.v === k.v);
     const n = pics.findIndex((p) => p.key === key);
     const where = n < 0 ? "no picture: describe it fully in words" : sheet ? `PANEL ${n + 1} of the reference sheet` : s.mode === "frames" ? `it is in the ${n ? "END" : "START"} frame picture` : `reference picture <<<image_${n + 1}>>>`;
-    return [`- ${atOf(e, k.v)} (${e.kind}) — ${e.look || e.about}${ver?.note ? ` · THIS VERSION: ${ver.note}` : ""}${e.kind === "character" ? " · its picture has an eye strip: lock the eyes to it" : ""} · ${where}`];
+    return [`- ${atOf(e, k.v)} (${e.kind}) — ${e.look || e.about}${ver?.note ? ` · THIS VERSION: ${ver.note}` : ""}${e.kind === "character" ? (e.faceLight ? " · FACE = LIGHT: its face is a soft white glow, never draw eyes or features" : " · its picture has an eye strip: lock the eyes to it") : ""} · ${where}`];
   });
   const prev = s.after.map((id) => state.scenes.find((x) => x.id === id)).filter(Boolean) as AnimeScene[];
   const sound = s.sound && s.model !== "kling-4.5";

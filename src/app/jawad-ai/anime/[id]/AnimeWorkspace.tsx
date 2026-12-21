@@ -45,12 +45,14 @@ type Tab = (typeof TABS)[number]["id"];
 const KINDS: AnimeElementKind[] = ["character", "location", "prop"];
 const input = "w-full rounded-xl border border-black/10 bg-white/70 p-2 text-sm font-bold";
 
-export default function AnimeWorkspace({ projectId, title, initial, styles }: { projectId: string; title: string; initial: View; styles: Style[] }) {
+export default function AnimeWorkspace({ projectId, title, initial, styles, firstNote }: { projectId: string; title: string; initial: View; styles: Style[]; firstNote?: string }) {
   const [view, setView] = useState<View>(initial);
-  const [tab, setTab] = useState<Tab>(initial.state.extracted ? "assets" : initial.state.script.text || initial.state.script.pdf ? "script" : "brief");
+  // a project started from the studio's chat opens on its scene, where its video is being made
+  const [tab, setTab] = useState<Tab>(initial.state.extracted ? "assets" : initial.state.scenes.length ? "builder" : initial.state.script.text || initial.state.script.pdf ? "script" : "brief");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [note, setNote] = useState("");
+  // the chat's generation could not start (no balance…): its reason, shown once
+  const [note, setNote] = useState(firstNote ?? "");
   const url = `/api/film/projects/${projectId}/anime`;
 
   const act = useCallback(
@@ -296,6 +298,12 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
         <div>
           <b>{e.name}</b> <small className="text-muted">{e.id} · {atOf(e)}</small>
           <p className="text-xs text-muted">{e.about}</p>
+          {e.kind === "character" && (
+            <label className="mt-1 flex items-center gap-2 text-xs font-bold">
+              <input type="checkbox" checked={!!e.faceLight} disabled={disabled} onChange={(x) => act({ action: "element_save", id: e.id, faceLight: x.target.checked }, "💾 أحفظ…")} />
+              ✨ الوجه نور بدون ملامح (بدون العيون المقرّبة)
+            </label>
+          )}
         </div>
         <button type="button" className="text-xs font-bold text-muted" onClick={() => setOpen((o) => !o)}>{open ? "إخفاء" : "✏️ عدّل"}</button>
       </div>

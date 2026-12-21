@@ -3,26 +3,35 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { postJson } from "@/lib/fetch";
+import { FPS_OPTIONS, GENRES, PACES, PALETTES, type Choice } from "@config/film-anime-studio";
 
-// what a visitor wrote and chose, kept through the sign-in so the project starts by itself when they come back
+// what a visitor wrote and chose, kept through the sign-in so the generation starts by itself when they come back
 const KEEP = "jawad:anime-pending";
 
 type Style = { id: string; name: string; picture: string | null };
-type Draft = { idea: string; terms: string; style: string; ratio: string; length: string; auto: boolean };
+type Draft = { idea: string; style: string; genre: string; palette: string; pace: string; fps: number; ratio: string; seconds: number; takes: number };
+type Tab = "style" | "genre" | "palette" | "pace" | "fps";
 
-const RATIOS = [
-  { id: "16:9", label: "عرضي 16:9" },
-  { id: "9:16", label: "طولي 9:16" },
-  { id: "1:1", label: "مربع 1:1" },
+const RATIOS = ["16:9", "9:16", "1:1"];
+const SECONDS = [5, 10, 15];
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: "style", label: "الستايل", icon: "🖌️" },
+  { id: "genre", label: "النوع", icon: "📖" },
+  { id: "palette", label: "الألوان", icon: "🎨" },
+  { id: "pace", label: "الإيقاع", icon: "⚡" },
+  { id: "fps", label: "الرسمات بالثانية", icon: "🎞️" },
 ];
-const LENGTHS = ["15 ثانية", "30 ثانية", "دقيقة", "حلقة كاملة"];
+const fpsLabel = (f: number) => (f ? `${f} بالثانية` : "تلقائي");
+const choiceLabel = (list: Choice[], id: string) => list.find((c) => c.id === id)?.label ?? "تلقائي";
 
-/** «ستوديو الأنمي»: one chat box to the director, with «الشروط · الستايل · المدة · أوتو» under it (the owner, 21 December 2026).
- *  Everything works signed out; «إرسال» keeps what they wrote, asks for the sign-in once, then starts the project. */
+/** «ستوديو الأنمي»: one box, like Higgsfield's Anime Studio (the owner, 21 December 2026: «رح ستوديو انمي وشف المحادثة
+ *  كيف»): the look above it (الستايل · النوع · الألوان ‹ الإيقاع · الرسمات) opens in a window on the same page, the shot
+ *  under it (النسبة · المدة · المحاولات), and «ولّد» makes the project and starts the video at once — no page asks again.
+ *  Signed out, everything works; «ولّد» keeps it all, asks for the sign-in once, then generates. */
 export default function NewAnime({ login = null, styles }: { login?: string | null; styles: Style[] }) {
   const router = useRouter();
-  const [d, setD] = useState<Draft>({ idea: "", terms: "", style: styles[2]?.id ?? styles[0]?.id ?? "", ratio: "16:9", length: "30 ثانية", auto: true });
-  const [open, setOpen] = useState<"" | "terms" | "style" | "length">("");
+  const [d, setD] = useState<Draft>({ idea: "", style: "", genre: "auto", palette: "auto", pace: "auto", fps: 0, ratio: "16:9", seconds: 10, takes: 1 });
+  const [open, setOpen] = useState<Tab | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const resumed = useRef(false);
@@ -31,18 +40,18 @@ export default function NewAnime({ login = null, styles }: { login?: string | nu
   async function start(x: Draft) {
     setBusy(true);
     setError("");
-    const idea = [x.idea.trim(), x.terms.trim() && `الشروط: ${x.terms.trim()}`, !x.auto && `المدة: ${x.length}`].filter(Boolean).join("\n\n");
     try {
-      const r = await postJson<{ id: string }>("/api/film/anime", { idea, ratio: x.ratio, ...(x.auto ? {} : { style: x.style }) });
+      const builder = { ...(x.style ? { style: x.style } : {}), genre: x.genre, palette: x.palette, pace: x.pace, fps: x.fps };
+      const r = await postJson<{ id: string; warning?: string }>("/api/film/anime", { idea: x.idea, ratio: x.ratio, quick: { builder, seconds: x.seconds, takes: x.takes } });
       try { localStorage.removeItem(KEEP); } catch {}
-      router.push(`/jawad-ai/anime/${r.id}`);
+      router.push(`/jawad-ai/anime/${r.id}${r.warning ? `?w=${encodeURIComponent(r.warning)}` : ""}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذّر.");
       setBusy(false);
     }
   }
 
-  // back from the sign-in: what they wrote before comes back and goes to the director
+  // back from the sign-in: what they wrote and chose comes back and goes straight to the generation
   useEffect(() => {
     if (resumed.current) return;
     resumed.current = true;
@@ -64,46 +73,29 @@ export default function NewAnime({ login = null, styles }: { login?: string | nu
     void start(d);
   }
 
-  const chosen = styles.find((s) => s.id === d.style);
-  const chip = (on: boolean) => `an-chip${on ? " on" : ""}`;
+  const styleName = styles.find((s) => s.id === d.style)?.name ?? "تلقائي";
+  const look = [styleName, choiceLabel(GENRES, d.genre), choiceLabel(PALETTES, d.palette)].every((v) => v === "تلقائي") ? "تلقائي" : [styleName, choiceLabel(GENRES, d.genre), choiceLabel(PALETTES, d.palette)].filter((v) => v !== "تلقائي").join(" · ");
+  const tempo = [choiceLabel(PACES, d.pace), fpsLabel(d.fps)].every((v) => v === "تلقائي") ? "تلقائي" : [choiceLabel(PACES, d.pace), fpsLabel(d.fps)].filter((v) => v !== "تلقائي").join(" · ");
+  const list = (items: Choice[], key: "genre" | "palette" | "pace") => (
+    <div className="an-opts">
+      {items.map((c) => (
+        <button key={c.id} type="button" className={`an-opt${d[key] === c.id ? " on" : ""}`} onClick={() => set({ [key]: c.id } as Partial<Draft>)}>{c.label}</button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="an-chat">
-      {open === "terms" && (
-        <div className="an-pop">
-          <b>📜 الشروط</b>
-          <textarea rows={3} value={d.terms} onChange={(e) => set({ terms: e.target.value })} placeholder="وش لازم يلتزم فيه المخرج؟ مثل: بدون موسيقى، الشخصية لابسة أبيض، النهاية في الليل…" />
-          <div className="an-row">
-            {RATIOS.map((r) => (
-              <button key={r.id} type="button" className={chip(d.ratio === r.id)} onClick={() => set({ ratio: r.id })}>{r.label}</button>
-            ))}
-          </div>
-        </div>
-      )}
-      {open === "style" && (
-        <div className="an-pop">
-          <b>🎨 الستايل</b>
-          <div className="an-styles">
-            {styles.map((s) => (
-              <button key={s.id} type="button" className={`an-style${d.style === s.id && !d.auto ? " on" : ""}`} onClick={() => { set({ style: s.id, auto: false }); setOpen(""); }}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL */}
-                {s.picture ? <img src={s.picture} alt="" loading="lazy" /> : <span />}
-                <small>{s.name}</small>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {open === "length" && (
-        <div className="an-pop">
-          <b>⏱ المدة</b>
-          <div className="an-row">
-            {LENGTHS.map((l) => (
-              <button key={l} type="button" className={chip(d.length === l && !d.auto)} onClick={() => { set({ length: l, auto: false }); setOpen(""); }}>{l}</button>
-            ))}
-          </div>
-        </div>
-      )}
+      <div className="an-top-set">
+        <button type="button" className="an-set" onClick={() => setOpen("style")}>
+          <span className="ic" aria-hidden>🖌️</span>
+          <span><small>الستايل · النوع · الألوان</small><b>{look}</b></span>
+        </button>
+        <button type="button" className="an-set" onClick={() => setOpen("pace")}>
+          <span className="ic" aria-hidden>⏱️</span>
+          <span><small>الإيقاع · الرسمات</small><b>{tempo}</b></span>
+        </button>
+      </div>
 
       <div className="an-box">
         <textarea
@@ -111,22 +103,70 @@ export default function NewAnime({ login = null, styles }: { login?: string | nu
           value={d.idea}
           onChange={(e) => set({ idea: e.target.value })}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-          placeholder="اكتب للمخرج… فكرتك، أو الصق السكربت كامل"
-          aria-label="اكتب للمخرج"
+          placeholder="اكتب الفيديو اللي تبيه… فكرتك أو المشهد كامل"
+          aria-label="اكتب الفيديو اللي تبيه"
         />
         <div className="an-bar">
           <div className="an-row">
-            <button type="button" className={chip(open === "terms" || !!d.terms.trim())} onClick={() => setOpen(open === "terms" ? "" : "terms")}>📜 الشروط</button>
-            <button type="button" className={chip(open === "style" || !d.auto)} onClick={() => setOpen(open === "style" ? "" : "style")}>🎨 {d.auto || !chosen ? "الستايل" : chosen.name}</button>
-            <button type="button" className={chip(open === "length")} onClick={() => setOpen(open === "length" ? "" : "length")}>⏱ {d.auto ? "المدة" : d.length}</button>
-            <button type="button" className={`an-auto${d.auto ? " on" : ""}`} role="switch" aria-checked={d.auto} onClick={() => set({ auto: !d.auto })}>
-              <span className="sw" aria-hidden />أوتو
-            </button>
+            <button type="button" className="an-chip" onClick={() => set({ ratio: RATIOS[(RATIOS.indexOf(d.ratio) + 1) % RATIOS.length] })} aria-label="النسبة">▭ {d.ratio}</button>
+            <span className="an-chip an-fixed">480p</span>
+            <button type="button" className="an-chip" onClick={() => set({ seconds: SECONDS[(SECONDS.indexOf(d.seconds) + 1) % SECONDS.length] })} aria-label="المدة">⏱ {d.seconds} ث</button>
+            <span className="an-count">
+              <button type="button" onClick={() => set({ takes: Math.max(1, d.takes - 1) })} aria-label="أقل">−</button>
+              <b>{d.takes}/4</b>
+              <button type="button" onClick={() => set({ takes: Math.min(4, d.takes + 1) })} aria-label="أكثر">+</button>
+            </span>
           </div>
-          <button type="button" className="an-send" onClick={send} disabled={busy || !d.idea.trim()} aria-label="أرسل للمخرج">{busy ? "⏳" : "↑"}</button>
+          <button type="button" className="an-gen" onClick={send} disabled={busy || !d.idea.trim()}>{busy ? "⏳" : "ولّد ✦"}</button>
         </div>
       </div>
       {error && <p className="an-err">{error}</p>}
+
+      {open && (
+        <div className="an-modal" role="dialog" aria-modal="true" aria-label="أداة الأنمي" onClick={(e) => { if (e.target === e.currentTarget) setOpen(null); }}>
+          <div className="an-sheet">
+            <header>
+              <b>أداة الأنمي</b>
+              <span>
+                <button type="button" className="an-chip" onClick={() => set({ style: "", genre: "auto", palette: "auto", pace: "auto", fps: 0 })}>رجّع الكل تلقائي</button>
+                <button type="button" className="an-x" onClick={() => setOpen(null)} aria-label="سكّر">✕</button>
+              </span>
+            </header>
+            <div className="an-sheet-body">
+              <nav>
+                {TABS.map((t) => (
+                  <button key={t.id} type="button" className={open === t.id ? "on" : ""} onClick={() => setOpen(t.id)}>{t.icon} {t.label}</button>
+                ))}
+              </nav>
+              <div className="an-pane">
+                {open === "style" && (
+                  <div className="an-styles">
+                    <button type="button" className={`an-style${!d.style ? " on" : ""}`} onClick={() => set({ style: "" })}><span className="auto">✦</span><small>تلقائي</small></button>
+                    {styles.map((s) => (
+                      <button key={s.id} type="button" className={`an-style${d.style === s.id ? " on" : ""}`} onClick={() => set({ style: s.id })}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL */}
+                        {s.picture ? <img src={s.picture} alt="" loading="lazy" /> : <span />}
+                        <small>{s.name}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {open === "genre" && list(GENRES, "genre")}
+                {open === "palette" && list(PALETTES, "palette")}
+                {open === "pace" && list(PACES, "pace")}
+                {open === "fps" && (
+                  <div className="an-opts">
+                    {FPS_OPTIONS.map((f) => (
+                      <button key={f} type="button" className={`an-opt${d.fps === f ? " on" : ""}`} onClick={() => set({ fps: f })}>{fpsLabel(f)}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <footer><button type="button" className="an-gen" onClick={() => setOpen(null)}>تم</button></footer>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
