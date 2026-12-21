@@ -389,7 +389,7 @@ export function normalizeScene(v: unknown, builder: SceneBuilder): AnimeScene | 
     ...(typeof s.end === "string" && s.end ? { end: s.end.slice(0, 60) } : {}),
     builder: normalizeBuilder(s.builder, builder),
     sound: model === "kling-4.5" ? false : s.sound !== false,
-    ...(typeof s.prompt === "string" && s.prompt.trim() ? { prompt: s.prompt.slice(0, 6000) } : {}),
+    ...(typeof s.prompt === "string" && s.prompt.trim() ? { prompt: s.prompt.slice(0, 60000) } : {}),
     ...(isAnimeModel(s.promptModel) ? { promptModel: s.promptModel } : {}),
     ...(s.queued === true ? { queued: true } : {}),
   };
