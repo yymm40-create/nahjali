@@ -22,7 +22,7 @@ import { generatorOfFilmModel } from "./studio-models";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
 import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoCostUsd, type VideoResolution } from "@config/film";
 import { findStyle } from "@config/film-styles";
-import { ANIME_STYLE_IDS } from "@config/film-anime";
+import { ANIME_STYLE_IDS, isAnimeStyle } from "@config/film-anime";
 import {
   ANIME_EXTRACT_RULES,
   ANIME_PROMPT_RULES,
@@ -87,10 +87,13 @@ async function saveState(project: FilmProject, state: AnimeState) {
 }
 
 /** A new anime project on Higgsfield's path: its name and idea, then the page with its tabs. */
-export async function createAnimeProject(user: User, title: string, idea: string) {
-  const t = title.trim().slice(0, 120);
-  if (!t) throw new UserError("اكتب اسم العمل.", 400);
+export async function createAnimeProject(user: User, title: string, idea: string, opts: { style?: string; ratio?: string } = {}) {
+  // the chat sends only the idea: its first words name the work
+  const t = (title.trim() || idea.trim().split(/\s+/).slice(0, 6).join(" ")).slice(0, 120);
+  if (!t) throw new UserError("اكتب فكرتك للمخرج.", 400);
   const state = emptyAnimeState(idea.trim().slice(0, 6000));
+  if (isAnimeStyle(opts.style)) state.builder = { ...state.builder, style: String(opts.style) };
+  if (opts.ratio && ["16:9", "9:16", "1:1"].includes(opts.ratio)) state.brief = { ...state.brief, ratio: opts.ratio };
   const row: Record<string, unknown> = { user_id: user.id, title: t, story: idea.trim().slice(0, 6000) || t, kind: "film", workflow_version: 2, intake: { anime: state } };
   const { data, error } = await db().from("film_projects").insert(row).select("id").single();
   if (error || !data) throw error ?? new Error("insert failed");
