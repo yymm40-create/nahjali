@@ -1216,7 +1216,7 @@ async function userMessages(projectId: string, head: string): Promise<string[]> 
   return (data ?? []).map((m) => String(m.content ?? ""));
 }
 
-export type ImageJob = { sheetId: string; prompt: string; refs: FilmAsset[]; kind: "test" | "sheet" | "portrait"; quality?: "medium" | "high"; versionId: string | null; meta: Record<string, unknown>; /** «نسخة GPT Image»: the person's pick, read when the job is made */ gpt?: GptImagePick };
+export type ImageJob = { sheetId: string; prompt: string; refs: FilmAsset[]; /** fixed pictures the site ships (public/…), sent after `refs` */ siteRefs?: string[]; kind: "test" | "sheet" | "portrait"; quality?: "medium" | "high"; versionId: string | null; meta: Record<string, unknown>; /** «نسخة GPT Image»: the person's pick, read when the job is made */ gpt?: GptImagePick };
 
 /** Creates the asset + paid job for one picture and generates it in the background. */
 export async function startImage(project: FilmProject, user: { id: string; email?: string | null }, o: ImageJob) {
@@ -1264,6 +1264,11 @@ async function runImage(project: FilmProject, jobId: string, assetId: string, o:
       const f = await storage.from(FILM_BUCKET).download(r.storage_path!);
       if (f.error) throw f.error;
       refs.push(Buffer.from(await f.data.arrayBuffer()));
+    }
+    for (const path of o.siteRefs ?? []) {
+      const r = await fetch(`${(process.env.NEXT_PUBLIC_SITE_URL || "https://www.aljawadai.app").replace(/\/$/, "")}${path}`);
+      if (!r.ok) throw new Error(`site picture ${path}: ${r.status}`);
+      refs.push(Buffer.from(await r.arrayBuffer()));
     }
     const { png, costUsd, tokens } = await generateFilmImage({
       prompt: o.prompt,

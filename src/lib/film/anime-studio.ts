@@ -29,6 +29,7 @@ import { ANIME_STYLE_IDS, isAnimeStyle } from "@config/film-anime";
 import {
   ANIME_EXTRACT_RULES,
   ANIME_PROMPT_RULES,
+  MASOOM_LIGHT_REF,
   ANIME_KEY,
   MAX_TAKES,
   SHEET_HOLD_MS,
@@ -533,7 +534,9 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
     refs.push(prev);
   }
   const prompt = elementPrompt({ kind: e.kind, look: e.look || e.about, controls: e.controls, faceLight: e.faceLight, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined });
-  await startImage(project, user, { sheetId: key, prompt, refs, kind: "sheet", versionId: null, meta: { anime: true } });
+  // «أي معصوم يكون النور نفس صورة الإمام علي»: the face light of Imam Ali's battle sheet rides as the last picture
+  const siteRefs = e.kind === "character" && e.faceLight ? [MASOOM_LIGHT_REF] : [];
+  await startImage(project, user, { sheetId: key, prompt, refs, siteRefs, kind: "sheet", versionId: null, meta: { anime: true } });
 }
 
 // ───────────── «⬆️ ارفع صورته»: the person's own picture as the element's ─────────────
