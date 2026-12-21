@@ -13,6 +13,7 @@ import { isUuid } from "@/lib/jawad/server/uploads";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { callClaudeJson, claudeCost, totalTokens, type ClaudePart } from "./anthropic";
 import { forTask } from "./claude-model";
+import { SCREENWRITER_PROMPT } from "@config/film-prompts/screenwriter";
 import { startImage } from "./sheets";
 import { finalizeKlingDraft, klingDraftOpen, MAX_VIDEOS_AT_ONCE, submitVideo, VIDEO_OP } from "./director";
 import { failJob, payerOf, startJob, succeedJob } from "./usage";
@@ -167,6 +168,7 @@ export async function animeView(project: FilmProject): Promise<AnimeView> {
 export type AnimeAction =
   | { action: "brief"; title?: string; idea?: string; genre?: string; ratio?: string; style?: string }
   | { action: "script"; text?: string; pdf?: { name: string; fileId: string } | null }
+  | { action: "script_write"; text?: string }
   | { action: "extract" }
   | { action: "element_save"; id: string; name?: string; about?: string; look?: string; controls?: Record<string, string>; faceLight?: boolean }
   | { action: "element_add"; kind: AnimeElementKind; name: string; about?: string; look?: string }
@@ -206,6 +208,8 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       await saveState(project, state);
       return { ok: true };
     }
+    case "script_write":
+      return writeScript(project, user, state, typeof input.text === "string" ? input.text : undefined);
     case "extract":
       return extract(project, user, state);
     case "element_save": {
@@ -384,6 +388,45 @@ const EXTRACT_SCHEMA = {
     },
   },
 } as const;
+
+/** «حوّلها لسكربت» (the owner, 21 December 2026): our screenwriter turns the person's story or idea into a screenplay at once —
+ *  no questions, no restating, no waiting for «اعتمد». It replaces the script's text, which the person then edits freely. */
+const DIRECT_SCRIPT = `## WEBSITE DIRECT MODE (the website's owner: this overrides the whole workflow and its approval gates above)
+Skip Stages 1–4 and 6 entirely: do NOT restate your understanding, do NOT ask any question, do NOT wait for «اعتمد», write no notes.
+Read my story or idea and deliver the descriptive screenplay (Stage 5) at once, complete, in ONE reply:
+# السيناريو
+## المشهد 01 — داخلي / خارجي — المكان — الوقت
+[what the audience sees and hears, in order; dialogue lines under the speaker's name]
+… until the story's end. Keep my events, meaning and ending; where a small detail is missing, choose what serves my story best without changing it.
+The spoken dialogue is Modern Standard Arabic (فصحى) only. Return JSON: {"script": "<the screenplay in Arabic Markdown>"}.`;
+
+async function writeScript(project: FilmProject, user: User, state: AnimeState, given?: string) {
+  const story = (given ?? state.script.text).trim() || state.brief.idea.trim();
+  if (!story) throw new UserError("اكتب قصتك أو فكرتك أول.", 400);
+  const style = findStyle(state.builder.style);
+  const text = [
+    `اسم العمل: ${project.title}`,
+    `النوع: ${pick(GENRES, state.brief.genre).label} · الشكل: ${state.brief.ratio}${state.brief.seconds ? ` · المدة الكلية: ${state.brief.seconds} ثانية تقريبًا` : ""}`,
+    `الستايل (للعلم فقط، لا تكتب فيه): ${style?.name ?? state.builder.style}`,
+    `## قصتي / فكرتي\n${story.slice(0, 60000)}`,
+  ].join("\n\n");
+  const { job } = await startJob({ projectId: project.id, user, service: "anthropic", operation: OP, idempotencyKey: `anime-script:${crypto.randomUUID()}`, estimateUsd: 0.4, units: 0, unit: "tokens" });
+  let script: string;
+  try {
+    const r = await forTask("script.screenplay", () => callClaudeJson<{ script: string }>({ system: `${SCREENWRITER_PROMPT}\n\n${DIRECT_SCRIPT}`, turns: [{ role: "user", content: [{ type: "text", text }] }], schema: SCRIPT_SCHEMA, maxTokens: 32000, effort: "medium" }));
+    await succeedJob(job.id, { costUsd: claudeCost(r.usage), units: totalTokens(r.usage) });
+    script = r.data.script.trim();
+  } catch (e) {
+    await failJob(job.id, e);
+    throw new UserError("ما قدرت أكتب السكربت الحين؛ جرّب مرة ثانية.", 502);
+  }
+  if (!script) throw new UserError("ما طلع سكربت؛ جرّب مرة ثانية.", 502);
+  state.script = { text: script.slice(0, 60000) };
+  await saveState(project, state);
+  return { ok: true as const };
+}
+
+const SCRIPT_SCHEMA = { type: "object", additionalProperties: false, required: ["script"], properties: { script: { type: "string" } } } as const;
 
 async function extract(project: FilmProject, user: User, state: AnimeState) {
   const text = state.script.text.trim();

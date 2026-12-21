@@ -186,7 +186,7 @@ function Script({ state, act, disabled, goAssets }: { state: AnimeState; act: Ac
   };
   return (
     <section className="fs-glass space-y-3 rounded-2xl p-4">
-      <p className="text-sm font-bold text-muted">اكتب السكربت أو الصقه، أو ارفع ملف TXT أو Fountain أو PDF. بعدها «استخرج العناصر» يطلع لك الحلقات والمشاهد وكل الشخصيات والأماكن والأغراض.</p>
+      <p className="text-sm font-bold text-muted">اكتب السكربت أو الصقه، أو ارفع ملف TXT أو Fountain أو PDF. عندك قصة أو فكرة بس؟ اكتبها واضغط «✍️ حوّلها لسكربت» والسيناريست يكتبها سكربت على طول، وتعدّل عليه اللي تبي. بعدها «استخرج العناصر» يطلع لك الحلقات والمشاهد وكل الشخصيات والأماكن والأغراض.</p>
       <textarea className={input} rows={14} value={text} onChange={(e) => setText(e.target.value)} placeholder="المشهد ١ — …" />
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn" onClick={() => file.current?.click()}>📄 ارفع TXT أو Fountain</button>
@@ -206,6 +206,18 @@ function Script({ state, act, disabled, goAssets }: { state: AnimeState; act: Ac
       <StoryPdfUpload pdf={pdf} onPdf={setPdf} />
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn" disabled={disabled} onClick={() => act({ action: "script", text, pdf }, "💾 أحفظ…")}>💾 احفظ</button>
+        <button
+          type="button"
+          className="btn"
+          disabled={disabled || (!text.trim() && !state.brief.idea.trim())}
+          onClick={async () => {
+            // our screenwriter turns the story or idea into a screenplay at once (no questions); it lands here to edit freely
+            const r = await act({ action: "script_write", text }, "✍️ السيناريست يحوّل قصتك لسكربت… (دقيقة تقريبًا)");
+            if (r) setText(r.view.state.script.text);
+          }}
+        >
+          ✍️ حوّلها لسكربت
+        </button>
         <button type="button" className="btn btn-primary" disabled={disabled || (!text.trim() && !pdf && !state.brief.idea.trim())} onClick={extract}>🔎 استخرج العناصر</button>
       </div>
       {state.extracted && (
