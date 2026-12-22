@@ -5,7 +5,7 @@
 // pictures follow the clock, drawn on one canvas with the same drawFrame the export uses. Only clips near the playhead
 // hold an element, so long projects stay light.
 
-import { clipEnd, duration, gainAt, hasSoundFx, sourceTime, speedAt, voiceSpans, type Clip, type Timeline, type Track } from "@/lib/editor/model";
+import { clipEnd, duration, gainAt, hasSoundFx, outsideCut, pictureTime, sourceTime, speedAt, voiceSpans, type Clip, type Timeline, type Track } from "@/lib/editor/model";
 import { rampKey, rampSamples } from "@/lib/editor/ramp";
 import { drawFrame, getPreviewScale, layersAt, setPreviewScale, shownLayers, type Frame } from "./render";
 import { gradeView } from "./grade-gl";
@@ -54,7 +54,16 @@ const SCHEDULE_MS = 3000;
 /** Longer files keep playing their sound from their element (decoding hours of sound would fill the memory). */
 const DECODE_MAX_MS = 20 * 60_000;
 
+/** While a clip runs up to its cut, unseen and unheard, it may change speed this much to be exactly on time there. */
+const RUNUP_NUDGE = 0.6;
+/** How long a frame lasts (ms) until the video itself has told (see `presented`). */
+const FRAME_MS = 1000 / 30;
+
+/** A playing video's picture can be this much newer than its clock says. */
+const DRAW_AHEAD_MS = 25;
+
 type Media = HTMLVideoElement | HTMLAudioElement;
+type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number };
 
 export class Player {
   private ctx: CanvasRenderingContext2D;
@@ -63,6 +72,11 @@ export class Player {
   /** where a voice is heard (the ducking tracks go quieter there) */
   private spans: [number, number][] = [];
   private media = new Map<string, Media>();
+  /**
+   * The frame each video really has on it (ms in its source) and how long its frames last. Not `currentTime`: that is
+   * the clock, and the picture of a video out of sight can be a third of a second behind it.
+   */
+  private presented = new WeakMap<Media, { at: number; length: number }>();
   private images = new Map<string, HTMLImageElement>();
   /** pictures the browser could not give us, with why (shown to the person once) */
   private imageTrouble = new Map<string, string>();
@@ -517,7 +531,9 @@ export class Player {
         const m = this.element(clip, a, lean && heard && unseen(track, clip, a));
         // the sound plays through Web Audio; the element only shows the picture (unless its sound can't be decoded)
         const gain = on && !this.webSound(clip, a) ? gainAt(track, clip, ms, this.spans) : 0;
-        m.muted = track.muted || gain <= 0;
+        // a video still short of its first moment (it got going late) is not heard yet: what it says there was cut away
+        const early = on && this.playing && this.rate > 0 && ms - clip.start < HOLD_MS && m.currentTime * 1000 < clip.in - 5;
+        m.muted = track.muted || gain <= 0 || early;
         m.volume = Math.min(1, Math.max(0, gain));
         // (covered for a moment more: it waits on the frame it will show when the clip over it ends)
         // about to begin and it will be seen: it runs up to its first frame (see PREROLL_MS)
@@ -526,7 +542,7 @@ export class Player {
         const pre = soon && picture && this.playing && this.rate === 1 && lead <= PREROLL_MS && clip.in - lead * startRate >= 0 && !held.has(clip.id) && shownLayers(this.tl, clip.start, this.assetOf).some((l) => "clip" in l && l.clip.id === clip.id);
         // (while it waits, it sits where the run-up begins, so the run-up starts without a jump)
         const runUp = soon && picture && clip.in - PREROLL_MS * startRate >= 0;
-        const at = (pre ? clip.in - lead * startRate : runUp && !held.has(clip.id) ? clip.in - Math.min(lead, PREROLL_MS) * startRate : on && !showing ? sourceTime(clip, warm.get(clip.id) ?? ms) : on ? sourceTime(clip, ms) : held.has(clip.id) ? sourceTime(clip, held.get(clip.id)!) : clip.in) / 1000;
+        const at = (pre ? clip.in - lead * startRate : runUp && !held.has(clip.id) ? clip.in - Math.min(lead, PREROLL_MS) * startRate : on && !showing ? pictureTime(clip, warm.get(clip.id) ?? ms) : on ? pictureTime(clip, ms) : held.has(clip.id) ? pictureTime(clip, held.get(clip.id)!) : pictureTime(clip, clip.start)) / 1000;
         // forward the element plays (faster when shuttling, up to the browser's limit); backward it is stepped frame
         // by frame like a scrub (no browser plays a video backward)
         const live = pre || (on && showing && this.playing && this.rate > 0);
@@ -539,6 +555,8 @@ export class Player {
           // (after an edit: put back only what is really off — a video or sound already in step is left to play, a
           // jump of it is heard; a picture with no sound of its own lands a little ahead, the film moves on meanwhile)
           if (Math.abs(off) > (hard ? HARD_S : DRIFT_S) * rate) seekTo(m, at + (m.muted ? SEEK_LEAD_S * rate : 0));
+          // (nobody sees or hears the run-up: it catches up fast, so the cut lands on its very first frame)
+          else if (pre) rate *= 1 - Math.max(-RUNUP_NUDGE, Math.min(RUNUP_NUDGE, off * 5));
           // (a picture whose sound is not its own — a cut, a muted camera — may change speed freely: nothing is heard)
           else if (m.muted ? Math.abs(off) > TIGHT_S : Math.abs(off) > NUDGE_S * this.rate) rate *= 1 - (m.muted ? Math.max(-0.2, Math.min(0.2, off * 1.5)) : Math.max(-0.03, Math.min(0.03, off * 0.5)));
           if (m.paused) m.play().catch(() => {});
@@ -604,7 +622,36 @@ export class Player {
     m.addEventListener("loadeddata", redraw);
     this.host.appendChild(m);
     this.media.set(clip.id, m);
+    if (m instanceof HTMLVideoElement) this.watchFrames(m);
     return m;
+  }
+
+  /**
+   * Keeps `presented` up to date. Asking for every frame also makes the browser keep an unseen video's picture up with
+   * its clock (left alone it refreshes one only about four times a second, so a cut opened on a frame from before it).
+   */
+  private watchFrames(v: FrameVideo) {
+    if (!v.requestVideoFrameCallback) return;
+    const next = (_: number, meta: { mediaTime: number }) => {
+      if (!v.dataset.src || !v.isConnected) return;
+      const at = meta.mediaTime * 1000;
+      const had = this.presented.get(v);
+      const step = had ? at - had.at : 0;
+      // (frames can be skipped, never shortened: the smallest step seen is a frame's length)
+      const length = Math.min(had?.length ?? FRAME_MS, step > 5 ? step : FRAME_MS);
+      this.presented.set(v, { at, length });
+      v.requestVideoFrameCallback!(next);
+    };
+    v.requestVideoFrameCallback(next);
+  }
+
+  /** Is the picture on this video now one that was cut away from the clip (before its first frame, or after its last)? */
+  private trimmed(clip: Clip, m: HTMLVideoElement) {
+    // (what gets drawn can already be the next frame, a moment before the video tells of it; one paused on its last
+    // frame, in a transition, stays there)
+    if (!m.paused && m.currentTime * 1000 + DRAW_AHEAD_MS * m.playbackRate >= clip.out) return 1;
+    const f = this.presented.get(m);
+    return f ? outsideCut(clip, f.at, f.length) : 0;
   }
 
   /**
@@ -653,6 +700,9 @@ export class Player {
     } else {
       const m = this.media.get(clip.id);
       if (m instanceof HTMLVideoElement && m.readyState >= 2) {
+        // (a video over another one, not at its first frame yet, waits unseen; the one that fills the frame is held
+        // by `holding`)
+        if (this.playing && this.rate > 0 && this.ms - clip.start < HOLD_MS && this.trimmed(clip, m) < 0 && this.baseClip()?.id !== clip.id) return null;
         f = { img: m, width: m.videoWidth, height: m.videoHeight };
         t = m.currentTime;
       }
@@ -682,15 +732,18 @@ export class Player {
   }
 
   /** The canvas at the project's size × «جودة العرض» (drawn in the project's units whatever its pixels). */
-  private fit() {
+  private fit(): boolean {
     const q = getPreviewScale();
     const w = Math.max(2, Math.round(this.tl.width * q)),
       h = Math.max(2, Math.round(this.tl.height * q));
-    if (this.canvas.width !== w || this.canvas.height !== h) {
+    const changed = this.canvas.width !== w || this.canvas.height !== h;
+    if (changed) {
       this.canvas.width = w;
       this.canvas.height = h;
     }
     this.ctx.setTransform(w / this.tl.width, 0, 0, h / this.tl.height, 0, 0);
+    // (resizing a canvas empties it: there is no picture on it to keep)
+    return changed;
   }
 
   /** «جودة العرض»: كاملة، نص، ربع، ثمن. */
@@ -707,27 +760,38 @@ export class Player {
   /**
    * A cut pressed while the film plays: the video it cuts to needs a moment to open and find its frame, and until
    * then there is nothing of it to draw — the screen went black (or showed the file's first frame) at every press.
-   * The picture that is on stays instead, for at most HOLD_MS, until the new one is ready.
+   * The picture that is on stays instead, for at most HOLD_MS, until the new one is ready. The same when it has a
+   * picture, but one from the part that was cut away. And the same while paused, moving from clip to clip.
    */
   private holding() {
-    if (!this.playing || !this.painted) return false;
-    const base = shownLayers(this.tl, this.shown(), this.assetOf)[0];
-    if (!base || !("clip" in base) || base.clip.text || !base.clip.assetId || this.assets.get(base.clip.assetId)?.kind !== "video") return false;
-    const m = this.media.get(base.clip.id);
-    if (m instanceof HTMLVideoElement && m.readyState >= 2 && !m.seeking) {
+    if (!this.painted) return false;
+    const base = this.baseClip();
+    const m = base && this.media.get(base.id);
+    if (!base || (m instanceof HTMLVideoElement && m.readyState >= 2 && !m.seeking && !(this.playing && this.trimmed(base, m)))) {
       this.heldSince = 0;
       return false;
     }
     const now = performance.now();
-    if (!this.heldSince) this.heldSince = now;
+    if (!this.heldSince) {
+      this.heldSince = now;
+      // (paused, nothing draws again by itself: a video that never gets ready must not keep the old picture for good)
+      if (!this.playing) setTimeout(() => !this.playing && this.draw(), HOLD_MS + 20);
+    }
     return now - this.heldSince < HOLD_MS;
+  }
+
+  /** The video that fills the bottom of what is seen now (null when that is a picture, a text or nothing). */
+  private baseClip(): Clip | null {
+    const base = shownLayers(this.tl, this.shown(), this.assetOf)[0];
+    if (!base || !("clip" in base) || base.clip.text || !base.clip.assetId || this.assets.get(base.clip.assetId)?.kind !== "video") return null;
+    return base.clip;
   }
 
   draw() {
     // one frame that can't be drawn (a picture the browser isn't ready to give) must never break the page
     try {
-      this.fit();
-      if (this.holding()) return;
+      const emptied = this.fit();
+      if (this.holding() && !emptied) return;
       drawFrame(this.ctx, this.tl, this.shown(), this.frameOf, { assetOf: this.assetOf });
       this.painted = true;
     } catch (e) {
@@ -740,6 +804,8 @@ export class Player {
    * on, whatever the before/after view of «التلوين» shows). PNG, lossless.
    */
   async frameBlob(): Promise<Blob | null> {
+    // (the playhead just moved: the video's own frame first, never the one kept on the screen meanwhile)
+    while (this.holding()) await new Promise((r) => setTimeout(r, 40));
     const was = gradeView.mode;
     const q = getPreviewScale();
     gradeView.mode = "on";

@@ -794,6 +794,23 @@ export const isMain = (t: Timeline, trackId: string) => mainTrack(t)?.id === tra
 
 /** Where in its source a clip is at timeline time `ms` (a speed curve followed). */
 export const sourceTime = (c: Timed, ms: number) => rampSource(c, ms);
+/** A cut kept in whole milliseconds can sit this far (ms) on the wrong side of its frame's edge. */
+export const CUT_EDGE_MS = 1.5;
+/**
+ * The source moment whose FRAME a clip shows at timeline time `ms`: sourceTime, kept a hair inside the cut. Times are
+ * whole milliseconds and frames are not (at 30 a second, frame 31 begins at 1033.33): a cut «at frame 31» is stored as
+ * 1033, which is still frame 30 — one frame of the part cut away would show.
+ */
+export const pictureTime = (c: Timed, ms: number) => {
+  const s = sourceTime(c, ms);
+  if (c.out - c.in <= CUT_EDGE_MS * 2) return s;
+  return Math.min(c.out - CUT_EDGE_MS, Math.max(c.in + CUT_EDGE_MS, s));
+};
+/**
+ * Is the frame of the source from `frame` to `frame + length` (ms) outside the clip's cut, i.e. a part that was
+ * trimmed away? −1 = before the cut, 1 = after it, 0 = the clip's own.
+ */
+export const outsideCut = (c: Pick<Clip, "in" | "out">, frame: number, length: number): -1 | 0 | 1 => (frame + length <= c.in + CUT_EDGE_MS ? -1 : frame >= c.out - CUT_EDGE_MS ? 1 : 0);
 /** Where on the timeline a clip plays its source moment `src` (ms): the other way of sourceTime. */
 export const timelineTime = (c: Timed, src: number) => rampTimeline(c, src);
 /** How fast a clip plays at timeline time `ms` (its speed, or its curve's speed there). */

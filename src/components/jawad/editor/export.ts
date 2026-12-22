@@ -24,7 +24,7 @@ import {
 } from "mediabunny";
 import { wantedEncode } from "./perf-bench";
 import type { HwHint } from "@/lib/editor/perf";
-import { clipEnd, duration, gainAt, hasSoundFx, retimed, sourceTime, voiceSpans, type Clip, type Timeline, type Track } from "@/lib/editor/model";
+import { clipEnd, duration, gainAt, hasSoundFx, pictureTime, retimed, sourceTime, voiceSpans, type Clip, type Timeline, type Track } from "@/lib/editor/model";
 import { rampSamples } from "@/lib/editor/ramp";
 import { drawFrame, layersAt, setExporting, type Frame } from "./render";
 import { soundLadder, type ExportPlan } from "@/lib/editor/export-plan";
@@ -181,7 +181,7 @@ export async function exportVideo(
     const first = Math.max(startFrame, Math.ceil((c.start * fps) / 1000));
     const last = Math.ceil((clipEnd(c) * fps) / 1000) - 1;
     const times = function* () {
-      for (let f = first; f <= last; f++) yield Math.max(0, sourceTime(c, (f * 1000) / fps) / 1000);
+      for (let f = first; f <= last; f++) yield Math.max(0, pictureTime(c, (f * 1000) / fps) / 1000);
     };
     // a transparent video (a WebM with alpha: a motion piece with no background) keeps its empty places empty; the others
     // are read as before (without the cost of an alpha channel)
