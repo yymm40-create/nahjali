@@ -141,11 +141,13 @@ describe("the mannequin: joints, contact and holy figures", async () => {
     const lim = [...LIMITS.spine, ...LIMITS.neck, ...LIMITS.arm, ...LIMITS.arm, ...LIMITS.leg, ...LIMITS.leg];
     for (const pose of PLAN_POSES) {
       const p = new Puppet(man([[0, 0, "stand"], [1.5, 0, pose], [3, 0, "stand"]]), 3);
+      const bad: string[] = [];
       for (let t = 0; t <= 3; t += 0.05) {
         p.pose(t);
-        p.angles.slice(3).forEach((a, i) => { expect(a).toBeGreaterThanOrEqual(lim[i][0]); expect(a).toBeLessThanOrEqual(lim[i][1]); });
-        for (const b of Object.keys(p.bones)) expect(y(p, b), `${pose} ${b} ${t}`).toBeGreaterThan(0);
+        p.angles.slice(3).forEach((a, i) => { if (!(a >= lim[i][0] && a <= lim[i][1])) bad.push(`joint ${i} = ${a} at ${t}`); });
+        for (const b of Object.keys(p.bones)) if (!(y(p, b) > 0)) bad.push(`${b} under the ground at ${t}`);
       }
+      expect(bad, pose).toEqual([]);
     }
   });
   it("a walking foot on the ground stays where it is", () => {
