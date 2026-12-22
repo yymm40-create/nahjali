@@ -532,7 +532,8 @@ export default function Studio({ section, studioSections, generators: allGenerat
     if (item?.url?.startsWith("blob:")) URL.revokeObjectURL(item.url);
     files.current.delete(localId);
     setDraft((d) => ({ ...d, refs: d.refs.filter((r) => r.localId !== localId) }));
-    if (item?.uploadId) fetch(`/api/jawad/uploads/${item.uploadId}`, { method: "DELETE" }).catch(() => {});
+    // A finished file stays in «ملفاتي» (deleted only from there); one that never finished goes
+    if (item?.uploadId && item.status !== "ready") fetch(`/api/jawad/uploads/${item.uploadId}`, { method: "DELETE" }).catch(() => {});
   }
 
   // ── works ──
@@ -951,6 +952,17 @@ export default function Studio({ section, studioSections, generators: allGenerat
     return null;
   }
 
+  /** A file the person put up before («ملفاتي»), used again as it is: nothing is sent twice. */
+  function addMyFile(v: UploadView, role?: RefRole): string | null {
+    if (!def || draft.refs.some((r) => r.uploadId === v.id)) return null;
+    const as = refStyle === "frames" && v.kind === "image" ? role ?? nextFrameRole(draft.refs) : "reference";
+    const problem = fileProblem(def, { id: v.id, kind: v.kind, role: as, mime: v.mime, bytes: v.bytes, width: v.width, height: v.height, durationMs: v.durationMs, status: "ready" });
+    if (problem) return `لا يتوافق مع ${def.name}: ${problem}`;
+    track("studio.ref_add");
+    setDraft((d) => ({ ...d, refs: [...d.refs, fromView(v, as, nextName(v.kind, d.refs, d.wantNames))] }));
+    return null;
+  }
+
   /** Renames a reference (and its «@mentions» in the prompt). Returns why not, or null. */
   function renameRef(localId: string, raw: string): string | null {
     const name = cleanRefName(raw);
@@ -1293,6 +1305,7 @@ export default function Studio({ section, studioSections, generators: allGenerat
               onPickWork={addFromWork}
               library={user && allowed ? library : null}
               onPickLibrary={addLibraryRef}
+              onPickFile={addMyFile}
               onRename={renameRef}
               prompt={draft.prompt}
               onRetry={retryUpload}

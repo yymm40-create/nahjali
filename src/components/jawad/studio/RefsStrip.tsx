@@ -9,7 +9,7 @@ import Icon from "../Icon";
 import RefAdder, { type WorkSource } from "./RefAdder";
 import VideoTrim from "./VideoTrim";
 import type { LibraryItem } from "../library/LibraryPage";
-import type { RefItem } from "./types";
+import type { RefItem, UploadView } from "./types";
 
 const KIND_AR: Record<RefKind, string> = { image: "صورة", video: "فيديو", audio: "صوت" };
 const KIND_ICON: Record<RefKind, string> = { image: "image", video: "video", audio: "audio" };
@@ -48,6 +48,7 @@ interface Props {
   onPickWork: (source: WorkSource, role?: RefRole) => Promise<string | null>;
   library?: { items: LibraryItem[]; active: boolean } | null;
   onPickLibrary?: (item: LibraryItem, role?: RefRole) => string | null;
+  onPickFile?: (file: UploadView, role?: RefRole) => string | null;
   onRetry: (localId: string) => void;
   onRemove: (localId: string) => void;
   onRole: (localId: string, role: RefRole) => void;
@@ -153,7 +154,7 @@ function RenameField({ r, onRename }: { r: RefItem; onRename: (localId: string, 
 }
 
 /** The references rectangle under the generator card: starts compact, grows to show references clearly. */
-export default function RefsStrip({ def, ev, refStyle, onRefStyle, refs, canUpload, owner = false, uploadBlockedReason, onAdd, onPickWork, library, onPickLibrary, onRetry, onRemove, onRole, onRename, prompt }: Props) {
+export default function RefsStrip({ def, ev, refStyle, onRefStyle, refs, canUpload, owner = false, uploadBlockedReason, onAdd, onPickWork, library, onPickLibrary, onPickFile, onRetry, onRemove, onRole, onRename, prompt }: Props) {
   // "+" opens the «أضف مرجعًا» window: from the device or from the user's works (a frame slot: images only)
   const [adder, setAdder] = useState<{ role?: RefRole; only?: RefKind } | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -347,6 +348,7 @@ export default function RefsStrip({ def, ev, refStyle, onRefStyle, refs, canUplo
           onPickWork={(source) => onPickWork(source, adder.role)}
           library={library}
           onPickLibrary={onPickLibrary ? (item) => onPickLibrary(item, adder.role) : undefined}
+          onPickFile={onPickFile ? (file) => onPickFile(file, adder.role) : undefined}
         />
       )}
 

@@ -9,6 +9,8 @@ import { UPLOAD_MIMES } from "@/lib/jawad/media";
 import Dialog from "../Dialog";
 import Icon from "../Icon";
 import type { LibraryItem } from "../library/LibraryPage";
+import MyFiles from "./MyFiles";
+import type { UploadView } from "./types";
 import { LibraryLock } from "./VoicePicker";
 
 const KIND_AR: Record<RefKind, string> = { image: "صورة", video: "فيديو", audio: "صوت" };
@@ -46,15 +48,17 @@ interface Props {
   library?: { items: LibraryItem[]; active: boolean } | null;
   /** Adds a library item as a reference; an error message, or null when added. */
   onPickLibrary?: (item: LibraryItem) => string | null;
+  /** «ملفاتي»: a file put up before, used again; an error message, or null when added. */
+  onPickFile?: (file: UploadView) => string | null;
 }
 
 /**
  * «أضف مرجعًا»: from the device (opens its file picker) or from the user's works, sorted by type.
  * A modal window, so nothing around it can hide or clip it.
  */
-export default function RefAdder({ open, onClose, title, kinds: genKinds, only, refKinds, owner, multiple, onFiles, onPickWork, library, onPickLibrary }: Props) {
+export default function RefAdder({ open, onClose, title, kinds: genKinds, only, refKinds, owner, multiple, onFiles, onPickWork, library, onPickLibrary, onPickFile }: Props) {
   const inputId = useId();
-  const [tab, setTab] = useState<"device" | "works" | "library">("device");
+  const [tab, setTab] = useState<"device" | "files" | "works" | "library">("device");
   const [filter, setFilter] = useState<WorksFilter>("all");
   const [items, setItems] = useState<WorkItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -134,6 +138,11 @@ export default function RefAdder({ open, onClose, title, kinds: genKinds, only, 
           <button type="button" role="tab" aria-selected={tab === "device"} onClick={() => setTab("device")}>
             <Icon name="upload" size={15} /> من جهازك
           </button>
+          {onPickFile && (
+            <button type="button" role="tab" aria-selected={tab === "files"} onClick={() => setTab("files")}>
+              <Icon name="image" size={15} /> ملفاتي
+            </button>
+          )}
           <button type="button" role="tab" aria-selected={tab === "works"} onClick={showWorks}>
             <Icon name="grid" size={15} /> من أعمالي
           </button>
@@ -144,7 +153,9 @@ export default function RefAdder({ open, onClose, title, kinds: genKinds, only, 
           )}
         </div>
 
-        {tab === "library" && library ? (
+        {tab === "files" && onPickFile ? (
+          <MyFiles only={only} why={why} onPick={onPickFile} onDone={onClose} />
+        ) : tab === "library" && library ? (
           !library.active ? (
             <LibraryLock what="احفظ شخصياتك وأماكنك ومنشنها بـ «@اسمها» في أي برومبت" />
           ) : !library.items.length ? (
@@ -292,7 +303,7 @@ export default function RefAdder({ open, onClose, title, kinds: genKinds, only, 
   );
 }
 
-function Preview({ url, kind, onBroken }: { url: string | null; kind: RefKind; onBroken: () => void }) {
+export function Preview({ url, kind, onBroken }: { url: string | null; kind: RefKind; onBroken: () => void }) {
   if (url && kind === "image") {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={url} alt="" loading="lazy" onError={onBroken} className="size-full object-cover" />;
