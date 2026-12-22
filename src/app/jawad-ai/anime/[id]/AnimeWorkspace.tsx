@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, postJson } from "@/lib/fetch";
 import StoryPdfUpload from "@/app/film/StoryPdfUpload";
+import VideoPlanCard, { type PlanAsset } from "@/app/film/[id]/director/VideoPlanCard";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
 import { VIDEO_MODELS, type VideoModel } from "@config/film";
 import {
@@ -17,6 +18,7 @@ import {
   modesFor,
   PACES,
   PALETTES,
+  planBlock,
   PROMPT_LIMIT,
   refsFor,
   SCENE_MODES,
@@ -29,7 +31,7 @@ import {
 
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
 type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[] };
-type View = { state: AnimeState; pictures: Record<string, Pic[]>; videos: Record<string, Vid[]>; running: number };
+type View = { state: AnimeState; pictures: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; running: number };
 type Style = { id: string; name: string; school: string; picture: string | null };
 
 const TABS = [
@@ -72,6 +74,11 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
     },
     [url],
   );
+
+  // the scene's code plan has its own calls (writing, recording, uploading): the page reads itself again after each
+  const reload = useCallback(() => {
+    api<{ view: View }>(url).then((r) => setView(r.view)).catch(() => {});
+  }, [url]);
 
   // a work started from the studio's chat: its idea is read at once into scenes and characters, then the characters' tab
   const readOnce = useRef(false);
@@ -123,7 +130,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
       {tab === "brief" && <Brief title={title} state={s} styles={styles} act={act} disabled={!!busy} />}
       {tab === "script" && <Script state={s} act={act} disabled={!!busy} goAssets={() => setTab("assets")} />}
       {tab === "assets" && <Assets view={view} act={act} disabled={!!busy} />}
-      {tab === "builder" && <Builder view={view} styles={styles} act={act} disabled={!!busy} />}
+      {tab === "builder" && <Builder projectId={projectId} view={view} styles={styles} act={act} reload={reload} disabled={!!busy} />}
       {tab === "director" && <Director view={view} act={act} disabled={!!busy} />}
       {tab === "all" && <All view={view} />}
     </div>
@@ -430,7 +437,7 @@ function VideoList({ vids, act, disabled }: { vids: Vid[]; act: Act; disabled: b
   );
 }
 
-function SceneEditor({ scene, view, styles, act, disabled }: { scene: AnimeScene; view: View; styles: Style[]; act: Act; disabled: boolean }) {
+function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: { projectId: string; scene: AnimeScene; view: View; styles: Style[]; act: Act; reload: () => void; disabled: boolean }) {
   const [d, setD] = useState<AnimeScene>(scene);
   const [takes, setTakes] = useState(1);
   const [resolution, setResolution] = useState("480p");
@@ -442,6 +449,8 @@ function SceneEditor({ scene, view, styles, act, disabled }: { scene: AnimeScene
   const dirty = JSON.stringify(d) !== JSON.stringify(scene);
   const toggle = (list: string[], key: string, max = 40) => (list.includes(key) ? list.filter((k) => k !== key) : list.length < max ? [...list, key] : list);
   const limit = PROMPT_LIMIT[d.model];
+  const plan = view.plans?.[d.id];
+  const planSeconds = Math.round(Number(plan?.meta.seconds ?? (plan?.meta.plan as { duration?: number } | undefined)?.duration ?? d.seconds));
   return (
     <div className="fs-glass space-y-3 rounded-2xl p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -519,6 +528,12 @@ function SceneEditor({ scene, view, styles, act, disabled }: { scene: AnimeScene
         )}
       </div>
 
+      {/* the scene's camera and blocking plan drawn in code (or a ready grey video): it goes as the generator's reference video */}
+      <div className="space-y-1">
+        <VideoPlanCard projectId={projectId} genId={d.id} ratio={view.state.brief.ratio} plan={plan} busy={disabled || dirty} onDone={reload} endpoint={`/api/film/projects/${projectId}/anime`} blocked={planBlock(d, planSeconds)} />
+        {dirty && <p className="text-xs font-bold text-muted">احفظ المشهد أول عشان ينكتب التخطيط على آخر تعديل.</p>}
+      </div>
+
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-bold">✍️ برومبت المخرج الذكي</p>
@@ -549,7 +564,7 @@ function SceneEditor({ scene, view, styles, act, disabled }: { scene: AnimeScene
   );
 }
 
-function Builder({ view, styles, act, disabled }: { view: View; styles: Style[]; act: Act; disabled: boolean }) {
+function Builder({ projectId, view, styles, act, reload, disabled }: { projectId: string; view: View; styles: Style[]; act: Act; reload: () => void; disabled: boolean }) {
   const s = view.state;
   const [ep, setEp] = useState(s.episodes[0]?.id ?? "EP1");
   const scenes = s.scenes.filter((x) => x.episode === ep);
@@ -570,7 +585,7 @@ function Builder({ view, styles, act, disabled }: { view: View; styles: Style[];
         })}
       </div>
       {/* a fresh editor whenever the saved scene changes (a save, the director's prompt) */}
-      {scene && <SceneEditor key={JSON.stringify(scene)} scene={scene} view={view} styles={styles} act={act} disabled={disabled} />}
+      {scene && <SceneEditor key={JSON.stringify(scene)} projectId={projectId} scene={scene} view={view} styles={styles} act={act} reload={reload} disabled={disabled} />}
     </section>
   );
 }

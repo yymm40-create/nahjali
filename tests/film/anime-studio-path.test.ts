@@ -15,6 +15,8 @@ import {
   PACES,
   PALETTES,
   parseKey,
+  PLAN_MAX_SECONDS,
+  planBlock,
   PROMPT_LIMIT,
   promptTarget,
   readAnimeState,
@@ -49,6 +51,15 @@ describe("«ستوديو الأنمي» on Higgsfield's path", () => {
     expect(GENRES.map((g) => g.id)).toEqual(["auto", "fight", "romance", "family", "thriller"]);
     expect(PACES.map((g) => g.id)).toEqual(["auto", "one-take", "slow", "steady", "fast", "rapid"]);
     expect([...FPS_OPTIONS]).toEqual([0, 8, 12, 16, 24]);
+  });
+
+  it("sends a scene's code plan only where the generator takes a reference video of its length", () => {
+    expect(planBlock({ model: "pixverse-v7", mode: "refs" }, 30)).toBeNull();
+    expect(planBlock({ model: "pixverse-v7", mode: "refs" }, 45)).toContain("30");
+    expect(planBlock({ model: "happy-wan", mode: "refs" }, 45)).toBeNull();
+    expect(planBlock({ model: "kling-4.5", mode: "refs" }, 10)).toContain("ما يقبل فيديو مرجعي");
+    expect(planBlock({ model: "seedance-2.5", mode: "frames" }, 10)).toContain("صور مرجعية");
+    expect(Object.keys(PLAN_MAX_SECONDS).every((m) => (ANIME_MODELS as string[]).includes(m))).toBe(true);
   });
 
   it("offers every generator, each with its own prompt limit", () => {
