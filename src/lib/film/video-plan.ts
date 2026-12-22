@@ -35,6 +35,22 @@ export async function plansOf(projectId: string): Promise<FilmAsset[]> {
   return [...last.values()];
 }
 
+/** The live plans of an anime project's scenes (scene id → its plan). */
+export async function scenePlansOf(projectId: string, sceneIds: string[]): Promise<Map<string, FilmAsset>> {
+  const last = new Map<string, FilmAsset>();
+  if (!sceneIds.length) return last;
+  const { data } = await db().from("film_assets").select("*").eq("project_id", projectId).eq("kind", "upload").in("ref_key", sceneIds.map(planKey)).in("status", ["generated", "approved"]).order("created_at", { ascending: true });
+  for (const a of (data ?? []) as FilmAsset[]) last.set(a.ref_key.slice(0, -2), a);
+  return last;
+}
+
+/** «ارفع فيديو تخطيط جاهز»: a plan with no numbers, only the person's own recording (its file comes with confirmPlanVideo). */
+export async function ownPlan(projectId: string, genId: string) {
+  await dropPlan(projectId, genId);
+  const { error } = await db().from("film_assets").insert({ project_id: projectId, kind: "upload", ref_key: planKey(genId), version_id: null, status: "generated", meta: { own: true, plan_for: genId } });
+  if (error) throw error;
+}
+
 /** The recorded plan that goes with a generation's video (approved, with its file), else null. */
 export async function planVideoOf(projectId: string, genId: string): Promise<{ path: string; seconds: number; legend: string } | null> {
   const p = await planOf(projectId, genId);
@@ -43,11 +59,14 @@ export async function planVideoOf(projectId: string, genId: string): Promise<{ p
   return { path: p.storage_path, seconds: Math.max(1, Math.round(Number(p.meta?.seconds ?? plan?.duration ?? 10))), legend: plan ? planLegendNote(plan) : "" };
 }
 
+/** What a plan is written from: the director's generation, or an anime scene (no version of its own). */
+export type PlanSource = Pick<DirectorVersion, "ref_key" | "body"> & { id: string | null; data: { duration_sec?: number; ratio?: string; prompt?: string } };
+
 /**
  * The director writes (or corrects, with the person's note) a generation's plan. Charged like the director's other short
  * replies; the plan waits on the page for the person to watch and record.
  */
-export async function makePlan(project: FilmProject, user: User, v: DirectorVersion, characters: { id: string; name: string }[], placeName: string, note = "") {
+export async function makePlan(project: FilmProject, user: User, v: PlanSource, characters: { id: string; name: string }[], placeName: string, note = "") {
   const genId = v.ref_key;
   const before = await planOf(project.id, genId);
   const old = before?.meta?.plan as VideoPlan | undefined;

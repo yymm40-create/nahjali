@@ -111,8 +111,8 @@ function PlanPlayer({ plan, ratio, onShot }: { plan: VideoPlan; ratio: string; o
   );
 }
 
-export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, busy, onDone }: { projectId: string; genId: string; ratio: string; plan?: PlanAsset; busy: boolean; onDone: () => void }) {
-  const [working, setWorking] = useState<"" | "plan" | "record">("");
+export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, busy, onDone, endpoint, blocked = null }: { projectId: string; genId: string; ratio: string; plan?: PlanAsset; busy: boolean; onDone: () => void; /** «ستوديو الأنمي»: its own endpoint (the same actions), where a ready plan video can be put up too */ endpoint?: string; /** why the plan can't go with this video */ blocked?: string | null }) {
+  const [working, setWorking] = useState<"" | "plan" | "record" | "upload">("");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [fixing, setFixing] = useState(false);
@@ -126,7 +126,8 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const plan = draft;
   const approved = asset?.status === "approved" && !edited;
-  const api = `/api/film/projects/${projectId}/director`;
+  const api = endpoint ?? `/api/film/projects/${projectId}/director`;
+  const own = Boolean(asset?.meta.own);
 
   const ask = async (body: Record<string, unknown>) => {
     setError("");
@@ -167,6 +168,35 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
     }
   };
 
+  /** «ارفع فيديو تخطيط جاهز»: the person's own grey previs goes as it is. */
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    setError("");
+    try {
+      if (file.type !== "video/mp4") throw new Error("ارفع فيديو MP4.");
+      const seconds = await new Promise<number>((ok, no) => {
+        const v = document.createElement("video");
+        const src = URL.createObjectURL(file);
+        const end = (f: () => void) => { URL.revokeObjectURL(src); f(); };
+        v.preload = "metadata";
+        v.onloadedmetadata = () => end(() => ok(v.duration));
+        v.onerror = () => end(() => no(new Error("الفيديو ما انقرا.")));
+        v.src = src;
+      });
+      if (!(seconds > 0 && seconds <= 60)) throw new Error("التخطيط لازم يكون دقيقة أو أقل.");
+      setWorking("upload");
+      const { upload: up } = await postJson<{ upload: { path: string; token: string } }>(api, { action: "plan_video_url", genId, own: true });
+      const put = await putSigned(up.token, file, "video/mp4");
+      if (!put?.ok) throw new Error("تعذّر رفع التخطيط؛ تأكد من الإنترنت وجرّب.");
+      await postJson(api, { action: "plan_video_confirm", genId, path: up.path, seconds });
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setWorking("");
+    }
+  };
+
   const nudge = (op: PlanNudge) => {
     if (!plan) return;
     const next = nudgeShot(plan, shotIdx, op);
@@ -189,8 +219,25 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
         <span className="block font-bold text-muted">المخرج يرسم اللقطة بأشكال رمادية ثري دي: حركة الكاميرا والقطعات ووين يوقف كل واحد ويتحرك. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد للكاميرا والحركة بس، مو للشكل. ثواني التسجيل تنحسب مع سعر الفيديو.</span>
       </p>
       {working === "plan" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> المخرج يخطط اللقطة… (نص دقيقة إلى دقيقة)</div>}
-      {!plan && working !== "plan" && (
-        <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => ask({ on: true })}>📐 خطّط الفيديو قبل التوليد</button>
+      {blocked && (plan || own) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {blocked}</p>}
+      {working === "upload" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> نرفع التخطيط…</div>}
+      {own && asset?.url && (
+        <>
+          <video src={asset.url} controls muted playsInline className="w-full rounded-lg bg-black" />
+          <p className="text-xs font-extrabold text-teal">✅ فيديو تخطيطك · ينرسل مع فيديو {genId} مرجعًا للكاميرا والحركة</p>
+          <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => ask({ on: false })}>🗑 شيل التخطيط</button>
+        </>
+      )}
+      {!plan && !working && (
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={off} onClick={() => ask({ on: true })}>📐 خطّط الفيديو قبل التوليد</button>
+          {endpoint && (
+            <label className="btn btn-ghost min-h-9 flex-1 cursor-pointer text-xs">
+              ⬆️ {own ? "بدّل الفيديو" : "ارفع فيديو تخطيط جاهز (MP4)"}
+              <input type="file" accept="video/mp4" className="sr-only" aria-label="فيديو تخطيط جاهز" disabled={off} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void upload(f); }} />
+            </label>
+          )}
+        </div>
       )}
       {plan && (
         <>
