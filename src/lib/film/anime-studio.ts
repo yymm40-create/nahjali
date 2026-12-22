@@ -18,6 +18,8 @@ import { forTask } from "./claude-model";
 import { SCREENWRITER_PROMPT } from "@config/film-prompts/screenwriter";
 import { startImage } from "./sheets";
 import { finalizeKlingDraft, klingDraftOpen, MAX_VIDEOS_AT_ONCE, submitVideo, VIDEO_OP } from "./director";
+import { confirmPlanVideo, dropPlan, makePlan, ownPlan, planUploadUrl, planVideoOf, savePlan, scenePlansOf } from "./video-plan";
+import { PLAN_VIDEO_NOTE, type VideoPlan } from "@config/film-plan";
 import { failJob, payerOf, startJob, succeedJob } from "./usage";
 import { ownUpload } from "./intake";
 import { passFit } from "@/lib/jawad/server/unlimited";
@@ -50,6 +52,7 @@ import {
   PALETTES,
   parseKey,
   pick,
+  planBlock,
   promptTarget,
   PROMPT_LIMIT,
   readAnimeState,
@@ -129,6 +132,8 @@ export interface AnimeView {
   pictures: Record<string, { id: string; url: string | null; status: string; chosen: boolean; error: string | null }[]>;
   /** scene id → its videos (newest first) */
   videos: Record<string, { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[] }[]>;
+  /** scene id → its «📐 تخطيط بالكود» */
+  plans: Record<string, { id: string; status: string; meta: Record<string, unknown>; url: string }>;
   running: number;
 }
 
@@ -148,7 +153,8 @@ export async function animeView(project: FilmProject): Promise<AnimeView> {
   const state = animeState(project);
   const assets = await assetsOf(project.id);
   const mine = assets.filter((a) => (a.kind === "image" ? ANIME_KEY.test(a.ref_key) : state.scenes.some((s) => s.id === a.ref_key) || GROUP_KEY.test(a.ref_key)) && a.status !== "rejected");
-  const paths = mine.map((a) => a.storage_path).filter((p): p is string => !!p);
+  const planned = await scenePlansOf(project.id, state.scenes.map((s) => s.id));
+  const paths = [...mine, ...planned.values()].map((a) => a.storage_path).filter((p): p is string => !!p);
   const signed = paths.length ? ((await storage.from(FILM_BUCKET).createSignedUrls(paths, 3600)).data ?? []) : [];
   const url = (p: string | null) => (p ? signed.find((s) => s.path === p)?.signedUrl ?? null : null);
   const pictures: AnimeView["pictures"] = {};
@@ -163,7 +169,9 @@ export async function animeView(project: FilmProject): Promise<AnimeView> {
     }
   }
   const running = mine.filter((a) => a.status === "generating" || a.status === "queued").length;
-  return { state, pictures, videos, running };
+  const plans: AnimeView["plans"] = {};
+  for (const [id, a] of planned) plans[id] = { id: a.id, status: a.status, meta: a.meta ?? {}, url: url(a.storage_path) ?? "" };
+  return { state, pictures, videos, plans, running };
 }
 
 // ───────────── the actions ─────────────
@@ -185,6 +193,10 @@ export type AnimeAction =
   | { action: "scene_remove"; id: string }
   | { action: "scene_write"; id: string }
   | { action: "scene_generate"; id: string; resolution?: string; takes?: number }
+  | { action: "plan"; genId: string; on: boolean; note?: string }
+  | { action: "plan_save"; genId: string; plan: VideoPlan }
+  | { action: "plan_video_url"; genId: string; own?: boolean }
+  | { action: "plan_video_confirm"; genId: string; path: string; seconds: number }
   | { action: "video_final"; assetId: string }
   | { action: "video_pick"; assetId: string }
   | { action: "director_run"; episode: string; by?: EpisodeBy }
@@ -192,7 +204,7 @@ export type AnimeAction =
   | { action: "director_stop"; episode: string }
   | { action: "assemble"; episode: string };
 
-export async function animeAction(project: FilmProject, user: User, input: AnimeAction): Promise<{ ok: true; warning?: string; editorId?: string }> {
+export async function animeAction(project: FilmProject, user: User, input: AnimeAction): Promise<{ ok: true; warning?: string; editorId?: string; upload?: { path: string; token: string } }> {
   const state = animeState(project);
   switch (input.action) {
     case "brief": {
@@ -324,6 +336,30 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       const warning = await startSceneVideo(project, user, state, s, resolution, Number(input.takes) || 1);
       return { ok: true, warning };
     }
+    // «📐 تخطيط بالكود» of a scene (config/film-plan.ts), the same as the director's of a film
+    case "plan": {
+      const s = sceneOf(state, input.genId);
+      if (!input.on) {
+        await dropPlan(project.id, s.id);
+        return { ok: true };
+      }
+      const called = s.elements.flatMap((k) => state.elements.filter((e) => e.id === parseKey(k)?.id));
+      const people = [...new Map(called.filter((e) => e.kind === "character").map((e) => [e.id, { id: e.id, name: e.name }])).values()];
+      const body = [`${s.title}: ${s.summary}`, s.dialogue && `DIALOGUE:\n${s.dialogue}`, s.state_in && `AT THE START: ${s.state_in}`, s.state_out && `AT THE END: ${s.state_out}`].filter(Boolean).join("\n\n");
+      await makePlan(project, user, { ref_key: s.id, id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, called.find((e) => e.kind === "location")?.name ?? "", input.note ?? "");
+      return { ok: true };
+    }
+    case "plan_save":
+      await savePlan(project.id, sceneOf(state, input.genId).id, input.plan);
+      return { ok: true };
+    case "plan_video_url": {
+      const s = sceneOf(state, input.genId);
+      if (input.own) await ownPlan(project.id, s.id);
+      return { ok: true, upload: await planUploadUrl(project, s.id) };
+    }
+    case "plan_video_confirm":
+      await confirmPlanVideo(project, sceneOf(state, input.genId).id, String(input.path ?? ""), Number(input.seconds));
+      return { ok: true };
     case "video_final":
       await finalizeKlingDraft(project, user, input.assetId);
       return { ok: true };
@@ -719,6 +755,12 @@ async function panelSheet(project: FilmProject, sceneId: string, ratio: string, 
   return data as FilmAsset;
 }
 
+const sceneOf = (state: AnimeState, id: unknown): AnimeScene => {
+  const s = state.scenes.find((x) => x.id === id);
+  if (!s) throw new UserError("المشهد ما انلقى.", 404);
+  return s;
+};
+
 async function startSceneVideo(project: FilmProject, user: User, state: AnimeState, s: AnimeScene, wanted: VideoResolution, takes = 1, run?: AnimeScene[]): Promise<string | undefined> {
   if (!s.prompt) throw new UserError("ما فيه برومبت لهذا المشهد بعد.", 409);
   if (!modesFor(s.model).includes(s.mode)) throw new UserError(`${VIDEO_MODELS[s.model].label} ما يقبل هذي الطريقة؛ غيّرها من أداة الأنمي.`, 409);
@@ -727,25 +769,39 @@ async function startSceneVideo(project: FilmProject, user: User, state: AnimeSta
   if (s.mode === "frames" && !pics.length) throw new UserError("اختر صورة البداية من عناصرك (ولازم تكون مرسومة).", 409);
   let warning: string | undefined;
   if (s.mode === "refs" && pics.length < (s.refs.length ? s.refs : s.elements).slice(0, refsFor(s.model)).length) warning = "بعض العناصر ما لها صورة بعد؛ انوصفت بالكلام بدال صورتها.";
+  // «📐 تخطيط بالكود»: the scene's approved plan goes as reference video 1, for the camera, the cuts and the blocking only
+  const plan = run ? null : await planVideoOf(project.id, s.id);
+  const blocked = plan ? planBlock(s, plan.seconds) : null;
+  if (blocked) throw new UserError(`${blocked} أو شيل التخطيط من المشهد.`, 409);
+  let prompt = s.prompt;
+  if (plan) {
+    const room = PROMPT_LIMIT[s.model];
+    const size = (t: string) => (s.model === "pixverse-v7" ? Buffer.byteLength(t, "utf8") : t.length);
+    if (!/video[_ ]?1/i.test(prompt)) prompt += PLAN_VIDEO_NOTE;
+    if (size(prompt) > room) throw new UserError(`البرومبت طويل على ${VIDEO_MODELS[s.model].label} مع التخطيط؛ قصّره ${size(prompt) - room} حرف.`, 409);
+    if (size(prompt + plan.legend) <= room) prompt += plan.legend;
+  }
   // Kling 4.5: the draft is 480p (finished later at 1080p); other generators take the chosen resolution
   let resolution: VideoResolution = s.model === "kling-4.5" ? (wanted === "480p" ? "480p" : "1080p") : wanted;
   // the reference sheet's quarter second comes on top (a second, as Higgsfield's team made their takes a little longer)
   const sheet = usesSheet(s) && pics.length > 0;
   const durationSec = Math.max(3, Math.min(VIDEO_MODELS[s.model].maxSeconds, s.seconds + (sheet ? 1 : 0)));
-  const passPayer = await payerOf(project.id, user).catch(() => user);
-  const fit = await passFit(passPayer.id, generatorOfFilmModel(s.model), { resolution, duration: durationSec }, undefined, "film").catch(() => null);
-  if (fit?.resolution) resolution = fit.resolution as VideoResolution;
+  if (!plan) {
+    const passPayer = await payerOf(project.id, user).catch(() => user);
+    const fit = await passFit(passPayer.id, generatorOfFilmModel(s.model), { resolution, duration: durationSec }, undefined, "film").catch(() => null);
+    if (fit?.resolution) resolution = fit.resolution as VideoResolution;
+  }
   const { count } = await db().from("film_jobs").select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("operation", VIDEO_OP).eq("status", "running");
   const n = Math.max(1, Math.min(MAX_TAKES, Math.round(takes)));
   if ((count ?? 0) + n > MAX_VIDEOS_AT_ONCE) throw new UserError(`فيه ${count ?? 0} فيديوهات تتولد الحين (الحد ${MAX_VIDEOS_AT_ONCE})، انتظر شوي.`, 409);
   const refs = sheet ? [await panelSheet(project, s.id, state.brief.ratio, pics.map((p) => p.asset))] : pics.map((p) => p.asset);
   const frames = s.mode === "frames" || sheet;
-  const meta = { model: s.model, durationSec, resolution, ratio: state.brief.ratio, generateAudio: s.sound && s.model !== "kling-4.5", anime: true, ...(frames ? { frames: true } : {}), ...(sheet ? { sheetMs: SHEET_HOLD_MS } : {}), ...(run ? { scenes: run.map((x) => x.id), sceneSec: run.map((x) => x.seconds) } : {}) };
-  for (let i = 0; i < n; i++) await startOneTake(project, user, s, meta, refs, resolution, durationSec);
+  const meta = { model: s.model, durationSec, resolution, ratio: state.brief.ratio, generateAudio: s.sound && s.model !== "kling-4.5", anime: true, ...(frames ? { frames: true } : {}), ...(sheet ? { sheetMs: SHEET_HOLD_MS } : {}), ...(plan ? { refVideo: plan.path, refVideoSec: plan.seconds, refVideoKind: "plan" as const } : {}), ...(run ? { scenes: run.map((x) => x.id), sceneSec: run.map((x) => x.seconds) } : {}) };
+  for (let i = 0; i < n; i++) await startOneTake(project, user, { id: s.id, model: s.model, prompt }, meta, refs, resolution, durationSec);
   return warning;
 }
 
-async function startOneTake(project: FilmProject, user: User, s: AnimeScene, meta: Record<string, unknown> & { model: AnimeScene["model"]; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean }, refs: FilmAsset[], resolution: VideoResolution, durationSec: number) {
+async function startOneTake(project: FilmProject, user: User, s: Pick<AnimeScene, "id" | "model"> & { prompt: string }, meta: Record<string, unknown> & { model: AnimeScene["model"]; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan" }, refs: FilmAsset[], resolution: VideoResolution, durationSec: number) {
   const { data: asset, error } = await db().from("film_assets").insert({ project_id: project.id, kind: "video", ref_key: s.id, version_id: null, status: "generating", meta }).select().single();
   if (error) throw error;
   const { job, holdMs } = await startJob({
@@ -754,11 +810,11 @@ async function startOneTake(project: FilmProject, user: User, s: AnimeScene, met
     service: "seedance",
     operation: VIDEO_OP,
     idempotencyKey: `video:${asset.id}`,
-    estimateUsd: videoCostUsd(s.model, resolution, durationSec),
+    estimateUsd: videoCostUsd(s.model, resolution, durationSec, meta.refVideoSec),
     units: durationSec,
     unit: "seconds",
     assetId: asset.id,
-    unlimited: { generatorId: generatorOfFilmModel(s.model), settings: { resolution, duration: durationSec }, hold: true },
+    ...(meta.refVideo ? {} : { unlimited: { generatorId: generatorOfFilmModel(s.model), settings: { resolution, duration: durationSec }, hold: true } }),
   }).catch(async (e) => {
     await db().from("film_assets").delete().eq("id", asset.id);
     throw e;
@@ -769,7 +825,7 @@ async function startOneTake(project: FilmProject, user: User, s: AnimeScene, met
     await db().from("film_assets").update({ meta: { ...meta, held: { until, prompt: s.prompt, refIds: refs.map((r) => r.id) } } }).eq("id", asset.id);
     return;
   }
-  after(() => submitVideo(project, job.id, asset.id, { prompt: s.prompt!, refs, ...meta }));
+  after(() => submitVideo(project, job.id, asset.id, { prompt: s.prompt, refs, ...meta }));
 }
 
 // ───────────── the smart director: an episode ─────────────

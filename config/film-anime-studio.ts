@@ -262,6 +262,17 @@ export const MAX_TAKES = 4;
 
 /** The generators on offer in the studio (all of them; «Seedance وجه واقعي» is for real faces, not anime). */
 export const ANIME_MODELS = (Object.keys(VIDEO_MODELS) as VideoModel[]).filter((m) => m !== "seedance-real-face");
+/** The longest reference video each generator takes (seconds); none here = it takes no video («📐 تخطيط بالكود» can't go with it). */
+export const PLAN_MAX_SECONDS: Partial<Record<VideoModel, number>> = { "seedance-2.5": 30, "seedance-2.0": 15, "wan-3.0": 15, "happy-wan": 45, "pixverse-v7": 30 };
+/** Why a scene's code plan can't go with its video (null = it goes): the generator, the way in, or the plan's length. */
+export function planBlock(s: { model: VideoModel; mode: SceneMode }, seconds: number): string | null {
+  const max = PLAN_MAX_SECONDS[s.model];
+  const label = VIDEO_MODELS[s.model].label;
+  if (!max) return `${label} ما يقبل فيديو مرجعي؛ اختر HappyWan أو PixVerse V7 أو Seedance أو Wan 3.0 عشان ينرسل التخطيط.`;
+  if (s.mode === "frames") return "التخطيط ينرسل مع «صور مرجعية» أو «نص بس»، مو مع صورة البداية والنهاية.";
+  if (seconds > max) return `${label} ياخذ تخطيط لين ${max} ثانية، وهذا ${seconds}. قصّر المشهد أو قسّمه أو غيّر المولّد.`;
+  return null;
+}
 export const isAnimeModel = (m: unknown): m is VideoModel => typeof m === "string" && (ANIME_MODELS as string[]).includes(m);
 
 // ───────────── element pictures ─────────────
