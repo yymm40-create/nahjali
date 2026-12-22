@@ -204,7 +204,7 @@ export type AnimeAction =
   | { action: "director_stop"; episode: string }
   | { action: "assemble"; episode: string };
 
-export async function animeAction(project: FilmProject, user: User, input: AnimeAction): Promise<{ ok: true; warning?: string; editorId?: string }> {
+export async function animeAction(project: FilmProject, user: User, input: AnimeAction): Promise<{ ok: true; warning?: string; editorId?: string; upload?: { path: string; token: string } }> {
   const state = animeState(project);
   switch (input.action) {
     case "brief": {
