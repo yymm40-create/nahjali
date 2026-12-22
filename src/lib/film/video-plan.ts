@@ -9,10 +9,16 @@ import { forTask, withClaude } from "./claude-model";
 import { failJob, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
 import { cleanPlan, planKey, planLegendNote, PLAN_COLORS, PLAN_EDIT_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
+import { cleanModels, MODEL_MAKER_SYSTEM, MODELS_SCHEMA, modelsAsk, type PlanModel } from "@config/film-models";
+import type { ClaudePart } from "./anthropic";
 import type { DirectorVersion } from "./director";
 
 const db = () => createAdminClient();
-const ESTIMATE_USD = 0.3;
+const ESTIMATE_USD = 0.6;
+/** The place's and objects' sheets shown to the planner and the model maker, at most. */
+const MAX_SHEETS = 6;
+/** Models built in one request (several requests run side by side). */
+const MODELS_AT_ONCE = 5;
 /** An edit in words is cheap (the owner: «فلكسبل للتعديل المتكرر الرخيص جدا»): the plan and the note only, on the lightest mind. */
 const EDIT_ESTIMATE_USD = 0.05;
 const EDIT_MODEL = "claude-haiku-5-5";
@@ -62,11 +68,49 @@ export async function planVideoOf(projectId: string, genId: string): Promise<{ p
 /** What a plan is written from: the director's generation, or an anime scene (no version of its own). */
 export type PlanSource = Pick<DirectorVersion, "ref_key" | "body"> & { id: string | null; data: { duration_sec?: number; ratio?: string; prompt?: string } };
 
+/** An approved sheet of the place or of an object: the picture its 3D model is built from. */
+export interface PlanSheet { asset: FilmAsset; name: string }
+
+/** The models already built in this project's plans, newest first, one per sheet and name: used again, never paid twice. */
+async function builtModels(projectId: string, sheets: PlanSheet[]): Promise<PlanModel[]> {
+  const { data } = await db().from("film_assets").select("meta").eq("project_id", projectId).eq("kind", "upload").like("ref_key", "%:P").order("created_at", { ascending: false }).limit(30);
+  const ids = new Set(sheets.map((s) => s.asset.id)), seen = new Set<string>(), out: PlanModel[] = [];
+  for (const row of (data ?? []) as Pick<FilmAsset, "meta">[]) for (const m of cleanModels((row.meta?.plan as VideoPlan | undefined)?.models)) {
+    const key = `${m.from}|${m.name}`;
+    // a sheet whose picture was changed since is another asset: its old models are not used
+    if (!m.parts.length || !ids.has(m.from) || seen.has(key) || out.length >= 16) continue;
+    seen.add(key);
+    out.push(m);
+  }
+  return out;
+}
+
+/** The model maker builds what has no solids yet, looking at the sheets; one it could not build stays a plain block. */
+async function buildModels(need: PlanModel[], sheets: PlanSheet[], urls: Record<string, string>, place: string) {
+  const groups: PlanModel[][] = [];
+  for (let i = 0; i < need.length; i += MODELS_AT_ONCE) groups.push(need.slice(i, i + MODELS_AT_ONCE));
+  const parts = new Map<string, string[]>();
+  let costUsd = 0, tokens = 0;
+  await Promise.all(groups.map(async (g) => {
+    const seen = sheets.filter((s) => urls[s.asset.id] && g.some((m) => m.from === s.asset.id));
+    const content: ClaudePart[] = [...seen.map((s): ClaudePart => ({ type: "image", url: urls[s.asset.id] })), { type: "text", text: modelsAsk(g, seen.map((s) => ({ id: s.asset.id, name: s.name })), place) }];
+    try {
+      const r = await forTask("director.plan", () => callClaudeJson<{ models: { id: string; parts: string[] }[] }>({ system: MODEL_MAKER_SYSTEM, turns: [{ role: "user", content }], schema: MODELS_SCHEMA, maxTokens: 20000, effort: "medium", cacheTail: false }));
+      costUsd += claudeCost(r.usage);
+      tokens += totalTokens(r.usage);
+      for (const m of r.data.models ?? []) if (g.some((x) => x.id === m.id)) parts.set(m.id, m.parts);
+    } catch (e) {
+      console.error("plan models", e);
+    }
+  }));
+  return { parts, costUsd, tokens };
+}
+
 /**
  * The director writes (or corrects, with the person's note) a generation's plan. Charged like the director's other short
  * replies; the plan waits on the page for the person to watch and record.
  */
-export async function makePlan(project: FilmProject, user: User, v: PlanSource, characters: { id: string; name: string }[], placeName: string, note = "") {
+export async function makePlan(project: FilmProject, user: User, v: PlanSource, characters: { id: string; name: string }[], placeName: string, note = "", allSheets: PlanSheet[] = []) {
   const genId = v.ref_key;
   const before = await planOf(project.id, genId);
   const old = before?.meta?.plan as VideoPlan | undefined;
@@ -74,24 +118,42 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
   const cast = characters.slice(0, PLAN_COLORS.length).map((c, i) => ({ mark: String.fromCharCode(65 + i), id: c.id, name: c.name, color: PLAN_COLORS[i] }));
   // an edit of an existing plan: only the plan and the correction go (no analysis, no prompt) to the lightest mind
   const edit = Boolean(old && note.trim());
+  const sheets = allSheets.filter((s) => s.asset.storage_path).slice(0, MAX_SHEETS);
+  const urls: Record<string, string> = {};
+  if (sheets.length) {
+    const { data } = await storage.from(FILM_BUCKET).createSignedUrls(sheets.map((s) => s.asset.storage_path!), 3600);
+    (data ?? []).forEach((d, i) => { if (d.signedUrl) urls[sheets[i].asset.id] = d.signedUrl; });
+  }
+  // the models he can use as they are: this plan's own (an edit), or the ones built from the same sheets in other plans
+  const have = edit ? cleanModels(old!.models) : (await builtModels(project.id, sheets)).map((m, i) => ({ ...m, id: `M${i + 1}` }));
+  const haveText = have.length ? [`EXISTING MODELS (already built; use them by id, new ids start at M${Math.max(...have.map((m) => Number(m.id.slice(1)))) + 1}):\n${have.map((m) => `- ${m.id} «${m.name}» ${m.width} × ${m.height} × ${m.depth} m (w × h × d)`).join("\n")}`] : [];
+  const sheetText = sheets.length ? [`SHEETS (their pictures are attached in this order; "from" = the id):\n${sheets.map((s, i) => `- SHEET ${i + 1}: id ${s.asset.id} «${s.name}»`).join("\n")}`] : [];
   const ask = edit
-    ? [`THE CURRENT PLAN (${duration} s):\n${JSON.stringify(old)}`, `CLIENT'S CORRECTION (apply exactly; keep everything else as it is):\n${note.trim().slice(0, 1500)}`].join("\n\n")
+    ? [`THE CURRENT PLAN (${duration} s):\n${JSON.stringify({ ...old, models: [] })}`, ...haveText, ...sheetText.map((t) => t.replace("their pictures are attached in this order; ", "")), `CLIENT'S CORRECTION (apply exactly; keep everything else as it is):\n${note.trim().slice(0, 1500)}`].join("\n\n")
     : [
         `GENERATION ${genId}: ${duration} seconds, aspect ${v.data.ratio || "16:9"}. Place: ${placeName || "—"}.`,
         `CHARACTERS (use these marks, ids, names and colours exactly):\n${cast.map((c) => `- ${c.mark} = ${c.id} «${c.name}» ${c.color}`).join("\n") || "(none named)"}`,
+        ...sheetText,
+        ...haveText,
         `THE DIRECTOR'S APPROVED ANALYSIS:\n${v.body.slice(0, 12000)}`,
         `THE FINAL VIDEO PROMPT:\n${String(v.data.prompt ?? "").slice(0, 6000)}`,
       ].join("\n\n");
   const { job } = await startJob({ projectId: project.id, user, service: "anthropic", operation: "director_plan", idempotencyKey: `plan:${genId}:${Date.now()}`, estimateUsd: edit ? EDIT_ESTIMATE_USD : ESTIMATE_USD, units: 0, unit: "tokens" });
   try {
-    const call = () => callClaudeJson<VideoPlan>({ system: edit ? PLAN_EDIT_SYSTEM : PLAN_SYSTEM, turns: [{ role: "user", content: ask }], schema: PLAN_SCHEMA, maxTokens: 16000, effort: edit ? "low" : "medium" });
+    const call = () => callClaudeJson<VideoPlan>({ system: edit ? PLAN_EDIT_SYSTEM : PLAN_SYSTEM, turns: [{ role: "user", content: edit ? ask : [...sheets.filter((s) => urls[s.asset.id]).map((s): ClaudePart => ({ type: "image", url: urls[s.asset.id] })), { type: "text", text: ask }] }], schema: PLAN_SCHEMA, maxTokens: 24000, effort: edit ? "low" : "medium" });
     const r = edit ? await withClaude(EDIT_MODEL, call) : await forTask("director.plan", call);
-    const plan = cleanPlan(r.data, duration);
+    // the existing models keep their solids; what the plan adds is built now, from the sheets
+    const listed = cleanModels(r.data.models).filter((m) => !have.some((h) => h.id === m.id)).map((m) => ({ ...m, from: sheets.some((s) => s.asset.id === m.from) ? m.from : "", parts: [] as string[] }));
+    const all = [...have, ...listed];
+    const used = new Set([...(r.data.features ?? []).filter((f) => f.kind === "model").map((f) => f.model), ...(r.data.props ?? []).map((p) => p.model), ...(r.data.actors ?? []).map((a) => a.carry)].map((x) => String(x ?? "").trim().toUpperCase()));
+    const models = all.filter((m) => used.has(m.id));
+    const made = await buildModels(models.filter((m) => !m.parts.length), sheets, urls, placeName);
+    const plan = cleanPlan({ ...r.data, models: models.map((m) => (m.parts.length ? m : { ...m, parts: made.parts.get(m.id) ?? [] })) }, duration);
     if (!plan.actors.length && !plan.props.length) throw new UserError("ما طلعت خطة فيها شخصيات أو حركة. جرّب مرة ثانية أو اكتب وش تبي.", 409);
     await db().from("film_assets").update({ status: "rejected" }).eq("project_id", project.id).eq("kind", "upload").eq("ref_key", planKey(genId)).in("status", ["generated", "approved"]);
     const { error } = await db().from("film_assets").insert({ project_id: project.id, kind: "upload", ref_key: planKey(genId), version_id: v.id, status: "generated", meta: { plan, plan_for: genId, ...(note.trim() ? { note: note.trim().slice(0, 1500) } : {}) } });
     if (error) throw error;
-    await succeedJob(job.id, { costUsd: claudeCost(r.usage), units: totalTokens(r.usage) });
+    await succeedJob(job.id, { costUsd: claudeCost(r.usage) + made.costUsd, units: totalTokens(r.usage) + made.tokens });
     return plan;
   } catch (e) {
     await failJob(job.id, e);

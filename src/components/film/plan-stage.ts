@@ -4,6 +4,7 @@
 
 import * as THREE from "three";
 import { actorPath, cameraAt, isNamedActor, isPlainActor, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
+import { buildModel } from "./model-mesh";
 import { dressPuppet, isShared, Puppet } from "./mannequin";
 
 export interface PlanStage {
@@ -102,15 +103,31 @@ function buildPlace(scene: THREE.Scene, plan: VideoPlan) {
   }
 }
 
+type ModelMaker = (id: string | undefined) => THREE.Mesh | null;
+/** The plan's models, each built once however many times it stands in the set. */
+function modelMaker(plan: VideoPlan): ModelMaker {
+  const built = new Map<string, THREE.BufferGeometry>();
+  const material = mat("#ffffff", { vertexColors: true, side: THREE.DoubleSide });
+  return (id) => {
+    const m = id ? plan.models?.find((x) => x.id === id) : undefined;
+    if (!m) return null;
+    if (!built.has(m.id)) built.set(m.id, buildModel(m));
+    const mesh = new THREE.Mesh(built.get(m.id)!, material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  };
+}
+
 /** One piece of the set (config/film-plan.ts PLAN_FEATURES), at its real size, turned about its centre. */
-function buildFeature(scene: THREE.Scene, f: PlanFeature, keepClear: { x: number; z: number; r: number }[] = []) {
+function buildFeature(scene: THREE.Scene, f: PlanFeature, model: ModelMaker, keepClear: { x: number; z: number; r: number }[] = []) {
   const g = new THREE.Group();
-  g.position.set(f.x, 0, f.z);
+  g.position.set(f.x, f.y ?? 0, f.z);
   g.rotation.y = (f.rot * Math.PI) / 180;
   const W = f.width, D = f.depth, H = f.height;
   const add = (m: THREE.Object3D, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); g.add(m); return m; };
   const box = (w: number, h: number, d: number, c: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, o));
   switch (f.kind) {
+    case "model": { const m = model(f.model); if (m) add(m); break; }
     case "trench": {
       // dug into the ground: a dark floor, its two inner walls, and the dug earth heaped along both rims
       const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), mat("#2b2520"));
@@ -216,7 +233,7 @@ function buildMount(color = "#6d5a48") {
 interface ActorMesh { a: PlanActor; pose(t: number, look: THREE.Vector3 | null): void }
 
 /** A character: a jointed mannequin in his colour that really moves (mannequin.ts); a holy figure stays a plain capsule. */
-function buildActor(scene: THREE.Scene, a: PlanActor, duration: number): ActorMesh {
+function buildActor(scene: THREE.Scene, a: PlanActor, duration: number, model: ModelMaker): ActorMesh {
   // a named character stands out in his own bright colour, lit a little from within; a nameless extra stays grey
   const named = isNamedActor(a);
   const mount = a.mounted ? buildMount() : null;
@@ -234,6 +251,15 @@ function buildActor(scene: THREE.Scene, a: PlanActor, duration: number): ActorMe
   }
   const p = new Puppet(a, duration);
   dressPuppet(p, named ? a.color : "#a9adb5", named ? 0.18 : 0);
+  const held = model(a.carry);
+  if (held) {
+    // held by its middle, upright when the forearm is level
+    held.geometry.computeBoundingBox();
+    const mid = held.geometry.boundingBox!.getCenter(new THREE.Vector3());
+    held.rotation.x = Math.PI / 2;
+    held.position.set(0, -0.095, 0.012).sub(mid.applyEuler(held.rotation));
+    p.bones.handR.add(held);
+  }
   scene.add(p.root);
   return { a, pose(t, look) { p.pose(t, look); if (mount) place(mount, actorPath(a, t)); } };
 }
@@ -268,9 +294,15 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
     ...plan.actors.flatMap((a) => a.keys.map((k) => ({ x: k.x, z: k.z, r: a.mounted ? 2.2 : 1.3 }))),
     ...plan.shots.flatMap((s) => s.keys.filter((k) => k.y < 3).map((k) => ({ x: k.x, z: k.z, r: 1.4 }))),
   ];
-  for (const f of plan.features ?? []) buildFeature(scene, f, keepClear);
-  const actors = plan.actors.map((a) => buildActor(scene, a, plan.duration));
+  const model = modelMaker(plan);
+  for (const f of plan.features ?? []) buildFeature(scene, f, model, keepClear);
+  const actors = plan.actors.map((a) => buildActor(scene, a, plan.duration, model));
   const props = plan.props.map((p) => {
+    const own = model(p.model);
+    if (own) {
+      scene.add(own);
+      return { m: own, p };
+    }
     const g = p.kind === "box" ? new THREE.BoxGeometry(p.size, p.size, p.size) : p.kind === "pole" ? new THREE.CylinderGeometry(p.size * 0.08, p.size * 0.08, p.size, 10) : new THREE.SphereGeometry(p.size / 2, 18, 12);
     const m = new THREE.Mesh(g, mat(p.kind === "ball" ? "#f4f4f4" : "#5a4632"));
     m.castShadow = true;
@@ -278,7 +310,7 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
     return { m, p };
   });
   const ball = props.find((q) => q.p.kind === "ball");
-  scene.traverse((o) => { if (o instanceof THREE.Mesh && !o.castShadow) o.receiveShadow = true; });
+  scene.traverse((o) => { if (o instanceof THREE.Mesh) o.receiveShadow = true; });
   const camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 1200);
   const look = new THREE.Vector3();
   let aspect = w / h;
