@@ -3,7 +3,8 @@
 // frame by frame. Its look is deliberately plain: the generator takes only the camera, the cuts and the blocking from it.
 
 import * as THREE from "three";
-import { actorAt, cameraAt, isNamedActor, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
+import { actorPath, cameraAt, isNamedActor, isPlainActor, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
+import { dressPuppet, isShared, Puppet } from "./mannequin";
 
 export interface PlanStage {
   seek(t: number): void;
@@ -212,53 +213,29 @@ function buildMount(color = "#6d5a48") {
   return g;
 }
 
-interface ActorMesh { root: THREE.Group; body: THREE.Group; a: PlanActor }
+interface ActorMesh { a: PlanActor; pose(t: number, look: THREE.Vector3 | null): void }
 
-/** A character: a capsule in his colour, a head, and a small nose so his facing reads. */
-function buildActor(scene: THREE.Scene, a: PlanActor): ActorMesh {
-  const h = a.height;
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  const r = Math.max(0.12, h * 0.12);
+/** A character: a jointed mannequin in his colour that really moves (mannequin.ts); a holy figure stays a plain capsule. */
+function buildActor(scene: THREE.Scene, a: PlanActor, duration: number): ActorMesh {
   // a named character stands out in his own bright colour, lit a little from within; a nameless extra stays grey
   const named = isNamedActor(a);
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(r, h * 0.62 - 2 * r, 6, 14), named ? mat(a.color, { emissive: a.color, emissiveIntensity: 0.35 }) : mat("#8f9299"));
-  torso.position.y = h * 0.31 + 0.02;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(h * 0.085, 16, 12), mat("#cfcfcf"));
-  head.position.y = h * 0.62 + h * 0.1;
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(h * 0.03, h * 0.07, 8), mat("#cfcfcf"));
-  nose.rotation.x = Math.PI / 2;
-  nose.position.set(0, h * 0.72, h * 0.1);
-  body.add(torso, head, nose);
-  root.add(body);
-  // a rider sits on his mount: the animal under him, the man raised to its back
-  if (a.mounted) {
-    root.add(buildMount());
-    body.position.y = 1.15;
-    body.userData.base = 1.15;
+  const mount = a.mounted ? buildMount() : null;
+  if (mount) scene.add(mount);
+  const place = (o: THREE.Object3D, k: { x: number; y: number; z: number; face: number }) => { o.position.set(k.x, k.y, k.z); o.rotation.y = (k.face * Math.PI) / 180; };
+  if (isPlainActor(a)) {
+    const h = a.height, r = Math.max(0.12, h * 0.13);
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, h - 2 * r, 8, 20), named ? mat(a.color, { emissive: a.color, emissiveIntensity: 0.35 }) : mat("#cfd2d8"));
+    m.castShadow = true;
+    const g = new THREE.Group();
+    m.position.y = h / 2 + (a.mounted ? 1.15 : 0);
+    g.add(m);
+    scene.add(g);
+    return { a, pose(t) { const k = actorPath(a, t); place(g, k); if (mount) place(mount, k); } };
   }
-  scene.add(root);
-  return { root, body, a };
-}
-
-function poseActor(m: ActorMesh, t: number) {
-  const k = actorAt(m.a, t);
-  m.root.position.set(k.x, k.y, k.z);
-  m.root.rotation.y = (k.face * Math.PI) / 180;
-  const b = m.body;
-  b.rotation.set(0, 0, 0);
-  b.scale.set(1, 1, 1);
-  b.position.set(0, Number(b.userData.base ?? 0), 0);
-  if (k.pose === "walk") b.rotation.x = 0.06;
-  else if (k.pose === "run") b.rotation.x = 0.22;
-  else if (k.pose === "kick") b.rotation.x = -0.25;
-  else if (k.pose === "crouch") b.scale.y = 0.68;
-  else if (k.pose === "sit") b.scale.y = 0.58;
-  else if (k.pose === "jump") b.rotation.x = 0.12;
-  else if (k.pose === "fall" || k.pose === "lie") {
-    b.rotation.x = Math.PI / 2;
-    b.position.y = Number(b.userData.base ?? 0) + m.a.height * 0.12;
-  }
+  const p = new Puppet(a, duration);
+  dressPuppet(p, named ? a.color : "#a9adb5", named ? 0.18 : 0);
+  scene.add(p.root);
+  return { a, pose(t, look) { p.pose(t, look); if (mount) place(mount, actorPath(a, t)); } };
 }
 
 /** Builds the stage on a canvas; the returned stage draws any moment of the plan. */
@@ -276,31 +253,47 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
   sun.position.set(span * 0.4 + 10, span * 0.8 + 20, span * 0.3 + 10);
   scene.add(sun);
   buildPlace(scene, plan);
+  // the shadow of whoever the camera looks at: it shows the generator which foot is on the ground
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 90 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  scene.add(sun.target);
+  const sunFrom = new THREE.Vector3(0.45, 0.8, 0.35).normalize().multiplyScalar(45);
   // the places a crowd's cubes leave empty: every spot a character passes, and every camera position near the ground
   const keepClear = [
     ...plan.actors.flatMap((a) => a.keys.map((k) => ({ x: k.x, z: k.z, r: a.mounted ? 2.2 : 1.3 }))),
     ...plan.shots.flatMap((s) => s.keys.filter((k) => k.y < 3).map((k) => ({ x: k.x, z: k.z, r: 1.4 }))),
   ];
   for (const f of plan.features ?? []) buildFeature(scene, f, keepClear);
-  const actors = plan.actors.map((a) => buildActor(scene, a));
+  const actors = plan.actors.map((a) => buildActor(scene, a, plan.duration));
   const props = plan.props.map((p) => {
     const g = p.kind === "box" ? new THREE.BoxGeometry(p.size, p.size, p.size) : p.kind === "pole" ? new THREE.CylinderGeometry(p.size * 0.08, p.size * 0.08, p.size, 10) : new THREE.SphereGeometry(p.size / 2, 18, 12);
     const m = new THREE.Mesh(g, mat(p.kind === "ball" ? "#f4f4f4" : "#5a4632"));
+    m.castShadow = true;
     scene.add(m);
     return { m, p };
   });
+  const ball = props.find((q) => q.p.kind === "ball");
+  scene.traverse((o) => { if (o instanceof THREE.Mesh && !o.castShadow) o.receiveShadow = true; });
   const camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 1200);
   const look = new THREE.Vector3();
   let aspect = w / h;
   return {
     seek(t: number) {
       const T = Math.max(0, Math.min(plan.duration, t));
-      for (const a of actors) poseActor(a, T);
       for (const { m, p } of props) {
         const k = propAt(p, T);
         m.position.set(k.x, p.kind === "pole" ? k.y + p.size / 2 : k.y, k.z);
       }
+      // whoever has nothing else to look at follows the ball
+      for (const a of actors) a.pose(T, ball ? ball.m.position : null);
       const c = cameraAt(plan, T);
+      sun.target.position.set(c.lx, 0, c.lz);
+      sun.position.copy(sun.target.position).add(sunFrom);
       camera.fov = lensToFov(c.lens, aspect);
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
@@ -315,7 +308,7 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
     dispose() {
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
-        m.geometry?.dispose?.();
+        if (!isShared(m.geometry)) m.geometry?.dispose?.();
         const mm = m.material as THREE.Material | THREE.Material[] | undefined;
         (Array.isArray(mm) ? mm : mm ? [mm] : []).forEach((x) => x.dispose());
       });
