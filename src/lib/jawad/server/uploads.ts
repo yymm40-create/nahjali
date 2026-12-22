@@ -175,6 +175,28 @@ export async function uploadViews(rows: UploadRow[]): Promise<UploadView[]> {
   }));
 }
 
+const PAGE = 48;
+
+/** «ملفاتي»: every reference the person put up, newest first — kept until they delete it, so nothing is put up twice. */
+export async function listUploads(userId: string, kind: RefKind | null, before: string | null): Promise<{ uploads: UploadView[]; next: string | null }> {
+  let q = db().from("jawad_uploads").select("*").eq("user_id", userId).eq("status", "ready");
+  q = kind ? q.eq("kind", kind) : q.in("kind", ["image", "video", "audio"]);
+  if (before) q = q.lt("created_at", before);
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(PAGE);
+  if (error) throw error;
+  const rows = (data ?? []) as UploadRow[];
+  return { uploads: await uploadViews(onePerFile(rows)), next: rows.length === PAGE ? rows[rows.length - 1].created_at : null };
+}
+
+/** The same file put up more than once (same name, type and size) shows once: its newest copy. */
+export function onePerFile<T extends Pick<UploadRow, "id" | "file_name" | "mime" | "bytes">>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    const key = r.file_name ? `${r.file_name}|${r.mime}|${r.bytes}` : r.id;
+    return seen.has(key) ? false : Boolean(seen.add(key));
+  });
+}
+
 /** Deletes one of the user's references (jobs keep their own copy of what they used). */
 export async function deleteUpload(userId: string, id: unknown) {
   if (!isUuid(id)) throw new UserError("ملف غير صحيح.", 400);
