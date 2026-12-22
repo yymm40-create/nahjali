@@ -130,3 +130,48 @@ describe("each named character in his own colour, told to the generator", () => 
     expect(new TextEncoder().encode(PLAN_VIDEO_NOTE + line).length).toBeLessThan(420);
   });
 });
+
+describe("the mannequin: joints, contact and holy figures", async () => {
+  const { Puppet, LIMITS } = await import("@/components/film/mannequin");
+  const { isPlainActor, planLegendNote, PLAN_POSES } = await import("@config/film-plan");
+  const man = (keys: [number, number, string][], o = {}) => ({ mark: "A", id: "CHR-01", name: "محمود", color: "#e5484d", height: 1.8, mounted: false, plain: false, keys: keys.map(([t, z, pose]) => ({ t, x: 0, y: 0, z, face: 0, pose })), ...o }) as unknown as VideoPlan["actors"][0];
+  const y = (p: InstanceType<typeof Puppet>, b: string) => p.bones[b].matrixWorld.elements[13];
+
+  it("every pose keeps each joint inside human limits and nobody sinks into the ground", () => {
+    const lim = [...LIMITS.spine, ...LIMITS.neck, ...LIMITS.arm, ...LIMITS.arm, ...LIMITS.leg, ...LIMITS.leg];
+    for (const pose of PLAN_POSES) {
+      const p = new Puppet(man([[0, 0, "stand"], [1.5, 0, pose], [3, 0, "stand"]]), 3);
+      const bad: string[] = [];
+      for (let t = 0; t <= 3; t += 0.05) {
+        p.pose(t);
+        p.angles.slice(3).forEach((a, i) => { if (!(a >= lim[i][0] && a <= lim[i][1])) bad.push(`joint ${i} = ${a} at ${t}`); });
+        for (const b of Object.keys(p.bones)) if (!(y(p, b) > 0)) bad.push(`${b} under the ground at ${t}`);
+      }
+      expect(bad, pose).toEqual([]);
+    }
+  });
+  it("a walking foot on the ground stays where it is", () => {
+    const p = new Puppet(man([[0, 0, "walk"], [6, 8.4, "walk"]]), 6);
+    let slide = 0, n = 0, last: number[] | null = null;
+    for (let t = 2; t < 4; t += 1 / 60) {
+      p.pose(t);
+      const f = ["footL", "footR"].map((b) => p.bones[b].matrixWorld.elements), i = f[0][13] < f[1][13] ? 0 : 1;
+      if (last && last[0] === i) { slide += Math.abs(f[i][14] - last[1]) * 60; n++; }
+      last = [i, f[i][14]];
+    }
+    expect(slide / n).toBeLessThan(0.35); // he moves at 2 m/s there
+  });
+  it("a kick's foot is in front, by the ground, at the key's second", () => {
+    const p = new Puppet(man([[0, 0, "stand"], [2, 0, "kick"], [4, 0, "stand"]]), 4);
+    p.pose(2);
+    expect(p.bones.toeR.matrixWorld.elements[14]).toBeGreaterThan(0.3);
+    expect(y(p, "toeR")).toBeLessThan(0.3);
+  });
+  it("holy figures and plans saved before the mannequins stay capsules, and the legend says so", () => {
+    expect(isPlainActor({ name: "الإِمام علي", plain: false })).toBe(true);
+    expect(isPlainActor({ name: "عبد الرسول", plain: false })).toBe(false);
+    expect(isPlainActor({ name: "محمود" })).toBe(true);
+    const p = cleanPlan({ ...raw, actors: [{ ...raw.actors[0], plain: false }, { ...raw.actors[0], name: "الإمام علي", color: "#3e63dd", plain: false }] } as unknown as VideoPlan, 10);
+    expect(planLegendNote(p)).toBe(" Who is who: red mannequin = محمود; blue capsule = الإمام علي.");
+  });
+});
