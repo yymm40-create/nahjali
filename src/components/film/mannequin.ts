@@ -77,6 +77,8 @@ const HOLDS: Partial<Record<PlanPose, Hold>> = {
   prostrate: { p: { body: [104, 0, 0], spine: [26, 0, 0], neck: [18, 0, 0], ...both([150, 22, 0, 92]), ...legs([122, 8, 112, -22]) }, enter: 1 },
   // both palms raised in dua
   supplicate: { p: { spine: [0, 0, 0], neck: [-10, 0, 0], ...both([48, 12, 22, 104]) }, upper: true, enter: 0.6 },
+  // on his knees, the right hand on the ground before him
+  set_down: { p: { body: [23, 0, 0], spine: [60, 0, 0], neck: [-3, 0, 0], armL: [62, 8, 14, 60], armR: [104, -7, 25, 21], ...legs([68, 6, 148, 50]) }, enter: 0.7 },
   cheer: { p: { spine: [-8, 0, 0], neck: [-14, 0, 0], ...both([166, 24, 0, 28]) }, upper: true, enter: 0.35, move: (t, v) => { const b = Math.sin(t * 9) * 9; v[at("armL", 3)] += b; v[at("armR", 3)] += b; } },
   wave: { p: { neck: [0, 0, 0], armR: [150, 34, -10, 52] }, upper: true, enter: 0.4, move: (t, v) => { v[at("armR", 1)] += Math.sin(t * 11) * 15; } },
   point: { p: { neck: [0, 0, 0], spine: [2, 8, 0], armR: [88, 4, 0, 3] }, upper: true, enter: 0.35 },
@@ -92,6 +94,18 @@ interface Clip { k: [number, Part][]; /** off the ground from … to … */ air?
 const GUARD: Part = { spine: [6, -6, 0], armL: [48, 10, 30, 96], armR: [30, 12, 26, 108], legL: [22, 8, 24, 0], legR: [-14, 9, 20, 10] };
 const TUCKDOWN: Part = { body: [6, 0, 0], spine: [26, 0, 0], neck: [-22, 0, 0], ...both([-38, 12, 0, 22]), ...legs([62, 6, 88, -20]) };
 const CLIPS: Partial<Record<PlanPose, Clip>> = {
+  // the opening takbir: the hands rise close to the body to beside the ears, stay, and come down to his sides
+  takbir: {
+    k: [
+      [-0.8, { ...both([10, 9, 8, 40]) }],
+      [-0.4, { ...both([24, 16, 14, 118]) }],
+      [0, { spine: [0, 0, 0], ...both([66, 26, 6, 137]) }],
+      [0.8, { spine: [0, 0, 0], ...both([66, 26, 6, 137]) }],
+      [1.2, { ...both([24, 16, 14, 118]) }],
+      [1.6, { ...both([10, 9, 8, 40]) }],
+    ],
+    upper: true,
+  },
   kick: {
     k: [
       [-0.46, { body: [6, 0, 0], armL: [10, 34, 0, 30], armR: [8, 26, 0, 30], legL: [30, 4, 22, -6], legR: [-22, 4, 48, 30] }],
