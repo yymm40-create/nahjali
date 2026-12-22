@@ -216,9 +216,9 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
     <div className={`space-y-2 rounded-xl border p-2 ${approved ? "border-teal bg-teal/5" : plan ? "border-[var(--film-blue)] bg-[var(--film-blue)]/5" : "border-line"}`}>
       <p className="text-xs font-extrabold leading-5">
         📐 تخطيط الفيديو (اختياري)
-        <span className="block font-bold text-muted">المخرج يرسم اللقطة بأشكال رمادية ثري دي: حركة الكاميرا والقطعات ووين يوقف كل واحد ويتحرك. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد للكاميرا والحركة بس، مو للشكل. ثواني التسجيل تنحسب مع سعر الفيديو.</span>
+        <span className="block font-bold text-muted">المخرج يبني عناصر المكان مجسمات ثري دي من شيتاتك، والشخصيات مانيكان ملوّن: حركة الكاميرا والقطعات ووين يوقف كل واحد ويتحرك. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد للكاميرا والحركة بس، مو للشكل. ثواني التسجيل تنحسب مع سعر الفيديو.</span>
       </p>
-      {working === "plan" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> المخرج يخطط اللقطة… (نص دقيقة إلى دقيقة)</div>}
+      {working === "plan" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> المخرج يخطط اللقطة ويبني مجسمات المكان… (دقيقة إلى ثلاث)</div>}
       {blocked && (plan || own) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {blocked}</p>}
       {working === "upload" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> نرفع التخطيط…</div>}
       {own && asset?.url && (
@@ -242,6 +242,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
       {plan && (
         <>
           {plan.summary && <p className="text-xs font-bold leading-6">{plan.summary}</p>}
+          {!!plan.models?.length && <p className="text-xs font-bold leading-6 text-muted">🧱 مجسمات المشهد ({plan.models.length}): {plan.models.map((m) => m.name).join("، ")}{plan.models.some((m) => !m.parts.length) ? ` · ${plan.models.filter((m) => !m.parts.length).length} طلع بشكل بسيط، اكتب تعديل وينبني من جديد` : ""}</p>}
           <PlanPlayer plan={plan} ratio={ratio} onShot={setShotIdx} />
           {!working && (
             <div className="space-y-1 rounded-lg bg-surface-2 p-2">

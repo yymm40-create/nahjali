@@ -345,8 +345,18 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       }
       const called = s.elements.flatMap((k) => state.elements.filter((e) => e.id === parseKey(k)?.id));
       const people = [...new Map(called.filter((e) => e.kind === "character").map((e) => [e.id, { id: e.id, name: e.name }])).values()];
+      // the place's and objects' pictures: the plan's 3D models are built from them
+      const assets = await assetsOf(project.id);
+      const seen = new Set<string>();
+      const sheets = s.elements.flatMap((key) => {
+        const k = parseKey(key), e = k && state.elements.find((x) => x.id === k.id);
+        const asset = e && e.kind !== "character" ? pictureOf(assets, key) : undefined;
+        if (!e || !asset || seen.has(asset.id)) return [];
+        seen.add(asset.id);
+        return [{ asset, name: e.name, place: e.kind === "location" }];
+      }).sort((a, b) => Number(b.place) - Number(a.place));
       const body = [`${s.title}: ${s.summary}`, s.dialogue && `DIALOGUE:\n${s.dialogue}`, s.state_in && `AT THE START: ${s.state_in}`, s.state_out && `AT THE END: ${s.state_out}`].filter(Boolean).join("\n\n");
-      await makePlan(project, user, { ref_key: s.id, id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, called.find((e) => e.kind === "location")?.name ?? "", input.note ?? "");
+      await makePlan(project, user, { ref_key: s.id, id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, called.find((e) => e.kind === "location")?.name ?? "", input.note ?? "", sheets);
       return { ok: true };
     }
     case "plan_save":

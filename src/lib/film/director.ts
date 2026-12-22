@@ -141,6 +141,9 @@ export async function referenceLibrary(projectId: string) {
   return out;
 }
 
+/** The place's and objects' sheets of a generation: what the plan's 3D models are built from (never a character's). */
+const planSheets = (used: FilmAsset[], named: (a: FilmAsset) => string) => [...used.filter((a) => /^ENV-\d+$/.test(a.ref_key)), ...used.filter((a) => /^PRP-\d+$/.test(a.ref_key))].map((asset) => ({ asset, name: named(asset) }));
+
 const latest = (vs: DirectorVersion[], kind: DirectorKind, ref = "") => vs.filter((v) => v.kind === kind && v.ref_key === ref).at(-1);
 export const superDirectorOn = (vs: DirectorVersion[]) => latest(vs, "dir_setup")?.data.superDirector === true;
 const addUserMessage = (projectId: string, content: string) => addMessage(projectId, STAGE, content);
@@ -300,7 +303,7 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       const named = (a: FilmAsset) => String(a.meta?.at_name ?? a.ref_key).replace(/^@/, "").replace(/_/g, " ");
       const place = used.find((a) => /^ENV-\d+$/.test(a.ref_key));
       const characters = used.filter((a) => /^CHR-\d+$/.test(a.ref_key)).map((a) => ({ id: a.ref_key, name: named(a) }));
-      await makePlan(project, user, v, characters, place ? named(place) : "", input.note ?? "");
+      await makePlan(project, user, v, characters, place ? named(place) : "", input.note ?? "", planSheets(used, named));
       return { jobId: null };
     }
 
