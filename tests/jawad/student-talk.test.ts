@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { advance, isGo, matchOption, newTalk, pagesLabel, parsePages, TALK_LEVELS, TALK_PURPOSES, type TalkSource, type TalkState } from "@config/jawad/student-talk";
+import {
+  advance, afterOptions, buddyOptions, checkOptions, doneMove, FOCUS_NOTE, goLine, isGo, langLine, looksLikeCode, matchOpening, matchOption, newTalk, pagesLabel, parsePages, pictureOptions,
+  QUIZ_MAX, readTalk, readTestAsk, sadiq, SHEET_OPTION, speechCode, TALK_LANGS, TALK_LEVELS, TALK_PURPOSES, type TalkSource, type TalkState,
+} from "@config/jawad/student-talk";
 
 describe("«الطالب الذكي» · the pages a student names", () => {
   it("reads ranges, lists and the whole file, in Arabic or ASCII digits", () => {
@@ -132,5 +135,154 @@ describe("chat result PDF (poster look)", () => {
     expect(html).toContain('class="blk q"');
     expect(html).toContain('class="blk sum"');
     expect(html).not.toContain("الفصل");
+  });
+});
+
+// ───────────── the reel's promises (23 December 2026): every button is on the screen, and works typed ─────────────
+
+const image: TalkSource = { id: "i1", kind: "image", name: "صفحة", pages: 1, status: "ready" };
+const last = (s: TalkState) => s.messages[s.messages.length - 1];
+const ids = (s: TalkState) => last(s).options?.map((o) => o.id) ?? [];
+/** The talk after a written result. */
+const opened = (more: Partial<TalkState> = {}): TalkState => {
+  const s: TalkState = { ...newTalk(), step: "done", outputId: "o1", want: "summary", ...more };
+  s.messages.push(sadiq("تفضل", { options: afterOptions(s) }));
+  return s;
+};
+
+describe("«الطالب الذكي» · the opening offers what the reel promises", () => {
+  it("shows the four as cards, first, with what each does, and the gift code", () => {
+    const o = newTalk().messages[0].options!;
+    expect(o.slice(0, 4).map((x) => x.id)).toEqual(["summarize", "simplify", "test", "buddy"]);
+    for (const x of o.slice(0, 4)) {
+      expect(x.group).toBe("main");
+      expect(x.hint, x.id).toBeTruthy();
+    }
+    expect(o.map((x) => x.id)).toContain("gift");
+    expect(new Set(o.map((x) => x.id)).size).toBe(o.length);
+  });
+
+  it("takes every opening button typed, exactly like pressed", () => {
+    for (const o of newTalk().messages[0].options!) {
+      const pressed = advance(newTalk(), { pick: o.id }, []).state;
+      const typed = advance(newTalk(), { text: o.label }, []).state;
+      for (const k of ["step", "purpose", "mode", "want"] as const) expect(typed[k], `${o.id} ${k}`).toBe(pressed[k]);
+    }
+  });
+
+  it("understands the request in the student's own words", () => {
+    expect(matchOpening("لخص لي الفصل الثالث")).toEqual({ opener: "summarize" });
+    expect(matchOpening("اختبرني في الكسور")).toEqual({ opener: "test" });
+    expect(matchOpening("تعال نذاكر")).toEqual({ opener: "buddy" });
+    expect(matchOpening("اشرح لي الدرس")).toEqual({ opener: "simplify" });
+    expect(matchOpening("عندي كود")).toEqual({ gift: true });
+    // a programming student's word is not a gift code
+    expect(matchOpening("اشرح لي هذا كود بايثون يطلع لي خطأ")).toEqual({ opener: "simplify" });
+    expect(matchOpening("شي ما له علاقة")).toBeNull();
+  });
+});
+
+describe("«الطالب الذكي» · «اختبرني» on the free path", () => {
+  it("reads the difficulty, the number of questions and the topic from one sentence", () => {
+    expect(readTestAsk("اختبرني في الكسور، صعب، ٨ أسئلة")).toEqual({ diff: "hard", count: 8, topic: "الكسور" });
+    expect(readTestAsk("اختبرني فيها")).toEqual({ diff: "", count: 0, topic: "" });
+    expect(readTestAsk("٥٠ سؤال سهل").count).toBe(QUIZ_MAX);
+  });
+
+  it("needs no file: a topic, then سهل / متوسط / صعب, then the price", () => {
+    let s = advance(newTalk(), { pick: "test" }, []).state;
+    s = advance(s, { pick: TALK_LEVELS[1].id }, []).state;
+    expect(s.step).toBe("topic");
+    s = advance(s, { text: "الكسور" }, []).state;
+    expect(s.step).toBe("diff");
+    expect(ids(s)).toEqual(["easy", "medium", "hard"]);
+    s = advance(s, { text: "صعب" }, []).state;
+    expect(s).toMatchObject({ step: "go", mode: "test", diff: "hard", focus: "الكسور" });
+  });
+
+  it("everything said at once: only the level is asked", () => {
+    let s = advance(newTalk(), { text: "اختبرني في الكسور صعب ١٠ أسئلة" }, []).state;
+    s = advance(s, { pick: TALK_LEVELS[1].id }, []).state;
+    expect(s).toMatchObject({ step: "go", diff: "hard", count: 10, focus: "الكسور" });
+  });
+});
+
+describe("«الطالب الذكي» · the explanation's language", () => {
+  it("is asked before the price, and any language can be typed", () => {
+    let s = advance(newTalk(), { pick: "simplify" }, [image]).state;
+    s = advance(s, { pick: TALK_LEVELS[0].id }, [image]).state;
+    expect(s.step).toBe("lang");
+    expect(ids(s)).toEqual(TALK_LANGS.map((l) => l.id));
+    expect(advance(s, { text: "عربي وانجليزي" }, [image]).state).toMatchObject({ step: "go", lang: "ar-en" });
+    expect(advance(s, { text: "بالانجليزي" }, [image]).state).toMatchObject({ step: "go", lang: "en" });
+    expect(advance(s, { text: "أوردو" }, [image]).state).toMatchObject({ step: "go", lang: "أوردو" });
+    expect(advance(s, { pick: "other" }, [image]).state.step).toBe("lang");
+  });
+  it("tells the writer about a parent who knows no English, and the voice its language", () => {
+    expect(langLine("ar-en")).toContain("may not know English");
+    expect(langLine("")).toBe("");
+    expect([speechCode(""), speechCode("ar"), speechCode("en"), speechCode("ar-en"), speechCode("أوردو")]).toEqual(["ar", "ar", "en", undefined, undefined]);
+  });
+});
+
+describe("«الطالب الذكي» · after a result and in «صديق المذاكرة»", () => {
+  it("offers the promises again under the result, before the files", () => {
+    const o = afterOptions({ want: "summary", outputId: "o1", buddy: false });
+    const study = o.filter((x) => x.group === "study").map((x) => x.id);
+    expect(study).toEqual(expect.arrayContaining(["quiz", "buddy", "simplify", "lang", "draw", "audio", "video"]));
+    expect(study).not.toContain("summarize");
+    expect(o.filter((x) => x.group === "file").map((x) => x.id)).toEqual(["pdf", "docx", "slides", "mindmap", "brochure"]);
+    expect(o[o.length - 1].id).toBe("gift");
+  });
+
+  it("every button on the screen does the same when its words are typed", () => {
+    const screens = [opened(), opened({ want: "explain" }), opened({ outputId: "", quizId: "q1" })];
+    const check = opened({ quizId: "q1" });
+    check.messages.push(sadiq("صححته", { options: checkOptions(true) }));
+    const buddy = opened({ buddy: true });
+    buddy.messages.push(sadiq("يلا", { options: buddyOptions() }));
+    const picture = opened();
+    picture.messages.push(sadiq("وصلتني", { options: pictureOptions() }));
+    const sheet = opened({ quizId: "q1" });
+    sheet.messages.push(sadiq("اختبارك", { options: [{ id: SHEET_OPTION.id, label: SHEET_OPTION.label }] }));
+    for (const s of [...screens, check, buddy, picture, sheet])
+      for (const o of last(s).options!) expect(doneMove(s, { text: o.label }), o.id).toEqual(doneMove(s, { pick: o.id }));
+  });
+
+  it("a question that only mentions a thing is talk, not an order for it", () => {
+    const s = opened();
+    expect(doneMove(s, { text: "سرعة الصوت ٣٤٠ متر في الثانية، عدل؟" }).do).toBe("say");
+    expect(doneMove(s, { text: "ليش الصوت ما ينتقل في الفراغ؟" }).do).toBe("say");
+    expect(doneMove(s, { text: "أبيها فيديو" })).toEqual({ do: "make", make: "video" });
+    expect(doneMove(s, { text: "ترجمها للإنجليزي" })).toEqual({ do: "read", want: "explain", lang: "en" });
+    expect(doneMove(s, { text: "اختبرني فيها صعب" })).toMatchObject({ do: "quiz", diff: "hard", topic: "" });
+  });
+
+  it("a page photographed at any moment is asked about; a long file is asked its pages", () => {
+    const s = advance(opened({ used: ["old"] }), { event: "material" }, [image]).state;
+    expect(s.take).toEqual(["i1"]);
+    expect(ids(s)).toEqual(["explainthis", "fixthis", "quiz"]);
+    // two pictures sent together: one question
+    const two = advance(s, { event: "material" }, [image, { ...image, id: "i2" }]).state;
+    expect(two.messages.length).toBe(s.messages.length);
+    expect(two.take).toEqual(["i1", "i2"]);
+    const long = advance(opened({ used: ["old"] }), { event: "material" }, [{ id: "p1", kind: "pdf", name: "كتاب", pages: 90, status: "ready" }]).state;
+    expect(long.step).toBe("pages");
+  });
+
+  it("says what the price covers, and that the exam points are part of the summary", () => {
+    expect(goLine({ ...newTalk(), want: "summary" }, [image])).toContain("ركّز على هذي قبل الاختبار");
+    expect(goLine({ ...newTalk(), want: "explain", lang: "ar-en" }, [image])).toContain("العربي + الإنجليزي");
+    expect(FOCUS_NOTE.ar).toContain("مو أسئلة مضمونة");
+  });
+
+  it("knows a code from chemistry", () => {
+    expect(["EK14", "ek14", "ek١٤", "ali14"].every(looksLikeCode)).toBe(true);
+    expect(["CO2", "H2O2", "صفحة 14", "EK14 شكرا", "MP3"].some(looksLikeCode)).toBe(false);
+  });
+
+  it("reads a talk saved before all this", () => {
+    const old = { v: 1, step: "done", outputId: "o1", messages: [], pages: {} };
+    expect(readTalk(old)).toMatchObject({ step: "done", outputId: "o1", mode: "", buddy: false, lang: "", take: [], used: [] });
   });
 });

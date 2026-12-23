@@ -9,7 +9,7 @@ import { picturesHandler } from "./pictures";
 import { poemsHandler, tafsirHandler } from "./sermon";
 import { researchHandler } from "./research";
 import { understandHandler } from "./understand";
-import { talkFileHandler, talkFindHandler, talkReadHandler, talkVideoHandler } from "./talk";
+import { talkFileHandler, talkFindHandler, talkQuizHandler, talkReadHandler, talkVideoHandler } from "./talk";
 
 export const HANDLERS: Record<string, Handler> = {
   extract: extractHandler,
@@ -27,6 +27,7 @@ export const HANDLERS: Record<string, Handler> = {
   poems: poemsHandler,
   talk_read: talkReadHandler,
   talk_find: talkFindHandler,
+  talk_quiz: talkQuizHandler,
   talk_file: talkFileHandler,
   talk_video: talkVideoHandler,
 };

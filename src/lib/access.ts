@@ -50,6 +50,8 @@ export const codeFromRow = (r: Record<string, unknown>): CodeRow => ({
   atCost: Boolean(r.at_cost),
   claudeModel: isClaudeModelKey(r.claude_model) ? r.claude_model : null,
   videoGens: r.video_gens === null || r.video_gens === undefined ? null : Math.max(0, Math.round(Number(r.video_gens) || 0)),
+  // the free limit inside «الطالب الذكي» (migration 0146): a missing column reads as none
+  studentGift: Math.max(0, Math.round(Number(r.student_gift_halalas) || 0)),
 });
 
 async function load(email: string): Promise<Access> {

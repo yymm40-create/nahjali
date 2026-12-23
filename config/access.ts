@@ -63,6 +63,11 @@ export interface Perks {
   claudeModel: ClaudeModelKey | null;
   /** at most this many Seedance 2.0 generations, counted from `since` (the earliest entry of a code that sets it); null = no ceiling */
   videoGens: { cap: number; since: string } | null;
+  /**
+   * a free limit inside «الطالب الذكي» only (halalas of its own prices, migration 0146), counted from this person's entry
+   * and gone at `until` (null: as long as the code lives); absent = none
+   */
+  student?: { cap: number; since: string; until: string | null };
 }
 export const NO_PERKS: Perks = { atCost: false, claudeModel: null, videoGens: null };
 
@@ -91,11 +96,19 @@ export interface CodeRow {
   claudeModel: ClaudeModelKey | null;
   /** at most this many Seedance 2.0 generations for them (null: no ceiling) */
   videoGens: number | null;
+  /** halalas of «الطالب الذكي» free for whoever enters it, while it opens for them (0 or absent: none) */
+  studentGift?: number;
 }
 export interface CodeUse {
   codeId: string;
   email: string;
   at: string;
+}
+
+/** When a code stops opening for this person: their own hours, or the code's end, whichever comes first (null: never). */
+export function codeUntil(c: Pick<CodeRow, "expiresAt" | "validHours">, use: Pick<CodeUse, "at">): string | null {
+  const ends = [c.expiresAt ? new Date(c.expiresAt).getTime() : null, c.validHours ? new Date(use.at).getTime() + c.validHours * 3600_000 : null].filter((x): x is number => x !== null);
+  return ends.length ? new Date(Math.min(...ends)).toISOString() : null;
 }
 
 /** Whether a person's entry of a code still opens its sections now. */
@@ -136,6 +149,8 @@ export function perksByCodes(codes: CodeRow[], uses: CodeUse[], now = Date.now()
       const cur = out.videoGens;
       out.videoGens = cur ? { cap: Math.min(cur.cap, c.videoGens), since: cur.since < use.at ? cur.since : use.at } : { cap: c.videoGens, since: use.at };
     }
+    // two codes with a free limit in «الطالب الذكي»: the bigger one, alone (never added together)
+    if (c.studentGift && use && (!out.student || c.studentGift > out.student.cap)) out.student = { cap: c.studentGift, since: use.at, until: codeUntil(c, use) };
   }
   return out;
 }
@@ -144,8 +159,9 @@ export function perksByCodes(codes: CodeRow[], uses: CodeUse[], now = Date.now()
 export const claudeIdFor = (picked: unknown, perks: Perks) => capClaudeModel(picked, perks.claudeModel);
 
 /** «تقدر تسوي فيها»: what a code gives, in plain words, shown to the person who enters it (the gift, then each perk). A price is written «¤35»: the page draws the coin's logo for it. */
-export function codeWelcome(c: Pick<CodeRow, "label" | "perms" | "giftSar" | "atCost" | "claudeModel" | "videoGens" | "validHours" | "unlimited">): string[] {
+export function codeWelcome(c: Pick<CodeRow, "label" | "perms" | "giftSar" | "atCost" | "claudeModel" | "videoGens" | "validHours" | "unlimited" | "studentGift">): string[] {
   const lines: string[] = [];
+  if (c.studentGift) lines.push(`حد مجاني ¤${(c.studentGift / 100).toFixed(2).replace(/\.00$/, "")} في «الطالب الذكي»${c.validHours ? ` لمدة ${c.validHours} ساعة من الحين` : ""}: كل خطوة تنحسب منه قبل رصيدك.`);
   if (c.giftSar > 0) lines.push(`نزّل في حسابك ¤${c.giftSar} هدية (نقاطك). تنخصم منها كل عملية بعد ما تخلص، وما ينخصم شي من عملية فشلت.`);
   if (c.unlimited) lines.push("تسوي بلا حدود: ما ينخصم منك شي.");
   else if (c.atCost) lines.push("كل شي تشتريه بسعر الأداة نفسها بدون أي ربح علينا، وكلاود يحسب مدخلاته ومخرجاته بسعر استخدامه الفعلي.");

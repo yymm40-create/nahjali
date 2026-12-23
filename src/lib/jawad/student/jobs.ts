@@ -15,7 +15,7 @@ import { chargeAfter, coinsRequired, priceOf, refundCoins, releaseCoins, reserve
 import type { PriceKind } from "@config/coins";
 
 /** The steps that are Claude's usage alone (reading the material, researching): priced at the real cost + 10%. */
-export const CLAUDE_ONLY_KINDS = new Set(["understand", "research", "islamic", "tafsir", "poems", "extract", "style", "talk_read", "talk_find"]);
+export const CLAUDE_ONLY_KINDS = new Set(["understand", "research", "islamic", "tafsir", "poems", "extract", "style", "talk_read", "talk_find", "talk_quiz"]);
 
 /**
  * What a student job is priced as. Its own split (written with the job when it was asked for: Claude's writing and
@@ -28,6 +28,7 @@ export function jobMix(kind: string, input?: Record<string, unknown> | null): Pr
   return CLAUDE_ONLY_KINDS.has(kind) || kind === "plan" ? "claude" : kind === "pictures" ? "image" : "other";
 }
 import { studentFreeFor } from "@/lib/access";
+import { takeGift } from "./gift";
 import { sdb } from "./db";
 import { HANDLERS } from "./handlers";
 
@@ -119,9 +120,12 @@ export async function createJob(
     throw error;
   }
   const job = data as Job;
-  if (pays) {
+  const label = `الطالب الذكي · ${handler.label}`;
+  const kind = jobMix(o.kind, o.input);
+  // a code's free limit goes before the wallet (settled and given back like any hold: see gift.ts)
+  if (pays && !(await takeGift(user, job.id, label, priceOf(o.estimateUsd, kind)))) {
     try {
-      await reserveCoins(user, job.id, o.estimateUsd, `الطالب الذكي · ${handler.label}`, jobMix(o.kind, o.input));
+      await reserveCoins(user, job.id, o.estimateUsd, label, kind);
     } catch (e) {
       await db.from("student_jobs").delete().eq("id", job.id);
       throw e;

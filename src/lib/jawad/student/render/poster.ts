@@ -3,6 +3,7 @@
 // words, the comparison in a yellow box, «انتبه» in an orange frame, two columns under a full-width title.
 // Colours 60-30-10: white · navy #0f2747 · yellow #ffe600 + orange #ff4d2e. No shadows, no negative margins (they print badly).
 
+import { drawingHtml } from "../drawing";
 import type { Block, Doc } from "../model";
 
 export const POSTER = { navy: "#0f2747", yellow: "#ffe600", orange: "#ff4d2e", muted: "#5a6c85", font: "plex" } as const;
@@ -58,6 +59,14 @@ th{font-weight:700;color:${POSTER.orange}}
 .q::before{content:"جاوب بعدين شيك";display:block;font-size:9pt;font-weight:700;color:${POSTER.orange};border-bottom:2px dashed ${POSTER.yellow};margin:0 0 1.5mm;padding-bottom:1mm}
 .scene{border:2px solid ${POSTER.navy};border-radius:4px;padding:3mm 4mm}
 .scene>b:first-child{display:block;background:none}
+.focus{border:2px solid ${POSTER.orange};border-radius:4px;padding:3mm 4mm;margin:0 0 6mm;break-inside:avoid}
+.focus h2{font-size:13pt;margin:0 0 1mm;color:${POSTER.orange}}
+.focus p{font-size:9pt;color:${POSTER.muted};margin:0 0 2mm}
+.focus li{list-style:none;margin:0 0 2mm}
+.focus ul{padding:0}
+.focus .tag{display:inline-block;background:${POSTER.orange};color:#fff;font-weight:700;font-size:8pt;border-radius:3px;padding:0 2mm;margin-inline-end:2mm}
+.focus small{display:block;color:${POSTER.muted};font-size:9pt}
+.drawing{margin:0 0 6mm;break-inside:avoid}
 .sum{background:${POSTER.navy};color:#fff;border-radius:4px;padding:3mm 4mm}
 figure{margin:0}figure img{max-width:100%;border-radius:4px}figcaption{color:${POSTER.muted};font-size:9pt}
 sup{color:${POSTER.orange}}
@@ -108,6 +117,10 @@ const isSummary = (title: string) => /^\s*(ال)?خلاص/.test(title);
 export function posterHtml(doc: Doc, o: { fontFaces: string; tag?: string; images?: Record<string, string>; sources?: { url: string; title: string }[] }) {
   const parts = doc.chapters
     .map((c) => {
+      if (c.focus) {
+        const tag = /^[A-Za-z]/.test(c.title) ? "often asked" : "يتكرر غالبًا";
+        return `<section class="focus"><h2>${rich(c.title)}</h2>${c.blocks.map((b) => (b.items.length ? `<ul>${b.items.map((i) => `<li><span class="tag">${tag}</span><b>${rich(i.title)}</b>${i.text ? `<small>${rich(i.text)}</small>` : ""}</li>`).join("")}</ul>` : `<p>${rich(b.text)}</p>`)).join("")}</section>`;
+      }
       const body = c.blocks.map((b) => block(b, o)).join("\n");
       if (isSummary(c.title) && c.blocks.every((b) => b.t === "p")) return `<div class="blk sum"><b>${rich(c.title)}</b> ${c.blocks.map((b) => rich(b.text)).join(" ")}</div>`;
       return `<section class="part">${c.title ? `<h2>${rich(c.title)}</h2>` : ""}${body}</section>`;
@@ -118,7 +131,7 @@ export function posterHtml(doc: Doc, o: { fontFaces: string; tag?: string; image
     : "";
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${CSS(o.fontFaces)}</style></head><body>
 <header class="head">${o.tag ? `<div class="tag">${esc(o.tag)}</div>` : ""}<h1>${rich(doc.title)}</h1>${doc.subtitle ? `<p>${rich(doc.subtitle)}</p>` : ""}</header>
-${parts}
+${doc.drawing ? `<div class="drawing">${drawingHtml(doc.drawing, { icons: false })}</div>` : ""}${parts}
 ${sources}
 </body></html>`;
 }

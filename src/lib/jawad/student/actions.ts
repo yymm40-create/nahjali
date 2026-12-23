@@ -2,7 +2,7 @@
 // Paid steps answer `{ quote: coins }` first (nothing runs) and run only when sent again with `confirm: true` and a key.
 
 import { UserError } from "@/lib/api";
-import { coinBalance, coinsRequired, priceOf } from "@/lib/coins";
+import { coinBalance, coinsRequired, loadPricing, priceOf } from "@/lib/coins";
 import { sniff } from "@/lib/jawad/media";
 import { coinsFor } from "@config/coins";
 import { studentFreeFor } from "@/lib/access";
@@ -39,7 +39,8 @@ import { canTogether, pdfKinds, TOGETHER_KEY } from "./merge-parts";
 import { robotTurn } from "@/lib/claude-run";
 import { isAdmin } from "@config/site";
 import { newTalk } from "@config/jawad/student-talk";
-import { talkAction, talkOf, talkVideo } from "./talk";
+import { replyPrice, talkAction, talkOf, talkVideo } from "./talk";
+import { giftFor, studentGift } from "./gift";
 import { LINK_CEILING_HOURS, MEDIA_MAX_BYTES, MEDIA_TYPES, SCRIBE_USD_PER_HOUR, mediaLink, mediaUsd } from "./media";
 
 import { storage } from "@/lib/storage";
@@ -59,13 +60,13 @@ async function drawPrices(user: User) {
   const free = (await studentFreeFor(user.email)) || !(await coinsRequired());
   // GPT Image 2's pages: GPT Image 2's profit (30٪)
   const c = (usd: number) => (free ? 0 : coinsFor(usd, "image"));
-  return { free, page: { high: c(pageUsd("high")), medium: c(pageUsd("medium")) }, slide: { high: c(slideImageUsd("high")), medium: c(slideImageUsd("medium")) }, map: { high: c(mapImageUsd("high")), medium: c(mapImageUsd("medium")) } };
+  return { free, /** about one reply of صادق in the conversation */ reply: free ? 0 : (await replyPrice(user)).coins, page: { high: c(pageUsd("high")), medium: c(pageUsd("medium")) }, slide: { high: c(slideImageUsd("high")), medium: c(slideImageUsd("medium")) }, map: { high: c(mapImageUsd("high")), medium: c(mapImageUsd("medium")) } };
 }
 
 export async function projectState(user: User, id: string) {
   const p = await getProject(user.id, id);
   await advanceJobs({ projectId: p.id });
-  const [srcs, segs, cov, textV, und, research, outs, jobs, balance, prices] = await Promise.all([
+  const [srcs, segs, cov, textV, und, research, outs, jobs, balance, prices, gift] = await Promise.all([
     sources(p.id),
     segments(p.id),
     coverage(p.id),
@@ -76,9 +77,12 @@ export async function projectState(user: User, id: string) {
     projectJobs(p.id),
     coinBalance(user.id),
     drawPrices(user),
+    studentGift(user),
   ]);
   return {
     prices,
+    /** a code's free limit in this section: what is left of it and when it ends (null: none) */
+    gift,
     project: { ...p, brief: readBrief(p.brief), expiresAt: new Date(new Date(p.last_activity_at).getTime() + STUDENT.keepDays * 86400_000).toISOString() },
     sources: srcs.map((s) => ({ id: s.id, ord: s.ord, kind: s.kind, name: s.name, mime: s.mime, bytes: s.bytes, pages: s.pages, pagesDone: s.pages_done, status: s.status, role: readSourceRole(s.role), body: s.kind === "text" ? s.body : null })),
     segments: segs.map((s) => ({ id: s.id, sid: s.id.slice(0, 8), sourceId: s.source_id, page: s.page, part: s.part, label: s.label, raw: s.raw_text, text: s.text, uncertain: s.uncertain, status: s.status })),
@@ -174,10 +178,14 @@ async function paid(user: User, b: Body, o: { projectId: string; outputId?: stri
   const split = typeof o.usd === "number" ? null : o.usd;
   const usd = split ? partsUsd(split) : (o.usd as number);
   const input = split ? { ...(o.input ?? {}), _mix: split } : o.input;
+  await loadPricing();
   const coins = usd > 0 && !free ? priceOf(usd, jobMix(o.kind, input)) : 0;
+  // a code's free limit covers it: said with the price
+  const gift = coins > 0 ? await giftFor(user, coins) : null;
   // a free step (nothing to agree to) starts on the first call — a plain «اعتمد» button (not PaidButton's ask-then-go)
   // never sends `confirm`, and must still run instead of silently returning an empty quote
-  if (coins > 0 && !b.confirm) return { quote: coins, balance: await coinBalance(user.id), ...(o.note ? { note: o.note } : {}) };
+  // (agreed to as the gift's, and the gift no longer covers it: the price is said again, never taken from the wallet unasked)
+  if (coins > 0 && (!b.confirm || (b.gift === true && !gift))) return { quote: coins, balance: await coinBalance(user.id), ...(gift ? { gift: { left: gift.left, until: gift.until } } : {}), ...(o.note ? { note: o.note } : {}) };
   const key = checkKey(b.key ?? (coins > 0 ? undefined : crypto.randomUUID().replace(/-/g, "")));
   const { job, created } = await createJob(user, { projectId: o.projectId, outputId: o.outputId ?? null, kind: o.kind, key, input, estimateUsd: usd, stage: o.stage });
   // the job itself runs after this response, so the status set here comes before anything it writes

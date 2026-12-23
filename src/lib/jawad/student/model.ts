@@ -1,5 +1,7 @@
 // «الطالب الذكي» — the content shapes shared by the server (generation, rendering) and the pages. No server imports.
 
+import type { TalkDrawing } from "@config/jawad/student-talk";
+
 /** One block of written content. A flat shape (every field always present) so Claude's JSON schema stays simple. */
 export interface Block {
   t: "h" | "p" | "list" | "note" | "term" | "quote" | "addition" | "research" | "cards" | "steps" | "compare" | "question" | "scene" | "image";
@@ -18,12 +20,16 @@ export interface Chapter {
   blocks: Block[];
   /** what it was written from (keep.ts): a new plan with the same signature keeps it instead of writing it again */
   sig?: string;
+  /** «ركّز على هذي قبل الاختبار»: the points most likely to be asked about (an expectation, never a statistic) */
+  focus?: boolean;
 }
 
 export interface Doc {
   title: string;
   subtitle: string;
   chapters: Chapter[];
+  /** a drawing of the main idea, made in code (drawing.ts) */
+  drawing?: TalkDrawing;
 }
 
 /** «خطبة المنبر»: one of the three topics proposed (the method's step 2), with the key verse as the Quran itself gives it. */
@@ -148,6 +154,8 @@ export interface Question {
   answer: string;
   explanation: string;
   segments: string[];
+  /** what it asks about, in two or three words (a test made in the conversation: the strong and weak points) */
+  topic?: string;
 }
 
 export interface QuizPlan {

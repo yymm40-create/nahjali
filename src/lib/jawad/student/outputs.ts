@@ -8,6 +8,7 @@ import { takeUnlimitedFast } from "@/lib/jawad/server/unlimited";
 import { readSermonLength, SERMON_PARTS } from "@config/jawad/khateeb";
 import { poemsCeilingUsd, sermonBrief, sermonPlanStep, tafsirCeilingUsd } from "./sermon";
 import { defaultDesign, foldOf, isPaged, outputName, pagesOf, readBrief, STUDENT, wantsDocx, type Design } from "@config/jawad/student";
+import { speechCode } from "@config/jawad/student-talk";
 import { methodLine, studyAudience } from "@config/jawad/study-methods";
 import { ELEVEN_PRICE } from "@config/jawad/generators";
 import { providerUserId } from "@/lib/jawad/server/providers/common";
@@ -528,6 +529,13 @@ async function audioPrepStep(job: Job, o: Output, c: Ctx): Promise<StepResult> {
   const pi = prog.piece ?? 0;
   if (pi >= pieces.length) return { done: false, progress: { file: fi + 1, piece: 0, out }, stage: `تجهيز نص القراءة: ${fi + 1} من ${files.length}` };
   const piece = pieces[pi];
+  // diacritics are for Arabic: a text in another language is read as it is (nothing to write, nothing charged)
+  const letters = piece.match(/\p{L}/gu)?.length ?? 0;
+  const arabic = ["", "ar", "ar-en"].includes(String(o.settings.lang ?? "")) && (piece.match(/\p{Script=Arabic}/gu)?.length ?? 0) >= letters * 0.3;
+  if (!arabic) {
+    out[fi] = [out[fi], piece].filter(Boolean).join("\n\n");
+    return { done: false, progress: { file: fi, piece: pi + 1, out }, stage: `تجهيز نص القراءة: ${fi + 1} من ${files.length}` };
+  }
   const r = await askJson<{ text: string }>({ system: TASHKEEL, parts: [{ type: "text", text: piece }], schema: { type: "object", properties: { text: str }, required: ["text"], additionalProperties: false }, maxTokens: 16000, effort: "low" });
   // Only diacritics may change: anything else and this piece keeps the original
   const same = stripTashkeel(r.data.text).replace(/\s+/g, " ").trim() === stripTashkeel(piece).replace(/\s+/g, " ").trim();
@@ -874,7 +882,7 @@ async function audioStep(job: Job, o: Output): Promise<StepResult> {
     const voice = await resolveVoice(o.user_id, String(o.settings.voice ?? "p:JBFqnCBsd6RMkjVDRZzb"));
     if (!voice.ok) throw new UserError(voice.reason, 400);
     try {
-      const mp3 = await elevenSpeech({ voiceId: voice.voiceId, text: next.text, model: "eleven_v4", languageCode: "ar" });
+      const mp3 = await elevenSpeech({ voiceId: voice.voiceId, text: next.text, model: "eleven_v4", languageCode: speechCode(String(o.settings.lang ?? "")) });
       const check = checkMp3(mp3);
       if (!check.ok) throw new Error("audio part failed the MP3 check");
       const path = `${o.user_id}/${o.project_id}/audio/${o.id}/r${run}-${String(next.idx).padStart(4, "0")}.mp3`;

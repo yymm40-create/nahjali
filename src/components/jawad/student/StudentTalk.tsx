@@ -2,8 +2,9 @@
 
 // «الطالب الذكي» · the conversation with صادق (config/jawad/student-talk.ts, lib/jawad/student/talk.ts). The first
 // questions are the site's (free); every button can be typed instead; paid steps show their price with «ابدأ»; the
-// result is written in the chat and turned into a PDF, Word, slides, a recording, a map, a quiz, a leaflet or a
-// code-drawn explainer video only when asked.
+// result is written in the chat and turned into a PDF, Word, slides, a recording, a map, a leaflet or a code-drawn
+// explainer video only when asked. «صديق المذاكرة» goes on under it: a page photographed at any moment, the student's own
+// explanation judged, a test answered here and corrected (TalkParts.tsx).
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,11 +16,13 @@ import type { TalkMsg, TalkState } from "@config/jawad/student-talk";
 import { useBranch } from "./branch";
 import { fileUrl, newKey, post, useProject, type OutputView, type ProjectState } from "./client";
 import { buildTimeline, exportMp4, H, play, W, drawFrame, type Explainer, type Timeline } from "./explainer";
+import { dirOf } from "@/lib/jawad/student/drawing";
 import type { Block, Doc } from "@/lib/jawad/student/model";
 import OutputPanel from "./OutputPanel";
 import type { ProjectHook } from "./StudentProject";
 import { ErrorLine } from "./ui";
 import TalkComposer from "./TalkComposer";
+import { CheckCard, DrawingView, FocusPanel, GiftChip, rich, TalkOptions, TalkQuiz, Verdict } from "./TalkParts";
 
 const isMedia = (f: File) => /^(video|audio)\//.test(f.type) || /\.(mp4|mov|webm|mkv|mp3|m4a|wav|ogg|aac|flac)$/i.test(f.name);
 
@@ -74,7 +77,7 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
   const readyCount = p.state.sources.filter((s) => s.status === "ready").length;
   const seen = useRef(readyCount);
   useEffect(() => {
-    if (readyCount > seen.current && (talk.step === "material" || talk.step === "source" || talk.step === "want" || talk.step === "go")) {
+    if (readyCount > seen.current && ["material", "source", "topic", "want", "lang", "diff", "go", "done"].includes(talk.step)) {
       seen.current = readyCount;
       void send({ event: "material" });
     } else seen.current = Math.max(seen.current, readyCount);
@@ -137,7 +140,8 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
 
   const last = talk.messages[talk.messages.length - 1];
   const working = talk.step === "working" || p.state.jobs.some((j) => (j.status === "queued" || j.status === "running") && j.kind.startsWith("talk"));
-  const placeholder = talk.step === "pages" ? "مثال: من ١٢ إلى ٣٠" : talk.step === "done" ? `اسأل ${A} أو اطلب تعديل…` : "اكتب هنا…";
+  const placeholder = talk.step === "pages" ? "مثال: من ١٢ إلى ٣٠" : talk.step === "gift" ? "اكتب الكود هنا…" : talk.step === "topic" ? "مثال: الكسور" : talk.step === "done" ? `اسأل ${A}…` : "اكتب هنا…";
+  const replyCoins = p.state.prices.reply ?? 0;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col px-3 py-4 sm:px-4">
@@ -154,14 +158,19 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
           <span />
         )}
       </header>
+      {p.state.gift && (
+        <div className="mb-3 flex justify-center">
+          <GiftChip gift={p.state.gift} />
+        </div>
+      )}
 
       <ol className="space-y-3" aria-live="polite">
         {talk.messages.map((m) => (
           <li key={m.id} className={m.role === "user" ? "flex justify-start" : "flex items-start justify-end gap-2"}>
             {m.role === "user" ? (
-              <div className="max-w-[85%] rounded-2xl rounded-tr-md bg-violet-600 px-4 py-2.5 whitespace-pre-wrap text-white">{m.text}</div>
+              <div className="max-w-[85%] rounded-2xl rounded-tr-md bg-violet-600 px-4 py-2.5 whitespace-pre-wrap text-white" dir="auto">{m.text}</div>
             ) : (
-              <SadiqMsg m={m} p={p} isLast={m === last} busy={sending || working} onPick={(id) => send({ pick: id })} face={face} />
+              <SadiqMsg m={m} p={p} isLast={m === last} busy={sending || working} onPick={(id) => send({ pick: id })} onAnswers={(answers) => send({ answers })} quizId={talk.quizId} face={face} />
             )}
           </li>
         ))}
@@ -246,6 +255,13 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
         sending={sending}
         placeholder={working ? `${A} يشتغل…` : placeholder}
         label={`رسالتك إلى ${A}`}
+        hint={
+          talk.step === "done" && replyCoins > 0 ? (
+            <>
+              كل رد من {A} تقريبًا <Riyal halalas={replyCoins} size={11} className="align-middle" />. الأزرار اللي لها سعر تقول لك سعرها قبل.
+            </>
+          ) : undefined
+        }
       />
     </div>
   );
@@ -253,17 +269,30 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
 
 // ───────────────────────────── one message of صادق ─────────────────────────────
 
-function SadiqMsg({ m, p, isLast, busy, onPick, face }: { m: TalkMsg; p: ProjectHook; isLast: boolean; busy: boolean; onPick: (id: string) => void; face: string }) {
+function SadiqMsg({ m, p, isLast, busy, onPick, onAnswers, quizId, face }: { m: TalkMsg; p: ProjectHook; isLast: boolean; busy: boolean; onPick: (id: string) => void; onAnswers: (a: Record<string, string>) => void; quizId?: string; face: string }) {
   const job = m.jobId ? p.state.jobs.find((j) => j.id === m.jobId) : undefined;
   const running = job && (job.status === "queued" || job.status === "running");
   const result = m.result ? p.state.outputs.find((o) => o.id === m.result!.outputId) : undefined;
+  const quiz = m.quiz ? p.state.outputs.find((o) => o.id === m.quiz!.outputId) : undefined;
   const made = m.made;
   const madeOutput = made?.outputId ? p.state.outputs.find((o) => o.id === made.outputId) : undefined;
   return (
     <>
       <div className="w-full max-w-[92%] space-y-2">
         <div className="rounded-2xl rounded-tl-md border border-jw-line bg-jw-surface px-4 py-2.5 whitespace-pre-wrap">
-          {m.text}
+          {m.verdict && (
+            <span className="block">
+              <Verdict v={m.verdict} />
+            </span>
+          )}
+          <span className="block" dir="auto">
+            {rich(m.text)}
+          </span>
+          {m.coins ? (
+            <span className="mt-1 flex items-center gap-1 text-xs text-jw-faint">
+              هذا الرد: <Riyal halalas={m.coins} size={11} />
+            </span>
+          ) : null}
           {running && (
             <span className="mt-2 flex items-center gap-2 text-sm text-jw-muted" role="status">
               <span className="jw-spinner" aria-hidden /> {job!.stage}
@@ -275,22 +304,25 @@ function SadiqMsg({ m, p, isLast, busy, onPick, face }: { m: TalkMsg; p: Project
             <span className="jw-chip !px-3 !py-1">
               {m.quote.what}: {m.quote.coins ? <Riyal halalas={m.quote.coins} size={13} /> : "مجانًا"}
             </span>
-            <span className="text-xs text-jw-faint">ينخصم السعر الفعلي، والزيادة ترجع لك.</span>
+            <span className="text-xs text-jw-faint">
+              {m.quote.gift ? (
+                <>
+                  🎁 من هديتك (باقي لك <Riyal halalas={m.quote.gift.left} size={11} className="align-middle" />)، ما ينخصم من رصيدك.
+                </>
+              ) : (
+                "ينخصم السعر الفعلي، والزيادة ترجع لك."
+              )}
+            </span>
           </div>
         )}
+        {m.drawing && <DrawingView d={m.drawing} />}
+        {m.check && <CheckCard c={m.check} />}
         {result && <ResultCard o={result} />}
+        {quiz && <TalkQuiz o={quiz} open={quiz.id === quizId} busy={busy} onSubmit={onAnswers} />}
         {made && (made.make === "pdf" || made.make === "docx") && madeOutput && <FileLinks o={madeOutput} kind={made.make} />}
         {made && made.make !== "pdf" && made.make !== "docx" && made.make !== "video" && madeOutput && <OutputDriver p={p} o={madeOutput} />}
         {made?.make === "video" && made.jobId && <VideoCard projectId={p.state.project.id} jobId={made.jobId} />}
-        {m.options && m.options.length > 0 && (isLast || m.result) && (
-          <div className="flex flex-wrap gap-2" role="group" aria-label="اختر أو اكتب">
-            {m.options.map((o) => (
-              <button key={o.id} type="button" className={`jw-btn !min-h-9 !rounded-full !px-4 !text-sm ${o.id === "go" ? "jw-btn-primary" : ""}`} disabled={busy} onClick={() => onPick(o.id)}>
-                {o.label}
-              </button>
-            ))}
-          </div>
-        )}
+        {m.options && m.options.length > 0 && (isLast || m.result || (m.quiz && m.quiz.outputId === quizId)) && <TalkOptions options={m.options} disabled={busy} onPick={onPick} />}
       </div>
       <span className="mt-1 shrink-0">
         <RobotFace id={face} size={30} />
@@ -309,8 +341,8 @@ function ResultCard({ o }: { o: OutputView }) {
     <article className="jw-panel space-y-4 p-4 sm:p-5">
       <header className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-lg font-extrabold">{doc.title}</h2>
-          {doc.subtitle && <p className="text-sm text-jw-muted">{doc.subtitle}</p>}
+          <h2 className="text-lg font-extrabold" dir="auto">{doc.title}</h2>
+          {doc.subtitle && <p className="text-sm text-jw-muted" dir="auto">{doc.subtitle}</p>}
         </div>
         <button
           type="button"
@@ -324,8 +356,9 @@ function ResultCard({ o }: { o: OutputView }) {
           {copied ? "✓ نُسخ" : "نسخ"}
         </button>
       </header>
-      {doc.chapters.map((c, i) => (
-        <section key={i} className="space-y-2">
+      {doc.drawing && <DrawingView d={doc.drawing} />}
+      {doc.chapters.map((c, i) => c.focus ? <FocusPanel key={i} c={c} /> : (
+        <section key={i} className="space-y-2" dir={dirOf(c.title || c.blocks[0]?.text || "")}>
           {(doc.chapters.length > 1 || c.title !== doc.title) && <h3 className="font-bold text-violet-700">{c.title}</h3>}
           {c.blocks.map((b, k) => (
             <BlockView key={k} b={b} />
@@ -335,11 +368,6 @@ function ResultCard({ o }: { o: OutputView }) {
     </article>
   );
 }
-
-const rich = (s: string) =>
-  s.split(/(\*\*[^*]+\*\*|==[^=]+==)/g).map((part, i) =>
-    part.startsWith("**") ? <b key={i}>{part.slice(2, -2)}</b> : part.startsWith("==") ? <mark key={i} className="rounded bg-amber-200/70 px-0.5">{part.slice(2, -2)}</mark> : part,
-  );
 
 function BlockView({ b }: { b: Block }) {
   switch (b.t) {
@@ -443,6 +471,22 @@ function docPlain(d: Doc) {
 }
 
 function FileLinks({ o, kind }: { o: OutputView; kind: "pdf" | "docx" }) {
+  // the test on paper: its sheet and the answers'
+  if (o.kind === "quiz")
+    return (
+      <div className="flex flex-wrap gap-2">
+        {o.files.includes("quiz_pdf") && (
+          <a href={fileUrl(o.id, "quiz_pdf")} className="jw-btn jw-btn-primary !min-h-10">
+            ⬇️ ورقة الأسئلة
+          </a>
+        )}
+        {o.files.includes("answers_pdf") && (
+          <a href={fileUrl(o.id, "answers_pdf")} className="jw-btn !min-h-10">
+            ⬇️ ورقة الإجابات
+          </a>
+        )}
+      </div>
+    );
   if (!o.files.includes(kind)) return null;
   return (
     <div className="flex flex-wrap gap-2">
@@ -485,7 +529,7 @@ function nextStep(o: OutputView): Step {
 }
 
 function OutputDriver({ p, o }: { p: ProjectHook; o: OutputView }) {
-  const [ask, setAsk] = useState<{ label: string; body: Record<string, unknown>; coins: number } | null>(null);
+  const [ask, setAsk] = useState<{ label: string; body: Record<string, unknown>; coins: number; gift?: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const acting = useRef(false);
@@ -501,8 +545,8 @@ function OutputDriver({ p, o }: { p: ProjectHook; o: OutputView }) {
     acting.current = true;
     (async () => {
       try {
-        const r = (await p.actOutput(o.id, step.body)) as { quote?: number };
-        if (step.paid && r?.quote) setAsk({ label: step.label, body: step.body, coins: r.quote });
+        const r = (await p.actOutput(o.id, step.body)) as { quote?: number; gift?: { left: number } };
+        if (step.paid && r?.quote) setAsk({ label: step.label, body: step.body, coins: r.quote, gift: Boolean(r.gift) });
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -527,6 +571,7 @@ function OutputDriver({ p, o }: { p: ProjectHook; o: OutputView }) {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm">
             {ask.label}: <Riyal halalas={ask.coins} size={13} />
+            {ask.gift && " · 🎁 من هديتك"}
           </span>
           <button
             type="button"
@@ -535,7 +580,9 @@ function OutputDriver({ p, o }: { p: ProjectHook; o: OutputView }) {
               const a = ask;
               setAsk(null);
               try {
-                await p.actOutput(o.id, { ...a.body, confirm: true, key: newKey() });
+                const r = (await p.actOutput(o.id, { ...a.body, confirm: true, gift: a.gift === true, key: newKey() })) as { quote?: number; gift?: { left: number }; job?: unknown };
+                // the free limit no longer covers it: the price is said again
+                if (r?.quote && !r.job) setAsk({ ...a, coins: r.quote, gift: Boolean(r.gift) });
               } catch (e) {
                 setError(e instanceof Error ? e.message : String(e));
               }
