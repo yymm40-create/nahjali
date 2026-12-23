@@ -17,7 +17,7 @@ interface Props {
 }
 
 /** Whether a code carries a gift (points, cost price, a Claude ceiling or Seedance 2.0 generations). */
-const hasGift = (c: Pick<CodeRow, "giftSar" | "atCost" | "claudeModel" | "videoGens">) => c.giftSar > 0 || c.atCost || c.claudeModel !== null || c.videoGens !== null;
+const hasGift = (c: Pick<CodeRow, "giftSar" | "atCost" | "claudeModel" | "videoGens" | "studentGift">) => c.giftSar > 0 || Boolean(c.studentGift) || c.atCost || c.claudeModel !== null || c.videoGens !== null;
 
 const fmt = (iso: string) => new Date(iso).toLocaleString("ar", { timeZone: "Asia/Riyadh", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const label = (p: Perm) => PERMS.find((x) => x.key === p)?.label ?? p;
@@ -43,6 +43,8 @@ export default function Codes({ codes, uses, gifted = {} }: Props) {
   const [free, setFree] = useState(false);
   // the gift: points in the wallet, everything at cost, the Claude ceiling, Seedance 2.0 generations
   const [giftSar, setGiftSar] = useState("");
+  // the free limit inside «الطالب الذكي» only: gone when the code ends for the person («مدة كل شخص»)
+  const [studentGift, setStudentGift] = useState("");
   const [atCost, setAtCost] = useState(false);
   const [claudeModel, setClaudeModel] = useState<ClaudeModelKey | "">("");
   const [videoGens, setVideoGens] = useState("");
@@ -79,7 +81,7 @@ export default function Codes({ codes, uses, gifted = {} }: Props) {
         onSubmit={async (e) => {
           e.preventDefault();
           const ok = await send(
-            { action: "codes_new", label: name, code: text, perms, expiresAt: expires ? new Date(expires).toISOString() : null, validHours: hours || null, maxUses: people || null, unlimited: free, giftSar: giftSar || 0, atCost, claudeModel: claudeModel || null, videoGens: videoGens || null },
+            { action: "codes_new", label: name, code: text, perms, expiresAt: expires ? new Date(expires).toISOString() : null, validHours: hours || null, maxUses: people || null, unlimited: free, giftSar: giftSar || 0, studentGift: studentGift || 0, atCost, claudeModel: claudeModel || null, videoGens: videoGens || null },
             "انسوى الكود",
           );
           if (ok) {
@@ -154,6 +156,10 @@ export default function Codes({ codes, uses, gifted = {} }: Props) {
               <input className="field" inputMode="numeric" value={videoGens} onChange={(e) => setVideoGens(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="فاضي = بلا حد" />
             </label>
           </div>
+          <label className="block space-y-1 text-xs font-bold text-muted">
+            🎓 حد مجاني داخل «الطالب الذكي» بس (بالريال لكل حساب، ما ينزل في المحفظة، وينتهي مع مدة الكود)
+            <input className="field" inputMode="decimal" value={studentGift} onChange={(e) => setStudentGift(e.target.value.replace(/[^\d.]/g, "").slice(0, 6))} placeholder="مثلًا 5 (حط «الطالب الذكي» في الأقسام، و24 ساعة لكل شخص)" />
+          </label>
           <label className="flex items-center gap-2 text-sm font-bold">
             <input type="checkbox" checked={atCost} onChange={(e) => setAtCost(e.target.checked)} />
             <SmartCoin size={16} tone="orange" /> نقود برتقالية: كل شي يشتريه بسعر الأداة نفسها (ربحك صفر)، وكلاود بمدخلاته ومخرجاته، ولا يظهر البرتقالي إلا لمن دخل بهذا الكود
@@ -203,6 +209,11 @@ export default function Codes({ codes, uses, gifted = {} }: Props) {
                       {c.giftSar > 0 && (
                         <span className="inline-flex items-center gap-1">
                           <Riyal halalas={c.giftSar * 100} size={13} /> لكل شخص
+                        </span>
+                      )}
+                      {Boolean(c.studentGift) && (
+                        <span className="inline-flex items-center gap-1">
+                          🎓 <Riyal halalas={c.studentGift} size={13} /> مجاني في «الطالب الذكي»
                         </span>
                       )}
                       {c.atCost && (
@@ -272,11 +283,12 @@ export default function Codes({ codes, uses, gifted = {} }: Props) {
 function GiftEditor({ c, busy, send }: { c: CodeRow; busy: boolean; send: (body: Record<string, unknown>, done: string) => Promise<boolean> }) {
   const [gift, setGift] = useState(String(c.giftSar || ""));
   const [model, setModel] = useState<ClaudeModelKey | "">(c.claudeModel ?? "");
+  const [student, setStudent] = useState(c.studentGift ? String(c.studentGift / 100) : "");
   const [gens, setGens] = useState(c.videoGens === null ? "" : String(c.videoGens));
   return (
     <details className="text-xs font-bold">
       <summary className="cursor-pointer text-muted">تعديل الهدية</summary>
-      <div className="mt-2 grid gap-2 sm:grid-cols-4">
+      <div className="mt-2 grid gap-2 sm:grid-cols-5">
         <input className="field" inputMode="numeric" value={gift} onChange={(e) => setGift(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="نقاط (ريال)" aria-label="نقاط الهدية" />
         <select className="field" value={model} onChange={(e) => setModel(e.target.value as ClaudeModelKey | "")} aria-label="أعلى موديل كلاود">
           <option value="">كل موديلات كلاود</option>
@@ -287,7 +299,8 @@ function GiftEditor({ c, busy, send }: { c: CodeRow; busy: boolean; send: (body:
           ))}
         </select>
         <input className="field" inputMode="numeric" value={gens} onChange={(e) => setGens(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="Seedance 2.0 (فاضي = بلا حد)" aria-label="توليدات Seedance 2.0" />
-        <button type="button" className="btn btn-ghost min-h-10 px-3" disabled={busy} onClick={() => send({ action: "codes_set", id: c.id, giftSar: gift || 0, claudeModel: model || null, videoGens: gens || null }, "انحفظت الهدية")}>
+        <input className="field" inputMode="decimal" value={student} onChange={(e) => setStudent(e.target.value.replace(/[^\d.]/g, "").slice(0, 6))} placeholder="مجاني في الطالب الذكي (ريال)" aria-label="الحد المجاني في الطالب الذكي" />
+        <button type="button" className="btn btn-ghost min-h-10 px-3" disabled={busy} onClick={() => send({ action: "codes_set", id: c.id, giftSar: gift || 0, claudeModel: model || null, videoGens: gens || null, ...(student || c.studentGift ? { studentGift: student || 0 } : {}) }, "انحفظت الهدية")}>
           احفظ
         </button>
       </div>

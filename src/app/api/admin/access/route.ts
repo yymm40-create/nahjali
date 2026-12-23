@@ -83,9 +83,17 @@ const whole = (v: unknown, min: number, max: number) => {
 /** The gift columns (migration 0083). */
 const GIFT_KEYS = ["gift_sar", "at_cost", "claude_model", "video_gens"];
 const NO_GIFT = "هدايا الأكواد ما انضافت للحين: شغّل ملف SQL رقم 0083 في Supabase.";
+/** The free limit inside «الطالب الذكي» (migration 0146), from riyals (halves and quarters allowed) to halalas. */
+const NO_STUDENT_GIFT = "الحد المجاني في «الطالب الذكي» ما انضاف للحين: شغّل ملف SQL رقم 0146 في Supabase.";
+function studentGift(v: unknown) {
+  if (v === null || v === undefined || v === "") return 0;
+  const n = Math.round(Number(v) * 100);
+  if (!Number.isFinite(n) || n < 0 || n > 100_000) throw new UserError("الحد المجاني لازم بين 0 و1000.", 400);
+  return n;
+}
 /**
  * The gift part of a code from the owner's form: `giftSar` (0–1000 riyals), `atCost`, `claudeModel` (a key or empty) and
- * `videoGens` (a number or empty = no ceiling). With `onlySent`, only what the request carries (for an update).
+ * `videoGens` (a number or empty = no ceiling), and `studentGift` (riyals free inside «الطالب الذكي»). With `onlySent`, only what the request carries (for an update).
  */
 function gift(b: Record<string, unknown>, onlySent = false): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -97,14 +105,16 @@ function gift(b: Record<string, unknown>, onlySent = false): Record<string, unkn
     out.claude_model = m ? m : null;
   }
   if (!onlySent || "videoGens" in b) out.video_gens = whole(b.videoGens, 0, 1000);
+  // sent only when the owner wrote it, so a site that has not run 0146 still makes and changes codes
+  if (onlySent ? "studentGift" in b : studentGift(b.studentGift) > 0) out.student_gift_halalas = studentGift(b.studentGift);
   return out;
 }
 
 /**
  * «الأكواد» — many codes, each with its own sections and time, standing alone:
- *   codes_new     { label, code?, perms, expiresAt?, validHours?, maxUses?, unlimited?, giftSar?, atCost?, claudeModel?, videoGens? }   a new code (made for you when the text is empty; `unlimited`: free for whoever enters by it;
+ *   codes_new     { label, code?, perms, expiresAt?, validHours?, maxUses?, unlimited?, giftSar?, atCost?, claudeModel?, videoGens?, studentGift? }   a new code (made for you when the text is empty; `unlimited`: free for whoever enters by it;
  *                 the gift: `giftSar` riyals in the wallet once per person, `atCost` everything at the tool's cost, `claudeModel` the dearest Claude model, `videoGens` Seedance 2.0 generations)
- *   codes_set     { id, enabled?, unlimited?, atCost?, giftSar?, claudeModel?, videoGens? }   switch ONE code off or on, or its «بلا حدود», or change its gift (the gift only reaches people who enter after the change)
+ *   codes_set     { id, enabled?, unlimited?, atCost?, giftSar?, claudeModel?, videoGens?, studentGift? }   switch ONE code off or on, or its «بلا حدود», or change its gift (the gift only reaches people who enter after the change)
  *   codes_delete  { id }                                                       remove a code (closes only what it opened)
  *   codes_unuse   { id, email }                                                close ONE person's entry of ONE code
  */
@@ -129,7 +139,7 @@ async function codes(action: string, b: Record<string, unknown>) {
     }
     // the gift columns are sent only when the owner set a gift, so a site that has not run 0083 still makes ordinary codes
     const g = gift(b);
-    const hasGift = Number(g.gift_sar) > 0 || g.at_cost === true || g.claude_model !== null || g.video_gens !== null;
+    const hasGift = Number(g.gift_sar) > 0 || g.at_cost === true || g.claude_model !== null || g.video_gens !== null || "student_gift_halalas" in g;
     const { data, error } = await db
       .from("site_codes")
       .insert({ label, code, perms, expires_at: expiresAt, valid_hours: whole(b.validHours, 1, 8760), max_uses: whole(b.maxUses, 1, 10000), enabled: true, unlimited: b.unlimited === true, ...(hasGift ? g : {}) })
@@ -137,7 +147,8 @@ async function codes(action: string, b: Record<string, unknown>) {
       .single();
     if (error) {
       if (error.code === "23505") throw new UserError("هذا الكود مستخدم؛ اختر نص ثاني.", 409);
-      throw new UserError(hasGift && error.code === "42703" ? NO_GIFT : NO_TABLE, 500);
+      const missing = error.code === "42703" || error.code === "PGRST204";
+      throw new UserError(missing && "student_gift_halalas" in g ? NO_STUDENT_GIFT : hasGift && missing ? NO_GIFT : NO_TABLE, 500);
     }
     return { ok: true, id: data.id, code: data.code };
   }
@@ -150,7 +161,7 @@ async function codes(action: string, b: Record<string, unknown>) {
     Object.assign(patch, gift(b, true));
     if (!Object.keys(patch).length) throw new UserError("طلب غير صحيح.", 400);
     const { error } = await db.from("site_codes").update(patch).eq("id", id);
-    if (error) throw new UserError(Object.keys(patch).some((k) => GIFT_KEYS.includes(k)) ? NO_GIFT : NO_TABLE, 500);
+    if (error) throw new UserError("student_gift_halalas" in patch ? NO_STUDENT_GIFT : Object.keys(patch).some((k) => GIFT_KEYS.includes(k)) ? NO_GIFT : NO_TABLE, 500);
   } else if (action === "codes_delete") {
     const { error } = await db.from("site_codes").delete().eq("id", id);
     if (error) throw new UserError(NO_TABLE, 500);

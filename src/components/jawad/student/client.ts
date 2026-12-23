@@ -85,7 +85,9 @@ export interface ProjectState {
     expiresAt: string;
   };
   /** coins for one page / slide drawn by GPT Image 2 (free: nothing is charged) */
-  prices: { free: boolean; page: { high: number; medium: number }; slide: { high: number; medium: number }; map: { high: number; medium: number } };
+  prices: { free: boolean; /** about one reply of صادق in the conversation */ reply?: number; page: { high: number; medium: number }; slide: { high: number; medium: number }; map: { high: number; medium: number } };
+  /** a code's free limit in this section (null: none) */
+  gift?: { cap: number; left: number; until: string | null } | null;
   sources: { id: string; ord: number; kind: "text" | "image" | "pdf"; name: string; mime: string; bytes: number; pages: number; pagesDone: number; status: string; role?: string; body: string | null }[];
   segments: SegmentView[];
   coverage: { missing: string[]; duplicate: string[]; total: number; approved: number; complete: boolean };

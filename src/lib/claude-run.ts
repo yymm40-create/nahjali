@@ -33,6 +33,8 @@ export interface RobotTurnOptions {
   memory?: "shared" | "isolated";
   /** "max": «حيدرا ماكس» writing a program for the job, at its own profit (config/claude-models.ts) */
   price?: "claude" | "max";
+  /** this reply is paid by a free limit the caller checked («الطالب الذكي»: src/lib/jawad/student/gift.ts): its price is only written down */
+  free?: boolean;
   /** the part of the site this turn is made in: a plan that works only there («صانع المحتوى») covers it */
   scope?: string;
 }
@@ -68,7 +70,7 @@ export async function robotTurn<T extends { usd: number }>(user: RobotUser, mode
   // never stops); a team's wallet and the owners are outside it
   const plan = user.team || isAdmin(user.email) ? null : await robotSub(user.id, model.key, undefined, options.scope).catch(() => null);
   if (plan?.mode === "slow") model = CLAUDE_MODELS.find((m) => m.key === "haiku") ?? model;
-  const bill = await claudeMeter({ id: user.id, email: user.email, owner: isAdmin(user.email) || !!plan, team: user.team }, model, label, options.price ?? "claude");
+  const bill = await claudeMeter({ id: user.id, email: user.email, owner: isAdmin(user.email) || !!plan || !!options.free, team: user.team }, model, label, options.price ?? "claude");
   // the studio jobs this turn creates (its pictures, videos…): a job that later fails through our account gives the turn back
   const jobs: string[] = [];
   const { out, ours, soft, why } = await watchTurn(() => collectJobs(jobs, () => withClaude(model.id, () => (options.memory === "isolated" ? withMemory("", run) : remembering(user.id, run, memo))))).catch(async (e) => {

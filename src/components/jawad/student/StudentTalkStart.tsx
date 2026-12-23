@@ -12,6 +12,7 @@ import { useBranch } from "./branch";
 import { post, type ProjectState } from "./client";
 import StudentTalk, { type TalkStart } from "./StudentTalk";
 import TalkComposer from "./TalkComposer";
+import { TalkOptions } from "./TalkParts";
 import { ErrorLine } from "./ui";
 
 type Mine = { id: string; title: string; level: string; stage: string; last_activity_at: string; expiresAt: string };
@@ -89,13 +90,7 @@ export default function StudentTalkStart({ projects, loginHref }: { projects: Mi
         <li className="flex items-start justify-end gap-2">
           <div className="w-full max-w-[92%] space-y-2">
             <div className="rounded-2xl rounded-tl-md border border-jw-line bg-jw-surface px-4 py-2.5 whitespace-pre-wrap">{opening.text}</div>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="اختر أو اكتب">
-              {opening.options?.map((o) => (
-                <button key={o.id} type="button" className="jw-btn !min-h-9 !rounded-full !px-4 !text-sm" disabled={busy} onClick={() => begin({ body: { pick: o.id } })}>
-                  {o.label}
-                </button>
-              ))}
-            </div>
+            <TalkOptions options={opening.options ?? []} disabled={busy} onPick={(id) => begin({ body: { pick: id } })} />
             <p className="text-xs text-jw-faint">تقدر تكتب، أو تسجّل بصوتك 🎤، أو ترفع ملفك وصورك 📎 من الحين. هالأسئلة كلها ببلاش.</p>
           </div>
           <span className="mt-1 shrink-0">

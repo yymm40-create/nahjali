@@ -7,6 +7,7 @@
 
 import { AudioBufferSource, BufferTarget, CanvasSource, getFirstEncodableVideoCodec, Mp4OutputFormat, Output } from "mediabunny";
 import { soundCodec } from "@/components/jawad/editor/export";
+import { dirOf } from "@/lib/jawad/student/drawing";
 
 export interface ExplainerScene {
   layout: "title" | "points" | "steps" | "compare" | "term" | "diagram" | "question" | "end";
@@ -115,7 +116,7 @@ function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, o:
   ctx.fillStyle = o.color ?? C.ink;
   ctx.textAlign = o.align ?? "center";
   ctx.textBaseline = "middle";
-  ctx.direction = "rtl";
+  ctx.direction = dirOf(s);
   ctx.globalAlpha *= o.alpha ?? 1;
   const lines = o.width ? wrap(ctx, s, o.width, o.max) : [s];
   const lh = o.lineH ?? o.size * 1.45;
@@ -246,7 +247,7 @@ function drawScene(ctx: CanvasRenderingContext2D, s: Timeline["scenes"][number],
       return;
     }
     case "term": {
-      heading(ctx, "مصطلح", t, 140, 48);
+      heading(ctx, dirOf(s.heading) === "ltr" && dirOf(items[0]?.text ?? "") === "ltr" ? "Term" : "مصطلح", t, 140, 48);
       const a = ease((t - 0.2) / 0.6);
       ctx.save();
       ctx.globalAlpha = a;
@@ -263,7 +264,7 @@ function drawScene(ctx: CanvasRenderingContext2D, s: Timeline["scenes"][number],
       heading(ctx, s.heading, t, 260, 68);
       const at = s.dur * 0.6;
       const a = ease((t - at) / 0.6);
-      text(ctx, "؟", W / 2, 520, { size: 200, bold: true, color: C.accent2, alpha: 1 - a });
+      text(ctx, dirOf(s.heading) === "ltr" ? "?" : "؟", W / 2, 520, { size: 200, bold: true, color: C.accent2, alpha: 1 - a });
       if (a > 0) {
         ctx.save();
         ctx.globalAlpha = a;
@@ -296,7 +297,7 @@ function drawScene(ctx: CanvasRenderingContext2D, s: Timeline["scenes"][number],
       ctx.arc(W / 2 - 10, 580, 62 * v, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      text(ctx, "مقابل", W / 2 - 10, 580, { size: 30, bold: true, color: "#1e1b4b", alpha: v });
+      text(ctx, dirOf(s.heading) === "ltr" ? "vs" : "مقابل", W / 2 - 10, 580, { size: 30, bold: true, color: "#1e1b4b", alpha: v });
       return;
     }
     case "steps":
