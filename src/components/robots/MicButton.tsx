@@ -8,7 +8,7 @@ import { postJson } from "@/lib/fetch";
  * The microphone of a robot's chat: press to record, press again to stop; what was said is written (ElevenLabs Scribe) and
  * handed to `onText` to be put in the message box. The recording goes with the request and is never stored.
  */
-export default function MicButton({ onText, onError, disabled = false, className = "", style }: { onText: (text: string) => void; onError?: (message: string) => void; disabled?: boolean; className?: string; style?: React.CSSProperties }) {
+export default function MicButton({ onText, onError, disabled = false, className = "", style, api = "/api/voice" }: { onText: (text: string) => void; onError?: (message: string) => void; disabled?: boolean; className?: string; style?: React.CSSProperties; /** where the recording is written out (a visitor who has not signed in has their own) */ api?: string }) {
   const [state, setState] = useState<"idle" | "recording" | "writing">("idle");
   const [level, setLevel] = useState(0);
   const handle = useRef<RecordingHandle | null>(null);
@@ -34,7 +34,7 @@ export default function MicButton({ onText, onError, disabled = false, className
         return fail("ما سمعت صوت في التسجيل. تأكد إن المايك الصحيح مختار وقرّب منه.");
       }
       setState("writing");
-      const out = await postJson<{ text: string }>("/api/voice", { audio: await blobBase64(rec.blob), mime: rec.mime });
+      const out = await postJson<{ text: string }>(api, { audio: await blobBase64(rec.blob), mime: rec.mime });
       if (out.text.trim()) onText(out.text.trim());
     } catch (e) {
       fail(e instanceof Error ? e.message : "تعذّر تسجيل الصوت.");

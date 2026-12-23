@@ -77,8 +77,9 @@ export default function Tour({ userId }: { userId: string }) {
       }
       setS(got);
       setImage(got.image ?? null);
-      // the first visit after signing in: the tour opens by itself
-      if (!got.seen) setOpen(true);
+      // the first visit after signing in: the tour opens by itself — but never over «الطالب الذكي»'s conversation, nor on the
+      // way back to it (the username page's `next`): it waits for another page
+      if (!got.seen && !/jawad-ai(?:\/|%2F|%252F)student/i.test(window.location.href)) setOpen(true);
     });
   }, [userId]);
   const save = (next: Saved) => {

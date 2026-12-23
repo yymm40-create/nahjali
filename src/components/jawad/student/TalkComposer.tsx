@@ -21,6 +21,7 @@ export default function TalkComposer({
   label,
   onError,
   hint,
+  voiceApi,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -33,6 +34,8 @@ export default function TalkComposer({
   onError?: (m: string) => void;
   /** one small line under the box (what a reply costs) */
   hint?: ReactNode;
+  /** where a voice message is written out (a visitor has their own) */
+  voiceApi?: string;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   return (
@@ -53,7 +56,7 @@ export default function TalkComposer({
             if (list.length) onFiles(list);
           }}
         />
-        <MicButton onText={(t) => onChange(value.trim() ? `${value.trim()} ${t}` : t)} onError={onError} disabled={disabled || sending} className="jw-btn !min-h-11 !px-3" />
+        <MicButton api={voiceApi} onText={(t) => onChange(value.trim() ? `${value.trim()} ${t}` : t)} onError={onError} disabled={disabled || sending} className="jw-btn !min-h-11 !px-3" />
         <textarea
           className="jw-textarea !min-h-11 flex-1 resize-none"
           rows={Math.min(6, Math.max(1, value.split("\n").length))}

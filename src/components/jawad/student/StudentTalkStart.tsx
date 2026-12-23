@@ -5,11 +5,11 @@
 // press, message, voice note or file makes the material and carries on in the same place.
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import RobotFace from "@/components/RobotFace";
 import { newTalk } from "@config/jawad/student-talk";
 import { useBranch } from "./branch";
-import { post, type ProjectState } from "./client";
+import { post, useIdea, type ProjectState } from "./client";
 import StudentTalk, { type TalkStart } from "./StudentTalk";
 import TalkComposer from "./TalkComposer";
 import { TalkOptions } from "./TalkParts";
@@ -27,14 +27,7 @@ export default function StudentTalkStart({ projects, loginHref }: { projects: Mi
   const [error, setError] = useState<string | null>(null);
   const [list, setList] = useState(false);
 
-  // arrived from JAWAD's home with what they typed: it waits in the box
-  useEffect(() => {
-    const idea = new URLSearchParams(window.location.search).get("idea")?.trim();
-    if (!idea) return;
-    window.history.replaceState(null, "", window.location.pathname);
-    const t = setTimeout(() => setText((cur) => cur || idea.slice(0, 2000)), 0);
-    return () => clearTimeout(t);
-  }, []);
+  useIdea(setText);
 
   const begin = async (first: TalkStart) => {
     if (busy) return;

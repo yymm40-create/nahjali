@@ -37,7 +37,9 @@
     radial-gradient(700px 450px at -10% 20%, rgba(14, 165, 233, 0.18), transparent 60%),
     radial-gradient(800px 500px at 50% 110%, rgba(249, 115, 22, 0.16), transparent 60%),
     linear-gradient(180deg, #fbfaff 0%, #f4f1ff 100%);
+  /* «clip», not «hidden»: hidden makes a scroll box of the section, and the chat's message box never sticks to the screen */
   overflow: hidden;
+  overflow: clip;
 }
 
 /* ── surfaces ── */

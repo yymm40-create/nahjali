@@ -57,7 +57,8 @@ export async function studentInsights() {
   const db = createAdminClient();
   const today = todayStart();
   const [visits, projects, outputs, jobs, segments, feedback] = await Promise.all([
-    db.from("student_visits").select("user_id,visitor,created_at").order("created_at", { ascending: false }).limit(20000),
+    // (the rows that count a visitor's free messages are not visits: guest.ts)
+    db.from("student_visits").select("user_id,visitor,created_at").not("path", "like", "/guest/%").order("created_at", { ascending: false }).limit(20000),
     db.from("student_projects").select("id,user_id,title,level,stage,created_at,last_activity_at"),
     db.from("student_outputs").select("id,project_id,user_id,kind,status,files,created_at,updated_at"),
     db.from("student_jobs").select("project_id,output_id,user_id,kind,status,error,created_at").eq("status", "failed"),

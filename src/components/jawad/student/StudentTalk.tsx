@@ -83,8 +83,11 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
     } else seen.current = Math.max(seen.current, readyCount);
   }, [readyCount, talk.step, send]);
 
+  // a conversation opens on its end at once (back from signing in, or from «محادثاتي»); what comes after glides in
+  const opened = useRef(false);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    endRef.current?.scrollIntoView({ behavior: opened.current ? "smooth" : "instant", block: "end" });
+    opened.current = true;
   }, [talk.messages.length]);
 
   const submit = async () => {
@@ -185,7 +188,8 @@ export default function StudentTalk({ initial, start }: { initial: ProjectState;
           </li>
         )}
       </ol>
-      <div ref={endRef} />
+      {/* (the message box stays over the bottom of the screen) */}
+      <div ref={endRef} className="scroll-mb-36" />
       {/* what reached صادق (the test of 20 Dec 2026: a file sent first showed nothing) */}
       {p.state.sources.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs" aria-label="الملفات اللي وصلت">

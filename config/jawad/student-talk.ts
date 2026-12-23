@@ -285,6 +285,8 @@ export interface TalkState {
   weak: string;
   /** where the talk goes back to after a side question (the code, a language or a difficulty asked after the result) */
   back: TalkStep | "";
+  /** begun before signing in (student-guest.ts): the talk is open already, though nothing was made or agreed to yet */
+  open?: boolean;
 }
 
 export type TalkPending = (

@@ -2,7 +2,7 @@
 
 // For whoever has not bought a package yet: a popup on the first page they open in a visit, with the packages and a way
 // to the shop. Closing it keeps it away for the rest of the visit (this browser tab), and it never covers the shop, the
-// sign-in page, a person's own balance page or the dashboard.
+// sign-in page, a person's own balance page, the dashboard or the conversation of «الطالب الذكي» (each step says its price there).
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -11,7 +11,7 @@ import Dialog from "./Dialog";
 import Riyal from "@/components/Riyal";
 
 const KEY = "jw-subscribe-popup";
-const QUIET = ["/jawad-ai/credits", "/jawad-ai/login", "/jawad-ai/username", "/jawad-ai/account", "/jawad-ai/coins", "/jawad-ai/admin", "/jawad-ai/course", "/jawad-ai/learn", "/jawad-ai/pay", "/jawad-ai/checkout", "/jawad-ai/offer"];
+const QUIET = ["/jawad-ai/credits", "/jawad-ai/login", "/jawad-ai/username", "/jawad-ai/account", "/jawad-ai/coins", "/jawad-ai/admin", "/jawad-ai/course", "/jawad-ai/learn", "/jawad-ai/pay", "/jawad-ai/checkout", "/jawad-ai/offer", "/jawad-ai/student"];
 
 export interface PopupPack {
   id: string;

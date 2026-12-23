@@ -175,6 +175,47 @@ describe("the price comes before anything paid", () => {
   });
 });
 
+describe("a conversation begun before signing in (student-guest)", () => {
+  it("the message that waited gets its price first, and is answered once agreed", async () => {
+    start({ open: true });
+    h.answer = { ...NOTHING, reply: "المطر من بخار يتكثف." };
+    let s = await say({ text: "وكيف تتكون الأمطار؟" });
+    expect(h.asked).toHaveLength(0);
+    expect(last(s).quote?.coins).toBeGreaterThan(0);
+    s = await say({ pick: "go" });
+    expect(last(s)).toMatchObject({ text: "المطر من بخار يتكثف.", coins: 30 });
+    expect(JSON.stringify(h.asked[0].parts)).toContain("وكيف تتكون الأمطار؟");
+  });
+
+  it("the picture sent before is still on the table", async () => {
+    h.sources = [{ id: "i1", kind: "image", name: "p.jpg", pages: 1, status: "ready", ord: 0, body: null, path: "x" }];
+    start({ open: true, take: ["i1"], used: ["i1"], buddy: true });
+    await say({ text: "وش يعني السطر الثاني؟" });
+    expect(h.asked[0].parts.filter((x) => x.type === "image")).toHaveLength(1);
+  });
+
+  it("a long PDF that waited asks for its pages", async () => {
+    h.sources = [{ id: "f1", kind: "pdf", name: "كتاب.pdf", pages: 40, status: "ready", ord: 0, body: null, path: "x" }];
+    start({ open: true, purposeNote: "لخص لي الفصل الأول" });
+    const s = await say({ event: "material" });
+    expect(s.step).toBe("pages");
+    expect(last(s).text).toContain("40 صفحة");
+  });
+
+  it("its gift code works there", async () => {
+    start({ open: true });
+    const s = await say({ text: "EK14" });
+    expect(last(s).text).toContain("¤5");
+    expect(s.step).toBe("done");
+  });
+
+  it("a PDF of an answer given before signing in", async () => {
+    start({ open: true, outputId: addResult(), want: "explain" });
+    await say({ text: "PDF" });
+    expect(jobs).toEqual([{ kind: "talk_file", input: expect.objectContaining({ format: "pdf" }) }]);
+  });
+});
+
 describe("«صديق المذاكرة»", () => {
   it("says what a reply costs once, then judges what the student explained", async () => {
     start({ outputId: addResult() });
