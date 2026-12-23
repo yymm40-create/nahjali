@@ -61,7 +61,8 @@ export default function RobotGuide() {
     // the icon starts folded into a thin tab on the side until the person opens it
     // the one exception (the owner: the intro window only at the start): the very first visit on this device shows the
     // small card once, with the icon open beside it; after that it is only ever opened by a press
-    const first = read(SEEN) !== "1";
+    // (in «الطالب الذكي» the page IS the conversation with its robot: no card over it)
+    const first = read(SEEN) !== "1" && !path.startsWith("/jawad-ai/student");
     const t = window.setTimeout(() => {
       setPos(start);
       setFolded(first ? false : read(FOLD) !== "0");

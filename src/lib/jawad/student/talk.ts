@@ -103,7 +103,7 @@ type Act = (body: Body) => Promise<unknown>;
 
 export const talkOf = (p: Project) => readTalk((p as { chat?: unknown }).chat);
 
-async function saveTalk(projectId: string, s: TalkState) {
+export async function saveTalk(projectId: string, s: TalkState) {
   const { error } = await sdb().from("student_projects").update({ chat: s, last_activity_at: new Date().toISOString() }).eq("id", projectId);
   if (error) throw error.code === "42703" || error.code === "PGRST204" ? new UserError("محادثة «الطالب الذكي» قيد التجهيز: شغّل ملف SQL رقم 0145.", 503) : error;
 }
@@ -212,7 +212,7 @@ const MATERIAL_WORDS = /صفح|من\s*\d|من\s*[٠-٩]|الفصل|الدرس|ا
 const GO_OPTIONS: TalkOption[] = [{ id: "go", label: "ابدأ" }];
 
 /** The conversation is open (a result, a test, or «صديق المذاكرة»): an offer not taken leaves it as it was. */
-const isOpen = (s: TalkState) => Boolean(s.outputId || s.quizId || s.buddy);
+const isOpen = (s: TalkState) => Boolean(s.outputId || s.quizId || s.buddy || s.open);
 
 /**
  * `{ action: "talk", text?, pick?, event?, answers?, key }`: one message of the student (or a button pressed, or
@@ -776,12 +776,12 @@ const TURN_FIELDS = {
 };
 const CHAPTERS_SCHEMA = { type: "array", items: { type: "object", properties: { title: { type: "string" }, blocks: { type: "array", items: BLOCK_SCHEMA } }, required: ["title", "blocks"], additionalProperties: false } };
 const REWRITE_FIELDS = { rewrite: { type: "boolean" }, title: { type: "string" }, subtitle: { type: "string" }, chapters: CHAPTERS_SCHEMA };
-const turnSchema = (withDoc: boolean) => {
+export const turnSchema = (withDoc: boolean) => {
   const properties = { ...TURN_FIELDS, ...(withDoc ? REWRITE_FIELDS : {}) };
   return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
 };
 
-interface Turn {
+export interface Turn {
   reply: string;
   verdict: "none" | "right" | "partly" | "wrong";
   of_test: boolean;
@@ -818,7 +818,7 @@ function turnPieces(s: TalkState, srcs: Srcs): Piece[] {
 }
 
 /** What was wrong in a correction, for the reply after it («اشرح لي اللي غلطت فيه»). */
-const missed = (c?: TalkCheck) =>
+export const missed = (c?: TalkCheck) =>
   c
     ? `\n(corrected ${c.percent}%)${c.items
         .filter((x) => x.mark !== "right")
@@ -1102,7 +1102,7 @@ async function makeSheet(user: User, p: Project, s: TalkState, paid: PaidFn) {
 const cleanBlock = (b: Block): Block => ({ t: b.t, text: b.text ?? "", title: b.title ?? "", items: b.items ?? [], rows: b.rows ?? [], sources: [], segments: [] });
 
 /** A written result kept as an output of the project (its content the document), ready for PDF / Word and the rest. */
-async function resultOutput(userId: string, p: Project, kind: Output["kind"], doc: Doc, level: string) {
+export async function resultOutput(userId: string, p: Project, kind: Output["kind"], doc: Doc, level: string) {
   const plan: DocPlan = { title: doc.title, subtitle: doc.subtitle, chapters: doc.chapters.map((c) => ({ title: c.title, purpose: "", segments: [], image: emptyImage() })) };
   const { data: existing } = await sdb().from("student_outputs").select("id").eq("project_id", p.id);
   const { data, error } = await sdb()

@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Brief, Design } from "@config/jawad/student";
 import type { TalkState } from "@config/jawad/student-talk";
 
@@ -114,6 +114,17 @@ export async function post<T = Record<string, unknown>>(url: string, body: Recor
 }
 
 export const newKey = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
+
+/** Arrived from JAWAD's home with what they typed (`?idea=`): it waits in the message box. */
+export function useIdea(setText: Dispatch<SetStateAction<string>>) {
+  useEffect(() => {
+    const idea = new URLSearchParams(window.location.search).get("idea")?.trim();
+    if (!idea) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const t = setTimeout(() => setText((cur) => cur || idea.slice(0, 2000)), 0);
+    return () => clearTimeout(t);
+  }, [setText]);
+}
 
 /** The project's state, refreshed while something is running (and on demand). */
 export function useProject(initial: ProjectState) {

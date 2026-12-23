@@ -2,6 +2,7 @@
 
 import { STUDENT } from "@config/jawad/student";
 import { removeFolder, sdb } from "./db";
+import { guestSweep } from "./guest";
 import { advanceJobs } from "./jobs";
 
 export async function studentSweep() {
@@ -13,6 +14,8 @@ export async function studentSweep() {
     await sdb().from("student_projects").delete().eq("id", p.id);
     removed++;
   }
+  // the conversations of visitors who never signed in
+  await guestSweep().catch((e) => console.error("student guest sweep", e));
   // unfinished work nobody is watching moves on too
   await advanceJobs({}, 20);
   return removed;
