@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import "@/app/jawad-ai/film/film-theme.css";
 import "@/app/film/stage/stage.css";
+import "../anime.css";
 import { requireFilmUser, requireProject } from "@/lib/film/access";
 import { animeView } from "@/lib/film/anime-studio";
 import { stylePicturesSafe } from "@/lib/film/style-pictures";

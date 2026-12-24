@@ -3,6 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { isCoOwner, NAHJ_ALI_HIDDEN } from "@config/site";
 import { isPublicOpen } from "@/lib/launch";
 import LaunchSwitch from "./LaunchSwitch";
+import AnimeGiftSwitch from "./AnimeGiftSwitch";
+import { giftFilmsTaken, giftOffer } from "@/lib/film/anime-gift";
 import { createAdminClient, listAllUsers } from "@/lib/supabase/admin";
 import { accessList } from "@/lib/access";
 import { coinsRequired } from "@/lib/coins";
@@ -29,7 +31,7 @@ export async function SiteAdminOverview({ embedded = false }: { embedded?: boole
   const now = timeNow();
   const day = new Date(now - DAY).toISOString();
   const week = new Date(now - 7 * DAY).toISOString();
-  const [users, orders, ordersWeek, jobsDay, jobsWeek, editorProjects, studentProjects, filmProjects, mahdiLogsWeek, mahdiAssistant, coinsOn, allowed, open] = await Promise.all([
+  const [users, orders, ordersWeek, jobsDay, jobsWeek, editorProjects, studentProjects, filmProjects, mahdiLogsWeek, mahdiAssistant, coinsOn, allowed, open, gift] = await Promise.all([
     listAllUsers().catch(() => null),
     count("orders"),
     count("orders", week),
@@ -43,6 +45,7 @@ export async function SiteAdminOverview({ embedded = false }: { embedded?: boole
     coinsRequired().catch(() => null),
     accessList(),
     isPublicOpen().catch(() => false),
+    giftOffer().then(async (offer) => ({ offer, taken: offer ? await giftFilmsTaken(offer) : 0 })).catch(() => ({ offer: null, taken: 0 })),
   ]);
   const signupsWeek = users ? users.filter((u) => new Date(u.created_at).getTime() > now - 7 * DAY).length : null;
   const activeWeek = users ? users.filter((u) => u.last_sign_in_at && new Date(u.last_sign_in_at).getTime() > now - 7 * DAY).length : null;
@@ -118,6 +121,7 @@ export async function SiteAdminOverview({ embedded = false }: { embedded?: boole
       {embedded && <p className="chip w-fit text-xs">{isCoOwner(me.email) ? "👑 رئيس مشارك" : "👑 الرئيس"}</p>}
 
       <LaunchSwitch initial={open} />
+      <AnimeGiftSwitch initial={gift.offer} taken={gift.taken} />
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {tiles.map(([icon, label, value]) => (

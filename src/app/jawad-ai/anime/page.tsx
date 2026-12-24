@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import "@/app/jawad-ai/film/film-theme.css";
@@ -5,6 +6,9 @@ import "@/app/film/stage/stage.css";
 import "./anime.css";
 import { createClient } from "@/lib/supabase/server";
 import { canUseFilm } from "@/lib/film/access";
+import { DRAFT_COOKIE, readDraft } from "@/lib/film/anime-draft";
+import { giftDoor } from "@/lib/film/anime-gift";
+import { ANIME_GIFT } from "@config/anime-gift";
 import { jawadLogin } from "@/lib/jawad/server/access";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
 import type { FilmProject } from "@/lib/film/types";
@@ -50,10 +54,14 @@ export default async function AnimeStudio() {
       </div>
     );
   }
-  const [{ data }, pictures, covered] = await Promise.all([
+  const jar = await cookies();
+  const [{ data }, pictures, covered, gift, draft] = await Promise.all([
     user ? supabase.from("film_projects").select("*").order("updated_at", { ascending: false }) : Promise.resolve({ data: [] as FilmProject[] }),
     stylePicturesSafe(),
     user ? passCoversList(user.id, generatorOfFilmModel("kling-4.5"), LENGTHS.map((d) => ({ resolution: "480p", duration: d }))).catch(() => [] as boolean[]) : Promise.resolve([] as boolean[]),
+    giftDoor(user?.id ?? null, jar.get(ANIME_GIFT.cookie)?.value ?? null),
+    // what they wrote in Instagram's own browser, opened here in the phone's
+    readDraft(jar.get(DRAFT_COOKIE)?.value),
   ]);
   const freeLengths: number[] = LENGTHS.filter((_, i) => covered[i]);
   const free = freeLengths;
@@ -67,13 +75,20 @@ export default async function AnimeStudio() {
         <div className="fs">
           <div className="fs-room" aria-hidden><div className="beam" /><div className="dust" /><div className="grain" /></div>
           <div className="mx-auto max-w-5xl space-y-5 px-3 pb-20 pt-4">
+            {gift.until && !gift.why && (
+              <div className="an-gift" role="note" data-jw-gift>
+                <b>🎁 فيلمك التجريبي مجاني</b>
+                <p>فيلم واحد لكل شخص: لين ٤ شخصيات و١٥ ثانية، على HappyWan بجودة 480p.</p>
+                <p>العرض ينتهي {gift.until} بتوقيت السعودية.{user ? "" : " اكتب فكرتك تحت، وتسجّل دخولك لما تضغط «ولّد»، بدون بطاقة."}</p>
+              </div>
+            )}
             <div className="an-top">
               <video className="an-ad" src="/jawad-ai/anime/ad.mp4" poster="/jawad-ai/anime/ad-poster.jpg" autoPlay muted loop playsInline controls preload="metadata" />
               {/* eslint-disable-next-line @next/next/no-img-element -- our own sticker logo */}
               <img className="an-logo" src="/jawad-ai/anime/logo.webp" alt="ستوديو الأنمي" width={589} height={720} />
               <h1 className="sr-only">ستوديو الأنمي</h1>
             </div>
-            <NewAnime login={user ? null : jawadLogin(ANIME_PATH)} styles={styles.map((st) => ({ id: st.id, name: st.name, picture: pictures[st.id] ?? null }))} free={free} />
+            <NewAnime login={user ? null : jawadLogin(ANIME_PATH)} styles={styles.map((st) => ({ id: st.id, name: st.name, picture: pictures[st.id] ?? null }))} free={free} gift={gift} draft={draft} />
 
             {user && (<section className="space-y-3" aria-labelledby="an-mine">
               <h2 id="an-mine" className="fs-group">مشاريع الأنمي {projects.length > 0 && <small>({projects.length})</small>}</h2>

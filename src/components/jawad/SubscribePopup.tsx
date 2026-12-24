@@ -2,7 +2,8 @@
 
 // For whoever has not bought a package yet: a popup on the first page they open in a visit, with the packages and a way
 // to the shop. Closing it keeps it away for the rest of the visit (this browser tab), and it never covers the shop, the
-// sign-in page, a person's own balance page, the dashboard or the conversation of «الطالب الذكي» (each step says its price there).
+// sign-in page, a person's own balance page, the dashboard or the conversation of «الطالب الذكي» (each step says its price there),
+// nor a page that is giving something free right now (its banner carries `data-jw-gift`: «هدية ستوديو الأنمي»).
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -31,7 +32,9 @@ export default function SubscribePopup({ packs }: { packs: PopupPack[] }) {
     } catch {
       /* private window: shown on every page until closed */
     }
-    const t = setTimeout(() => setOpen(true), 800);
+    const t = setTimeout(() => {
+      if (!document.querySelector("[data-jw-gift]")) setOpen(true);
+    }, 800);
     return () => clearTimeout(t);
   }, [path]);
   const close = () => {

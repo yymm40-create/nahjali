@@ -6,6 +6,7 @@ import { api, postJson } from "@/lib/fetch";
 import StoryPdfUpload from "@/app/film/StoryPdfUpload";
 import VideoPlanCard, { type PlanAsset } from "@/app/film/[id]/director/VideoPlanCard";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
+import { ANIME_GIFT, type GiftView } from "@config/anime-gift";
 import { VIDEO_MODELS, type VideoModel } from "@config/film";
 import {
   ANIME_MODELS,
@@ -31,7 +32,7 @@ import {
 
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
 type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[] };
-type View = { state: AnimeState; pictures: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; running: number };
+type View = { state: AnimeState; pictures: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; running: number; gift?: GiftView | null };
 type Style = { id: string; name: string; school: string; picture: string | null };
 
 const TABS = [
@@ -53,6 +54,8 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  // a step outside the free film: said, with a button that does it from the wallet
+  const [payFor, setPayFor] = useState<{ body: Record<string, unknown>; label: string } | null>(null);
   const url = `/api/film/projects/${projectId}/anime`;
 
   const act = useCallback(
@@ -60,6 +63,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
       setBusy(label);
       setError("");
       setNote("");
+      setPayFor(null);
       try {
         const r = await postJson<{ view: View; warning?: string; editorId?: string }>(url, body);
         setView(r.view);
@@ -67,6 +71,8 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
         return r;
       } catch (e) {
         setError(e instanceof Error ? e.message : "تعذّر.");
+        const why = (e as { gift?: string }).gift;
+        if (why && why !== "busy") setPayFor({ body, label });
         return null;
       } finally {
         setBusy("");
@@ -123,8 +129,22 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
         ))}
       </nav>
 
+      {view.gift && <GiftBanner gift={view.gift} drawn={s.elements.length > 0 && s.elements.every((e) => (view.pictures[e.id] ?? []).some((p) => p.url))} ready={s.extracted} go={setTab} act={act} disabled={!!busy} />}
       {busy && <p className="fs-glass rounded-xl p-3 text-sm font-bold">{busy}</p>}
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">{error}</p>}
+      {payFor && (
+        <button
+          type="button"
+          className="btn"
+          disabled={!!busy}
+          onClick={async () => {
+            const { body, label } = payFor;
+            if (await act({ action: "gift_pay", on: true })) await act(body, label);
+          }}
+        >
+          كمّل من رصيدي
+        </button>
+      )}
       {note && <p className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-800">{note}</p>}
 
       {tab === "brief" && <Brief title={title} state={s} styles={styles} act={act} disabled={!!busy} />}
@@ -138,6 +158,32 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
 }
 
 type Act = (body: Record<string, unknown>, label?: string) => Promise<{ view: View; warning?: string; editorId?: string } | null>;
+
+// ───────────── «هدية ستوديو الأنمي» ─────────────
+
+/** This work is the person's free film: what it holds, until when, and the step that comes next. */
+function GiftBanner({ gift, drawn, ready, go, act, disabled }: { gift: GiftView; drawn: boolean; ready: boolean; go: (t: Tab) => void; act: Act; disabled: boolean }) {
+  return (
+    <div className="an-gift" role="note" data-jw-gift={gift.open ? "" : undefined}>
+      <b>{gift.videoUsed ? "🎁 هذا فيلمك المجاني" : gift.open ? "🎁 هذا الفيلم مجاني" : "انتهى عرض الفيلم المجاني"}</b>
+      {gift.open && !gift.videoUsed && (
+        <>
+          <p>لين {ANIME_GIFT.characters.toLocaleString("ar-SA")} شخصيات و{ANIME_GIFT.seconds.toLocaleString("ar-SA")} ثانية، توليد واحد على HappyWan بجودة 480p. باقي لك {gift.picturesLeft.toLocaleString("ar-SA")} صور.</p>
+          <p>ولّد فيلمك قبل {gift.until} بتوقيت السعودية.</p>
+        </>
+      )}
+      {gift.pay ? (
+        <p>أي شيء زيادة عن المجاني ينخصم من رصيدك.</p>
+      ) : (
+        (gift.videoUsed || !gift.open) && <p>أي شيء زيادة ما ينخصم من رصيدك إلا إذا وافقت.</p>
+      )}
+      <div className="an-row">
+        {gift.open && !gift.videoUsed && ready && <button type="button" className="an-chip on" onClick={() => go(drawn ? "director" : "assets")}>{drawn ? "🎬 الخطوة الجاية: ولّد من «المخرج الذكي»" : "🎨 الخطوة الجاية: ارسم العناصر"}</button>}
+        <button type="button" className="an-chip" disabled={disabled} onClick={() => void act({ action: "gift_pay", on: !gift.pay })}>{gift.pay ? "رجّعني للمجاني بس" : "أبي أزيد من رصيدي"}</button>
+      </div>
+    </div>
+  );
+}
 
 // ───────────── الملخص ─────────────
 
@@ -449,6 +495,8 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
   const dirty = JSON.stringify(d) !== JSON.stringify(scene);
   const toggle = (list: string[], key: string, max = 40) => (list.includes(key) ? list.filter((k) => k !== key) : list.length < max ? [...list, key] : list);
   const limit = PROMPT_LIMIT[d.model];
+  // beside what the free film does not hold
+  const paid = (outside: boolean) => (view.gift && outside ? " · من رصيدك" : "");
   const plan = view.plans?.[d.id];
   const planSeconds = Math.round(Number(plan?.meta.seconds ?? (plan?.meta.plan as { duration?: number } | undefined)?.duration ?? d.seconds));
   return (
@@ -481,7 +529,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
               const m = e.target.value as VideoModel;
               const ms = modesFor(m);
               set({ model: m, mode: ms.includes(d.mode) ? d.mode : ms[0], seconds: Math.min(d.seconds, VIDEO_MODELS[m].maxSeconds), sound: m === "kling-4.5" ? false : d.sound });
-            }}>{ANIME_MODELS.map((m) => <option key={m} value={m}>{VIDEO_MODELS[m].label}</option>)}</select>
+            }}>{ANIME_MODELS.map((m) => <option key={m} value={m}>{VIDEO_MODELS[m].label}{paid(m !== ANIME_GIFT.model)}</option>)}</select>
           </label>
           <label className="text-xs font-bold">المدة (ثانية)<input type="number" min={3} max={VIDEO_MODELS[d.model].maxSeconds} className={input} value={d.seconds} onChange={(e) => set({ seconds: Number(e.target.value) || 3 })} /></label>
           <label className="text-xs font-bold">الستايل
@@ -547,11 +595,11 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
         <button type="button" className="btn" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_write", id: d.id }, "✍️ المخرج الذكي يكتب البرومبت…"); }}>✍️ خل المخرج يكتب البرومبت</button>
         {d.model !== "kling-4.5" && (
           <select className={input + " w-auto"} value={resolution} onChange={(e) => setResolution(e.target.value)}>
-            <option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option>
+            <option value="480p">480p</option><option value="720p">720p{paid(true)}</option><option value="1080p">1080p{paid(true)}</option>
           </select>
         )}
         <select className={input + " w-auto"} value={takes} onChange={(e) => setTakes(Number(e.target.value))} aria-label="عدد المحاولات">
-          {Array.from({ length: MAX_TAKES }, (_, i) => <option key={i} value={i + 1}>{i + 1} {i ? "محاولات" : "محاولة"}</option>)}
+          {Array.from({ length: MAX_TAKES }, (_, i) => <option key={i} value={i + 1}>{i + 1} {i ? "محاولات" : "محاولة"}{paid(i > 0)}</option>)}
         </select>
         <button type="button" className="btn btn-primary" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_generate", id: d.id, resolution: d.model === "kling-4.5" ? "480p" : resolution, takes }, "🎬 المخرج يجهّز ويبدأ التوليد…"); }}>
           🎬 {d.model === "kling-4.5" ? "ولّد مسودة 480p" : "ولّد"}
