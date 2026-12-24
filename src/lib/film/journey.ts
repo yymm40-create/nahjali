@@ -7,6 +7,7 @@ import { claudeFor } from "@/lib/access-perks";
 import { perksOf } from "@/lib/access";
 import { isFilmJourney, type FilmJourney } from "@config/film-journey";
 import { withClaude, withFilmJourney } from "./claude-model";
+import { giftRunning } from "./anime-gift";
 import { filmTrialRunning } from "@/lib/jawad/server/subscriptions";
 import { FILM_TRIAL_MIND } from "@config/jawad/subscriptions";
 import { capClaudeModel, type ClaudeModelKey } from "@config/claude-models";
@@ -39,7 +40,8 @@ export async function setProjectJourney(projectId: string, journey: FilmJourney)
 export async function withProjectClaude<T>(project: { id: string; user_id?: string | null }, email: string | null | undefined, picked: unknown, fn: () => Promise<T>): Promise<T> {
   const journey = await projectJourney(project.id);
   // «تجربة صانع الأفلام» (a code): while it runs the film is written with «الرشيق» (a dearer mind is served by it)
-  const trial = project.user_id ? await filmTrialRunning(project.user_id).catch(() => false) : false;
+  // (and so is a free film of «هدية ستوديو الأنمي»)
+  const trial = project.user_id ? (await filmTrialRunning(project.user_id).catch(() => false)) || (await giftRunning(project).catch(() => false)) : false;
   if (!journey) return withClaude(trial ? capClaudeModel(await claudeFor(email, picked), FILM_TRIAL_MIND) : await claudeFor(email, picked), fn);
   const cap = (await perksOf(email)).claudeModel;
   return withFilmJourney(journey, trial ? lowerCap(cap, FILM_TRIAL_MIND) : cap, fn);

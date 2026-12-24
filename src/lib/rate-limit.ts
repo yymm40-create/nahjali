@@ -35,6 +35,8 @@ export function rulesFor(path: string, method: string): Rule[] {
   if (path === "/api/mahdi/health/meal" && method === "POST") out.push({ key: "meal", max: 40, windowMs: 10 * 60_000 });
   // «الطالب الذكي» before signing in: a conversation with its pictures, never a flood (the server counts what is answered)
   if (path.startsWith("/api/jawad/student/guest") && method === "POST") out.push({ key: "student-guest", max: 300, windowMs: 10 * 60_000 });
+  // the anime studio's idea on its way to the phone's own browser, before signing in: once or twice a person
+  if (path === "/api/film/anime/draft" && method === "POST") out.push({ key: "anime-draft", max: 20, windowMs: 10 * 60_000 });
   // «رابط مراجعة للعميل» is open without sign-in: a client comments a few times a minute, never a flood (the server also
   // counts each address per link per hour)
   if (path.startsWith("/api/review/") && method === "POST") out.push({ key: "review", max: 20, windowMs: 5 * 60_000 });
@@ -76,6 +78,16 @@ export function take(ip: string, rules: Rule[], now = Date.now()): number {
 
 /** The caller's address as Vercel reports it. */
 export const clientIp = (h: Headers) => h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+
+/** One home's IPv6 addresses change by the minute: its network (the first half) is what is counted. */
+export function network(ip: string) {
+  if (!ip.includes(":") || /^::ffff:\d+\./i.test(ip)) return ip.replace(/^::ffff:/i, "");
+  const [head, tail] = ip.split("::");
+  const a = head ? head.split(":") : [];
+  const b = tail ? tail.split(":") : [];
+  const full = ip.includes("::") ? [...a, ...Array<string>(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
+  return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "").toLowerCase()).join(":");
+}
 
 /** For the tests: forget every count. */
 export const resetLimits = () => hits.clear();

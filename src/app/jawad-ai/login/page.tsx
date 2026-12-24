@@ -9,6 +9,7 @@ import { appleLoginOn } from "@/lib/auth-providers";
 import { jawadSession } from "@/lib/jawad/server/access";
 import { signupFreeImageEligible } from "@/lib/jawad/server/free-image";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
+import { giftDoor } from "@/lib/film/anime-gift";
 import InAppBrowserNote from "@/components/jawad/InAppBrowserNote";
 
 export const metadata = { title: "تسجيل الدخول" };
@@ -27,7 +28,10 @@ export default async function JawadLogin({ searchParams }: PageProps<"/jawad-ai/
   if (user) redirect(nextPath);
   // from the film maker (the free course's link): the promise is the free film attempt, not a picture
   const film = nextPath === `${JAWAD.base}/film` || nextPath.startsWith(`${JAWAD.base}/film?`) || nextPath.startsWith(`${JAWAD.base}/film/`);
-  const title = film ? "ادخل وابدأ فيلمك الأول مجانًا 🎬" : freeImageOn ? "ادخل في ثواني وخذ أول صورة مجانًا 🎁" : "ادخل في ثواني";
+  // from the anime studio while its free film is on offer (config/anime-gift.ts)
+  const anime = nextPath === `${JAWAD.base}/anime`;
+  const gift = anime ? await giftDoor(null, null) : null;
+  const title = gift?.until && !gift.why ? "ادخل وابدأ فيلمك المجاني 🌸" : film ? "ادخل وابدأ فيلمك الأول مجانًا 🎬" : freeImageOn ? "ادخل في ثواني وخذ أول صورة مجانًا 🎁" : "ادخل في ثواني";
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-var(--jw-header-h)-var(--jw-bar-h))] max-w-md flex-col justify-center px-4 py-10">
       <div className="jw-panel space-y-6 p-6 text-center sm:p-8">

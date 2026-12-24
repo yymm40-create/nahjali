@@ -1,8 +1,10 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { GiftAsk } from "@config/anime-gift";
+import { confirmGift, GIFT_JOB } from "./anime-gift";
 import { maskPlatformFault } from "@/lib/platform-fault";
 import { recordRobotUse, robotSub } from "@/lib/jawad/server/subscriptions";
 import { currentClaude } from "./claude-model";
-import { refundCoins, reserveCoins, reserveTeamCoins, settleCoins } from "@/lib/coins";
+import { logFree, refundCoins, reserveCoins, reserveTeamCoins, settleCoins } from "@/lib/coins";
 import { giveBackUnlimitedFast, takeUnlimited } from "@/lib/jawad/server/unlimited";
 import { giveAttempt, teamPayment, teamSeriesOf } from "./team";
 import { serviceKind } from "./credits";
@@ -63,6 +65,8 @@ export interface StartJobInput {
   assetId?: string | null;
   /** «لامحدود»: the studio generator and settings this job is, so a running pass makes it free (`hold`: a slow one waits before it is sent) */
   unlimited?: { generatorId: string; settings: Record<string, unknown>; hold?: boolean };
+  /** «هدية ستوديو الأنمي»: this step is part of the person's free film (giftCovers said so): nothing is taken from the wallet */
+  gift?: GiftAsk;
 }
 
 /**
@@ -86,6 +90,7 @@ export async function payerOf(projectId: string, actor: { id: string; email?: st
  */
 export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; created: boolean; /** «لامحدود»: ms a slow free job waits before it is sent */ holdMs?: number }> {
   const db = createAdminClient();
+  if (input.gift) input = { ...input, idempotencyKey: `${GIFT_JOB}${input.idempotencyKey}`, unlimited: undefined };
   const existing = await db.from("film_jobs").select("*").eq("idempotency_key", input.idempotencyKey).maybeSingle();
   if (existing.data) return { job: existing.data as FilmJob, created: false };
 
@@ -142,6 +147,12 @@ export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; cr
     // the profit follows what the job makes: Claude's own work (the screenwriter, the sheets maker, the director's
     // replies, سجاد) its real usage + 40٪, a GPT Image 2 picture 30٪, a video 40٪, the rest the general margin
     const claude = serviceKind(input.service);
+    if (input.gift) {
+      // the free film: checked again with this job written, then kept on the record of free work with its real cost
+      await confirmGift(input.projectId, job.id, input.gift);
+      await logFree(payer.id, job.id, `هدية ستوديو الأنمي · ${label}`, 0);
+      return { job, created: true, holdMs: 0 };
+    }
     // «لامحدود»: the payer's running pass, while its fast balance lasts, makes a video or picture free (nothing held; the cost is still logged)
     const pass = !team && input.unlimited ? await takeUnlimited(payer.id, input.unlimited.generatorId, input.unlimited.settings, `film:${input.idempotencyKey}`, input.unlimited.hold ? "hold" : "free", undefined, "film") : { free: false, holdMs: 0 };
     holdMs = pass.holdMs;

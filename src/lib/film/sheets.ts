@@ -1,3 +1,4 @@
+import type { GiftAsk } from "@config/anime-gift";
 import { sheetNameFromBody } from "@/lib/film/sheet-name";
 import { isAnimeProject, isAnimeStyle } from "@config/film-anime";
 import { after } from "next/server";
@@ -1216,7 +1217,7 @@ async function userMessages(projectId: string, head: string): Promise<string[]> 
   return (data ?? []).map((m) => String(m.content ?? ""));
 }
 
-export type ImageJob = { sheetId: string; prompt: string; refs: FilmAsset[]; /** fixed pictures the site ships (public/…), sent after `refs` */ siteRefs?: string[]; kind: "test" | "sheet" | "portrait"; quality?: "medium" | "high"; versionId: string | null; meta: Record<string, unknown>; /** «نسخة GPT Image»: the person's pick, read when the job is made */ gpt?: GptImagePick };
+export type ImageJob = { sheetId: string; prompt: string; refs: FilmAsset[]; /** fixed pictures the site ships (public/…), sent after `refs` */ siteRefs?: string[]; kind: "test" | "sheet" | "portrait"; quality?: "medium" | "high"; versionId: string | null; meta: Record<string, unknown>; /** «نسخة GPT Image»: the person's pick, read when the job is made */ gpt?: GptImagePick; /** part of the person's free film (lib/film/anime-gift) */ gift?: GiftAsk };
 
 /** Creates the asset + paid job for one picture and generates it in the background. */
 export async function startImage(project: FilmProject, user: { id: string; email?: string | null }, o: ImageJob) {
@@ -1249,6 +1250,7 @@ async function prepareImage(project: FilmProject, user: { id: string; email?: st
     // «لامحدود» on the version picked: GPT Image 2's pass covers the standard-size pictures (a style test, a real photo's single
     // image) — a 2K sheet is outside it —; GPT Image 2.6's pass (Sunburst and Flare) covers what its pass says (lib/…/unlimited)
     unlimited: { generatorId: gptImageGenerator(o.gpt), settings: { quality: o.quality ?? "medium", resolution: o.kind === "sheet" ? "hi" : "std", count: 1 } },
+    gift: o.gift,
   }).catch(async (e) => {
     await db().from("film_assets").delete().eq("id", asset.id);
     throw e;

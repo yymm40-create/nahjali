@@ -16,6 +16,7 @@ import { cookies } from "next/headers";
 import { UserError } from "@/lib/api";
 import { sniff } from "@/lib/jawad/media";
 import { isPublicOpen } from "@/lib/launch";
+import { network } from "@/lib/rate-limit";
 import { storage } from "@/lib/storage";
 import { aboutFile, GUEST, guestCheckOptions, guestMove, guestOpening, guestOptions, GUEST_NOTE, mayGoOn, pageAsk, type GuestLogin, type GuestMove, type GuestView } from "@config/jawad/student-guest";
 import { newTalk, OPENING, readTalk, sadiq, userMsg, type TalkState } from "@config/jawad/student-talk";
@@ -31,6 +32,7 @@ import { checkOf } from "./quiz";
 import { missed, resultOutput, saveTalk, turnSchema, turnSystem, type Turn } from "./talk";
 
 type Body = Record<string, unknown>;
+export { network };
 
 interface GuestFile {
   id: string;
@@ -103,16 +105,6 @@ const LIMITS: Record<Kind, { mine: number; address: number; all: number | null }
   voice: { mine: GUEST.voices, address: GUEST.uploadsPerIpDay, all: null },
 };
 const DAY = 24 * 3600_000;
-
-/** One home's IPv6 addresses change by the minute: its network (the first half) is what is counted. */
-export function network(ip: string) {
-  if (!ip.includes(":") || /^::ffff:\d+\./i.test(ip)) return ip.replace(/^::ffff:/i, "");
-  const [head, tail] = ip.split("::");
-  const a = head ? head.split(":") : [];
-  const b = tail ? tail.split(":") : [];
-  const full = ip.includes("::") ? [...a, ...Array<string>(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
-  return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "").toLowerCase()).join(":");
-}
 
 const visitorOf = (gid: string) => mac(`visitor:${gid}`);
 const rows = () => sdb().from("student_visits").select("id", { count: "exact", head: true });

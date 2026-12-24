@@ -60,3 +60,15 @@
   .an-sheet-body nav { width: auto; flex-direction: row; overflow-x: auto; border-inline-end: 0; border-bottom: 1px solid rgba(0, 0, 0, .07); }
   .an-sheet-body nav button { white-space: nowrap; }
 }
+
+/* «هدية ستوديو الأنمي»: the free film, said at the door and in the work */
+.an-gift { max-width: 680px; margin-inline: auto; background: #fff; border: 2px solid var(--u-accent, #e8572a); border-radius: 20px; padding: 12px 16px; text-align: center; color: #111; font-weight: 800; }
+.an-gift b { display: block; font-size: 1.15rem; font-weight: 900; }
+.an-gift p { font-size: .86rem; line-height: 1.7; margin: 0; }
+.an-gift .an-row { justify-content: center; margin-top: 8px; }
+.an-note { font-size: .85rem; font-weight: 800; text-align: center; color: #555; }
+.an-pay { align-self: center; }
+.an-out { width: min(440px, 100%); padding: 18px; gap: 12px; text-align: center; color: #111; font-weight: 800; }
+.an-out b { font-size: 1.1rem; }
+.an-out p { font-size: .86rem; line-height: 1.7; margin: 0; color: #444; }
+.an-out .an-row { justify-content: center; }

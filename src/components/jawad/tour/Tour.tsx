@@ -77,9 +77,10 @@ export default function Tour({ userId }: { userId: string }) {
       }
       setS(got);
       setImage(got.image ?? null);
-      // the first visit after signing in: the tour opens by itself — but never over «الطالب الذكي»'s conversation, nor on the
-      // way back to it (the username page's `next`): it waits for another page
-      if (!got.seen && !/jawad-ai(?:\/|%2F|%252F)student/i.test(window.location.href)) setOpen(true);
+      // the first visit after signing in: the tour opens by itself — but never over «الطالب الذكي»'s conversation or
+      // «ستوديو الأنمي» (the reels' links land there, in the middle of what the person came to make),
+      // nor on the way back to them (the username page's `next`): it waits for another page
+      if (!got.seen && !/jawad-ai(?:\/|%2F|%252F)(?:student|anime)/i.test(window.location.href)) setOpen(true);
     });
   }, [userId]);
   const save = (next: Saved) => {
