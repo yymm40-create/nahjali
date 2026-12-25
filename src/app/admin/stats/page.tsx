@@ -5,6 +5,7 @@ import { loadStats, RANGES, type Range } from "@/lib/stats";
 import Riyal from "@/components/Riyal";
 import { isAdmin } from "@config/site";
 import { PAGE_NAMES } from "@config/stats";
+import { SITE_NAMES } from "@/lib/stats-sites";
 
 export const metadata = { title: "الإحصائيات | لوحة التحكم" };
 export const dynamic = "force-dynamic";
@@ -54,6 +55,42 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         <Num label="✨ ناس ولّدوا" value={s.makers} hint={`${s.gens.ok} توليد ناجح · ${s.gens.failed} فشل`} />
         <Num label="💰 انصرف من الرصيد على التوليد" value={<Riyal halalas={s.gens.coins} size={22} />} />
       </section>
+
+      {s.visitsReady && (
+        <section className="card space-y-3 p-4">
+          <h2 className="text-xl font-extrabold">🧭 كل موقع لحاله</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="text-muted">
+                  <th className="p-2 text-start">الموقع</th>
+                  <th className="p-2">الزوار</th>
+                  <th className="p-2">فتحات الصفحات</th>
+                  <th className="p-2">وصلوا صفحة الدخول</th>
+                  <th className="p-2">مسجّلين</th>
+                  <th className="p-2">حسابات جديدة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(["jawad", "mahdi"] as const).map((id) => (
+                  <tr key={id} className="border-t border-line text-center tabular-nums">
+                    <td className="p-2 text-start font-extrabold">{SITE_NAMES[id]}</td>
+                    <td className="p-2 font-extrabold">{s.sites[id].visitors.toLocaleString("en")}</td>
+                    <td className="p-2">{s.sites[id].views.toLocaleString("en")}</td>
+                    <td className="p-2">{s.sites[id].loginVisitors.toLocaleString("en")}</td>
+                    <td className="p-2">{s.sites[id].signed.toLocaleString("en")}</td>
+                    <td className="p-2 font-extrabold">{s.sites[id].newUsers.toLocaleString("en")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted">
+            الزائر ينحسب على الموقع اللي فتح صفحاته ({s.sites.both.toLocaleString("en")} فتحوا الاثنين). الحساب الجديد ينحسب على الموقع اللي دخله وهو مسجّل
+            {s.sites.newUnknown > 0 ? `، و${s.sites.newUnknown.toLocaleString("en")} حساب جديد ما فتح أي صفحة وهو مسجّل فما نعرف موقعه` : ""}. «ناس ولّدوا» والشراء تحت كلها للجواد.
+          </p>
+        </section>
+      )}
 
       <section className="card space-y-3 p-4">
         <h2 className="text-xl font-extrabold">🛒 الشراء: مين دخل، مين بدأ، مين كمّل</h2>

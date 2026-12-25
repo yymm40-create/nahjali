@@ -64,6 +64,14 @@ export async function watchTurn<T>(run: () => Promise<T>): Promise<{ out: T; our
   return { out, ours: w.ours, soft: w.soft, why: w.why };
 }
 
+/**
+ * The owner is told on Telegram that the platform's account at a provider refused (once a provider per stretch, see
+ * platform-fault-alert.ts). Loaded only when it happens, so this file stays free of the database for whoever reads its rules.
+ */
+const alertOwner = (text: string) => {
+  void import("./platform-fault-alert").then((m) => m.alertPlatformFault(text)).catch(() => {});
+};
+
 const mark = (text: string, key: "ours" | "soft") => {
   for (let w = turns.getStore() ?? null; w; w = w.parent) {
     w[key] = true;
@@ -74,7 +82,10 @@ const mark = (text: string, key: "ours" | "soft") => {
 /** A provider failed: when it is the platform's account, the turn it happened in (and every turn around it) is ours. */
 export function reportFailure(...texts: (string | null | undefined)[]) {
   const text = texts.filter(Boolean).join(" ");
-  if (isPlatformFault(text)) mark(text, "ours");
+  if (isPlatformFault(text)) {
+    mark(text, "ours");
+    alertOwner(text);
+  }
 }
 
 /**
@@ -83,6 +94,8 @@ export function reportFailure(...texts: (string | null | undefined)[]) {
  */
 export function reportFinalFailure(...texts: (string | null | undefined)[]) {
   const text = texts.filter(Boolean).join(" ");
-  if (isPlatformFault(text)) mark(text, "ours");
-  else if (isSoftFault(text)) mark(text, "soft");
+  if (isPlatformFault(text)) {
+    mark(text, "ours");
+    alertOwner(text);
+  } else if (isSoftFault(text)) mark(text, "soft");
 }

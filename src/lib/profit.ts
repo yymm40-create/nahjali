@@ -12,6 +12,7 @@ import { loadPricing } from "@/lib/coins";
 import { branchOf, BRANCHES, type Branch } from "@/lib/spend";
 import { GENERATORS } from "@config/jawad/generators";
 import { CO_OWNER_EMAILS, OWNER_EMAILS } from "@config/site";
+import { loadOtherIncome, type OtherIncome } from "@/lib/credits/card-income";
 
 type Kind = "claude" | "image" | "video" | "other";
 
@@ -58,6 +59,8 @@ export interface Profit {
   topupsCredit: number;
   courses: number;
   coursesCount: number;
+  /** card payments that are neither a top-up nor a course: «لامحدود», subscriptions, the annual plan, the offer, plain payments */
+  other: OtherIncome;
   income: number;
   /** what people's use cost (exact + estimated), halalas */
   peopleCost: number;
@@ -119,7 +122,8 @@ const GEN_BRANCH = new Map(GENERATORS.map((g) => [g.id, (g.output === "video" ? 
 export async function computeProfit(since: string | null): Promise<Profit> {
   const pricing = await loadPricing();
   const rate = pricing.usdToSar * 100;
-  const [owners, credits, courses, costs, jobs, ledger, team, free, wallets] = await Promise.all([
+  const [other, owners, credits, courses, costs, jobs, ledger, team, free, wallets] = await Promise.all([
+    loadOtherIncome(since).catch((): OtherIncome => ({ kinds: [], total: 0, unknown: 0 })),
     ownerIds(),
     all("credit_orders", "price_sar,credit_sar,confirmed_at,status", since, "confirmed_at", { eq: ["status", "confirmed"] }),
     all("course_orders", "amount_sar,confirmed_at,status", since, "confirmed_at", { eq: ["status", "confirmed"] }),
@@ -193,7 +197,7 @@ export async function computeProfit(since: string | null): Promise<Profit> {
   const list = [...branches.values()].filter((b) => b.people + b.owners + b.charged > 0).sort((a, b) => b.people + b.owners - (a.people + a.owners));
   const peopleCost = list.reduce((s, b) => s + b.people, 0);
   const ownersCost = list.reduce((s, b) => s + b.owners, 0);
-  const income = topups + courseSum;
+  const income = topups + courseSum + other.total;
   const firstCost = costs.length ? String(costs[0].created_at) : null;
   return {
     topups,
@@ -201,6 +205,7 @@ export async function computeProfit(since: string | null): Promise<Profit> {
     topupsCredit,
     courses: courseSum,
     coursesCount: courses.length,
+    other,
     income,
     peopleCost,
     ownersCost,
