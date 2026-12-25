@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import GptImagePicker from "@/components/jawad/GptImagePicker";
 import { contactOf } from "@/lib/contact";
@@ -37,7 +38,14 @@ export default async function AccountPage({ searchParams }: PageProps<"/jawad-ai
           {username && (
             <>
               <dt className="text-jw-muted">اسم المستخدم</dt>
-              <dd dir="auto" className="text-end">@{username}</dd>
+              <dd dir="auto" className="text-end">
+                @{username}
+                {!first && (
+                  <Link href={`${JAWAD.base}/username?change=1&next=${encodeURIComponent(`${JAWAD.base}/account`)}`} className="ms-2 text-xs font-bold underline">
+                    غيّره
+                  </Link>
+                )}
+              </dd>
             </>
           )}
         </dl>

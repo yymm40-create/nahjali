@@ -38,11 +38,12 @@ export async function claimUsername(supabase: SupabaseClient, userId: string, in
  * Makes sure the account has a username, taken from the names it already has (the «لأجل المهدي» name, then the
  * Google name). Returns the username, or null when none is free: then the person has to choose one.
  */
-export async function ensureUsername(supabase: SupabaseClient, user: User, extraNames: (string | null | undefined)[] = []): Promise<string | null> {
+export async function ensureUsername(supabase: SupabaseClient, user: User, extraNames: (string | null | undefined)[] = [], lastNames: (string | null | undefined)[] = []): Promise<string | null> {
   const current = await getUsername(supabase, user.id);
   if (current) return current;
   const meta = user.user_metadata ?? {};
-  const names = [...extraNames, meta.full_name, meta.name].filter((n): n is string => typeof n === "string" && n.trim().length > 0);
+  // `lastNames` are tried after the account's own names (the e-mail's first part for a new account)
+  const names = [...extraNames, meta.full_name, meta.name, ...lastNames].filter((n): n is string => typeof n === "string" && n.trim().length > 0);
   for (const n of names) {
     const s = suggestUsername(n);
     if (!s) continue;
@@ -77,6 +78,11 @@ export async function usernameGate(supabase: SupabaseClient, user: User, next: s
   if (!isNew) {
     const { data: profile } = await supabase.from("mahdi_profiles").select("display_name").eq("user_id", user.id).maybeSingle();
     if (await ensureUsername(supabase, user, [profile?.display_name])) return null;
+  } else if (jawad) {
+    // a NEW account in JAWAD AI is not stopped to choose a username (the owner, 25 December 2026: one step less before the
+    // first result): it gets one from its own name, or from its e-mail's first part, and changes it later on its account
+    // page; only when none of those is free does it choose
+    if (await ensureUsername(supabase, user, [], [user.email?.split("@")[0]]).catch(() => null)) return contactStep;
   }
   // «الجواد الذكي!» | JAWAD AI asks for it in its own identity
   const page = jawad ? "/jawad-ai/username" : "/username";

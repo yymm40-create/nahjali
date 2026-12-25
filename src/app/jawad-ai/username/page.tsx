@@ -12,13 +12,17 @@ const safe = (n: unknown) => (typeof n === "string" && (n === JAWAD.base || n.st
 
 /** A new account picks its unique username (the site-wide one), inside JAWAD AI. */
 export default async function JawadUsername({ searchParams }: PageProps<"/jawad-ai/username">) {
-  const next = safe((await searchParams).next);
-  const { user } = await requireJawadUser(`${JAWAD.base}/username?next=${encodeURIComponent(next)}`);
+  const sp = await searchParams;
+  const next = safe(sp.next);
+  // «غيّره» from the account page: a new account now gets its username by itself, and changes it here when it wants
+  const change = sp.change === "1";
+  const { user } = await requireJawadUser(`${JAWAD.base}/username?${change ? "change=1&" : ""}next=${encodeURIComponent(next)}`);
   const supabase = await createClient();
-  if (await getUsername(supabase, user.id)) redirect(next);
+  const current = await getUsername(supabase, user.id);
+  if (current && !change) redirect(next);
   return (
     <div className="px-4 py-8">
-      <UsernameStep suggestion={suggestionFor(user)} next={next} intro="اختر اسمًا مميزًا لحسابك؛ لا يتكرر، ويُستخدم في كل خدمات حسابك. المسافة تصير _ ." />
+      <UsernameStep suggestion={current ?? suggestionFor(user)} next={next} intro="اختر اسمًا مميزًا لحسابك؛ لا يتكرر، ويُستخدم في كل خدمات حسابك. المسافة تصير _ ." />
     </div>
   );
 }

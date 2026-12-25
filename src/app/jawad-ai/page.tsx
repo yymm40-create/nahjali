@@ -23,6 +23,7 @@ import { thumbOf } from "@/lib/storage/public";
 import { madeLast30Days } from "@/lib/jawad/server/social-proof";
 import { SITE_URL } from "@config/site";
 import { SHARE } from "@config/share";
+import { firstStepLinks } from "@config/jawad/first-steps";
 
 export const dynamic = "force-dynamic";
 
@@ -155,6 +156,7 @@ export default async function JawadHome() {
         ...(owner ? [{ href: "/jawad-ai/admin", name: "مركز الإدارة", icon: "⚙️", line: "المستخدمون، الأسعار، الفروع، المحتوى، والتشغيل من مكان واحد.", tint: "#38bdf8" }] : []),
       ]}
       recent={recent}
+      firstSteps={allowed && !owner && recent.length === 0 ? firstStepLinks(sections.find((s) => s.enabled && s.output === "image")?.path, freeImageAvailable) : []}
       ads={hasAds ? <AdsGrid ads={ads} emptyHint={owner ? <Link href="/jawad-ai/admin/ads" className="text-xs underline">خانة فارغة: أضف إعلانًا</Link> : null} /> : null}
     />
     </>

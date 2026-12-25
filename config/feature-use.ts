@@ -15,6 +15,7 @@ export const USE_SECTIONS: { id: UseSection; label: string }[] = [
 export const FEATURES = [
   // «الاستوديو الإبداعي» (/jawad-ai/images · video · audio)
   { id: "studio.open", section: "studio", label: "فتح الاستوديو" },
+  { id: "studio.first_step", section: "studio", label: "جاء من «ابدأ من هنا» (بداية جاهزة في الرئيسية)" },
   { id: "studio.kind.image", section: "studio", label: "اختيار «صورة»" },
   { id: "studio.kind.video", section: "studio", label: "اختيار «فيديو»" },
   { id: "studio.kind.audio", section: "studio", label: "اختيار «صوت»" },

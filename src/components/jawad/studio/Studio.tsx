@@ -248,6 +248,8 @@ export default function Studio({ section, studioSections, generators: allGenerat
     if (!saved && unified) saved = readDraft(draftKey(user?.id, section.id));
     const idea = new URLSearchParams(window.location.search).get("idea");
     if (idea) saved = { ...(saved ?? {}), prompt: idea.slice(0, 500) };
+    // «ابدأ من هنا» on the home: one of the three ready starts brought them here
+    if (idea && new URLSearchParams(window.location.search).get("from") === "first") track("studio.first_step");
     // «جرّبه في الاستوديو» from «طرق إبداعية»: the same prompt, generator, settings and style; the person's own references
     const handed = new URLSearchParams(window.location.search).get("use") === "1" ? takeCreativeUse() : null;
     if (handed) {
