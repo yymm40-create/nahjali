@@ -360,7 +360,7 @@ export async function settleCreditFormPayment(orderId: string, p: moyasar.Paymen
   if (!o) return null;
   if (o.status === "confirmed") return { order: o, paid: true };
   if (!formPaymentPaid(p, "credits", o.id, moyasar.halalas(o.price))) return { order: o, paid: false };
-  await db().from("credit_orders").update({ note: `moyasar:pay:${p.id}`, updated_at: new Date().toISOString() }).eq("id", o.id);
+  await db().from("credit_orders").update({ note: `${p.metadata.gateway || "moyasar"}:pay:${p.id}`, updated_at: new Date().toISOString() }).eq("id", o.id);
   const { order } = await confirmCreditOrder(o.id, "moyasar");
   return { order, paid: order.status === "confirmed" };
 }

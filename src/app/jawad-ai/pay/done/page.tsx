@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getInvoice, getPayment, moyasarEnabled } from "@/lib/credits/moyasar";
+import { bnplPayment } from "@/lib/credits/bnpl";
 import { amountLabel } from "@/lib/pay-link";
 import "@/components/jawad/landing.css";
 import "../pay.css";
@@ -21,9 +22,11 @@ async function check(id: string, invoiceId: string): Promise<{ paid: boolean; am
 }
 
 /** Where Moyasar sends the payer back after the invoice page (it appends the payment `id`). */
-export default async function PayDonePage({ searchParams }: { searchParams: Promise<{ id?: string; invoice_id?: string }> }) {
-  const { id = "", invoice_id = "" } = await searchParams;
-  const r = await check(id.slice(0, 80), invoice_id.slice(0, 80));
+export default async function PayDonePage({ searchParams }: { searchParams: Promise<{ id?: string; invoice_id?: string; bnpl?: string }> }) {
+  const { id = "", invoice_id = "", bnpl = "" } = await searchParams;
+  // «تابي» / «تمارا»: read from them by our own id
+  const later = bnpl ? await bnplPayment(bnpl).catch(() => null) : null;
+  const r = later ? { paid: later.status === "paid", amount: later.amount / 100 } : await check(id.slice(0, 80), invoice_id.slice(0, 80));
   return (
     <div className="ld pl" dir="rtl">
       <header className="ld-hero pl-hero">

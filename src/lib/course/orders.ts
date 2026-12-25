@@ -202,12 +202,12 @@ export async function settleCourseFormPayment(orderId: string, p: moyasar.Paymen
   if (!o) return null;
   if (o.status === "confirmed") return { order: o, paid: true };
   if (!formPaymentPaid(p, "course", o.id, moyasar.halalas(o.amount))) return { order: o, paid: false };
-  return paidByCard(o);
+  return paidByCard(o, p.metadata.gateway === "tabby" ? "تابي" : p.metadata.gateway === "tamara" ? "تمارا" : undefined);
 }
 
 /** Paid by card: confirmed (the course opens by itself) and the owner told, once. */
-async function paidByCard(o: Order): Promise<{ order: Order; paid: boolean }> {
-  const { order, already } = await confirmOrder(o.id, "ميسّر (بطاقة)");
+async function paidByCard(o: Order, by = "ميسّر (بطاقة)"): Promise<{ order: Order; paid: boolean }> {
+  const { order, already } = await confirmOrder(o.id, by);
   // the owner's phone: a failure to message must never fail the buyer
   if (!already) {
     try {
