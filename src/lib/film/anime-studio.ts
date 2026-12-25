@@ -18,7 +18,7 @@ import { forTask } from "./claude-model";
 import { SCREENWRITER_PROMPT } from "@config/film-prompts/screenwriter";
 import { startImage } from "./sheets";
 import { finalizeKlingDraft, klingDraftOpen, MAX_VIDEOS_AT_ONCE, submitVideo, VIDEO_OP } from "./director";
-import { confirmPlanVideo, dropPlan, makePlan, ownPlan, planOf, planUploadUrl, planVideoOf, savePlan, scenePlansOf } from "./video-plan";
+import { confirmPlanVideo, dropPlan, makePlan, ownPlan, planOf, planUploadUrl, planVideoOf, savePlan, scenePlansOf, templatePlan, type TemplateChoice } from "./video-plan";
 import { PLAN_VIDEO_NOTE, planDigest, type VideoPlan } from "@config/film-plan";
 import { failJob, payerOf, startJob, succeedJob } from "./usage";
 import { ownUpload } from "./intake";
@@ -207,6 +207,7 @@ export type AnimeAction =
   | { action: "scene_write"; id: string }
   | { action: "scene_generate"; id: string; resolution?: string; takes?: number }
   | { action: "plan"; genId: string; on: boolean; note?: string }
+  | ({ action: "plan_template"; genId: string } & TemplateChoice)
   | { action: "plan_save"; genId: string; plan: VideoPlan }
   | { action: "plan_video_url"; genId: string; own?: boolean }
   | { action: "plan_video_confirm"; genId: string; path: string; seconds: number }
@@ -218,7 +219,7 @@ export type AnimeAction =
   | { action: "assemble"; episode: string }
   | { action: "gift_pay"; on: boolean };
 
-export async function animeAction(project: FilmProject, user: User, input: AnimeAction): Promise<{ ok: true; warning?: string; editorId?: string; upload?: { path: string; token: string } }> {
+export async function animeAction(project: FilmProject, user: User, input: AnimeAction): Promise<{ ok: true; warning?: string; editorId?: string; upload?: { path: string; token: string }; plan?: VideoPlan }> {
   const state = animeState(project);
   switch (input.action) {
     case "brief": {
@@ -373,6 +374,19 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
         await saveState(project, state);
       }
       return { ok: true };
+    }
+    // «📚 ابدأ من لقطة جاهزة»: the same plan from a ready template, free
+    case "plan_template": {
+      const s = sceneOf(state, input.genId);
+      // the free film's one generation takes no plan video, whoever drew it
+      if (await giftHeld(project)) throw giftError("plan");
+      const { people, place, called } = sceneCast(state, s);
+      const plan = await templatePlan(project.id, { ref_key: s.id, id: null, body: "", data: { duration_sec: s.seconds, ratio: state.brief.ratio } }, people, place, called.find((e) => e.kind === "prop")?.name ?? "", input);
+      if (planBlock(s, s.seconds) && s.prompt) {
+        delete s.prompt;
+        await saveState(project, state);
+      }
+      return { ok: true, plan };
     }
     case "plan_save": {
       const s = sceneOf(state, input.genId);
@@ -725,10 +739,16 @@ function groupLines(run: AnimeScene[]) {
     .join("\n");
 }
 
-/** The director's plan of one generation — a scene, or a one-generation group of scenes (`run`) — kept under its id. */
-async function writeScenePlan(project: FilmProject, user: User, state: AnimeState, s: AnimeScene, note = "", run?: AnimeScene[]): Promise<VideoPlan> {
+/** The elements a scene calls, its characters (one each, whatever their versions) and its place's name. */
+function sceneCast(state: AnimeState, s: AnimeScene) {
   const called = s.elements.flatMap((k) => state.elements.filter((e) => e.id === parseKey(k)?.id));
   const people = [...new Map(called.filter((e) => e.kind === "character").map((e) => [e.id, { id: e.id, name: e.name }])).values()];
+  return { called, people, place: called.find((e) => e.kind === "location")?.name ?? "" };
+}
+
+/** The director's plan of one generation — a scene, or a one-generation group of scenes (`run`) — kept under its id. */
+async function writeScenePlan(project: FilmProject, user: User, state: AnimeState, s: AnimeScene, note = "", run?: AnimeScene[]): Promise<VideoPlan> {
+  const { people, place } = sceneCast(state, s);
   // the place's and objects' pictures: the plan's 3D models are built from them
   const assets = await assetsOf(project.id);
   const seen = new Set<string>();
@@ -740,7 +760,7 @@ async function writeScenePlan(project: FilmProject, user: User, state: AnimeStat
     return [{ asset, name: e.name, place: e.kind === "location" }];
   }).sort((a, b) => Number(b.place) - Number(a.place));
   const body = run && run.length > 1 ? `SCENES IN THIS ONE GENERATION (in order):\n${groupLines(run)}` : [`${s.title}: ${s.summary}`, s.dialogue && `DIALOGUE:\n${s.dialogue}`, s.state_in && `AT THE START: ${s.state_in}`, s.state_out && `AT THE END: ${s.state_out}`].filter(Boolean).join("\n\n");
-  return makePlan(project, user, { ref_key: s.id, id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, called.find((e) => e.kind === "location")?.name ?? "", note, sheets);
+  return makePlan(project, user, { ref_key: s.id, id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, place, note, sheets);
 }
 
 async function writePrompts(project: FilmProject, user: User, state: AnimeState, scenes: AnimeScene[], runs?: Map<string, AnimeScene[]>) {

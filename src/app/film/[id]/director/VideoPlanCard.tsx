@@ -4,12 +4,15 @@
 // correct it in words, and approve it — the page records it (MP4) and it goes with this generation's video as the camera
 // and blocking reference only (config/film-plan.ts).
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Spinner from "@/components/Spinner";
 import { postJson } from "@/lib/fetch";
 import { putSigned } from "@/lib/r2-relay";
 import { nudgeShot, PLAN_NUDGES, type PlanNudge, type VideoPlan } from "@config/film-plan";
 import type { PlanStage } from "@/components/film/plan-stage";
+import { track } from "@/lib/feature-track";
+import type { TemplateChoice } from "@/lib/film/video-plan";
+import PlanTemplates from "./PlanTemplates";
 
 export interface PlanAsset { id: string; status: string; meta: Record<string, unknown>; url: string }
 
@@ -111,12 +114,14 @@ function PlanPlayer({ plan, ratio, onShot }: { plan: VideoPlan; ratio: string; o
   );
 }
 
-export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, busy, onDone, endpoint, blocked = null, required = false }: { projectId: string; genId: string; ratio: string; plan?: PlanAsset; busy: boolean; onDone: () => void; /** «ستوديو الأنمي»: no generation without an approved plan */ required?: boolean; /** «ستوديو الأنمي»: its own endpoint (the same actions), where a ready plan video can be put up too */ endpoint?: string; /** why the plan can't go with this video */ blocked?: string | null }) {
-  const [working, setWorking] = useState<"" | "plan" | "record" | "upload">("");
+export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, cast, busy, onDone, endpoint, blocked = null, required = false }: { projectId: string; genId: string; ratio: string; plan?: PlanAsset; /** this generation's characters (sheet id and name): which ready templates suit it */ cast: { id: string; name: string }[]; busy: boolean; onDone: () => void; /** «ستوديو الأنمي»: no generation without an approved plan */ required?: boolean; /** «ستوديو الأنمي»: its own endpoint (the same actions), where a ready plan video can be put up too */ endpoint?: string; /** why the plan can't go with this video */ blocked?: string | null }) {
+  const [working, setWorking] = useState<"" | "plan" | "template" | "record" | "upload">("");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [fixing, setFixing] = useState(false);
   const [note, setNote] = useState("");
+  const [picking, setPicking] = useState(false);
+  const closeTemplates = useCallback(() => setPicking(false), []);
   // «تعديل سريع»: the person's own changes, drawn at once and saved free (no Claude); they need a new approval. A new plan
   // from the director is a new asset, and the page gives the card a new key for it (so the draft starts from it)
   const [draft, setDraft] = useState<VideoPlan | undefined>(asset?.meta.plan as VideoPlan | undefined);
@@ -134,6 +139,30 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
     setWorking("plan");
     try {
       await postJson(api, { action: "plan", genId, ...body });
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setWorking("");
+    }
+  };
+
+  /** «📚 ابدأ من لقطة جاهزة»: the server builds and saves the template's plan (free), and it is on the stage at once. */
+  const pickTemplate = async (choice: TemplateChoice) => {
+    // a plan the director was paid for (or the person's own video) is not lost by one press
+    if (asset && !asset.meta.template && !window.confirm("القالب بياخذ مكان التخطيط الحالي، والحالي ما يرجع. تكمل؟")) return;
+    setError("");
+    // a quick change of the old plan still waiting to be saved must not land on the new one
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    setWorking("template");
+    try {
+      const r = await postJson<{ plan: VideoPlan }>(api, { action: "plan_template", genId, ...choice });
+      track("film.plan_template_use");
+      setDraft(r.plan);
+      setEdited(true);
+      setSaving("");
+      setPicking(false);
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -212,6 +241,9 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
   };
 
   const off = busy || Boolean(working);
+  const templates = (label: string) => (
+    <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => { setError(""); setPicking(true); track("film.plan_templates_open"); }}>{label}</button>
+  );
   return (
     <div className={`space-y-2 rounded-xl border p-2 ${approved ? "border-teal bg-teal/5" : plan ? "border-[var(--film-blue)] bg-[var(--film-blue)]/5" : "border-line"}`}>
       <p className="text-xs font-extrabold leading-5">
@@ -230,6 +262,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
       )}
       {!plan && !working && (
         <div className="flex flex-wrap gap-2">
+          {templates("📚 ابدأ من لقطة جاهزة (مجانًا)")}
           <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={off} onClick={() => ask({ on: true })}>📐 خطّط الفيديو قبل التوليد</button>
           {endpoint && (
             <label className="btn btn-ghost min-h-9 flex-1 cursor-pointer text-xs">
@@ -263,6 +296,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
               <button className="btn btn-ghost min-h-9 px-3 text-xs" disabled={off} onClick={() => ask({ on: false })}>🗑 شيل التخطيط</button>
             </div>
           )}
+          {!fixing && !working && templates("📚 بدّل القالب (مجانًا)")}
           {fixing && !working && (
             <div className="space-y-2">
               <textarea className="input min-h-20 w-full text-sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثلًا: قرّب الكاميرا من وجهه في أول لقطة، وخلّ النقزة أعلى، والكورة تدخل يسار الحارس" />
@@ -274,7 +308,8 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, bu
           )}
         </>
       )}
-      {error && <p className="error-box">{error}</p>}
+      {picking && <PlanTemplates cast={cast} ratio={ratio} busy={off} replaces={Boolean(asset)} error={error} onPick={pickTemplate} onClose={closeTemplates} />}
+      {error && !picking && <p className="error-box">{error}</p>}
     </div>
   );
 }

@@ -222,6 +222,7 @@ describe("each limit is refused on the server, with nothing made and nothing tak
   it("a generation for each scene", async () => expect(await refused({ episodes: [{ id: "EP1", title: "", by: "scenes" }] })).toBe("scenes"));
   it("one scene of several on its own", async () => expect(await refused({}, { action: "scene_generate", id: "EP1-SC01", resolution: "480p" })).toBe("scenes"));
   it("a code plan", async () => expect(await refused({}, { action: "plan", genId: "EP1-SC01", on: true })).toBe("plan"));
+  it("a plan from a ready template too (its video would not fit the free generation)", async () => expect(await refused({}, { action: "plan_template", genId: "EP1-SC01", template: "orbit" })).toBe("plan"));
   it("a length over 15 s at the door, before the film is taken", async () => {
     await openOffer();
     expect(await why(make("u1", { seconds: 20 }))).toBe("seconds");

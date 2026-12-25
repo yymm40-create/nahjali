@@ -19,6 +19,7 @@ import {
   modesFor,
   PACES,
   PALETTES,
+  parseKey,
   planBlock,
   PROMPT_LIMIT,
   refsFor,
@@ -581,7 +582,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
 
       {/* the scene's camera and blocking plan drawn in code (or a ready grey video): it goes as the generator's reference video */}
       <div className="space-y-1">
-        <VideoPlanCard projectId={projectId} genId={d.id} ratio={view.state.brief.ratio} plan={plan} busy={disabled || dirty} onDone={reload} endpoint={`/api/film/projects/${projectId}/anime`} required={!giftHeld} blocked={planBlock(d, planSeconds) ? `${VIDEO_MODELS[d.model].label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
+        <VideoPlanCard key={plan?.id ?? "none"} cast={view.state.elements.filter((e) => e.kind === "character" && scene.elements.some((k) => parseKey(k)?.id === e.id)).map((e) => ({ id: e.id, name: e.name }))} projectId={projectId} genId={d.id} ratio={view.state.brief.ratio} plan={plan} busy={disabled || dirty} onDone={reload} endpoint={`/api/film/projects/${projectId}/anime`} required={!giftHeld} blocked={planBlock(d, planSeconds) ? `${VIDEO_MODELS[d.model].label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
         {dirty && <p className="text-xs font-bold text-muted">احفظ المشهد أول عشان ينكتب التخطيط على آخر تعديل.</p>}
       </div>
 

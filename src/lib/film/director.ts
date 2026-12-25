@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import type { VideoPlan } from "@config/film-plan";
 import { lookLine, readLookPick, type LookPick } from "@config/film-look-chips";
 import { ANIME_DIRECTOR_RULES, isAnimeProject } from "@config/film-anime";
 import { blockingKey, blockingRefNote, boardPromptNote, isBlockingKey, type BlockingMark } from "./blocking";
@@ -17,7 +18,7 @@ import { adPlanOf, adReferenceVideo, projectBrand } from "./ad-brand";
 import { createVideoTask, getVideoTask, type VideoTask } from "./seedance";
 import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { approvedImages, drawGenerationBoard, dropGenerationBoard, latestJob, sheetAssets } from "./sheets";
-import { confirmPlanVideo, dropPlan, makePlan, planUploadUrl, planVideoOf, savePlan } from "./video-plan";
+import { confirmPlanVideo, dropPlan, makePlan, planUploadUrl, planVideoOf, savePlan, templatePlan, type TemplateChoice } from "./video-plan";
 import { PLAN_VIDEO_NOTE } from "@config/film-plan";
 import { failJob, logReplyTokens, payerOf, replyTokens, startJob, succeedJob } from "./usage";
 import { passFit } from "@/lib/jawad/server/unlimited";
@@ -228,11 +229,13 @@ export type DirectorAction =
   | { action: "blocking"; genId: string; on: boolean; note?: string }
   /** «📐 تخطيط الفيديو» of one generation: the director writes its camera-and-blocking plan (on, with the person's correction) or it is dropped (off) */
   | { action: "plan"; genId: string; on: boolean; note?: string }
+  /** «📚 ابدأ من لقطة جاهزة»: its plan built here from a ready template (free, no Claude) */
+  | ({ action: "plan_template"; genId: string } & TemplateChoice)
   /** the page recorded the plan: where to upload it, then the upload is confirmed (the plan then goes with the video) */
   | { action: "plan_video_url"; genId: string }
   | { action: "plan_video_confirm"; genId: string; path: string; seconds: number }
   /** «تعديل سريع»: the person's own change of the plan on the page (free, no Claude) */
-  | { action: "plan_save"; genId: string; plan: import("@config/film-plan").VideoPlan };
+  | { action: "plan_save"; genId: string; plan: VideoPlan };
 
 /**
  * The client's choices on the generation page (each wins over the director's plan). The video model comes as
@@ -266,7 +269,7 @@ async function adReferenceNote(project: FilmProject): Promise<string[]> {
   return note ? ["---", note] : [];
 }
 
-export async function directorAction(project: FilmProject, user: User, input: DirectorAction): Promise<{ jobId: string | null; studioJobId?: string; warning?: string; upload?: { path: string; token: string }; uploads?: { pieces: { path: string; token: string }[]; pictures: { path: string; token: string }[] } }> {
+export async function directorAction(project: FilmProject, user: User, input: DirectorAction): Promise<{ jobId: string | null; studioJobId?: string; warning?: string; upload?: { path: string; token: string }; uploads?: { pieces: { path: string; token: string }[]; pictures: { path: string; token: string }[] }; plan?: VideoPlan }> {
   if (project.stage === "screenwriter" || project.stage === "sheets") throw new UserError("اعتمد كل صور الشيتات أول.", 409);
   const versions = await directorVersions(project.id);
   const convo = await latestJob(project.id, STAGE);
@@ -291,10 +294,11 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       return { jobId: null };
     }
 
-    case "plan": {
+    case "plan":
+    case "plan_template": {
       const v = versions.filter((x) => x.kind === "dir_generation" && x.ref_key === input.genId).at(-1);
       if (!v) throw new UserError("تخطيط الفيديو ينكتب بعد تحليل المخرج لهذا التوليد.", 409);
-      if (!input.on) {
+      if (input.action === "plan" && !input.on) {
         await dropPlan(project.id, input.genId);
         return { jobId: null };
       }
@@ -303,6 +307,7 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       const named = (a: FilmAsset) => String(a.meta?.at_name ?? a.ref_key).replace(/^@/, "").replace(/_/g, " ");
       const place = used.find((a) => /^ENV-\d+$/.test(a.ref_key));
       const characters = used.filter((a) => /^CHR-\d+$/.test(a.ref_key)).map((a) => ({ id: a.ref_key, name: named(a) }));
+      if (input.action === "plan_template") return { jobId: null, plan: await templatePlan(project.id, v, characters, place ? named(place) : "", planSheets(used, named).find((x) => x.asset !== place)?.name ?? "", input) };
       await makePlan(project, user, v, characters, place ? named(place) : "", input.note ?? "", planSheets(used, named));
       return { jobId: null };
     }
