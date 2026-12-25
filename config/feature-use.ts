@@ -133,6 +133,8 @@ export const FEATURES = [
   { id: "film.video_started", section: "film", label: "ضغط «ولّد» على فيديو" },
   { id: "film.video_ok", section: "film", label: "طلع له فيديو" },
   { id: "film.hit_402", section: "film", label: "طلعت له «خلص رصيدك»" },
+  { id: "film.topup_exact", section: "film", label: "ضغط «ادفع ¤ بس» في «خلص رصيدك»" },
+  { id: "film.topup_packs", section: "film", label: "ضغط «شوف الباقات» في «خلص رصيدك»" },
   { id: "film.plan_checkout", section: "film", label: "راح يدفع باقة صانع الأفلام" },
 ] as const satisfies readonly { id: string; section: UseSection; label: string }[];
 

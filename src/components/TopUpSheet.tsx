@@ -18,6 +18,8 @@ interface Ask {
   what: string;
   /** halalas the operation costs, when known */
   need: number;
+  /** it stopped the film maker (counted in «استخدام المزايا») */
+  film?: boolean;
 }
 
 const EVENT = "jw:topup";
@@ -33,7 +35,8 @@ function watchFetch() {
       const url = typeof args[0] === "string" ? args[0] : args[0] instanceof URL ? args[0].href : args[0].url;
       if (url.startsWith("/") || url.startsWith(window.location.origin)) {
         // «استخدام المزايا»: the film maker's «خلص رصيدك», where its road stops for money
-        if (url.replace(window.location.origin, "").startsWith("/api/film/")) track("film.hit_402");
+        const film = url.replace(window.location.origin, "").startsWith("/api/film/");
+        if (film) track("film.hit_402");
         void res
           .clone()
           .json()
@@ -43,9 +46,9 @@ function watchFetch() {
             if (t && Number(t.need) > 0) {
               const need = Number(t.need);
               const balance = Number(t.balance) || 0;
-              window.dispatchEvent(new CustomEvent<Ask>(EVENT, { detail: { need, sar: exactSar(need - Math.max(0, balance)), what: typeof t.what === "string" ? t.what : "" } }));
+              window.dispatchEvent(new CustomEvent<Ask>(EVENT, { detail: { need, sar: exactSar(need - Math.max(0, balance)), what: typeof t.what === "string" ? t.what : "", film } }));
             } else if (/رصيد/.test(msg) && !/الفريق/.test(msg)) {
-              window.dispatchEvent(new CustomEvent<Ask>(EVENT, { detail: { need: 0, sar: 0, what: "" } }));
+              window.dispatchEvent(new CustomEvent<Ask>(EVENT, { detail: { need: 0, sar: 0, what: "", film } }));
             }
           })
           .catch(() => {});
@@ -57,6 +60,7 @@ function watchFetch() {
 
 export default function TopUpSheet() {
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     watchFetch();
     const on = (e: Event) => setAsk((e as CustomEvent<Ask>).detail);
@@ -72,6 +76,28 @@ export default function TopUpSheet() {
   if (!ask) return null;
 
   const exactHref = `${CREDITS.base}?pack=exact-${ask.sar}${ask.what ? `&for=${encodeURIComponent(ask.what)}` : ""}`;
+  // one press to the card page (the owner, 25 December 2026): the order for exactly this amount is started here and the
+  // payment page opens at once; the packages page is only the way back when that cannot be (no name and number yet, card off)
+  const payExact = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (ask.film) track("film.topup_exact");
+    // opened now, inside the press, so the browser does not block it; it is sent to the payment once the order is there
+    const tab = window.open("about:blank", "_blank");
+    setBusy(true);
+    let to = exactHref;
+    try {
+      const r = await fetch("/api/credits/moyasar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pack: `exact-${ask.sar}` }) });
+      const b = (await r.json().catch(() => null)) as { url?: unknown } | null;
+      if (r.ok && typeof b?.url === "string" && /^(https:\/\/|\/)/.test(b.url)) to = b.url;
+    } catch {
+      // the packages page takes it from here
+    }
+    if (tab) tab.location.href = to;
+    else window.location.href = to;
+    setBusy(false);
+    setAsk(null);
+  };
   return (
     <div role="dialog" aria-modal="true" aria-label="خلص رصيدك" dir="rtl" onClick={() => setAsk(null)} style={{ position: "fixed", inset: 0, zIndex: 2147483000, background: "rgba(8, 6, 24, 0.62)", display: "flex", alignItems: "flex-end", justifyContent: "center", padding: "16px" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, borderRadius: 24, padding: "22px 20px calc(20px + env(safe-area-inset-bottom, 0px))", background: "linear-gradient(160deg, #2a1259 0%, #3b0f4a 55%, #4a1622 100%)", color: "#fff", boxShadow: "0 24px 60px rgba(0,0,0,.45)", display: "flex", flexDirection: "column", gap: 12, textAlign: "center", marginBlock: "auto" }}>
@@ -85,11 +111,19 @@ export default function TopUpSheet() {
           <p style={{ margin: 0, color: "rgba(255,255,255,.8)", lineHeight: 1.7 }}>اشحن رصيدك وكمّل من نفس المكان.</p>
         )}
         {ask.sar > 0 && (
-          <a href={exactHref} target="_blank" rel="noreferrer" onClick={() => setAsk(null)} style={{ display: "block", borderRadius: 16, padding: "14px 16px", background: "#ff8a1f", color: "#fff", fontWeight: 800, fontSize: 18, textDecoration: "none" }}>
+          <a href={exactHref} target="_blank" rel="noreferrer" onClick={payExact} aria-busy={busy} style={{ display: "block", borderRadius: 16, padding: "14px 16px", opacity: busy ? 0.7 : 1, background: "#ff8a1f", color: "#fff", fontWeight: 800, fontSize: 18, textDecoration: "none" }}>
             ادفع <Riyal halalas={ask.sar * 100} size={18} /> بس ←
           </a>
         )}
-        <a href={CREDITS.base} target="_blank" rel="noreferrer" onClick={() => setAsk(null)} style={{ display: "block", borderRadius: 16, padding: "12px 16px", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, textDecoration: "none" }}>
+        <a
+          href={CREDITS.base}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => {
+            if (ask.film) track("film.topup_packs");
+            setAsk(null);
+          }}
+          style={{ display: "block", borderRadius: 16, padding: "12px 16px", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, textDecoration: "none" }}>
           شوف الباقات (رصيد مجاني أكثر)
         </a>
         <p style={{ margin: 0, fontSize: 13, color: "rgba(255,255,255,.65)" }}>تنفتح صفحة الدفع في تبويب جديد، وشغلك هنا يظل مثل ما هو. بعد الدفع ارجع واضغط مرة ثانية.</p>

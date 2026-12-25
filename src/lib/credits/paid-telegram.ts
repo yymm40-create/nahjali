@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { esc, ownerChat, telegramFull, tgSend } from "@/lib/course/telegram";
 import type { CheckoutKind } from "./checkout";
 import type { Payment } from "./moyasar";
+import { logCardPayment } from "./card-income";
 
 const KIND: Record<CheckoutKind, string> = {
   credits: "💳 شحن رصيد",
@@ -28,6 +29,8 @@ async function emailOf(userId: string): Promise<string> {
 
 /** Tells the owner about a paid card payment (once per payment). Never throws: a missed message never blocks a purchase. */
 export async function notifyPaid(kind: CheckoutKind, p: Payment, buyer: { email?: string | null; name?: string | null } = {}) {
+  // the payment's own line for the profit page: written whether or not Telegram is set up
+  await logCardPayment(kind, p);
   try {
     if (!telegramFull() || p.status !== "paid") return;
     // the first settle claims the payment; the return and the webhook both arrive, only one message goes

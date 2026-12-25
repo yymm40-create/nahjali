@@ -4,6 +4,7 @@
 import { createAdminClient, listAllUsers } from "@/lib/supabase/admin";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
 import { GENERATORS } from "@config/jawad/generators";
+import { splitSites, type SiteSplit } from "./stats-sites";
 
 export type Range = "today" | "7d" | "30d" | "all";
 export const RANGES: { id: Range; label: string }[] = [
@@ -55,6 +56,8 @@ export interface Stats {
   visitors: number;
   signedVisitors: number;
   views: number;
+  /** الجواد and لأجل المهدي, each on its own */
+  sites: SiteSplit;
   pages: { path: string; views: number; visitors: number }[];
   newUsers: { email: string; at: string }[];
   makers: number;
@@ -102,6 +105,7 @@ export async function loadStats(range: Range): Promise<Stats> {
     .filter((u) => !since || u.created_at >= since)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((u) => ({ email: u.email ?? "—", at: u.created_at }));
+  const sites = splitSites(v, users.filter((u) => !since || u.created_at >= since).map((u) => u.id));
 
   // generations
   const secName = (id: string) => rt.sections.find((s) => s.id === id)?.name ?? id;
@@ -154,6 +158,7 @@ export async function loadStats(range: Range): Promise<Stats> {
     visitors: new Set(v.map((x) => x.visitor)).size,
     signedVisitors: new Set(v.filter((x) => x.user_id).map((x) => x.user_id)).size,
     views: v.length,
+    sites,
     pages,
     newUsers,
     makers: new Set(jobs.map((j) => j.user_id)).size,

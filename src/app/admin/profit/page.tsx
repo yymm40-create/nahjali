@@ -75,13 +75,20 @@ export default async function ProfitPage({ searchParams }: { searchParams: Promi
       />
 
       <section className="grid gap-3 sm:grid-cols-2">
-        <Card title="⬇️ الدخل كله" value={sar(p.income)} note="المدفوعات المؤكدة فقط (بطاقة عبر Paylink أو تحويل)" />
+        <Card title="⬇️ الدخل كله" value={sar(p.income)} note={`المدفوعات المؤكدة فقط: الشحن والدورات${p.other.kinds.length ? " و" + p.other.kinds.map((k) => k.label.replace(/^\S+\s/, "")).join(" و") : ""}`} />
         <Card title="⬆️ التكلفة كلها" value={sar(totalCost)} note="اللي ندفعه للمزودين (Claude، OpenAI، Seedance، ElevenLabs…)" />
         <Card title="💳 شحن الرصيد" value={sar(p.topups)} note={`${p.topupsCount.toLocaleString("en")} عملية دفع · أعطيناهم رصيد ${sar(p.topupsCredit)}`} />
         <Card title="🎓 الدورات" value={sar(p.courses)} note={`${p.coursesCount.toLocaleString("en")} شراء`} />
+        {p.other.kinds.map((k) => (
+          <Card key={k.kind} title={k.label} value={sar(k.halalas)} note={`${k.count.toLocaleString("en")} عملية دفع بالبطاقة · ما تمر على شحن الرصيد`} />
+        ))}
         <Card title="👥 تكلفة استخدام الناس" value={sar(p.peopleCost)} note={`خصمنا منهم مقابلها ${sar(p.charged)} من رصيدهم (بما فيه الهدايا والأكواد المجانية)`} />
         <Card title="🧑‍💼 تكلفة استخدامك أنت" value={sar(p.ownersCost)} note="استخدامك بإيميلك (والرئيس المشارك) — مجاني لك لكنه يكلّف الموقع" />
       </section>
+
+      {p.other.unknown > 0 && (
+        <p className="error-box">{p.other.unknown.toLocaleString("en")} دفعة بالبطاقة ما قدرنا نقرأ مبلغها من Moyasar الحين، فما انحسبت في الدخل. حدّث الصفحة بعد شوي.</p>
+      )}
 
       {p.owners.length > 0 && (
         <section className="card space-y-2 p-4">
