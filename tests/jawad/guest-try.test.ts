@@ -21,6 +21,8 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("next/server", async (real) => ({ ...(await real<object>()), after: (f: () => Promise<void>) => void h.after.push(f) }));
 vi.mock("@/lib/launch", () => ({ isPublicOpen: async () => true }));
+// «المولّد واقف مؤقتًا» has its own tests (tests/jawad/breaker.test.ts): here the generator is never paused
+vi.mock("@/lib/jawad/server/breaker", () => ({ generatorPaused: async () => false, noteGeneratorFault: async () => {}, noteGeneratorOk: async () => {} }));
 vi.mock("@/lib/feature-use", () => ({ countUse: async () => {} }));
 vi.mock("@/lib/coins", () => ({ loadPricing: async () => null, logCost: async (...a: unknown[]) => void h.costs.push(a) }));
 vi.mock("@/lib/jawad/server/access", () => ({ freeFor: async () => false }));

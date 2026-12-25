@@ -28,6 +28,8 @@ import { cleanIdea, dayKey, dayOfGuest, GUEST_TRY, isGuestId, lastTry, missed, r
 import { ProviderError, providerUserId } from "./providers/common";
 import { openaiImage } from "./providers/openai";
 import { JAWAD_BUCKET, loadRuntime } from "./runtime";
+import { generatorPaused, noteGeneratorFault, noteGeneratorOk } from "./breaker";
+import { isPlatformFault, reportFailure } from "@/lib/platform-fault";
 
 const db = () => createAdminClient();
 
@@ -59,7 +61,9 @@ export function readTryHandoff(v: string | null | undefined, now = Date.now()): 
 /** The box is on: its switch, the site open to everyone, and the generator working. */
 export async function guestTryOpen(): Promise<boolean> {
   if (!GUEST_TRY.on || !(await isPublicOpen())) return false;
-  return (await loadRuntime()).generators.some((g) => g.id === GPT_IMAGE_2_ID && g.live);
+  if (!(await loadRuntime()).generators.some((g) => g.id === GPT_IMAGE_2_ID && g.live)) return false;
+  // «المولّد واقف مؤقتًا»: while the platform's account is refusing this generator, a visitor is not invited to press and fail
+  return !(await generatorPaused(GPT_IMAGE_2_ID));
 }
 
 // ───────────────────────────── the day's row ─────────────────────────────
@@ -163,11 +167,18 @@ export async function makeTry(day: string, t: Try): Promise<void> {
     const up = await storage.from(JAWAD_BUCKET).upload(path, r.images[0], { contentType: "image/png", upsert: true });
     if (up.error) throw new Error(`storage upload: ${up.error.message}`);
     await setTry(day, t.t, { s: "ready", path, usd });
+    await noteGeneratorOk(GPT_IMAGE_2_ID);
   } catch (e) {
     const refused = contentRefusal(e);
     console.error("guest try failed", t.t, e instanceof ProviderError ? e.detail : e);
     // made but not kept, or no answer at all: it may be on our bill, so it still counts for the day
     const lost = made || (e instanceof ProviderError && e.outcome === "unknown");
+    // the platform's own account refused: counted against the generator like a signed-in person's failure, and the owner is told
+    const why = e instanceof ProviderError ? e.detail : String(e);
+    if (isPlatformFault(why)) {
+      reportFailure(why);
+      await noteGeneratorFault(GPT_IMAGE_2_ID);
+    }
     await setTry(day, t.t, { s: refused ? "refused" : "failed", ...(lost ? { lost: true } : {}), ...(usd ? { usd } : {}) }).catch((x) => console.error("guest try row", t.t, x));
   }
 }
