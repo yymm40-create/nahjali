@@ -4,6 +4,8 @@
 import { createAdminClient, listAllUsers } from "@/lib/supabase/admin";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
 import { guestTryStats } from "@/lib/jawad/server/guest-try";
+import { loadSources } from "./stats-sources-server";
+import type { SourceRow } from "@config/stats-sources";
 import { shareStats } from "@/lib/jawad/server/share-loop";
 import type { GuestTryStats } from "@config/jawad/guest-try";
 import { GENERATORS } from "@config/jawad/generators";
@@ -71,6 +73,8 @@ export interface Stats {
   unfinished: Order[];
   /** «تجربة قبل التسجيل»: the visitors' free picture on the front page */
   guestTry: GuestTryStats | null;
+  /** «من وين جاو»: each door's visitors, new accounts and paid orders (counted since 25 December 2026) */
+  sources: SourceRow[];
   /** the shared works: opened by visitors, and «اصنع مثلها» pressed (counted by the day) */
   shares: { views: number; presses: number } | null;
 }
@@ -176,6 +180,7 @@ export async function loadStats(range: Range): Promise<Stats> {
     // started and never pressed «تم التحويل»: the ones to follow up
     unfinished: orders.filter((o) => o.status === "started").sort((a, b) => b.at.localeCompare(a.at)),
     guestTry: await guestTryStats(since).catch(() => null),
+    sources: await loadSources(since).catch(() => []),
     shares: await shareStats(since).catch(() => null),
   };
 }
