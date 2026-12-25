@@ -222,6 +222,41 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
+      <section className="card space-y-3 p-4">
+        <h2 className="text-xl font-extrabold">🚪 من وين جاو</h2>
+        {s.sources.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] text-sm">
+              <thead>
+                <tr className="text-muted">
+                  <th className="p-2 text-start">المصدر</th>
+                  <th className="p-2">زوار الجواد</th>
+                  <th className="p-2">حسابات جديدة</th>
+                  <th className="p-2">شحنات مؤكدة</th>
+                  <th className="p-2">مبلغها</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.sources.map((r) => (
+                  <tr key={r.id} className="border-t border-line text-center tabular-nums">
+                    <td className="p-2 text-start font-extrabold" dir="auto">{r.name}</td>
+                    <td className="p-2">{r.visitors.toLocaleString("en")}</td>
+                    <td className="p-2 font-extrabold">{r.accounts.toLocaleString("en")}</td>
+                    <td className="p-2">{r.paid.toLocaleString("en")}</td>
+                    <td className="p-2">{r.sar.toLocaleString("en")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">ما انعدّ شي للحين في هالفترة.</p>
+        )}
+        <p className="text-xs text-muted">
+          المصدر هو أول باب دخل منه الزائر (رابط الريل، بحث، دعوة صديق…). الزوار والحسابات تنعدّ من 25 ديسمبر 2026، كل زائر مرة في اليوم. الشحنات من مصدر الطلب نفسه (الشحن والدورات بس).
+        </p>
+      </section>
+
       {s.guestTry && (
         <section className="card space-y-2 p-4">
           <h2 className="text-xl font-extrabold">🎁 تجربة قبل التسجيل</h2>
