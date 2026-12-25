@@ -86,7 +86,7 @@ function loadMoyasar(): Promise<void> {
 
 const sar = (halalas: number) => (halalas % 100 === 0 ? String(halalas / 100) : (halalas / 100).toFixed(2));
 
-export default function CheckoutForm(p: { amount: number; description: string; kind: string; refId: string; publishableKey: string; callbackUrl: string; back: string; applePay: boolean }) {
+export default function CheckoutForm(p: { amount: number; description: string; kind: string; refId: string; publishableKey: string; callbackUrl: string; back: string; applePay: boolean; children?: React.ReactNode }) {
   const [err, setErr] = useState("");
   const [ready, setReady] = useState(false);
   const started = useRef(false);
@@ -136,6 +136,7 @@ export default function CheckoutForm(p: { amount: number; description: string; k
       </div>
       {err && <p className="pl-err">{err}</p>}
       <p className="ld-note pl-safe">مدى، فيزا، ماستركارد{p.applePay ? "، Apple Pay" : ""} · بيانات بطاقتك تروح لميسّر مباشرة ولا تمر على خوادمنا</p>
+      {p.children}
       <a className="co-back" href={p.back}>
         رجوع
       </a>

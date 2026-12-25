@@ -8,3 +8,15 @@
 .co-form .mysr-form { max-width: 100%; }
 .co-wait { margin: 6px 0; text-align: center; font-size: 14px; color: #555; direction: rtl; }
 .co-back { justify-self: center; font-size: 14px; opacity: 0.75; text-decoration: underline; }
+/* «أو قسّمها»: تابي and تمارا */
+.co-later { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--ld-line); }
+.co-way { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; min-height: 60px; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--ld-line); background: rgba(255, 255, 255, 0.06); color: var(--ld-ink); font: inherit; text-align: start; cursor: pointer; }
+.co-way.on { border-color: var(--ld-gold); background: rgba(255, 200, 61, 0.14); }
+.co-way:focus-visible { outline: 2px solid var(--ld-gold); outline-offset: 2px; }
+.co-way-t { display: grid; gap: 2px; min-width: 0; }
+.co-way-t b { font-size: 15px; }
+.co-way-t small { font-size: 12.5px; line-height: 1.6; opacity: 0.8; }
+.co-mark { flex: none; min-width: 74px; padding: 7px 10px; border-radius: 10px; font-size: 15px; font-weight: 800; text-align: center; color: #111; }
+.co-mark.tabby { background: #3bffc1; }
+.co-mark.tamara { background: linear-gradient(90deg, #ffc58a, #f3a6d8, #b7a1ff); }
+.co-field { display: grid; gap: 6px; min-width: 0; font-size: 13px; }

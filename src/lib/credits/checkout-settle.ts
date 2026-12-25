@@ -11,7 +11,8 @@ import { COURSE } from "@config/course";
 import { OFFER10 } from "@config/jawad/offer10";
 import { afterPaid } from "./after-paid";
 import { CHECKOUT_KINDS, landing, type CheckoutKind } from "./checkout";
-import { getPayment, moyasarEnabled } from "./moyasar";
+import { bnplPayment } from "./bnpl";
+import { getPayment, moyasarEnabled, type Payment } from "./moyasar";
 import { settleCreditFormPayment } from "./orders";
 import { notifyPaid } from "./paid-telegram";
 
@@ -29,6 +30,18 @@ export async function settleFormPayment(paymentId: string, hint = ""): Promise<{
     return null;
   });
   if (!p || p.id !== id) return unpaid;
+  return settleRead(p, fallback);
+}
+
+/** «تابي» / «تمارا»: the same, for our own id of a payment there (src/lib/credits/bnpl.ts). Null: we know no such payment. */
+export async function settleBnpl(id: string): Promise<{ kind: CheckoutKind | ""; paid: boolean; to: string } | null> {
+  const p = await bnplPayment(id);
+  return p && settleRead(p, "");
+}
+
+/** The purchase behind a payment that was READ from its gateway. */
+async function settleRead(p: Payment, fallback: CheckoutKind | ""): Promise<{ kind: CheckoutKind | ""; paid: boolean; to: string }> {
+  const paths = { coursePath: COURSE.base, offerPath: OFFER10.path, unlimitedPath: UNLIMITED.path };
   const kind = kindOf(p.metadata.kind) || fallback;
   const ref = p.metadata.ref ?? "";
   switch (kind) {
@@ -85,8 +98,8 @@ export async function settleFormPayment(paymentId: string, hint = ""): Promise<{
     case "pay":
       // a plain payment to JAWAD AI: nothing to add; the done page reads the payment again and shows it
       if (p.status === "paid") await notifyPaid(kind, p);
-      return { kind, paid: p.status === "paid", to: landing(kind, p.status === "paid", { paymentId: id }) };
+      return { kind, paid: p.status === "paid", to: landing(kind, p.status === "paid", { paymentId: p.id, bnpl: !!p.metadata.gateway }) };
     default:
-      return unpaid;
+      return { kind: fallback, paid: false, to: landing(fallback, false, paths) };
   }
 }

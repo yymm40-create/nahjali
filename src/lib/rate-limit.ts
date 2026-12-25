@@ -26,6 +26,9 @@ export function rulesFor(path: string, method: string): Rule[] {
   if (path === "/api/pay" && method === "POST") out.push({ key: "pay", max: 15, windowMs: 10 * 60_000 });
   // «صفحة الدفع»: each return or webhook reads one payment from Moyasar — a buyer comes back once or twice, Moyasar retries a few times
   if ((path === "/api/checkout/return" && method === "GET") || (path === "/api/checkout/webhook" && method === "POST")) out.push({ key: "checkout", max: 30, windowMs: 10 * 60_000 });
+  // «تابي» and «تمارا»: a buyer checks and starts a few times; their webhooks all come from the same few addresses
+  if ((path === "/api/checkout/bnpl" && method === "POST") || (path === "/api/checkout/bnpl/return" && method === "GET")) out.push({ key: "bnpl", max: 40, windowMs: 10 * 60_000 });
+  if (path === "/api/checkout/bnpl/webhook") out.push({ key: "bnpl-hook", max: 300, windowMs: 10 * 60_000 });
   // the password of the hidden «الخطيب الذكي»: a few tries, then a pause
   if (path === "/api/khateeb/enter" && method === "POST") out.push({ key: "khateeb", max: 8, windowMs: 10 * 60_000 });
   // «تصويت محبوبة الباري» is open without sign-in: a few votes from a home, never a flood (the server also counts per hour)

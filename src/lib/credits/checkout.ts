@@ -72,7 +72,7 @@ export const formPaymentPaid = (p: Payment, kind: CheckoutKind, ref: string, hal
   p.status === "paid" && p.currency === "SAR" && p.amount === halalas && p.metadata.kind === kind && p.metadata.ref === ref;
 
 /** Where the buyer lands after a purchase of this kind, paid or not. */
-export function landing(kind: CheckoutKind | "", paid: boolean, extra: { ref?: string; courseId?: string; paymentId?: string; coursePath?: string; offerPath?: string; unlimitedPath?: string } = {}): string {
+export function landing(kind: CheckoutKind | "", paid: boolean, extra: { ref?: string; courseId?: string; paymentId?: string; coursePath?: string; offerPath?: string; unlimitedPath?: string; bnpl?: boolean } = {}): string {
   const flag = paid ? "paid" : "unpaid";
   switch (kind) {
     case "credits":
@@ -88,7 +88,7 @@ export function landing(kind: CheckoutKind | "", paid: boolean, extra: { ref?: s
     case "annual":
       return `/jawad-ai/annual?${flag}=1`;
     case "pay":
-      return `/jawad-ai/pay/done${extra.paymentId ? `?id=${encodeURIComponent(extra.paymentId)}` : ""}`;
+      return `/jawad-ai/pay/done${extra.paymentId ? `?${extra.bnpl ? "bnpl" : "id"}=${encodeURIComponent(extra.paymentId)}` : ""}`;
     default:
       return "/jawad-ai";
   }

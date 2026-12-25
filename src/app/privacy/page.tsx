@@ -1,5 +1,6 @@
 import { CONTACT_EMAIL, LEGAL_UPDATED, NAHJ_ALI_HIDDEN, SITE_NAME } from "@config/site";
 import { CARD_PAYMENT_PUBLIC } from "@config/pricing";
+import { bnplFor } from "@/lib/credits/bnpl";
 
 export const metadata = { title: "سياسة الخصوصية", description: "كيف يتعامل الجواد الذكي مع بياناتك وملفاتك وما يحفظه منها.", alternates: { canonical: "/privacy" } };
 
@@ -30,6 +31,7 @@ const JAWAD_SECTIONS: { title: string; body: string[] }[] = [
     body: [
       "Supabase لتسجيل الدخول وحفظ البيانات، وVercel لاستضافة الموقع، وCloudflare لتخزين الملفات، وGoogle وApple لتسجيل الدخول، ومزودو الذكاء الاصطناعي لتنفيذ الطلبات.",
       ...(CARD_PAYMENT_PUBLIC ? ["الدفع بالبطاقة تعالجه بوابة دفع مرخّصة؛ بيانات البطاقة تُدخلها في صفحتها ولا تصلنا ولا نخزّنها، ويصلنا فقط تأكيد نجاح الدفع ومبلغه."] : []),
+      ...(bnplFor(null).length ? ["إذا اخترت الدفع بالتقسيط مع تابي أو تمارا نرسل لهم اسمك ورقم جوالك وبريدك ووصف مشترياتك ومبلغها وتاريخ تسجيلك ومشترياتك السابقة عندنا، عشان يدرسون طلبك."] : []),
       "نستخدم أدوات قياس الإعلانات (مثل بكسل ميتا وتيك توك وسناب) لنعرف من وين جاءت الزيارة وهل نجح إعلاننا. تُرسل لها بيانات الزيارة والشراء (من غير محتوى أعمالك ومحادثاتك)، وما نشاركها لأي غرض ثاني.",
     ],
   },
