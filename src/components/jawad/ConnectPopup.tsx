@@ -1,7 +1,9 @@
 "use client";
 
 // «جديد: الجواد في كلاود وشات جي بي تي» (the owner, 10 November 2026: everyone who comes in sees it): a popup on the
-// first page of a visit, for every visitor, signed in or not, in the glass and motion of the connect page. Once closed
+// first page of a visit, in the glass and motion of the connect page — for signed-in people only since 25 December 2026
+// (the owner: «اخفها عن الزائر»; on the front page it opened over the box that makes a visitor a picture before signing
+// in, so the layout does not render it for a visitor, who meets it after signing in instead). Once closed
 // (either button, ✕, Escape or a press outside) it never shows again on this device. It waits for the packages popup:
 // on a visit that one shows, this one comes on a later page.
 
