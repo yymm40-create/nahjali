@@ -7,6 +7,7 @@ import SubsOffer from "./SubsOffer";
 import QuickStart, { type QuickSection } from "./QuickStart";
 import type { LandingTool } from "./Landing";
 import { CREDITS } from "@config/credits";
+import type { FirstStepLink } from "@config/jawad/first-steps";
 import "./landing.css";
 import "./home.css";
 
@@ -17,7 +18,7 @@ export interface RecentWork {
   label: string;
 }
 
-export default function Home({ now, first, owner, userId, freeImageAvailable, sections, tools, siteTools = [], recent, ads }: { now: number; first: string; owner: boolean; userId: string; freeImageAvailable: boolean; sections: QuickSection[]; tools: LandingTool[]; siteTools?: LandingTool[]; recent: RecentWork[]; ads: ReactNode }) {
+export default function Home({ now, first, owner, userId, freeImageAvailable, sections, tools, siteTools = [], recent, firstSteps = [], ads }: { firstSteps?: FirstStepLink[]; now: number; first: string; owner: boolean; userId: string; freeImageAvailable: boolean; sections: QuickSection[]; tools: LandingTool[]; siteTools?: LandingTool[]; recent: RecentWork[]; ads: ReactNode }) {
   const works = `/jawad-ai/${sections.find((s) => s.output)?.id ?? "images"}?tab=works`;
   return (
     <div className="ld hm jw-light-ok" dir="rtl">
@@ -38,6 +39,34 @@ export default function Home({ now, first, owner, userId, freeImageAvailable, se
           </nav>
         </div>
       </header>
+
+      {/* an account that has made nothing yet: three ready starts, the idea already written (the owner, 25 December 2026) */}
+      {firstSteps.length > 0 && (
+        <section className="hm-sec" aria-labelledby="jw-first">
+          <div className="ld-in">
+            <div className="hm-head">
+              <div>
+                <h2 id="jw-first">ابدأ من هنا</h2>
+                <p style={{ color: "var(--ld-mute)", fontSize: 14, marginTop: 4 }}>
+                  {firstSteps[0].free ? "اختر وحدة، والفكرة مكتوبة لك. أول صورة علينا." : "اختر وحدة، والفكرة مكتوبة لك. عدّلها واضغط توليد."}
+                </p>
+              </div>
+            </div>
+            <ul className="ld-tools">
+              {firstSteps.map((t) => (
+                <li key={t.id}>
+                  <Link href={t.href} className="ld-tool" style={{ ["--t" as string]: t.tint }}>
+                    <span className="ld-ticon" aria-hidden>{t.icon}</span>
+                    <b>{t.title}</b>
+                    <span>{t.line}</span>
+                    <em>{t.free ? "جرّبها مجانًا ←" : "ابدأ ←"}</em>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
 
       {/* the weekly and monthly plans, always on the home (the owner, 2 December 2026) */}
       <SubsOffer now={now} />
