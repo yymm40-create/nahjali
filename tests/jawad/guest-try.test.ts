@@ -132,7 +132,10 @@ describe("the rules", () => {
     const me = { id: gid(1), ip: "ip1" };
     expect(tryStop(null, me, NOW)).toBeNull();
     expect(tryStop(day(one(1)), me, NOW)).toBe("used");
-    expect(tryStop(day(one(2, { ip: "ip1" })), me, NOW)).toBe("day");
+    // an address has a few (a phone network puts many people behind one), then it is asked to sign in
+    const others = (n: number) => Array.from({ length: n }, (_, i) => one(i + 2, { ip: "ip1" }));
+    expect(tryStop(day(...others(GUEST_TRY.perIpDay - 1)), me, NOW)).toBeNull();
+    expect(tryStop(day(...others(GUEST_TRY.perIpDay)), me, NOW)).toBe("day");
     expect(tryStop(day(one(1, { s: "refused" })), me, NOW)).toBeNull();
     expect(tryStop(day(one(1, { s: "failed", lost: true })), me, NOW)).toBeNull();
     expect(tryStop(day(one(1, { s: "making" })), me, NOW)).toBe("used");
@@ -181,8 +184,13 @@ describe("the server", () => {
     expect(h.costs[0]).toEqual([null, expect.stringMatching(/^guest-try:/), expect.stringMatching(/^JAWAD AI/), 0.04]);
     // the same visitor from another address, then a new cookie from the same address
     expect((await startTry(a.id, "9.9.9.9", "كلب صغير")).view.state).toBe("ready");
+    // new cookies from the same address: the address's few, then no more today
+    for (let i = 1; i < GUEST_TRY.perIpDay; i++) {
+      expect((await startTry(null, "1.2.3.4", "كلب صغير")).view.state).toBe("making");
+      await flush();
+    }
     expect((await startTry(null, "1.2.3.4", "كلب صغير")).view).toEqual({ state: "over", why: "day" });
-    expect(h.images).toBe(1);
+    expect(h.images).toBe(GUEST_TRY.perIpDay);
     expect(JSON.stringify([...h.rows])).not.toContain("1.2.3.4");
   });
 
