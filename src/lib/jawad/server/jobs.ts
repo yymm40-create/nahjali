@@ -8,7 +8,9 @@
 //            stale work, and finds tasks whose creation answer was lost (instead of sending a second one).
 //   end ─► jawad_finish_job: exactly once; success keeps the charge, failure or cancellation refunds it.
 
-import { FAULT_787, isPlatformFault, reportFinalFailure } from "@/lib/platform-fault";
+import { FAULT_787, isPlatformFault, reportFailure, reportFinalFailure } from "@/lib/platform-fault";
+import { generatorPaused, noteGeneratorFault, noteGeneratorOk } from "./breaker";
+import { PAUSED_MESSAGE } from "@config/jawad/breaker";
 import { noteJob, refundPromptOfStudioJob } from "@/lib/prompt-refund";
 import { findStyle } from "@config/film-styles";
 import { costOfLines } from "@config/coins";
@@ -186,6 +188,9 @@ export function explainFailure(detail: string | undefined, fallback: string | un
 export async function finishJob(job: Pick<JobRow, "id" | "generator_id">, status: "succeeded" | "failed" | "cancelled", o: { message?: string; detail?: string; costUsd?: number | null; units?: Record<string, unknown> } = {}) {
   // failed because of the platform's own account at the provider (or a content refusal / busy provider): see lib/platform-fault
   if (status === "failed") reportFinalFailure(o.detail, o.message);
+  // «المولّد واقف مؤقتًا»: two refusals of the platform's account pause this generator; one that goes through opens it
+  if (status === "failed" && (isPlatformFault(o.detail) || isPlatformFault(o.message))) await noteGeneratorFault(job.generator_id);
+  else if (status === "succeeded") await noteGeneratorOk(job.generator_id);
   const { data, error } = await db().rpc("jawad_finish_job", {
     p_job: job.id,
     p_status: status,
@@ -261,6 +266,13 @@ export async function createJob(user: { id: string; email?: string | null }, own
   // The same click again: the job it already made (no new check, no new charge)
   const existing = await db().from("jawad_jobs").select("*").eq("user_id", user.id).eq("idempotency_key", key).maybeSingle();
   if (existing.data) return { kind: "existing", job: existing.data as JobRow, balance: null };
+  // «المولّد واقف مؤقتًا» (config/jawad/breaker.ts): the platform's account refused this generator twice just now, so the person
+  // is told at once to pick another one, before anything is held or sent. The owner is let through: his try is what opens it again.
+  // Said to the turn's watch as the platform's fault too, so a robot's reply around it costs the person nothing.
+  if (!owner && (await generatorPaused(def.id))) {
+    reportFailure(`${FAULT_787} paused: ${def.provider.id} ${def.id}`);
+    throw new UserError(PAUSED_MESSAGE, 503);
+  }
   // a code that allows only some Seedance 2.0 generations (the owner's «الأكواد»): the ceiling is checked before anything is made
   if (def.id === SEEDANCE_20_GENERATOR && !owner) await requireSeedanceRoom(user);
   // Kling 4.5 «اعتمد بـ1080p»: only the person's own 480p draft, within its 14 days; the length is the draft's own
