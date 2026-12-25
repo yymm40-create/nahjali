@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Brief from "@/app/admin/brief/page";
 import Stats from "@/app/admin/stats/page";
 import FeatureUse from "@/app/admin/use/page";
 import Spend from "@/app/admin/spend/page";
@@ -25,6 +26,7 @@ export default async function UnifiedAdminPanel({ params, searchParams }: { para
   const query = await searchParams;
   const r = typeof query.r === "string" ? query.r : undefined;
   switch (panel) {
+    case "brief": return <Brief searchParams={Promise.resolve({ r })} />;
     case "stats": return <Stats searchParams={Promise.resolve({ r })} />;
     case "use": return <FeatureUse searchParams={Promise.resolve({ r })} />;
     case "spend": return <Spend searchParams={Promise.resolve({ r })} />;

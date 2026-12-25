@@ -9,6 +9,7 @@ const GROUPS: { title: string; items: { href: string; icon: string; label: strin
   {
     title: "عام",
     items: [
+      { href: "/admin/brief", icon: "☀️", label: "تقرير الصباح" },
       { href: "/admin", icon: "🏠", label: "نظرة عامة", exact: true },
       { href: "/admin/stats", icon: "📊", label: "الإحصائيات" },
       { href: "/admin/use", icon: "🧭", label: "استخدام المزايا" },

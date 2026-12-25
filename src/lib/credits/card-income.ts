@@ -35,14 +35,15 @@ export interface OtherIncome {
   unknown: number;
 }
 
-/** The sum of the other kinds since a moment (null: from the start), a kind at a time. Pure. */
-export function sumOtherIncome(lines: readonly PaidLine[], since: string | null, unknown = 0): OtherIncome {
+/** The sum of the other kinds since a moment (null: from the start) and before `until` (null: up to now), a kind at a time. Pure. */
+export function sumOtherIncome(lines: readonly PaidLine[], since: string | null, unknown = 0, until: string | null = null): OtherIncome {
   const from = since ? Date.parse(since) : -Infinity;
+  const to = until ? Date.parse(until) : Infinity;
   const map = new Map<OtherKind, { halalas: number; count: number }>();
   for (const l of lines) {
     if (!isOther(l.kind) || !(l.amount > 0)) continue;
     const t = Date.parse(l.at);
-    if (!Number.isFinite(t) || t < from) continue;
+    if (!Number.isFinite(t) || t < from || t >= to) continue;
     const e = map.get(l.kind) ?? { halalas: 0, count: 0 };
     e.halalas += l.amount;
     e.count++;
@@ -98,8 +99,8 @@ export function rememberedPayments(src: { tgpaid: Row[]; unlimited: Row[]; subs:
   return found;
 }
 
-/** What the other kinds brought in since a moment. Reads an old payment's amount from Moyasar once, then keeps it. */
-export async function loadOtherIncome(since: string | null): Promise<OtherIncome> {
+/** What the other kinds brought in since a moment (and before `until`). Reads an old payment's amount from Moyasar once, then keeps it. */
+export async function loadOtherIncome(since: string | null, until: string | null = null): Promise<OtherIncome> {
   const [logged, tgpaid, unlimited, subs, annual] = await Promise.all([rowsLike("paylog:"), rowsLike("tgpaid:"), rowsLike("unlimited:"), rowsLike("subs:"), rowsLike("annual:")]);
   const lines = new Map<string, PaidLine>();
   for (const r of logged) {
@@ -124,5 +125,5 @@ export async function loadOtherIncome(since: string | null): Promise<OtherIncome
         }),
       );
     }
-  return sumOtherIncome([...lines.values()], since, unknown);
+  return sumOtherIncome([...lines.values()], since, unknown, until);
 }
