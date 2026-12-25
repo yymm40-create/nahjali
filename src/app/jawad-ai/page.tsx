@@ -8,6 +8,7 @@ import { unitPrices } from "@/lib/credits/yields";
 import { liveAds } from "@/lib/jawad/server/ads";
 import { canUseJawad, freeFor, jawadLogin, jawadSession } from "@/lib/jawad/server/access";
 import { signupFreeImageAvailable, signupFreeImageEligible } from "@/lib/jawad/server/free-image";
+import { guestTryOpen } from "@/lib/jawad/server/guest-try";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
 import { barSections } from "@/lib/jawad/server/bar";
 import { worksPage } from "@/lib/jawad/server/works";
@@ -98,11 +99,12 @@ export default async function JawadHome() {
   if (!user) {
     // for a cold visitor from an ad: the packages and the owner's WhatsApp, today's unit prices, and whether an account made today
     // gets its first picture free — each one optional, the page never fails on them
-    const [settings, units, freeImageOn, made] = await Promise.all([
+    const [settings, units, freeImageOn, made, guestTryOn] = await Promise.all([
       loadCreditSettings().catch(() => null),
       unitPrices().catch(() => null),
       signupFreeImageEligible(new Date().toISOString()).catch(() => false),
       madeLast30Days().catch(() => null),
+      guestTryOpen().catch(() => false),
     ]);
     const credits = settings ?? DEFAULT_CREDIT_SETTINGS;
     const tools: LandingTool[] = unifiedStudioNavigation(rt.sections)
@@ -122,7 +124,7 @@ export default async function JawadHome() {
         {/* the same text for everyone (no person's data), escaped against «</script>» */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: STRUCTURED }} />
         <ContestWinners />
-        <Landing loginHref={jawadLogin(JAWAD.base)} samples={samples} tools={tools} models={models} packs={credits.packs} featured={credits.featured} whatsapp={credits.whatsapp} units={units} freeImageOn={freeImageOn} made={made} now={now} />
+        <Landing loginHref={jawadLogin(JAWAD.base)} samples={samples} tools={tools} models={models} packs={credits.packs} featured={credits.featured} whatsapp={credits.whatsapp} units={units} freeImageOn={freeImageOn} guestTryOn={guestTryOn} made={made} now={now} />
       </>
     );
   }

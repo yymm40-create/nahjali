@@ -3,6 +3,8 @@
 
 import { createAdminClient, listAllUsers } from "@/lib/supabase/admin";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
+import { guestTryStats } from "@/lib/jawad/server/guest-try";
+import type { GuestTryStats } from "@config/jawad/guest-try";
 import { GENERATORS } from "@config/jawad/generators";
 import { splitSites, type SiteSplit } from "./stats-sites";
 
@@ -66,6 +68,8 @@ export interface Stats {
   byGenerator: { name: string; section: string; ok: number; failed: number; coins: number }[];
   funnels: { label: string; visitors: number; started: number; transferred: number; confirmed: number; sar: number }[];
   unfinished: Order[];
+  /** «تجربة قبل التسجيل»: the visitors' free picture on the front page */
+  guestTry: GuestTryStats | null;
 }
 
 export async function loadStats(range: Range): Promise<Stats> {
@@ -168,5 +172,6 @@ export async function loadStats(range: Range): Promise<Stats> {
     funnels: [funnel("course", "🎓 الدورة", "/jawad-ai/course"), funnel("credits", "💳 شحن الرصيد", "/jawad-ai/credits")],
     // started and never pressed «تم التحويل»: the ones to follow up
     unfinished: orders.filter((o) => o.status === "started").sort((a, b) => b.at.localeCompare(a.at)),
+    guestTry: await guestTryStats(since).catch(() => null),
   };
 }

@@ -137,6 +137,8 @@ export const FEATURES = [
   { id: "film.topup_exact", section: "film", label: "ضغط «ادفع ¤ بس» في «خلص رصيدك»" },
   { id: "film.topup_packs", section: "film", label: "ضغط «شوف الباقات» في «خلص رصيدك»" },
   { id: "film.plan_checkout", section: "film", label: "راح يدفع باقة صانع الأفلام" },
+  // «تجربة قبل التسجيل»: counted by the server when the visitor's picture goes into the account
+  { id: "studio.guest_kept", section: "studio", label: "حفظ صورة «تجربة قبل التسجيل» بعد الدخول" },
 ] as const satisfies readonly { id: string; section: UseSection; label: string }[];
 
 export type FeatureId = (typeof FEATURES)[number]["id"];

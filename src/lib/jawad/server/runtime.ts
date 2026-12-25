@@ -85,7 +85,8 @@ const loadRuntimeFresh = async (): Promise<Runtime> => {
     db.from("jawad_sections").select("id,name,icon,implementation,sort,enabled"),
     db.from("jawad_generators").select("id,display_name,sample_path,section_id,sort,enabled"),
     db.from("jawad_price_rules").select("generator_id,price_key,centicoins"),
-    db.from("jawad_settings").select("key,value"),
+    // only the brand is read here: the table also holds a row per purchase, per pass and per day of the visitors' free try
+    db.from("jawad_settings").select("key,value").eq("key", "brand"),
   ]);
   const migrated = !sec.error && !gen.error && !pri.error && !set.error;
 

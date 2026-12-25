@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import Riyal from "@/components/Riyal";
 import AdVideo from "@/components/jawad/AdVideo";
+import GuestTry from "@/components/jawad/GuestTry";
 import LandingWhatsApp from "@/components/jawad/LandingWhatsApp";
 import SubsOffer from "@/components/jawad/SubsOffer";
 import { CREDITS, type Pack, type UnitPrices } from "@config/credits";
@@ -27,7 +28,7 @@ export interface LandingTool {
   tint: string;
 }
 
-export default function Landing({ loginHref, samples, tools, models, packs, featured, freeImageOn = false, units = null, whatsapp = "", made = null, now }: {
+export default function Landing({ loginHref, samples, tools, models, packs, featured, freeImageOn = false, guestTryOn = false, units = null, whatsapp = "", made = null, now }: {
   /** the server's clock (ms), for the weekly / monthly offer's prices and count-down */
   now: number;
   /** pictures and videos really made here in the last 30 days, rounded down (lib/jawad/server/social-proof), or null */
@@ -41,6 +42,8 @@ export default function Landing({ loginHref, samples, tools, models, packs, feat
   featured: string;
   /** the signup free picture is on for an account made today: the offer goes in the strip and on the button */
   freeImageOn?: boolean;
+  /** «تجربة قبل التسجيل»: the box that makes a visitor one picture before signing in (config/jawad/guest-try.ts) */
+  guestTryOn?: boolean;
   /** what a picture, a 5-second video and a scene cost now (null: the price line falls back to the cheapest package) */
   units?: UnitPrices | null;
   /** the owner's WhatsApp number from the credit settings (empty: no pill) */
@@ -79,8 +82,9 @@ export default function Landing({ loginHref, samples, tools, models, packs, feat
             بالعربي، وفي دقائق
           </h1>
           <p className="ld-sub">اكتب اللي تبيه بلهجتك، وروبوتات الجواد تصنعه لك: صور، فيديوهات، أصوات، أفلام، محتوى يبيع، تصاميم ومونتاج — كله في مكان واحد.</p>
+          {guestTryOn && <GuestTry freeImageOn={freeImageOn} />}
           <div className="ld-actions">
-            <Link href={loginHref} className="ld-cta">{freeImageOn ? "جرّب مجانًا ←" : "سجّل وابدأ ←"}</Link>
+            <Link href={loginHref} className="ld-cta">{freeImageOn && !guestTryOn ? "جرّب مجانًا ←" : "سجّل وابدأ ←"}</Link>
             <Link href={CREDITS.base} className="ld-ghost">شوف الباقات</Link>
           </div>
           {prices.length > 0 && (

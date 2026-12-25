@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { loadStats, RANGES, type Range } from "@/lib/stats";
 import Riyal from "@/components/Riyal";
 import { isAdmin } from "@config/site";
+import { GUEST_TRY } from "@config/jawad/guest-try";
 import { PAGE_NAMES } from "@config/stats";
 import { SITE_NAMES } from "@/lib/stats-sites";
 
@@ -220,6 +221,24 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           )}
         </div>
       </section>
+
+      {s.guestTry && (
+        <section className="card space-y-2 p-4">
+          <h2 className="text-xl font-extrabold">🎁 تجربة قبل التسجيل</h2>
+          <ul className="divide-y divide-line text-sm tabular-nums">
+            {[
+              ["ضغطوا «اصنعها لي»", s.guestTry.tries],
+              ["طلعت لهم الصورة", s.guestTry.shown],
+              ["ضغطوا «احفظها وكمّل»", s.guestTry.saved],
+              ["سجّلوا وانحفظت في أعمالهم", s.guestTry.kept],
+              ["رفضها المزوّد / فشلت", `${s.guestTry.refused} / ${s.guestTry.failed}`],
+            ].map(([label, n]) => (
+              <li key={label} className="flex justify-between gap-2 py-1.5"><span>{label}</span><b>{n}</b></li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted">كلّفتنا <span dir="ltr">${s.guestTry.usd.toFixed(2)}</span> · الحد {GUEST_TRY.perDay} صورة في اليوم لكل الزوار.</p>
+        </section>
+      )}
     </div>
   );
 }

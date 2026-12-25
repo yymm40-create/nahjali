@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/admin", () => {
   const empty = { data: [], error: null };
-  return { createAdminClient: () => ({ from: () => ({ select: () => Promise.resolve(empty) }) }) };
+  return { createAdminClient: () => ({ from: () => ({ select: () => Object.assign(Promise.resolve(empty), { eq: () => Promise.resolve(empty) }) }) }) };
 });
 vi.mock("@/lib/coins", async () => ({ loadPricing: async () => (await import("@config/coins")).getPricing() }));
 
