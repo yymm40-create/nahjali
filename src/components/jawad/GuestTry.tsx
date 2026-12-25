@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cleanIdea, GUEST_IDEAS, GUEST_TRY, TRY_WORDS, type GuestTryView } from "@config/jawad/guest-try";
+import type { TryStart } from "@config/jawad/share-loop";
 import { JAWAD } from "@config/jawad/brand";
 
 // «وش تبي تصنع؟» on the visitor's front page: one idea, one picture, before signing in («تجربة قبل التسجيل»). The page
@@ -12,8 +13,9 @@ const MARK = "jw-guest-try";
 const login = (next: string) => `${JAWAD.base}/login?next=${encodeURIComponent(next)}`;
 const EVERY_MS = 3000;
 
-export default function GuestTry({ freeImageOn }: { freeImageOn: boolean }) {
-  const [idea, setIdea] = useState("");
+/** `start`: opened from a shared work — its words are in the box already, or only its kind is hinted at */
+export default function GuestTry({ freeImageOn, start = null }: { freeImageOn: boolean; start?: TryStart | null }) {
+  const [idea, setIdea] = useState(start?.idea ?? "");
   const [view, setView] = useState<GuestTryView>({ state: "none" });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -37,7 +39,7 @@ export default function GuestTry({ freeImageOn }: { freeImageOn: boolean }) {
     void ask().then((v) => {
       if (!on || !v) return;
       setView(v);
-      if (v.state === "again") setIdea(v.prompt);
+      if (v.state === "again") setIdea((now) => now || v.prompt);
     });
     return () => {
       on = false;
@@ -133,6 +135,7 @@ export default function GuestTry({ freeImageOn }: { freeImageOn: boolean }) {
       }}
     >
       <label className="ld-try-t" htmlFor="ld-try-idea">وش تبي تصنع؟</label>
+      {start?.idea && <p className="ld-note">هذا وصف العمل اللي شفته. عدّل عليه مثل ما تبي، أو اصنعها على طول.</p>}
       <textarea
         id="ld-try-idea"
         ref={field}
@@ -141,7 +144,7 @@ export default function GuestTry({ freeImageOn }: { freeImageOn: boolean }) {
         maxLength={GUEST_TRY.chars}
         value={idea}
         onChange={(e) => setIdea(e.target.value)}
-        placeholder="اكتب فكرتك بلهجتك، ونطلّعها لك صورة…"
+        placeholder={start?.like === "video" ? "اكتب المشهد اللي تبيه مثل الفيديو اللي شفته، ونطلّعه لك صورة…" : start?.like ? "اكتب فكرة صورة مثل اللي شفتها، ونطلّعها لك…" : "اكتب فكرتك بلهجتك، ونطلّعها لك صورة…"}
         dir={idea ? "auto" : "rtl"}
         aria-describedby="ld-try-note"
       />
@@ -161,7 +164,7 @@ export default function GuestTry({ freeImageOn }: { freeImageOn: boolean }) {
       </div>
       {note && <p className="ld-try-err" role="alert">{note}</p>}
       <button type="submit" className="ld-cta" disabled={sending}>{sending ? "لحظة…" : "اصنعها لي مجانًا"}</button>
-      <p id="ld-try-note" className="ld-note">صورة وحدة تجربة، بدون تسجيل ولا بطاقة.</p>
+      <p id="ld-try-note" className="ld-note">صورة وحدة تجربة، بدون تسجيل ولا بطاقة.{start?.like === "video" ? " والفيديو بعد ما تسجّل." : ""}</p>
     </form>
   );
 }

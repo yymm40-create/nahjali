@@ -236,8 +236,8 @@ export async function publicWork(id: unknown): Promise<GalleryCard | null> {
   return r && isPublic(r) ? (await cardsOf([r]))[0] : null;
 }
 
-/** The work behind a share link while it is on, else null. */
-export async function sharedWork(slug: unknown): Promise<GalleryCard | null> {
+/** The row behind a share link while it is on, else null. */
+async function sharedRow(slug: unknown): Promise<GalleryRow | null> {
   if (!isShareSlug(slug)) return null;
   const { data, error } = await db().from(TABLE).select("*").eq("share_slug", slug).maybeSingle();
   if (error) {
@@ -245,7 +245,28 @@ export async function sharedWork(slug: unknown): Promise<GalleryCard | null> {
     throw error;
   }
   const r = data as GalleryRow | null;
-  return r && r.share_on && r.status !== "hidden" ? (await cardsOf([r]))[0] : null;
+  return r && r.share_on && r.status !== "hidden" ? r : null;
+}
+
+/** The work behind a share link while it is on, with its maker's account (for the server only: never sent to the page), else null. */
+export async function sharedWork(slug: unknown): Promise<{ item: GalleryCard; makerId: string; hasCover: boolean } | null> {
+  const r = await sharedRow(slug);
+  if (!r) return null;
+  const [[item], cover] = await Promise.all([cardsOf([r]), coverFile(r)]);
+  return { item, makerId: r.user_id, hasCover: Boolean(cover) };
+}
+
+/** The stored picture that stands for a work: the picture itself, or a video's poster frame when it has one. */
+async function coverFile(r: GalleryRow): Promise<string | null> {
+  const { data } = await db().from("jawad_outputs").select("storage_path,poster_path").eq("id", r.output_id).eq("user_id", r.user_id).maybeSingle();
+  return ((r.kind === "image" ? data?.storage_path : data?.poster_path) as string | null | undefined) || null;
+}
+
+/** That picture's file while the link is on, for the preview of a pasted link; null = none. */
+export async function sharedCover(slug: unknown): Promise<Blob | null> {
+  const r = await sharedRow(slug);
+  const path = r && (await coverFile(r));
+  return path ? ((await storage.from(JAWAD_BUCKET).download(path)).data ?? null) : null;
 }
 
 /**

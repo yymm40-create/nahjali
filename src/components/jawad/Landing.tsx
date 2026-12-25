@@ -15,6 +15,7 @@ import LandingWhatsApp from "@/components/jawad/LandingWhatsApp";
 import SubsOffer from "@/components/jawad/SubsOffer";
 import { CREDITS, type Pack, type UnitPrices } from "@config/credits";
 import { waLink } from "@config/course";
+import type { TryStart } from "@config/jawad/share-loop";
 import { giftOpen, SIGNUP_GIFT } from "@config/gift";
 import { JAWAD } from "@config/jawad/brand";
 import { TESTIMONIALS } from "@config/jawad/testimonials";
@@ -28,7 +29,7 @@ export interface LandingTool {
   tint: string;
 }
 
-export default function Landing({ loginHref, samples, tools, models, packs, featured, freeImageOn = false, guestTryOn = false, units = null, whatsapp = "", made = null, now }: {
+export default function Landing({ loginHref, samples, tools, models, packs, featured, freeImageOn = false, guestTryOn = false, tryStart = null, units = null, whatsapp = "", made = null, now }: {
   /** the server's clock (ms), for the weekly / monthly offer's prices and count-down */
   now: number;
   /** pictures and videos really made here in the last 30 days, rounded down (lib/jawad/server/social-proof), or null */
@@ -44,6 +45,8 @@ export default function Landing({ loginHref, samples, tools, models, packs, feat
   freeImageOn?: boolean;
   /** «تجربة قبل التسجيل»: the box that makes a visitor one picture before signing in (config/jawad/guest-try.ts) */
   guestTryOn?: boolean;
+  /** the box as a shared work's «اصنع مثلها» opens it (config/jawad/share-loop.ts) */
+  tryStart?: TryStart | null;
   /** what a picture, a 5-second video and a scene cost now (null: the price line falls back to the cheapest package) */
   units?: UnitPrices | null;
   /** the owner's WhatsApp number from the credit settings (empty: no pill) */
@@ -82,7 +85,7 @@ export default function Landing({ loginHref, samples, tools, models, packs, feat
             بالعربي، وفي دقائق
           </h1>
           <p className="ld-sub">اكتب اللي تبيه بلهجتك، وروبوتات الجواد تصنعه لك: صور، فيديوهات، أصوات، أفلام، محتوى يبيع، تصاميم ومونتاج — كله في مكان واحد.</p>
-          {guestTryOn && <GuestTry freeImageOn={freeImageOn} />}
+          {guestTryOn && <GuestTry freeImageOn={freeImageOn} start={tryStart} />}
           <div className="ld-actions">
             <Link href={loginHref} className="ld-cta">{freeImageOn && !guestTryOn ? "جرّب مجانًا ←" : "سجّل وابدأ ←"}</Link>
             <Link href={CREDITS.base} className="ld-ghost">شوف الباقات</Link>
