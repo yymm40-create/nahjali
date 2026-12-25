@@ -498,6 +498,9 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
   // beside what the free film does not hold
   const paid = (outside: boolean) => (view.gift && outside ? " · من رصيدك" : "");
   const plan = view.plans?.[d.id];
+  // «📐 تخطيط الفيديو» is needed before every generation; the free film alone goes without one
+  const giftHeld = !!view.gift && !view.gift.pay;
+  const needsPlan = !giftHeld && plan?.status !== "approved";
   const planSeconds = Math.round(Number(plan?.meta.seconds ?? (plan?.meta.plan as { duration?: number } | undefined)?.duration ?? d.seconds));
   return (
     <div className="fs-glass space-y-3 rounded-2xl p-4">
@@ -578,7 +581,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
 
       {/* the scene's camera and blocking plan drawn in code (or a ready grey video): it goes as the generator's reference video */}
       <div className="space-y-1">
-        <VideoPlanCard projectId={projectId} genId={d.id} ratio={view.state.brief.ratio} plan={plan} busy={disabled || dirty} onDone={reload} endpoint={`/api/film/projects/${projectId}/anime`} blocked={planBlock(d, planSeconds)} />
+        <VideoPlanCard projectId={projectId} genId={d.id} ratio={view.state.brief.ratio} plan={plan} busy={disabled || dirty} onDone={reload} endpoint={`/api/film/projects/${projectId}/anime`} required={!giftHeld} blocked={planBlock(d, planSeconds) ? `${VIDEO_MODELS[d.model].label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
         {dirty && <p className="text-xs font-bold text-muted">احفظ المشهد أول عشان ينكتب التخطيط على آخر تعديل.</p>}
       </div>
 
@@ -601,11 +604,12 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
         <select className={input + " w-auto"} value={takes} onChange={(e) => setTakes(Number(e.target.value))} aria-label="عدد المحاولات">
           {Array.from({ length: MAX_TAKES }, (_, i) => <option key={i} value={i + 1}>{i + 1} {i ? "محاولات" : "محاولة"}{paid(i > 0)}</option>)}
         </select>
-        <button type="button" className="btn btn-primary" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_generate", id: d.id, resolution: d.model === "kling-4.5" ? "480p" : resolution, takes }, "🎬 المخرج يجهّز ويبدأ التوليد…"); }}>
+        <button type="button" className="btn btn-primary" disabled={disabled || needsPlan} title={needsPlan ? "خطّط الفيديو واعتمد التخطيط أول" : undefined} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_generate", id: d.id, resolution: d.model === "kling-4.5" ? "480p" : resolution, takes }, "🎬 المخرج يجهّز ويبدأ التوليد…"); }}>
           🎬 {d.model === "kling-4.5" ? "ولّد مسودة 480p" : "ولّد"}
         </button>
         <button type="button" className="btn text-red-700" disabled={disabled} onClick={() => confirm(`أشيل ${d.id}؟`) && act({ action: "scene_remove", id: d.id }, "🗑️ أشيله…")}>🗑️</button>
       </div>
+      {needsPlan && <p className="text-xs font-bold text-red-700">📐 التخطيط لازم قبل كل توليد: خطّط الفيديو فوق، شوفه، واعتمده، وبعدها يفتح زر التوليد.</p>}
       {d.model === "kling-4.5" && <p className="text-xs font-bold text-muted">Kling 4.5: المسودة 480p أرخص؛ إذا عجبتك اضغط «اعتمد بـ1080p» وتطلع نفس اللقطة بجودة كاملة.</p>}
       <VideoList vids={view.videos[d.id] ?? []} act={act} disabled={disabled} />
     </div>
@@ -670,6 +674,7 @@ function Director({ view, act, disabled }: { view: View; act: Act; disabled: boo
             {plan.length ? ` الحين: ${plan.length === 1 ? "توليد واحد" : `${plan.length} توليدات`} — ${plan.map((g) => `${g.map((x) => x.id.replace(`${ep}-`, "")).join("+")} (${g.reduce((n, x) => n + x.seconds, 0)} ث)`).join(" · ")}` : ""}
           </p>
         )}
+        {!(view.gift && !view.gift.pay) && <p className="text-xs font-bold text-muted">📐 قبل كل توليد المخرج يخطط الكاميرا والحركة بروحه (تخطيط الفيديو)، ويكتب البرومبت عليه. تبي تشوف التخطيط وتعدّله بنفسك؟ ولّد المشهد من «المشاهد».</p>}
         <ol className="space-y-1">
           {scenes.map((x) => {
             const st = done.has(x.id) ? "✅ متولّد" : busy.has(x.id) ? "⏳ يتولد" : x.queued ? (x.after.some((a) => !done.has(a)) ? `🕒 ينتظر ${x.after.filter((a) => !done.has(a)).join("، ")}` : "🕒 بالدور") : "⬜ ما بدأ";

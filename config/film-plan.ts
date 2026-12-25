@@ -333,3 +333,16 @@ export function planLegendNote(plan: VideoPlan): string {
   const parts = plan.actors.filter(isNamedActor).slice(0, 6).map((a) => `${PLAN_COLOR_NAMES[a.color.toLowerCase()] ?? a.color} ${isPlainActor(a) ? "capsule" : "mannequin"} = ${a.name.trim().slice(0, 24)}`);
   return parts.length ? ` Who is who: ${parts.join("; ")}.` : "";
 }
+
+/**
+ * The plan as text, for a prompt writer (the anime studio: the director writes the scene's prompt ON the plan, so a
+ * generator that takes no reference video — Kling — still follows it): each shot's time, name, camera path and lens,
+ * then where every character and prop is over time. Metres; x right, y up, z towards the viewer.
+ */
+export function planDigest(plan: VideoPlan): string {
+  const n = (v: number) => String(Math.round(Number(v) * 10) / 10);
+  const shots = plan.shots.map((s, i) => `SHOT ${i + 1} ${n(s.from)}-${n(s.to)} s${s.name ? ` «${s.name}»` : ""}: ${s.keys.map((k) => `t${n(k.t)} cam(${n(k.x)},${n(k.y)},${n(k.z)}) looks at (${n(k.lx)},${n(k.ly)},${n(k.lz)}) ${Math.round(k.lens)}mm`).join(" → ")}`);
+  const actors = plan.actors.map((a) => `${a.mark} ${a.name}${a.mounted ? " (mounted)" : ""}: ${a.keys.map((k) => `t${n(k.t)} (${n(k.x)},${n(k.z)}) ${k.pose} facing ${Math.round(k.face)}°`).join(" → ")}`);
+  const props = plan.props.map((p) => `${p.name} (${p.kind}): ${p.keys.map((k) => `t${n(k.t)} (${n(k.x)},${n(k.y)},${n(k.z)})`).join(" → ")}`);
+  return [plan.summary ? `SUMMARY: ${plan.summary}` : "", `LENGTH: ${n(plan.duration)} s · ${plan.shots.length} shot(s); a new shot is a hard cut.`, ...shots, actors.length ? `BLOCKING:\n${actors.join("\n")}` : "", props.length ? `PROPS:\n${props.join("\n")}` : ""].filter(Boolean).join("\n");
+}

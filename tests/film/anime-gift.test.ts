@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   n: 0,
   wallet: [] as { job: string; usd: number }[],
   sent: [] as Row[],
+  plan: { status: "approved", meta: {} } as Row | null,
   drawn: [] as Row[],
   asked: [] as string[],
   reply: null as unknown,
@@ -96,7 +97,8 @@ vi.mock("@/lib/film/anthropic", () => ({
   claudeCost: () => 0.05,
   totalTokens: () => 100,
 }));
-vi.mock("@/lib/film/video-plan", () => ({ planVideoOf: async () => null, scenePlansOf: async () => new Map() }));
+// a paid film's scene has a plan the person put up and approved (h.plan; null = none yet)
+vi.mock("@/lib/film/video-plan", () => ({ planVideoOf: async () => null, scenePlansOf: async () => new Map(), planOf: async () => h.plan }));
 vi.mock("@/lib/film/director", () => ({
   VIDEO_OP: "director_video", MAX_VIDEOS_AT_ONCE: 10, klingDraftOpen: () => false,
   finalizeKlingDraft: async () => ({}),
@@ -147,7 +149,7 @@ const run = (p: Project, user = "u1") => act(p, { action: "director_run", episod
 
 beforeEach(() => {
   vi.useRealTimers();
-  Object.assign(h, { tables: {}, down: false, wallet: [], sent: [], drawn: [], asked: [], reply: null, poor: false, background: [] });
+  Object.assign(h, { plan: { status: "approved", meta: {} }, tables: {}, down: false, wallet: [], sent: [], drawn: [], asked: [], reply: null, poor: false, background: [] });
 });
 
 describe("the free path", () => {
@@ -291,6 +293,21 @@ describe("one film a person", () => {
     await run(p);
     expect(h.wallet).toHaveLength(2); // the prompt and the video
     expect(await gift.giftView(p)).toBeNull();
+  });
+});
+
+describe("«📐 تخطيط الفيديو» before every generation", () => {
+  it("a paid scene is not generated until its plan is approved; the free film goes without one", async () => {
+    await openOffer();
+    h.plan = null;
+    const paid = await make("u1", { free: false });
+    put(paid, {});
+    await expect(act(paid, { action: "scene_generate", id: "EP1-SC01" })).rejects.toThrow(/التخطيط لازم قبل كل توليد/);
+    expect(h.sent).toEqual([]);
+    const free = await make("u2");
+    put(free, {});
+    await run(free, "u2");
+    expect(h.sent).toHaveLength(1);
   });
 });
 
