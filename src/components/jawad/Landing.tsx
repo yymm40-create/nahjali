@@ -18,6 +18,7 @@ import { waLink } from "@config/course";
 import type { TryStart } from "@config/jawad/share-loop";
 import { giftOpen, SIGNUP_GIFT } from "@config/gift";
 import { JAWAD } from "@config/jawad/brand";
+import { MAKE_BASE, USE_CASES } from "@config/jawad/use-cases";
 import { TESTIMONIALS } from "@config/jawad/testimonials";
 import "./landing.css";
 
@@ -207,6 +208,22 @@ export default function Landing({ loginHref, samples, tools, models, packs, feat
           </div>
         </section>
       )}
+
+      {/* what people come to make, each with its own page (config/jawad/use-cases.ts); low on the page, under the packages */}
+      <section className="ld-sec">
+        <div className="ld-in">
+          <h2 className="ld-h">وش تقدر تصنع؟</h2>
+          <p className="ld-lead">أفكار جاهزة وطريقة كل وحدة، خطوة بخطوة.</p>
+          <ul className="ld-models">
+            {USE_CASES.slice(0, 6).map((u) => (
+              <li key={u.slug}>
+                <Link href={`${MAKE_BASE}/${u.slug}`}>{u.name}</Link>
+              </li>
+            ))}
+          </ul>
+          <Link href={MAKE_BASE} className="ld-models-all">كل اللي تقدر تصنعه ←</Link>
+        </div>
+      </section>
 
       <section className="ld-sec">
         <div className="ld-in">

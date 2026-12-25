@@ -4,6 +4,7 @@ import { CREATIVE_METHODS } from "@config/jawad/creative";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { livePages } from "@/lib/jawad/server/model-pages";
 import { MODELS_BASE } from "@config/jawad/model-pages";
+import { MAKE_BASE, USE_CASES } from "@config/jawad/use-cases";
 
 // rebuilt at most once an hour (a new published course or method appears without a deploy)
 export const revalidate = 3600;
@@ -21,6 +22,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/jawad-ai/credits", changeFrequency: "weekly", priority: 0.9 },
     { path: "/jawad-ai/images", changeFrequency: "weekly", priority: 0.9 },
     { path: MODELS_BASE, changeFrequency: "weekly", priority: 0.9 },
+    { path: MAKE_BASE, changeFrequency: "weekly", priority: 0.9 },
+    ...USE_CASES.map((u) => ({ path: `${MAKE_BASE}/${u.slug}`, changeFrequency: "monthly" as Freq, priority: 0.8 })),
     { path: "/jawad-ai/content", changeFrequency: "weekly", priority: 0.8 },
     { path: "/jawad-ai/designer", changeFrequency: "weekly", priority: 0.8 },
     { path: "/jawad-ai/editor", changeFrequency: "weekly", priority: 0.8 },

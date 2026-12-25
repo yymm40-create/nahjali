@@ -1,0 +1,8 @@
+/* «وش تقدر تصنع»: the few things the generator pages' classes (../models/models.css) do not have. */
+.mk-try { background: none; overflow: visible; margin-bottom: 8px; }
+.mk-group { scroll-margin-top: 80px; }
+.mk-steps { counter-reset: mk; }
+.mk-steps li { counter-increment: mk; }
+.mk-steps li b::before { content: counter(mk, arabic-indic) ". "; color: var(--jw-accent-text); }
+.md-list li a { color: var(--jw-accent-text); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+@media (min-width: 820px) { .mk-two { grid-template-columns: 1fr 1fr; } }
