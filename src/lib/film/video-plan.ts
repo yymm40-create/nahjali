@@ -8,7 +8,8 @@ import { callClaudeJson, claudeCost, totalTokens } from "./anthropic";
 import { forTask, withClaude } from "./claude-model";
 import { failJob, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
-import { cleanPlan, planKey, planLegendNote, PLAN_COLORS, PLAN_EDIT_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
+import { cleanPlan, planKey, planLegendNote, PLAN_EDIT_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
+import { buildTemplate, planCast, templateBlock, templateOf } from "@config/film-plan-templates";
 import { cleanModels, MODEL_MAKER_SYSTEM, MODELS_SCHEMA, modelsAsk, type PlanModel } from "@config/film-models";
 import type { ClaudePart } from "./anthropic";
 import type { DirectorVersion } from "./director";
@@ -106,6 +107,30 @@ async function buildModels(need: PlanModel[], sheets: PlanSheet[], urls: Record<
   return { parts, costUsd, tokens };
 }
 
+/** A new plan becomes the generation's live one, waiting to be watched and approved; the one before it stops. */
+async function putPlan(projectId: string, v: Pick<PlanSource, "ref_key" | "id">, plan: VideoPlan, extra: Record<string, unknown> = {}) {
+  await dropPlan(projectId, v.ref_key);
+  const { error } = await db().from("film_assets").insert({ project_id: projectId, kind: "upload", ref_key: planKey(v.ref_key), version_id: v.id, status: "generated", meta: { plan, plan_for: v.ref_key, ...extra } });
+  if (error) throw error;
+}
+
+/** What the person picked in «📚 لقطات جاهزة»: the template, who it is about and the kind of place. Never a plan. */
+export interface TemplateChoice { template: string; hero?: string; place?: string }
+
+/**
+ * «📚 ابدأ من لقطة جاهزة»: a ready template (config/film-plan-templates.ts) built here for this generation and saved like the
+ * director's plan — no Claude, nothing charged.
+ */
+export async function templatePlan(projectId: string, v: PlanSource, characters: { id: string; name: string }[], placeName: string, prop: string, choice: TemplateChoice): Promise<VideoPlan> {
+  const t = templateOf(choice.template);
+  if (!t) throw new UserError("القالب ما انلقى.", 404);
+  const why = templateBlock(t, characters);
+  if (why) throw new UserError(`${why}.`, 409);
+  const plan = buildTemplate(t, { cast: planCast(characters), duration: Number(v.data.duration_sec ?? 10) || 10, ratio: v.data.ratio || "16:9", placeName, prop, hero: String(choice.hero ?? ""), place: String(choice.place ?? "") });
+  await putPlan(projectId, v, plan, { template: t.id });
+  return plan;
+}
+
 /**
  * The director writes (or corrects, with the person's note) a generation's plan. Charged like the director's other short
  * replies; the plan waits on the page for the person to watch and record.
@@ -115,7 +140,7 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
   const before = await planOf(project.id, genId);
   const old = before?.meta?.plan as VideoPlan | undefined;
   const duration = Number(v.data.duration_sec ?? 10) || 10;
-  const cast = characters.slice(0, PLAN_COLORS.length).map((c, i) => ({ mark: String.fromCharCode(65 + i), id: c.id, name: c.name, color: PLAN_COLORS[i] }));
+  const cast = planCast(characters);
   // an edit of an existing plan: only the plan and the correction go (no analysis, no prompt) to the lightest mind
   const edit = Boolean(old && note.trim());
   const sheets = allSheets.filter((s) => s.asset.storage_path).slice(0, MAX_SHEETS);
@@ -150,9 +175,7 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
     const made = await buildModels(models.filter((m) => !m.parts.length), sheets, urls, placeName);
     const plan = cleanPlan({ ...r.data, models: models.map((m) => (m.parts.length ? m : { ...m, parts: made.parts.get(m.id) ?? [] })) }, duration);
     if (!plan.actors.length && !plan.props.length) throw new UserError("ما طلعت خطة فيها شخصيات أو حركة. جرّب مرة ثانية أو اكتب وش تبي.", 409);
-    await db().from("film_assets").update({ status: "rejected" }).eq("project_id", project.id).eq("kind", "upload").eq("ref_key", planKey(genId)).in("status", ["generated", "approved"]);
-    const { error } = await db().from("film_assets").insert({ project_id: project.id, kind: "upload", ref_key: planKey(genId), version_id: v.id, status: "generated", meta: { plan, plan_for: genId, ...(note.trim() ? { note: note.trim().slice(0, 1500) } : {}) } });
-    if (error) throw error;
+    await putPlan(project.id, v, plan, note.trim() ? { note: note.trim().slice(0, 1500) } : {});
     await succeedJob(job.id, { costUsd: claudeCost(r.usage) + made.costUsd, units: totalTokens(r.usage) + made.tokens });
     return plan;
   } catch (e) {

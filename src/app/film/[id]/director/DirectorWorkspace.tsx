@@ -371,7 +371,7 @@ export default function DirectorWorkspace({ projectId, stage, versions, superDir
               />
             )}
             {(v.status === "approved" || v.status === "awaiting_approval") && (
-              <VideoPlanCard key={plans.find((p) => p.ref_key === `${gid}:P`)?.id ?? `${gid}:none`} projectId={projectId} genId={gid} ratio={v.data.ratio || "16:9"} plan={plans.find((p) => p.ref_key === `${gid}:P`)} busy={busy || writing} onDone={refresh} />
+              <VideoPlanCard key={plans.find((p) => p.ref_key === `${gid}:P`)?.id ?? `${gid}:none`} projectId={projectId} genId={gid} ratio={v.data.ratio || "16:9"} plan={plans.find((p) => p.ref_key === `${gid}:P`)} cast={(v.data.references ?? []).flatMap((r) => { const a = library.find((x) => x.name.replace(/^@/, "") === r.name.replace(/^@/, "")); return a && /^CHR-\d+$/.test(a.sheetId) ? [{ id: a.sheetId, name: a.name.replace(/^@/, "").replace(/_/g, " ") }] : []; })} busy={busy || writing} onDone={refresh} />
             )}
             {v.status === "approved" && (
               <Link href={`${filmBase}/${projectId}/videos`} className="btn btn-ghost w-full">🎬 معتمد · ولّد الفيديو من صفحة التوليد</Link>

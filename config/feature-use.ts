@@ -134,6 +134,8 @@ export const FEATURES = [
   { id: "film.code_redeemed", section: "film", label: "فعّل كود التجربة المجانية" },
   { id: "film.project_created", section: "film", label: "بدأ مشروع" },
   { id: "film.script_approved", section: "film", label: "اعتمد السيناريو" },
+  { id: "film.plan_templates_open", section: "film", label: "«📐 تخطيط الفيديو»: فتح «لقطات جاهزة»" },
+  { id: "film.plan_template_use", section: "film", label: "«📐 تخطيط الفيديو»: اختار لقطة جاهزة" },
   { id: "film.video_started", section: "film", label: "ضغط «ولّد» على فيديو" },
   { id: "film.video_ok", section: "film", label: "طلع له فيديو" },
   { id: "film.hit_402", section: "film", label: "طلعت له «خلص رصيدك»" },
