@@ -1,5 +1,6 @@
 import Link from "next/link";
 import ContestWinners from "@/components/jawad/ContestWinners";
+import ContestCard from "@/components/jawad/ContestCard";
 import AdsGrid from "@/components/jawad/AdsGrid";
 import Home from "@/components/jawad/Home";
 import Landing, { type LandingTool } from "@/components/jawad/Landing";
@@ -25,6 +26,7 @@ import { madeLast30Days } from "@/lib/jawad/server/social-proof";
 import { SITE_URL } from "@config/site";
 import { SHARE } from "@config/share";
 import { firstStepLinks } from "@config/jawad/first-steps";
+import { referralSettings } from "@/lib/referral/server";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +137,7 @@ export default async function JawadHome() {
   const freeImageAvailable = !owner && allowed && await signupFreeImageAvailable(user.id, user.created_at) && !(await freeFor(user));
   const recent = allowed ? (await worksPage(user.id, "all", null).catch(() => null))?.items.map(thumb).filter((t): t is NonNullable<typeof t> => Boolean(t)).slice(0, 10) ?? [] : [];
   const meta = (user.user_metadata ?? {}) as { full_name?: string; name?: string };
+  const invite = await referralSettings().catch(() => null);
   const first = String(meta.full_name || meta.name || "").trim().split(/\s+/)[0] ?? "";
 
   return (
@@ -159,6 +162,8 @@ export default async function JawadHome() {
       ]}
       recent={recent}
       firstSteps={allowed && !owner && recent.length === 0 ? firstStepLinks(sections.find((s) => s.enabled && s.output === "image")?.path, freeImageAvailable) : []}
+      invite={invite?.on && invite.percent > 0 ? invite.percent : null}
+      contest={<ContestCard />}
       ads={hasAds ? <AdsGrid ads={ads} emptyHint={owner ? <Link href="/jawad-ai/admin/ads" className="text-xs underline">خانة فارغة: أضف إعلانًا</Link> : null} /> : null}
     />
     </>

@@ -13,6 +13,7 @@ export interface Vid {
   title: string;
   url: string | null;
   entered: boolean;
+  link?: string;
   place?: number | null;
 }
 
@@ -31,31 +32,51 @@ export function VideoCard({ v, children }: { v: Vid; children?: React.ReactNode 
   );
 }
 
-/** The person's own videos, each with «أضف إلى المنصة» (or «✓ مضاف · اسحبه»). */
-export function MyVideos({ videos }: { videos: Vid[] }) {
+/** Where the work was posted, beside an entry. */
+export function PostLink({ url }: { url?: string }) {
+  if (!url) return null;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="block truncate text-sm font-bold underline">
+      🔗 رابط النشر: <span dir="ltr">{url.replace(/^https:\/\/(www\.)?/, "")}</span>
+    </a>
+  );
+}
+
+/**
+ * The person's own videos, each with «أضف إلى المنصة» (or «✓ مضاف · اسحبه»). `askLink`: the contest asks where the work was posted;
+ * `canAdd` false: nothing can enter now (the page says why above).
+ */
+export function MyVideos({ videos, askLink = false, canAdd = true }: { videos: Vid[]; askLink?: boolean; canAdd?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState<{ id: string; t: string } | null>(null);
+  const [links, setLinks] = useState<Record<string, string>>({});
   const toggle = async (v: Vid) => {
     setBusy(v.id);
-    setErr("");
+    setErr(null);
     try {
-      await postJson("/api/contest", { action: v.entered ? "remove" : "add", assetId: v.id });
+      await postJson("/api/contest", { action: v.entered ? "remove" : "add", assetId: v.id, ...(askLink && !v.entered ? { link: links[v.id] ?? "" } : {}) });
       router.refresh();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "تعذّر الحفظ.");
+      setErr({ id: v.id, t: e instanceof Error ? e.message : "تعذّر الحفظ." });
     } finally {
       setBusy(null);
     }
   };
   return (
     <div className="space-y-3">
-      {err && <p className="m-0 font-bold text-red-500">{err}</p>}
       <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {videos.map((v) => (
           <li key={v.id}>
             <VideoCard v={v}>
-              <button type="button" className={`jw-btn w-full !min-h-11 ${v.entered ? "" : "jw-btn-primary"}`} disabled={busy === v.id} onClick={() => void toggle(v)}>
+              {v.entered && <PostLink url={v.link} />}
+              {askLink && !v.entered && canAdd && (
+                <label className="block space-y-1 text-xs font-bold">رابط العمل بعد ما نشرته
+                  <input className="jw-input w-full" dir="ltr" inputMode="url" placeholder="https://www.instagram.com/reel/…" value={links[v.id] ?? ""} onChange={(e) => setLinks((x) => ({ ...x, [v.id]: e.target.value }))} />
+                </label>
+              )}
+              {err?.id === v.id && <p role="alert" className="m-0 text-sm font-bold text-red-500">{err.t}</p>}
+              <button type="button" className={`jw-btn w-full !min-h-11 ${v.entered ? "" : "jw-btn-primary"}`} disabled={busy === v.id || (!v.entered && !canAdd)} onClick={() => void toggle(v)}>
                 {busy === v.id ? "…" : v.entered ? "✓ مضاف للمنصة · اسحبه" : "➕ أضف إلى المنصة"}
               </button>
             </VideoCard>

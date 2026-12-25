@@ -9,6 +9,7 @@ import { settleAnnualPayment } from "@/lib/jawad/server/annual";
 import { UNLIMITED } from "@config/jawad/unlimited";
 import { COURSE } from "@config/course";
 import { OFFER10 } from "@config/jawad/offer10";
+import { afterPaid } from "./after-paid";
 import { CHECKOUT_KINDS, landing, type CheckoutKind } from "./checkout";
 import { getPayment, moyasarEnabled } from "./moyasar";
 import { settleCreditFormPayment } from "./orders";
@@ -33,34 +34,52 @@ export async function settleFormPayment(paymentId: string, hint = ""): Promise<{
   switch (kind) {
     case "credits": {
       const r = await settleCreditFormPayment(ref, p);
-      if (r?.paid) await notifyPaid(kind, p, { email: r.order.email, name: r.order.name });
+      if (r?.paid) {
+        await notifyPaid(kind, p, { email: r.order.email, name: r.order.name });
+        await afterPaid(kind, p, r.order.userId);
+      }
       return { kind, paid: !!r?.paid, to: landing(kind, !!r?.paid, { ...paths, ref: r?.order.id }) };
     }
     case "course": {
       const r = await settleCourseFormPayment(ref, p);
-      if (r?.paid) await notifyPaid(kind, p, { email: r.order.email, name: r.order.name });
+      if (r?.paid) {
+        await notifyPaid(kind, p, { email: r.order.email, name: r.order.name });
+        await afterPaid(kind, p, r.order.userId);
+      }
       return { kind, paid: !!r?.paid, to: landing(kind, !!r?.paid, { ...paths, courseId: r?.order.courseId ?? undefined }) };
     }
     case "offer10": {
       const paid = await settleOffer10Payment(ref, p);
-      if (paid) await notifyPaid(kind, p);
+      if (paid) {
+        await notifyPaid(kind, p);
+        await afterPaid(kind, p);
+      }
       return { kind, paid, to: landing(kind, paid, paths) };
     }
     case "unlim": {
       const r = await settleUnlimitedPayment(ref, p);
-      if (r.paid) await notifyPaid(kind, p);
+      if (r.paid) {
+        await notifyPaid(kind, p);
+        await afterPaid(kind, p);
+      }
       return { kind, paid: r.paid, to: landing(kind, r.paid, { ...paths, unlimitedPath: `${UNLIMITED.path}${r.kind ? `/${r.kind === "video" ? "video" : "images"}` : ""}` }) };
     }
     case "sub": {
       // «الاشتراكات»: a weekly / monthly plan (a renewal starts where the running one ends)
       const r = await settleSubPayment(ref, p);
-      if (r.paid) await notifyPaid(kind, p);
+      if (r.paid) {
+        await notifyPaid(kind, p);
+        await afterPaid(kind, p);
+      }
       return { kind, paid: r.paid, to: landing(kind, r.paid, paths) };
     }
     case "annual": {
       // «الخطة السنوية»: paid once, the month's balance lands now and every month on the same day
       const r = await settleAnnualPayment(ref, p);
-      if (r.paid) await notifyPaid(kind, p);
+      if (r.paid) {
+        await notifyPaid(kind, p);
+        await afterPaid(kind, p);
+      }
       return { kind, paid: r.paid, to: landing(kind, r.paid, paths) };
     }
     case "pay":

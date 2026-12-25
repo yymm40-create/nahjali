@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { allEntries, isJudge } from "@/lib/contest/server";
-import { PlacePicker, VideoCard } from "../../ContestClient";
+import { allEntries, contestSettings, isJudge } from "@/lib/contest/server";
+import { PlacePicker, PostLink, VideoCard } from "../../ContestClient";
 
 // «🎞️ كل الفيديوهات المضافة»: every entry with its maker's name, a person's videos together in one card, and under
 // each video the places (1st, 2nd, 3rd) — the three picked show on the site.
@@ -13,7 +13,9 @@ export const dynamic = "force-dynamic";
 export default async function EntriesPage() {
   const user = await requireUser("/jawad-ai/contest/judge/entries");
   if (!(await isJudge(user.email))) notFound();
-  const { missing, groups } = await allEntries();
+  const [{ missing, groups }, s] = await Promise.all([allEntries(), contestSettings()]);
+  // entries from before this contest's start never passed its conditions: the judges are told
+  const start = s.used && s.startsAt ? Date.parse(s.startsAt) : null;
   const placed = groups.flatMap((g) => g.videos.filter((v) => v.place).map((v) => ({ place: v.place!, name: g.name, title: v.projectTitle }))).sort((a, b) => a.place - b.place);
   return (
     <main dir="rtl" className="mx-auto max-w-6xl space-y-5 px-4 py-6">
@@ -38,6 +40,8 @@ export default async function EntriesPage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {g.videos.map((v) => (
                 <VideoCard key={v.id} v={v}>
+                  <PostLink url={v.link} />
+                  {start != null && Date.parse(v.at) < start && <p className="m-0 text-xs font-bold text-jw-warn">⚠️ مضاف قبل بداية المسابقة (بدون شروطها)</p>}
                   <PlacePicker v={v} />
                 </VideoCard>
               ))}
