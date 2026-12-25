@@ -11,7 +11,7 @@ export const GUEST_TRY = {
   /** pictures all visitors together get in one Riyadh day (the bill's ceiling) */
   perDay: 40,
   /** pictures one internet address gets in one Riyadh day, whatever cookies it sends (a phone network puts many people behind one) */
-  perIpDay: 1,
+  perIpDay: 3,
   /** tries of one address in a day that gave no picture (refused by the provider, failed) before it is asked to sign in */
   missesPerIpDay: 5,
   /** every try of a day kept, the ones without a picture included: past it the day is over */
