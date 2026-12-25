@@ -8,6 +8,7 @@ import type { Payment } from "@/lib/credits/moyasar";
 import { settingsRows } from "@/lib/settings-rows";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ttlCache } from "@/lib/ttl-cache";
+import type { ShareInvite } from "@config/jawad/share-loop";
 import { commissionOf, inReferralWindow, isNewAccount, joinKey, mayRefer, payKey, readReferralSettings, REF_JOIN, REF_PAY, REF_SETTINGS_KEY, REFERRAL, referrerRows, refName, type Commission, type Join, type ReferralSettings, type ReferrerRow } from "@config/referral";
 
 const db = () => createAdminClient();
@@ -65,6 +66,20 @@ export async function attachReferrer(user: { id: string; created_at: string } | 
   } catch (e) {
     console.error("referral attach", user.id, e);
     return false;
+  }
+}
+
+/** What a person's shared link carries and earns them; null while invites are off or they have no username. Never throws. */
+export async function shareInviteOf(userId: string): Promise<ShareInvite | null> {
+  try {
+    const s = await referralSettings();
+    if (!s.on) return null;
+    const { data } = await db().from("site_usernames").select("username").eq("user_id", userId).maybeSingle();
+    const ref = refName(data?.username);
+    return ref ? { ref, percent: s.percent, windowDays: s.windowDays } : null;
+  } catch (e) {
+    console.error("share invite", userId, e);
+    return null;
   }
 }
 

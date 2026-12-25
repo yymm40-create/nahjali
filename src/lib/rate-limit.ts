@@ -37,6 +37,8 @@ export function rulesFor(path: string, method: string): Rule[] {
   if (path.startsWith("/api/jawad/student/guest") && method === "POST") out.push({ key: "student-guest", max: 300, windowMs: 10 * 60_000 });
   // «تجربة قبل التسجيل»: one picture a visitor, and the press that saves it (the server counts; asking for it is a GET)
   if (path === "/api/jawad/guest-try" && method === "POST") out.push({ key: "guest-try", max: 20, windowMs: 10 * 60_000 });
+  // a shared work opened by a visitor, and «اصنع مثلها» pressed (the owner's count): a few per person, one phone network holds many
+  if (path === "/api/jawad/share-loop" && method === "POST") out.push({ key: "share-loop", max: 60, windowMs: 10 * 60_000 });
   // the anime studio's idea on its way to the phone's own browser, before signing in: once or twice a person
   if (path === "/api/film/anime/draft" && method === "POST") out.push({ key: "anime-draft", max: 20, windowMs: 10 * 60_000 });
   // «رابط مراجعة للعميل» is open without sign-in: a client comments a few times a minute, never a flood (the server also

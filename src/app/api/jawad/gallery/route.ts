@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { handle, UserError } from "@/lib/api";
 import { requireJawadApiUser } from "@/lib/jawad/server/access";
 import { listGallery, publishToGallery, setShare, withdrawFromGallery } from "@/lib/jawad/server/gallery";
+import { shareInviteOf } from "@/lib/referral/server";
 import { isGalleryKind } from "@config/jawad/gallery";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export const GET = handle(async (req: Request) => {
  * The work's owner only, on their own finished picture or video:
  *   publish  { outputId, title }  → waits for the site owner's approval
  *   withdraw { outputId }         → out of the gallery
- *   share    { outputId, on, title? } → the permanent link on / off
+ *   share    { outputId, on, title? } → the permanent link on / off (with what the maker's link earns them)
  */
 export const POST = handle(async (req: Request) => {
   const { user } = await requireJawadApiUser();
@@ -29,7 +30,7 @@ export const POST = handle(async (req: Request) => {
     case "withdraw":
       return NextResponse.json({ item: await withdrawFromGallery(user, b.outputId) });
     case "share":
-      return NextResponse.json({ item: await setShare(user, b.outputId, b.on === true, b.title) });
+      return NextResponse.json({ item: await setShare(user, b.outputId, b.on === true, b.title), invite: await shareInviteOf(user.id) });
     default:
       throw new UserError("طلب غير صحيح.", 400);
   }

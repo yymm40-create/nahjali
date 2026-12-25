@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { STATUS_LABEL, TITLE_MAX, cleanTitle, type GalleryStatus } from "@config/jawad/gallery";
+import { shareLink, type ShareInvite } from "@config/jawad/share-loop";
 import type { JobView } from "@/lib/jawad/labels";
 import { track } from "@/lib/feature-track";
 import Dialog from "../Dialog";
@@ -33,7 +34,7 @@ export default function PublishShare({ job, open, onClose }: { job: JobView; ope
   const outs = job.outputs.filter((o) => o.kind === "image" || o.kind === "video");
   const [pick, setPick] = useState(0);
   const out = outs[Math.min(pick, outs.length - 1)];
-  const [state, setState] = useState<{ ready: boolean; items: Record<string, Mine> } | null>(null);
+  const [state, setState] = useState<{ ready: boolean; items: Record<string, Mine>; invite: ShareInvite | null } | null>(null);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -44,9 +45,9 @@ export default function PublishShare({ job, open, onClose }: { job: JobView; ope
     setError("");
     try {
       const res = await fetch(`/api/jawad/gallery/mine?ids=${outs.map((o) => o.id).join(",")}`, { cache: "no-store" });
-      const b = (await res.json()) as { ready?: boolean; items?: Record<string, Mine>; error?: string };
+      const b = (await res.json()) as { ready?: boolean; items?: Record<string, Mine>; invite?: ShareInvite | null; error?: string };
       if (!res.ok) throw new Error(b.error ?? "تعذّر التحميل.");
-      setState({ ready: Boolean(b.ready), items: b.items ?? {} });
+      setState({ ready: Boolean(b.ready), items: b.items ?? {}, invite: b.invite ?? null });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -76,7 +77,9 @@ export default function PublishShare({ job, open, onClose }: { job: JobView; ope
   }
 
   const copy = async (url: string) => {
-    const full = new URL(url, window.location.origin).href;
+    // the maker's own invite goes with the link («ادعُ واربح»)
+    const full = shareLink(window.location.origin, url, state?.invite ?? null);
+    track("studio.share_copy");
     try {
       await navigator.clipboard.writeText(full);
       setCopied(true);
@@ -160,7 +163,7 @@ export default function PublishShare({ job, open, onClose }: { job: JobView; ope
                 <p className="text-xs text-jw-danger">الإدارة أخفت هذا العمل، فما ينفع تشاركه.</p>
               ) : mine?.shareUrl ? (
                 <>
-                  <p className="truncate rounded-lg border border-jw-line bg-jw-bg-2 px-2 py-1.5 text-xs" dir="ltr">{new URL(mine.shareUrl, typeof window === "undefined" ? "https://x" : window.location.origin).href}</p>
+                  <p className="truncate rounded-lg border border-jw-line bg-jw-bg-2 px-2 py-1.5 text-xs" dir="ltr">{shareLink(typeof window === "undefined" ? "https://x" : window.location.origin, mine.shareUrl, state.invite)}</p>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="jw-btn jw-btn-primary !min-h-9 text-sm" onClick={() => copy(mine.shareUrl!)}>
                       <Icon name={copied ? "check" : "copy"} size={15} /> {copied ? "انتسخ ✓" : "انسخ الرابط"}

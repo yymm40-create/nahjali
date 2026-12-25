@@ -239,6 +239,17 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           <p className="text-xs text-muted">كلّفتنا <span dir="ltr">${s.guestTry.usd.toFixed(2)}</span> · الحد {GUEST_TRY.perDay} صورة في اليوم لكل الزوار.</p>
         </section>
       )}
+
+      {s.shares && (
+        <section className="card space-y-2 p-4">
+          <h2 className="text-xl font-extrabold">🔗 الأعمال المشتركة برابط</h2>
+          <ul className="divide-y divide-line text-sm tabular-nums">
+            <li className="flex justify-between gap-2 py-1.5"><span>زوار فتحوا عمل مشترك</span><b>{s.shares.views}</b></li>
+            <li className="flex justify-between gap-2 py-1.5"><span>ضغطوا «اصنع مثلها»</span><b>{s.shares.presses} <span className="text-xs text-muted">{pct(s.shares.presses, s.shares.views)}</span></b></li>
+          </ul>
+          <p className="text-xs text-muted">غير المسجّلين بس، وتنعدّ باليوم الكامل. ضغطات «شارك» ونسخ الرابط والواتساب في «استخدام المزايا».</p>
+        </section>
+      )}
     </div>
   );
 }

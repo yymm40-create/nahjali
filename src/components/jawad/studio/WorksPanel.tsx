@@ -11,6 +11,7 @@ import Dialog from "../Dialog";
 import SmartEdit from "./SmartEdit";
 import { smartEditInEditor } from "../editor/smart-open";
 import SoundOnVideo from "./SoundOnVideo";
+import ShareWork from "../gallery/ShareWork";
 import PublishShare from "../gallery/PublishShare";
 import Icon from "../Icon";
 import LocalTime from "../LocalTime";
@@ -488,6 +489,7 @@ function JobCard({ j, onOpen, onReuse, onVariation, onUseAsRef, onCancel, onRetr
         )}
 
         <div className="flex flex-wrap items-center gap-1 pt-1">
+          {shareable && <ShareWork job={j} />}
           <button type="button" className="jw-btn jw-btn-quiet !min-h-8 !px-2 text-xs" onClick={() => setDetails((d) => !d)} aria-expanded={details}>
             <Icon name="eye" size={14} /> {details ? "إخفاء" : "التفاصيل"}
           </button>

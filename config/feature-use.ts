@@ -35,6 +35,9 @@ export const FEATURES = [
   { id: "studio.reuse", section: "studio", label: "«استخدم الإعدادات»" },
   { id: "studio.share_link", section: "studio", label: "«رابط مؤقت» للمشاركة" },
   { id: "studio.share_permanent", section: "studio", label: "«رابط دائم» لعمل (انشر وشارك)" },
+  { id: "studio.share_press", section: "studio", label: "ضغط «شارك» على عمل" },
+  { id: "studio.share_copy", section: "studio", label: "نسخ الرابط الدائم لعمل" },
+  { id: "studio.share_whatsapp", section: "studio", label: "«شارك»: أرسله واتساب" },
   { id: "studio.gallery_publish", section: "studio", label: "«انشر في المعرض» (معرض الناس)" },
   { id: "studio.gallery_open", section: "studio", label: "فتح «معرض الناس»" },
   { id: "studio.gallery_try", section: "studio", label: "«جرّبه» من معرض الناس" },
@@ -160,7 +163,7 @@ export const FUNNELS: Record<UseSection, { label: string; any: FeatureId[] }[]> 
     { label: "كتبوا برومبت", any: ["studio.prompt"] },
     { label: "ضغطوا «توليد»", any: ["studio.generate"] },
     { label: "نجح توليدهم", any: ["studio.job_ok"] },
-    { label: "نزّلوا النتيجة أو استخدموها", any: ["studio.download", "studio.use_as_ref", "studio.share_link", "studio.share_permanent", "studio.gallery_publish", "studio.variation", "studio.smart_edit", "studio.compose_person", "studio.inpaint", "studio.outpaint", "studio.upscale"] },
+    { label: "نزّلوا النتيجة أو استخدموها", any: ["studio.download", "studio.use_as_ref", "studio.share_link", "studio.share_permanent", "studio.share_press", "studio.gallery_publish", "studio.variation", "studio.smart_edit", "studio.compose_person", "studio.inpaint", "studio.outpaint", "studio.upscale"] },
   ],
   editor: [
     { label: "فتحوا حيدرة كت", any: ["editor.open"] },
