@@ -81,23 +81,27 @@ export interface Profit {
 }
 
 const PAGE = 10_000;
+/** The database may answer fewer rows than asked (a thousand by default): a shorter page than this is the last one. */
+const SERVER_PAGE = 1000;
 type Row = Record<string, unknown>;
 
 /** A filter on the rows read: one column equal to a value, or not in a list ("(a,b)"). */
 type Filter = { eq?: [string, string]; notIn?: [string, string] };
 
-async function all(table: string, cols: string, since: string | null, dateCol = "created_at", filter: Filter = {}): Promise<Row[]> {
+async function all(table: string, cols: string, since: string | null, dateCol = "created_at", filter: Filter = {}, until: string | null = null): Promise<Row[]> {
   const db = createAdminClient();
   const out: Row[] = [];
-  for (let from = 0; from < 500_000; from += PAGE) {
+  for (let from = 0; from < 500_000; ) {
     let q = db.from(table).select(cols).order(dateCol, { ascending: true }).range(from, from + PAGE - 1);
     if (since) q = q.gte(dateCol, since);
+    if (until) q = q.lt(dateCol, until);
     if (filter.eq) q = q.eq(filter.eq[0], filter.eq[1]);
     if (filter.notIn) q = q.not(filter.notIn[0], "in", filter.notIn[1]);
     const { data, error } = await q;
     if (error || !data?.length) break;
     out.push(...(data as unknown as Row[]));
-    if (data.length < PAGE) break;
+    if (data.length < SERVER_PAGE) break;
+    from += data.length;
   }
   return out;
 }
@@ -118,20 +122,20 @@ async function ownerIds(): Promise<Map<string, string>> {
 
 const GEN_BRANCH = new Map(GENERATORS.map((g) => [g.id, (g.output === "video" ? "صناعة الفيديو" : g.output === "audio" ? "صناعة الصوت" : "صناعة الصور") as Branch]));
 
-/** The net profit since a moment (null: from the start). */
-export async function computeProfit(since: string | null): Promise<Profit> {
+/** The net profit since a moment (null: from the start) and before `until` (null: up to now). */
+export async function computeProfit(since: string | null, until: string | null = null): Promise<Profit> {
   const pricing = await loadPricing();
   const rate = pricing.usdToSar * 100;
   const [other, owners, credits, courses, costs, jobs, ledger, team, free, wallets] = await Promise.all([
-    loadOtherIncome(since).catch((): OtherIncome => ({ kinds: [], total: 0, unknown: 0 })),
+    loadOtherIncome(since, until).catch((): OtherIncome => ({ kinds: [], total: 0, unknown: 0 })),
     ownerIds(),
-    all("credit_orders", "price_sar,credit_sar,confirmed_at,status", since, "confirmed_at", { eq: ["status", "confirmed"] }),
-    all("course_orders", "amount_sar,confirmed_at,status", since, "confirmed_at", { eq: ["status", "confirmed"] }),
-    all("site_costs", "ref,user_id,label,cost_halalas,created_at", since),
-    all("jawad_jobs", "id,user_id,generator_id,status,cost_usd_actual,cost_usd_estimate,created_at", since, "created_at", { eq: ["status", "succeeded"] }),
-    all("smart_coin_ledger", "user_id,delta,reason,ref,label,created_at", since, "created_at", { notIn: ["reason", "(grant,purchase)"] }),
-    all("team_coin_ledger", "user_id,delta,reason,ref,label,created_at", since, "created_at", { notIn: ["reason", "(grant,purchase,fund,withdraw)"] }),
-    all("site_free_usage", "user_id,ref,label,halalas,created_at", since),
+    all("credit_orders", "price_sar,credit_sar,confirmed_at,status", since, "confirmed_at", { eq: ["status", "confirmed"] }, until),
+    all("course_orders", "amount_sar,confirmed_at,status", since, "confirmed_at", { eq: ["status", "confirmed"] }, until),
+    all("site_costs", "ref,user_id,label,cost_halalas,created_at", since, "created_at", {}, until),
+    all("jawad_jobs", "id,user_id,generator_id,status,cost_usd_actual,cost_usd_estimate,created_at", since, "created_at", { eq: ["status", "succeeded"] }, until),
+    all("smart_coin_ledger", "user_id,delta,reason,ref,label,created_at", since, "created_at", { notIn: ["reason", "(grant,purchase)"] }, until),
+    all("team_coin_ledger", "user_id,delta,reason,ref,label,created_at", since, "created_at", { notIn: ["reason", "(grant,purchase,fund,withdraw)"] }, until),
+    all("site_free_usage", "user_id,ref,label,halalas,created_at", since, "created_at", {}, until),
     all("smart_coin_wallets", "balance", null, "updated_at"),
   ]);
 
