@@ -13,9 +13,12 @@ const MARK = "jw-guest-try";
 const login = (next: string) => `${JAWAD.base}/login?next=${encodeURIComponent(next)}`;
 const EVERY_MS = 3000;
 
-/** `start`: opened from a shared work — its words are in the box already, or only its kind is hinted at */
-export default function GuestTry({ freeImageOn, start = null }: { freeImageOn: boolean; start?: TryStart | null }) {
-  const [idea, setIdea] = useState(start?.idea ?? "");
+/**
+ * `start`: opened from a shared work — its words are in the box already, or only its kind is hinted at.
+ * `ideas` and `text`: a «وش تقدر تصنع» page's own ready ideas, and the one already written in its box.
+ */
+export default function GuestTry({ freeImageOn, start = null, ideas = GUEST_IDEAS, text = "" }: { freeImageOn: boolean; start?: TryStart | null; ideas?: { label: string; text: string }[]; text?: string }) {
+  const [idea, setIdea] = useState(start?.idea || text);
   const [view, setView] = useState<GuestTryView>({ state: "none" });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -136,6 +139,7 @@ export default function GuestTry({ freeImageOn, start = null }: { freeImageOn: b
     >
       <label className="ld-try-t" htmlFor="ld-try-idea">وش تبي تصنع؟</label>
       {start?.idea && <p className="ld-note">هذا وصف العمل اللي شفته. عدّل عليه مثل ما تبي، أو اصنعها على طول.</p>}
+      {!start?.idea && text && <p className="ld-note">كتبنا لك فكرة تبدأ منها. عدّل عليها، أو امسحها واكتب فكرتك.</p>}
       <textarea
         id="ld-try-idea"
         ref={field}
@@ -149,7 +153,7 @@ export default function GuestTry({ freeImageOn, start = null }: { freeImageOn: b
         aria-describedby="ld-try-note"
       />
       <div className="ld-try-ideas">
-        {GUEST_IDEAS.map((x) => (
+        {ideas.map((x) => (
           <button
             key={x.label}
             type="button"

@@ -1,3 +1,5 @@
+import { MAKE_BASE, USE_CASES } from "./jawad/use-cases";
+
 // The owner's statistics (/admin/stats): which pages are counted, and how a page's address is kept (the same page under one
 // name: a project's or a game's own id is dropped). Pure.
 
@@ -20,4 +22,6 @@ export const PAGE_NAMES: Record<string, string> = {
   "/jawad-ai/coins": "صفحة الرصيد",
   "/jawad-ai/login": "تسجيل الدخول",
   "/play": "لعبة مبنية (رابط لعب)",
+  [MAKE_BASE]: "وش تقدر تصنع (القائمة)",
+  ...Object.fromEntries(USE_CASES.map((u) => [`${MAKE_BASE}/${u.slug}`, `وش تقدر تصنع: ${u.name}`])),
 };
