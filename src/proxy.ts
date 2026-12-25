@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { BOOKLET_PATHS, JAWAD_PATH_HEADER, NAHJ_ALI_HIDDEN, OWN_CHROME_HEADER } from "@config/site";
+import { REFERRAL, refName } from "@config/referral";
 import { can } from "@/lib/access";
 import { CDN_CACHE_CONTROL, CDN_KEY_PARAM, cdnCacheable, projectRef } from "@/lib/cdn-cache";
 import { clientIp, rulesFor, take } from "@/lib/rate-limit";
@@ -124,6 +125,10 @@ export async function proxy(request: NextRequest) {
     kept.headers.set("Vercel-CDN-Cache-Control", CDN_CACHE_CONTROL);
     return kept;
   }
+
+  // «ادعُ واربح»: whoever arrives by a person's link (?ref=<username>) keeps it for 30 days (a page with a query is never the CDN's copy)
+  const ref = jawad && request.method === "GET" ? refName(request.nextUrl.searchParams.get("ref")) : "";
+  if (ref) response.cookies.set(REFERRAL.cookie, ref, { path: "/", maxAge: REFERRAL.cookieDays * 86400, sameSite: "lax", httpOnly: true, secure: request.nextUrl.protocol === "https:" });
 
   return response;
 }

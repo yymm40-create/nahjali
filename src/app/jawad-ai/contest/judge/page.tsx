@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { isAdmin } from "@config/site";
-import { isJudge, judges, participants } from "@/lib/contest/server";
+import { contestPhase } from "@config/contest";
+import { contestSettings, isJudge, judges, participants } from "@/lib/contest/server";
+import ContestAdmin from "../ContestAdmin";
 import { Judges } from "../ContestClient";
 
 // «⚖️ التحكيم»: the owner and the judges the owner added. A file for every participant (their sheets and videos), and
@@ -17,7 +19,7 @@ export default async function JudgePage() {
   const user = await requireUser("/jawad-ai/contest/judge");
   if (!(await isJudge(user.email))) notFound();
   const owner = isAdmin(user.email);
-  const [{ missing, people }, list] = await Promise.all([participants(), owner ? judges() : Promise.resolve([])]);
+  const [{ missing, people }, list, settings] = await Promise.all([participants(), owner ? judges() : Promise.resolve([]), owner ? contestSettings() : null]);
   return (
     <main dir="rtl" className="mx-auto max-w-6xl space-y-5 px-4 py-6">
       <header className="space-y-2">
@@ -28,6 +30,7 @@ export default async function JudgePage() {
         </Link>
       </header>
       {missing && <p className="rounded-xl border border-red-500/40 p-3 text-red-400">جداول المسابقة ما انضافت. شغّل الملف <span dir="ltr">supabase/migrations/0088_film_contest.sql</span> في Supabase.</p>}
+      {settings && <ContestAdmin settings={settings} phase={contestPhase(settings)} />}
       {owner && <Judges emails={list} />}
       <section className="space-y-2">
         <h2 className="m-0 text-xl font-bold">📁 ملفات المشاركين ({people.length})</h2>

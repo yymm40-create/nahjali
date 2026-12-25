@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { isJudge, participantFile } from "@/lib/contest/server";
-import { VideoCard } from "../../ContestClient";
+import { PostLink, VideoCard } from "../../ContestClient";
 
 // «📁 ملف المشارك»: only their character sheets and their videos (the ones in the contest marked).
 export const metadata: Metadata = { title: "ملف مشارك", robots: { index: false, follow: false } };
@@ -44,7 +44,7 @@ export default async function ParticipantPage({ params }: { params: Promise<{ us
         <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
           {f.videos.map((v) => (
             <li key={v.id}>
-              <VideoCard v={v}>{v.entered && <p className="m-0 text-xs font-bold text-jw-ok">✓ مضاف للمسابقة</p>}</VideoCard>
+              <VideoCard v={v}>{v.entered && <><p className="m-0 text-xs font-bold text-jw-ok">✓ مضاف للمسابقة</p><PostLink url={v.link} /></>}</VideoCard>
             </li>
           ))}
         </ul>

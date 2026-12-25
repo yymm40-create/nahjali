@@ -8,6 +8,7 @@ import QuickStart, { type QuickSection } from "./QuickStart";
 import type { LandingTool } from "./Landing";
 import { CREDITS } from "@config/credits";
 import type { FirstStepLink } from "@config/jawad/first-steps";
+import { REFERRAL } from "@config/referral";
 import "./landing.css";
 import "./home.css";
 
@@ -18,7 +19,7 @@ export interface RecentWork {
   label: string;
 }
 
-export default function Home({ now, first, owner, userId, freeImageAvailable, sections, tools, siteTools = [], recent, firstSteps = [], ads }: { firstSteps?: FirstStepLink[]; now: number; first: string; owner: boolean; userId: string; freeImageAvailable: boolean; sections: QuickSection[]; tools: LandingTool[]; siteTools?: LandingTool[]; recent: RecentWork[]; ads: ReactNode }) {
+export default function Home({ now, first, owner, userId, freeImageAvailable, sections, tools, siteTools = [], recent, firstSteps = [], ads, invite = null, contest = null }: { firstSteps?: FirstStepLink[]; now: number; first: string; owner: boolean; userId: string; freeImageAvailable: boolean; sections: QuickSection[]; tools: LandingTool[]; siteTools?: LandingTool[]; recent: RecentWork[]; ads: ReactNode; /** the inviter's percent while «ادعُ واربح» is on */ invite?: number | null; /** the open contest's card */ contest?: ReactNode }) {
   const works = `/jawad-ai/${sections.find((s) => s.output)?.id ?? "images"}?tab=works`;
   return (
     <div className="ld hm jw-light-ok" dir="rtl">
@@ -35,6 +36,7 @@ export default function Home({ now, first, owner, userId, freeImageAvailable, se
             <Link href={CREDITS.base} className="hot">💳 اشحن رصيدك</Link>
             <Link href="/jawad-ai/subscriptions">📅 الاشتراكات</Link>
             <Link href={works}>🗂️ أعمالي</Link>
+            {invite != null && <Link href={REFERRAL.path}>🎁 {REFERRAL.name} {invite}٪</Link>}
             {owner && <Link href="/jawad-ai/admin">⚙️ مركز الإدارة</Link>}
           </nav>
         </div>
@@ -67,6 +69,7 @@ export default function Home({ now, first, owner, userId, freeImageAvailable, se
           </div>
         </section>
       )}
+      {contest}
 
       {/* the weekly and monthly plans, always on the home (the owner, 2 December 2026) */}
       <SubsOffer now={now} />

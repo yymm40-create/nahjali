@@ -3,11 +3,13 @@ import { Readex_Pro } from "next/font/google";
 import { coinBalance } from "@/lib/coins";
 import { createClient } from "@/lib/supabase/server";
 import { getUsername } from "@/lib/username";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { jawadSession, jawadVisibleTo, freeFor } from "@/lib/jawad/server/access";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
 import { barSections } from "@/lib/jawad/server/bar";
 import { giveSignupGift } from "@/lib/gift";
+import { attachReferrer } from "@/lib/referral/server";
+import { REFERRAL } from "@config/referral";
 import { hasPurchased } from "@/lib/credits/orders";
 import { signupFreeImageAvailable } from "@/lib/jawad/server/free-image";
 import { loadCreditSettings } from "@/lib/credits/settings";
@@ -84,6 +86,8 @@ export default async function JawadLayout({ children }: { children: React.ReactN
   const preview = !allowed && path !== `${JAWAD.base}/login` && path !== `${JAWAD.base}/username` && !path.startsWith(`${JAWAD.base}/admin`) && path !== `${JAWAD.base}/course` && !path.startsWith(`${JAWAD.base}/learn`) && !path.startsWith(`${JAWAD.base}/review/`);
   // the launch night's gift (once per account, until the offer ends), before the balance is read
   if (user && !preview) await giveSignupGift(user);
+  // «ادعُ واربح»: a new account that came by a person's link gets its inviter saved, once
+  if (user) await attachReferrer(user, (await cookies()).get(REFERRAL.cookie)?.value);
   const [balance, username] = user && !preview
     ? await Promise.all([coinBalance(user.id), getUsername(await createClient(), user.id).catch(() => null)])
     : [null, null];
