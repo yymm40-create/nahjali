@@ -38,6 +38,17 @@
 .ld-ghost:hover { transform: translateY(-2px); }
 .ld-ghost:active { transform: translateY(1px) scale(0.97); transition-duration: 0.08s; }
 @media (max-width: 520px) { .ld-actions > a { flex: 1 1 100%; } }
+/* «تجربة قبل التسجيل»: the visitor's idea, the wait and the picture, in one place under the promise */
+.ld-try { display: grid; justify-items: center; gap: 12px; width: 100%; max-width: 560px; padding: 18px; border-radius: 22px; background: var(--jw-surface); border: 1px solid var(--ld-line); box-shadow: inset 0 1px 0 var(--jw-hl), 0 18px 44px -26px rgba(var(--jw-accent-rgb), 0.6); }
+.ld-try-t { font-size: 19px; font-weight: 800; }
+.ld-try textarea { width: 100%; min-height: 92px; font-size: 16px; }
+.ld-try .ld-cta { width: 100%; border: 0; cursor: pointer; font-family: inherit; }
+.ld-try .ld-cta:disabled { opacity: 0.65; cursor: default; }
+.ld-try-ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ld-try-ideas button { min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--ld-line); background: rgba(var(--jw-tint), 0.08); color: inherit; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.ld-try-err { font-size: 14px; font-weight: 700; }
+.ld-try-wait { display: grid; place-items: center; width: min(100%, 240px); aspect-ratio: 2 / 3; border-radius: 18px; background: var(--jw-surface-2); }
+.ld-try-img { display: block; width: min(100%, 340px); height: auto; border-radius: 18px; background: var(--jw-surface-2); }
 .ld-note { font-size: 12.5px; color: var(--ld-mute); }
 /* today's real prices under the buttons («الصورة من ¤1 · فيديو ٥ ثواني من ¤3.5 …»): one line that wraps on a narrow phone */
 .ld-prices { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; font-size: 14.5px; font-weight: 700; }

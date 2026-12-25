@@ -35,6 +35,8 @@ export function rulesFor(path: string, method: string): Rule[] {
   if (path === "/api/mahdi/health/meal" && method === "POST") out.push({ key: "meal", max: 40, windowMs: 10 * 60_000 });
   // «الطالب الذكي» before signing in: a conversation with its pictures, never a flood (the server counts what is answered)
   if (path.startsWith("/api/jawad/student/guest") && method === "POST") out.push({ key: "student-guest", max: 300, windowMs: 10 * 60_000 });
+  // «تجربة قبل التسجيل»: one picture a visitor, and the press that saves it (the server counts; asking for it is a GET)
+  if (path === "/api/jawad/guest-try" && method === "POST") out.push({ key: "guest-try", max: 20, windowMs: 10 * 60_000 });
   // the anime studio's idea on its way to the phone's own browser, before signing in: once or twice a person
   if (path === "/api/film/anime/draft" && method === "POST") out.push({ key: "anime-draft", max: 20, windowMs: 10 * 60_000 });
   // «رابط مراجعة للعميل» is open without sign-in: a client comments a few times a minute, never a flood (the server also

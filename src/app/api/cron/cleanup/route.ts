@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { deleteExpiredSourcePhotos } from "@/lib/orders";
 import { advanceOpenJobs } from "@/lib/jawad/server/jobs";
+import { sweepTries } from "@/lib/jawad/server/guest-try";
 import { studentSweep } from "@/lib/jawad/student/cleanup";
 import { sweepEditor } from "@/lib/editor/server";
 import { sweepReviews } from "@/lib/editor/review-server";
@@ -25,5 +26,7 @@ export async function GET(req: Request) {
   await sweepEditor().catch((e) => console.error("editor sweep failed", e));
   // «رابط مراجعة للعميل»: a link that ended 30 days ago loses its videos (its comments stay)
   await sweepReviews().catch((e) => console.error("review sweep failed", e));
+  // «تجربة قبل التسجيل»: pictures of visitors who never signed in go after 30 days
+  await sweepTries().catch((e) => console.error("guest try sweep failed", e));
   return NextResponse.json({ ok: true, checked });
 }
