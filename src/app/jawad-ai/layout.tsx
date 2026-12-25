@@ -125,7 +125,8 @@ export default async function JawadLayout({ children }: { children: React.ReactN
       {!preview && <RobotGuide />}
       {popupPacks.length > 0 && <SubscribePopup packs={popupPacks} />}
       {/* «لامحدود»: nothing covers the offer's own pages */}
-      {!preview && !path.startsWith(UNLIMITED.path) && <ConnectPopup packsFirst={popupPacks.length > 0} />}
+      {/* a visitor who has not signed in does not get it: it opened over the front page's «وش تبي تصنع؟» box (the owner, 25 December 2026) */}
+      {!preview && user && !path.startsWith(UNLIMITED.path) && <ConnectPopup packsFirst={popupPacks.length > 0} />}
     </div>
   );
 }
