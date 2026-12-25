@@ -18,8 +18,8 @@ import { forTask } from "./claude-model";
 import { SCREENWRITER_PROMPT } from "@config/film-prompts/screenwriter";
 import { startImage } from "./sheets";
 import { finalizeKlingDraft, klingDraftOpen, MAX_VIDEOS_AT_ONCE, submitVideo, VIDEO_OP } from "./director";
-import { confirmPlanVideo, dropPlan, makePlan, ownPlan, planUploadUrl, planVideoOf, savePlan, scenePlansOf } from "./video-plan";
-import { PLAN_VIDEO_NOTE, type VideoPlan } from "@config/film-plan";
+import { confirmPlanVideo, dropPlan, makePlan, ownPlan, planOf, planUploadUrl, planVideoOf, savePlan, scenePlansOf } from "./video-plan";
+import { PLAN_VIDEO_NOTE, planDigest, type VideoPlan } from "@config/film-plan";
 import { failJob, payerOf, startJob, succeedJob } from "./usage";
 import { ownUpload } from "./intake";
 import { passFit } from "@/lib/jawad/server/unlimited";
@@ -348,6 +348,9 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       const resolution = (VIDEO_OPEN_RESOLUTIONS as readonly string[]).includes(String(input.resolution)) ? (input.resolution as VideoResolution) : DEFAULT_VIDEO_RESOLUTION;
       // (said before the director writes anything for it)
       await giftCovers(project, videoAsk(state, s, resolution, Number(input.takes) || 1, !!(await planVideoOf(project.id, s.id))));
+      // «📐 تخطيط الفيديو» is needed before every generation (the owner, 25 December 2026: «هيذي ضرورية قبل كل توليد»):
+      // the person watches the scene's plan and approves it first. The free film alone goes without one (its plan is not free)
+      if (!(await giftHeld(project)) && (await planOf(project.id, s.id))?.status !== "approved") throw new UserError("📐 خطّط الفيديو واعتمد التخطيط أول؛ التخطيط لازم قبل كل توليد.", 409);
       if (!s.prompt || s.promptModel !== s.model) {
         await writePrompts(project, user, state, [s]);
         await saveState(project, state);
@@ -363,25 +366,23 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
         return { ok: true };
       }
       if (await giftHeld(project)) throw giftError("plan");
-      const called = s.elements.flatMap((k) => state.elements.filter((e) => e.id === parseKey(k)?.id));
-      const people = [...new Map(called.filter((e) => e.kind === "character").map((e) => [e.id, { id: e.id, name: e.name }])).values()];
-      // the place's and objects' pictures: the plan's 3D models are built from them
-      const assets = await assetsOf(project.id);
-      const seen = new Set<string>();
-      const sheets = s.elements.flatMap((key) => {
-        const k = parseKey(key), e = k && state.elements.find((x) => x.id === k.id);
-        const asset = e && e.kind !== "character" ? pictureOf(assets, key) : undefined;
-        if (!e || !asset || seen.has(asset.id)) return [];
-        seen.add(asset.id);
-        return [{ asset, name: e.name, place: e.kind === "location" }];
-      }).sort((a, b) => Number(b.place) - Number(a.place));
-      const body = [`${s.title}: ${s.summary}`, s.dialogue && `DIALOGUE:\n${s.dialogue}`, s.state_in && `AT THE START: ${s.state_in}`, s.state_out && `AT THE END: ${s.state_out}`].filter(Boolean).join("\n\n");
-      await makePlan(project, user, { ref_key: s.id, id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, called.find((e) => e.kind === "location")?.name ?? "", input.note ?? "", sheets);
+      await writeScenePlan(project, user, state, s, input.note ?? "");
+      // a generator that takes no reference video follows the plan through its prompt: the director writes it again on the new plan
+      if (planBlock(s, s.seconds) && s.prompt) {
+        delete s.prompt;
+        await saveState(project, state);
+      }
       return { ok: true };
     }
-    case "plan_save":
-      await savePlan(project.id, sceneOf(state, input.genId).id, input.plan);
+    case "plan_save": {
+      const s = sceneOf(state, input.genId);
+      await savePlan(project.id, s.id, input.plan);
+      if (planBlock(s, s.seconds) && s.prompt) {
+        delete s.prompt;
+        await saveState(project, state);
+      }
       return { ok: true };
+    }
     case "plan_video_url": {
       const s = sceneOf(state, input.genId);
       if (input.own) await ownPlan(project.id, s.id);
@@ -724,16 +725,41 @@ function groupLines(run: AnimeScene[]) {
     .join("\n");
 }
 
+/** The director's plan of one generation — a scene, or a one-generation group of scenes (`run`) — kept under its id. */
+async function writeScenePlan(project: FilmProject, user: User, state: AnimeState, s: AnimeScene, note = "", run?: AnimeScene[]): Promise<VideoPlan> {
+  const called = s.elements.flatMap((k) => state.elements.filter((e) => e.id === parseKey(k)?.id));
+  const people = [...new Map(called.filter((e) => e.kind === "character").map((e) => [e.id, { id: e.id, name: e.name }])).values()];
+  // the place's and objects' pictures: the plan's 3D models are built from them
+  const assets = await assetsOf(project.id);
+  const seen = new Set<string>();
+  const sheets = s.elements.flatMap((key) => {
+    const k = parseKey(key), e = k && state.elements.find((x) => x.id === k.id);
+    const asset = e && e.kind !== "character" ? pictureOf(assets, key) : undefined;
+    if (!e || !asset || seen.has(asset.id)) return [];
+    seen.add(asset.id);
+    return [{ asset, name: e.name, place: e.kind === "location" }];
+  }).sort((a, b) => Number(b.place) - Number(a.place));
+  const body = run && run.length > 1 ? `SCENES IN THIS ONE GENERATION (in order):\n${groupLines(run)}` : [`${s.title}: ${s.summary}`, s.dialogue && `DIALOGUE:\n${s.dialogue}`, s.state_in && `AT THE START: ${s.state_in}`, s.state_out && `AT THE END: ${s.state_out}`].filter(Boolean).join("\n\n");
+  return makePlan(project, user, { ref_key: s.id, id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, called.find((e) => e.kind === "location")?.name ?? "", note, sheets);
+}
+
 async function writePrompts(project: FilmProject, user: User, state: AnimeState, scenes: AnimeScene[], runs?: Map<string, AnimeScene[]>) {
   const assets = await assetsOf(project.id);
   const { job } = await startWriting(project, user, "anime-prompt", 0.15 * scenes.length);
   let cost = 0;
   let tokens = 0;
+  const held = await giftHeld(project);
   try {
     await Promise.all(
       scenes.map(async (s) => {
         const pics = scenePictures(state, s, assets);
-        const brief = sceneBrief(state, s, pics, runs?.get(s.id));
+        // the plan comes before the prompt: a generation without one gets it from the director now (not the free film,
+        // whose plan is not free), and the prompt is written ON it — its shots, times, camera path and blocking
+        const kept = await planOf(project.id, s.id);
+        let planned = kept?.meta?.plan as VideoPlan | undefined;
+        // (a ready plan video the person put up has no plan to read: it stays as it is)
+        if (!kept && !held) planned = await writeScenePlan(project, user, state, s, "", runs?.get(s.id)).catch(() => undefined);
+        const brief = [sceneBrief(state, s, pics, runs?.get(s.id)), planned ? `CAMERA AND BLOCKING PLAN (the approved previs of this generation — keep its shots, their times and order, the camera path and lens of each, and where everyone stands and moves; write them as the prompt's shot list):\n${planDigest(planned)}` : ""].filter(Boolean).join("\n\n");
         // «قدرة المخرج الخارق»: the skills this scene needs, from the library
         const skills = await pickFilmSkills(`Anime studio: write ONE ${s.model} video prompt (${s.seconds} s) for this scene.\n${brief}`);
         cost += skills.usd;
@@ -821,9 +847,10 @@ async function startSceneVideo(project: FilmProject, user: User, state: AnimeSta
   let warning: string | undefined;
   if (s.mode === "refs" && pics.length < (s.refs.length ? s.refs : s.elements).slice(0, refsFor(s.model)).length) warning = "بعض العناصر ما لها صورة بعد؛ انوصفت بالكلام بدال صورتها.";
   // «📐 تخطيط بالكود»: the scene's approved plan goes as reference video 1, for the camera, the cuts and the blocking only
-  const plan = run ? null : await planVideoOf(project.id, s.id);
-  const blocked = plan ? planBlock(s, plan.seconds) : null;
-  if (blocked) throw new UserError(`${blocked} أو شيل التخطيط من المشهد.`, 409);
+  // (a generator that takes no reference video — Kling —, start/end frames, or a plan too long for it: the plan does not go
+  // as a video; the director wrote the prompt on it instead, see writePrompts)
+  const recorded = run ? null : await planVideoOf(project.id, s.id);
+  const plan = recorded && !planBlock(s, recorded.seconds) ? recorded : null;
   let prompt = s.prompt;
   if (plan) {
     const room = PROMPT_LIMIT[s.model];
