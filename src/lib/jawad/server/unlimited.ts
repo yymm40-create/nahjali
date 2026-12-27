@@ -118,6 +118,25 @@ const endOf = (b: Bought, now = Date.now()) => {
 /** For the tests: whether a purchase runs at a moment, until when, and its cycle then. */
 export const passTimes = (b: Bought, now: number) => ({ running: running(b, now), until: endOf(b, now), cycle: cycleOf(b, now) });
 
+/**
+ * One cycle's fast balance of a purchase. A pass the owner GAVE on top of one still running, for the same generator and quality,
+ * never starts a new fast balance (the owner, 27 December 2026: «لاتعيد السريع»): what was used of the first one's counts, and
+ * the gift goes on slow and free. Everything else has its own.
+ */
+export function fastCapOf(b: Bought, all: Bought[]): number {
+  const pass = unlimitedPass(b.pass);
+  if (!pass) return 0;
+  const start = Date.parse(b.paidAt);
+  const onTop =
+    !!b.gift &&
+    !b.noSlow &&
+    all.some((o) => {
+      const p = o.paymentId === b.paymentId ? null : unlimitedPass(o.pass);
+      return !!p && p.generatorId === pass.generatorId && JSON.stringify(p.match) === JSON.stringify(pass.match) && Date.parse(o.paidAt) < start && running(o, start);
+    });
+  return onTop ? 0 : cycleFast(pass.kind, b.hours, passScale(pass));
+}
+
 /** The ref on the payment: account, pass and hours (checked again when it is settled). */
 const refOf = (userId: string, pass: string, hours: UnlimitedHours) => `${userId}|${pass}|${hours}`;
 
@@ -223,8 +242,8 @@ export interface UnlimitedUse {
 
 /** What passes this person has running now. */
 export async function unlimitedStatus(userId: string, now = Date.now()): Promise<UnlimitedUse[]> {
-  const bought = (await readBought(userId).catch(() => [])).filter((b) => running(b, now));
-  const [passes, plans] = await Promise.all([passesStatus(userId, bought, now), plansStatus(userId, now).catch(() => [] as UnlimitedUse[])]);
+  const all = await readBought(userId).catch(() => [] as Bought[]);
+  const [passes, plans] = await Promise.all([passesStatus(userId, all, now), plansStatus(userId, now).catch(() => [] as UnlimitedUse[])]);
   return [...passes, ...plans];
 }
 
@@ -254,7 +273,7 @@ async function plansStatus(userId: string, now: number): Promise<UnlimitedUse[]>
 
 async function passesStatus(userId: string, bought: Bought[], now: number): Promise<UnlimitedUse[]> {
   return Promise.all(
-    bought.flatMap((b) => {
+    bought.filter((b) => running(b, now)).flatMap((b) => {
       const pass = unlimitedPass(b.pass);
       if (!pass) return [];
       return [
@@ -263,7 +282,7 @@ async function passesStatus(userId: string, bought: Bought[], now: number): Prom
           const inCycle = (await jobsOf(userId, b).catch(() => [])).filter((j) => j.inputs.unlimited?.cycle === cycle);
           const used = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
           const all = inCycle.reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
-          const cap = cycleFast(pass.kind, b.hours, passScale(pass));
+          const cap = fastCapOf(b, bought);
           const limit = b.noSlow ? cap : cycleLimit(pass.kind, b.hours, passScale(pass));
           const next = Date.parse(b.paidAt) + (cycle + 1) * UNLIMITED.cycleHours * H;
           return { pass: pass.key, name: pass.name, quality: pass.quality, kind: pass.kind, generatorId: pass.generatorId, hours: b.hours, ...(pass.kind === "video" ? { maxSec: pass.maxSec ?? UNLIMITED.maxVideoSec } : {}), until: new Date(endOf(b, now)).toISOString(), fastLeft: Math.max(0, Math.min(cap - used, limit - all)), fastCap: cap, left: Math.max(0, limit - all), limit, refill: cycle + 1 < b.hours / UNLIMITED.cycleHours ? new Date(next).toISOString() : null };
@@ -287,18 +306,18 @@ export interface UnlimitedTicket {
  * limit (fast and slow together), or no running pass covers it: null (paid as usual).
  */
 export async function unlimitedTicket(userId: string, generatorId: string, settings: Record<string, unknown>, now = Date.now(), scope?: string): Promise<UnlimitedTicket | null> {
-  const bought = (await readBought(userId)).filter((b) => running(b, now));
-  for (const b of bought) {
+  const all = await readBought(userId);
+  for (const b of all.filter((x) => running(x, now))) {
     const pass = unlimitedPass(b.pass);
     if (!pass || !passCovers(pass, generatorId, settings)) continue;
     const cycle = cycleOf(b, now);
     const units = fastUnits(pass.kind, settings);
     const inCycle = (await jobsOf(userId, b)).filter((j) => j.inputs.unlimited?.cycle === cycle);
-    const all = inCycle.reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
+    const usedAll = inCycle.reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
     // the cycle's limit (fast and slow together) is used: paid as usual until the next cycle
-    if (all + units > cycleLimit(pass.kind, b.hours, passScale(pass))) continue;
+    if (usedAll + units > cycleLimit(pass.kind, b.hours, passScale(pass))) continue;
     const used = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0);
-    if (used + units <= cycleFast(pass.kind, b.hours, passScale(pass))) return { inputs: { pass: pass.key, paid: b.paidAt, fast: true, units, cycle }, pass, holdMs: 0 };
+    if (used + units <= fastCapOf(b, all)) return { inputs: { pass: pass.key, paid: b.paidAt, fast: true, units, cycle }, pass, holdMs: 0 };
     if (b.noSlow) continue;
     // slow: one after another — its wait starts when the slow one before it may go, never all of them at once
     const slow = inCycle.filter((j) => j.inputs.unlimited && !j.inputs.unlimited.fast);
@@ -452,7 +471,7 @@ export async function unlimitedRoom(emails: Map<string, string>, now = Date.now(
       const ok = mine.filter((j) => !["failed", "cancelled"].includes(j.status));
       const cycle = cycleOf(b, now);
       const inCycle = ok.filter((j) => j.inputs.unlimited?.cycle === cycle);
-      const cap = cycleFast(pass.kind, b.hours, passScale(pass));
+      const cap = fastCapOf(b, list);
       const fastUsed = inCycle.filter((j) => j.inputs.unlimited?.fast).reduce((n, j) => n + (j.inputs.unlimited?.units ?? 0), 0) + extras.filter((x) => x.paid === b.paidAt && x.cycle === cycle && x.fast).reduce((n, x) => n + x.units, 0);
       return [
         {
@@ -566,7 +585,8 @@ export async function addPassWindow(userId: string, paymentId: string, fromIso: 
 /**
  * The owner GIVES a person a pass for a few hours (no payment, no income): one purchase per pass key, from now, `hours` long.
  * It works wherever the pass works (the studio, the film maker, the director, «حيدرة كت»…): it is the same pass, with a
- * fast balance first and then slow. A key the person already has running is refused (add minutes to it instead).
+ * fast balance first and then slow (given on top of a running pass of the same generator and quality: slow only, fastCapOf).
+ * A key the person already has running is refused (add minutes to it instead).
  */
 export async function giftPass(userId: string, passKeys: string[], hours: number, now = Date.now()): Promise<{ pass: string; until: string }[]> {
   if (!/^[0-9a-f-]{36}$/i.test(userId)) throw new UserError("الحساب غير صحيح.", 400);
