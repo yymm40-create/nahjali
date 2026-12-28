@@ -54,8 +54,24 @@ export function parseWidgets(v: unknown): WidgetId[] {
   return out;
 }
 
-/** The cards to show: the person's own arrangement, or the standard one. */
-export const homeWidgets = (saved: unknown): WidgetId[] => (Array.isArray(saved) ? parseWidgets(saved) : [...DEFAULT_WIDGETS]);
+/**
+ * Kept beside the cards of an arrangement made since «نرجستي وبيتي» came (28 December 2026). An arrangement without it is older:
+ * the person never had the choice, so the card comes first in their home until they arrange it again; then their choice stays.
+ */
+export const KNOWS_GROWTH = "knows:growth";
+
+/** What is saved for an arrangement made on the screen: its cards, and that the person saw «نرجستي وبيتي» among them. */
+export const arrangedWidgets = (list: readonly WidgetId[]): string[] => [...list, KNOWS_GROWTH];
+
+/** The same, checked by the server. A page opened before the card came does not send the mark, so it is never added for it. */
+export const savedWidgets = (v: unknown): string[] => (Array.isArray(v) && v.includes(KNOWS_GROWTH) ? arrangedWidgets(parseWidgets(v)) : parseWidgets(v));
+
+/** The cards to show: the person's own arrangement (an emptied home stays empty), or the standard one. */
+export function homeWidgets(saved: unknown): WidgetId[] {
+  const list = parseWidgets(saved);
+  if (!Array.isArray(saved) || !list.length || list.includes("growth") || saved.includes(KNOWS_GROWTH)) return list;
+  return ["growth", ...list];
+}
 
 /** One card moved up (-1) or down (+1). */
 export function moveWidget(list: readonly WidgetId[], id: WidgetId, by: -1 | 1): WidgetId[] {
