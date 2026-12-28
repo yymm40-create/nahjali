@@ -3,7 +3,7 @@
 
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkMp3, joinMp3 } from "@/lib/jawad/student/audio";
+import { checkMp3, joinMp3, padMp3 } from "@/lib/jawad/student/audio";
 import { VIDEO_MODELS, type VideoModel } from "@config/film";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
 import { voiceLines } from "./voices";
@@ -61,13 +61,14 @@ export async function buildVoiceTrack(project: FilmProject, genId: string, model
     if (f.error) throw new Error(`storage: ${f.error.message}`);
     parts.push(new Uint8Array(await f.data.arrayBuffer()));
   }
-  const track = joinMp3(parts);
-  const check = checkMp3(track);
+  const joined = joinMp3(parts);
+  const check = checkMp3(joined);
   const lim = VOICE_TRACK_LIMIT[model];
   if (!check.ok) throw new UserError("ملفات الأصوات ما انضمّت بشكل صحيح؛ ولّدها من جديد.", 409);
-  if (check.seconds < lim.minSec) throw new UserError(`الحوار أقصر من ${lim.minSec} ثانية، و${VIDEO_MODELS[model].label} ما يقبل مرجعًا صوتيًا أقصر من ذلك. ولّد الفيديو بدون أصوات، أو أطِل الجملة من المخرج.`, 409);
   if (check.seconds > lim.maxSec) throw new UserError(`حوار هذا المقطع ${Math.ceil(check.seconds)} ثانية، و${VIDEO_MODELS[model].label} يقبل حتى ${lim.maxSec} ثانية من الصوت المرجعي. اطلب من المخرج يقسّم المقطع أو يقصّر الحوار.`, 409);
 
+  // one shouted word is shorter than the generator takes: silence after it, never a refusal
+  const track = check.seconds < lim.minSec ? padMp3(joined, lim.minSec + PAD_OVER) : joined;
   const path = `${projectDir(project)}/voices/track-${genId}-${Date.now()}.mp3`;
   const up = await storage.from(FILM_BUCKET).upload(path, track, { contentType: "audio/mpeg", upsert: false });
   if (up.error) throw new Error(`storage: ${up.error.message}`);
@@ -76,12 +77,40 @@ export async function buildVoiceTrack(project: FilmProject, genId: string, model
 
 /** What the prompt tells the model about the attached dialogue (English, like the rest of the prompt). */
 export const voiceTrackNote = (t: { seconds: number; speakers: string[]; lines: string[] }) =>
-  `\n\nDIALOGUE AUDIO: the attached reference audio is the complete, final spoken dialogue of this shot (${t.speakers.join(", ")}; ${Math.ceil(t.seconds)} s), in order. Lip-sync the speaking characters to it exactly and keep it as the only speech in the shot: do not generate, replace, translate or add any other voice or words. Ambient sound and music may be added softly under it. No subtitles or written text on screen.`;
+  `\n\nDIALOGUE AUDIO: the attached reference audio is the complete, final spoken dialogue of this shot (${[...(t.speakers.length ? [t.speakers.join(", ")] : []), `${Math.ceil(t.seconds)} s`].join("; ")}), in order. Lip-sync the speaking characters to it exactly and keep it as the only speech in the shot: do not generate, replace, translate or add any other voice or words. Ambient sound and music may be added softly under it. No subtitles or written text on screen.`;
+/** The same for a prompt with little room (PixVerse V7). */
+export const VOICE_TRACK_SHORT = "\n\n<<<audio_1>>> = the only spoken dialogue: the speaker says it in full, lips in sync; no other voice or words, no subtitles.";
 
 // ───────────── «الحوار من جهازي»: the person's own recording of a shot's dialogue ─────────────
 
 /** Seedance takes MP3 and WAV as reference audio, up to 15 MB. */
 export const OWN_TRACK = { mimes: { "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav" } as Record<string, string>, maxBytes: 15 * 1024 * 1024 };
+
+/** Silence goes a little over a generator's shortest sound (its own count may round down). */
+const PAD_OVER = 0.15;
+
+/** A plain PCM WAV made at least `minSec` long with silence after it; as it is when it is long enough or not plain PCM. */
+export function padWav(b: Uint8Array, minSec: number): Buffer {
+  const v = Buffer.from(b.buffer, b.byteOffset, b.length);
+  if (wavSeconds(b) === null) return v;
+  let at = 12, rate = 0, block = 1, bits = 16, pcm = false;
+  while (at + 8 <= v.length) {
+    const id = v.toString("ascii", at, at + 4), len = v.readUInt32LE(at + 4);
+    if (id === "fmt ") [pcm, rate, block, bits] = [[1, 3, 0xfffe].includes(v.readUInt16LE(at + 8)), v.readUInt32LE(at + 16), v.readUInt16LE(at + 20) || 1, v.readUInt16LE(at + 22)];
+    if (id === "data") {
+      const sound = v.subarray(at + 8, Math.min(v.length, at + 8 + len));
+      const more = Math.ceil((minSec * rate - sound.length) / block) * block;
+      if (!pcm || more <= 0) return v;
+      // (8-bit sound rests at 128, the others at 0; whatever followed the sound is left out)
+      const out = Buffer.concat([v.subarray(0, at + 8), sound, Buffer.alloc(more, bits === 8 ? 128 : 0)]);
+      out.writeUInt32LE(sound.length + more, at + 4);
+      out.writeUInt32LE(out.length - 8, 4);
+      return out;
+    }
+    at += 8 + len + (len % 2);
+  }
+  return v;
+}
 
 /** How long a WAV plays, from its header (null when it isn't a plain PCM WAV). */
 export function wavSeconds(b: Uint8Array) {
@@ -100,6 +129,44 @@ export function wavSeconds(b: Uint8Array) {
   return null;
 }
 
+/** Where the page uploads the person's own sound of a shot (a film's generation, an anime scene or one-generation group). */
+export async function trackUploadUrl(project: FilmProject, genId: string, mime: unknown) {
+  const ext = OWN_TRACK.mimes[String(mime)];
+  if (!ext) throw new UserError("ملف صوت MP3 أو WAV فقط.", 400);
+  const { data, error } = await storage.from(FILM_BUCKET).createSignedUploadUrl(`${projectDir(project)}/voices/own-${genId}-${Date.now()}.${ext}`);
+  if (error) throw error;
+  return { path: data.path, token: data.token };
+}
+
+/** The upload is in: it is read, and becomes the shot's sound in place of the one before it. Its seconds (0: not readable). */
+export async function confirmTrack(project: FilmProject, genId: string, file: unknown): Promise<number> {
+  const dir = `${projectDir(project)}/voices`;
+  const path = String(file ?? "");
+  if (!path.startsWith(`${dir}/own-${genId}-`) || path.includes("..")) throw new UserError("ملف غير صحيح.", 400);
+  const name = path.slice(dir.length + 1);
+  const { data: list } = await storage.from(FILM_BUCKET).list(dir, { search: name });
+  const size = Number(list?.find((f) => f.name === name)?.metadata?.size ?? 0);
+  if (size <= 0 || size > OWN_TRACK.maxBytes) throw new UserError("ما وصل الملف أو حجمه أكبر من ١٥ ميجا.", 400);
+  // how long it plays (the model's limits are checked when the video is sent, per model)
+  const f = await storage.from(FILM_BUCKET).download(path);
+  if (f.error) throw new Error(`storage: ${f.error.message}`);
+  const bytes = new Uint8Array(await f.data.arrayBuffer());
+  const mp3 = name.endsWith(".mp3") ? checkMp3(bytes) : null;
+  if (mp3 && !mp3.ok) throw new UserError("ملف MP3 غير صالح.", 400);
+  const seconds = mp3 ? mp3.seconds : (wavSeconds(bytes) ?? 0);
+  await dropTrack(project.id, genId);
+  const { error } = await db().from("film_assets").insert({
+    project_id: project.id, kind: "audio", ref_key: `track:${genId}`, storage_path: path, file_name: name,
+    mime: mp3 ? "audio/mpeg" : "audio/wav", bytes: size, status: "approved", meta: { uploaded: true, seconds },
+  });
+  if (error) throw error;
+  return seconds;
+}
+
+export async function dropTrack(projectId: string, genId: string) {
+  await db().from("film_assets").update({ status: "rejected" }).eq("project_id", projectId).eq("kind", "audio").eq("ref_key", `track:${genId}`).eq("status", "approved");
+}
+
 /** The person's own dialogue tracks of this project (one per shot, the latest), with links to hear them. */
 export async function ownTracks(projectId: string) {
   const { data } = await db().from("film_assets").select("ref_key,storage_path,file_name,meta,created_at").eq("project_id", projectId).eq("kind", "audio").eq("status", "approved").like("ref_key", "track:%").order("created_at", { ascending: true });
@@ -110,6 +177,12 @@ export async function ownTracks(projectId: string) {
   return list.map((r, i) => ({ genId: r.ref_key.slice(6), url: signed[i]?.signedUrl ?? null, name: r.file_name ?? "", seconds: Number(r.meta?.seconds) || 0 }));
 }
 
+/** Whether the person put up his own sound for this shot. */
+export async function hasTrack(projectId: string, genId: string) {
+  const { data } = await db().from("film_assets").select("id").eq("project_id", projectId).eq("kind", "audio").eq("ref_key", `track:${genId}`).eq("status", "approved").limit(1).maybeSingle();
+  return Boolean(data);
+}
+
 /** The person's own track of a shot as the video's reference audio (checked against the model's limits). */
 export async function uploadedVoiceTrack(project: FilmProject, genId: string, model: VideoModel) {
   const { data } = await db().from("film_assets").select("*").eq("project_id", project.id).eq("kind", "audio").eq("ref_key", `track:${genId}`).eq("status", "approved").order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -117,8 +190,20 @@ export async function uploadedVoiceTrack(project: FilmProject, genId: string, mo
   if (!a?.storage_path) throw new UserError("ارفع ملف الحوار من جهازك أول (MP3 أو WAV)، أو اختر «أصنعه هنا».", 409);
   const seconds = Number(a.meta?.seconds) || 0;
   const lim = VOICE_TRACK_LIMIT[model];
-  if (seconds && seconds < lim.minSec) throw new UserError(`ملف الحوار أقصر من ${lim.minSec} ثانية، و${VIDEO_MODELS[model].label} ما يقبل مرجعًا صوتيًا أقصر من ذلك.`, 409);
   if (seconds > lim.maxSec) throw new UserError(`ملف الحوار ${Math.ceil(seconds)} ثانية، و${VIDEO_MODELS[model].label} يقبل حتى ${lim.maxSec} ثانية. قصّه أو قسّم المقطع.`, 409);
   const lines = (await voiceLines(project.id)).filter((l) => l.genId === genId);
-  return { path: a.storage_path, seconds: seconds || lim.minSec, speakers: [...new Set(lines.map((l) => l.speaker))], lines: lines.map((l) => `${l.speaker}: ${l.line}`) };
+  const path = seconds && seconds < lim.minSec ? await paddedTrack(project, genId, a.storage_path, lim.minSec + PAD_OVER) : a.storage_path;
+  return { path, seconds: seconds || lim.minSec, speakers: [...new Set(lines.map((l) => l.speaker))], lines: lines.map((l) => `${l.speaker}: ${l.line}`) };
+}
+
+/** A copy of a short sound with silence after it (the person's own file is not touched). */
+async function paddedTrack(project: FilmProject, genId: string, from: string, minSec: number): Promise<string> {
+  const f = await storage.from(FILM_BUCKET).download(from);
+  if (f.error) throw new Error(`storage: ${f.error.message}`);
+  const bytes = new Uint8Array(await f.data.arrayBuffer());
+  const mp3 = from.endsWith(".mp3");
+  const path = `${projectDir(project)}/voices/track-${genId}-${Date.now()}.${mp3 ? "mp3" : "wav"}`;
+  const up = await storage.from(FILM_BUCKET).upload(path, mp3 ? padMp3(bytes, minSec) : padWav(bytes, minSec), { contentType: mp3 ? "audio/mpeg" : "audio/wav", upsert: false });
+  if (up.error) throw new Error(`storage: ${up.error.message}`);
+  return path;
 }

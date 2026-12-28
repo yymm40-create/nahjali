@@ -4,11 +4,12 @@
 // correct it in words, and approve it — the page records it (MP4) and it goes with this generation's video as the camera
 // and blocking reference only (config/film-plan.ts).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Spinner from "@/components/Spinner";
 import { postJson } from "@/lib/fetch";
 import { putSigned } from "@/lib/r2-relay";
-import { nudgeShot, PLAN_NUDGES, type PlanNudge, type VideoPlan } from "@config/film-plan";
+import { aspectOf, cutsTooFast, isGeneralPlan, nudgeShot, PLAN_NUDGES, shotCast, type PlanNudge, type VideoPlan } from "@config/film-plan";
+import { VIDEO_MODELS, type VideoModel } from "@config/film";
 import type { PlanStage } from "@/components/film/plan-stage";
 import { track } from "@/lib/feature-track";
 import type { TemplateChoice } from "@/lib/film/video-plan";
@@ -56,8 +57,7 @@ function PlanPlayer({ plan, ratio, onShot }: { plan: VideoPlan; ratio: string; o
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(true);
   const tRef = useRef(0);
-  const [a, b] = ratio.split(":").map(Number);
-  const aspect = a > 0 && b > 0 ? a / b : 16 / 9;
+  const aspect = aspectOf(ratio);
 
   useEffect(() => {
     let alive = true;
@@ -93,6 +93,8 @@ function PlanPlayer({ plan, ratio, onShot }: { plan: VideoPlan; ratio: string; o
 
   const shot = plan.shots.findIndex((s) => t < s.to);
   useEffect(() => onShot?.(Math.max(0, shot)), [shot, onShot]);
+  // the grey figures have no colours: who each one is, as the generator is told
+  const who = useMemo(() => plan.shots.map((_, i) => shotCast(plan, i, aspect).map((x) => x.name.trim())), [plan, aspect]);
   return (
     <div className="space-y-1.5">
       <canvas ref={ref} className="w-full rounded-lg bg-black" style={{ aspectRatio: String(aspect) }} />
@@ -110,17 +112,19 @@ function PlanPlayer({ plan, ratio, onShot }: { plan: VideoPlan; ratio: string; o
         <span className="w-24 text-xs font-bold tabular-nums">{t.toFixed(1)} / {plan.duration}s</span>
       </div>
       {shot >= 0 && plan.shots[shot]?.name && <p className="text-xs font-bold text-muted">🎥 لقطة {shot + 1} من {plan.shots.length}: {plan.shots[shot].name}</p>}
+      {shot >= 0 && who[shot]?.length > 0 && <p className="text-xs font-bold text-muted">🧍 من اليسار لليمين: {who[shot].join("، ")}</p>}
     </div>
   );
 }
 
-export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, cast, busy, onDone, endpoint, blocked = null, auto = false }: { projectId: string; genId: string; ratio: string; plan?: PlanAsset; /** this generation's characters (sheet id and name): which ready templates suit it */ cast: { id: string; name: string }[]; busy: boolean; onDone: () => void; /** «ستوديو الأنمي»: with no plan here the director makes one by himself before the generation */ auto?: boolean; /** «ستوديو الأنمي»: its own endpoint (the same actions), where a ready plan video can be put up too */ endpoint?: string; /** why the plan can't go with this video */ blocked?: string | null }) {
+export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, cast, busy, onDone, endpoint, blocked = null, auto = false, model, fastPace = false }: { /** the generator it goes to (a cut too fast for it is said) */ model?: VideoModel; /** «أوبننق أنمي» is the scene's own pace */ fastPace?: boolean; projectId: string; genId: string; ratio: string; plan?: PlanAsset; /** this generation's characters (sheet id and name): which ready templates suit it */ cast: { id: string; name: string }[]; busy: boolean; onDone: () => void; /** «ستوديو الأنمي»: with no plan here the director makes one by himself before the generation */ auto?: boolean; /** «ستوديو الأنمي»: its own endpoint (the same actions), where a ready plan video can be put up too */ endpoint?: string; /** why the plan can't go with this video */ blocked?: string | null }) {
   const [working, setWorking] = useState<"" | "plan" | "template" | "record" | "upload">("");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [fixing, setFixing] = useState(false);
   const [note, setNote] = useState("");
   const [picking, setPicking] = useState(false);
+  const [fast, setFast] = useState(fastPace);
   const closeTemplates = useCallback(() => setPicking(false), []);
   // «تعديل سريع»: the person's own changes, drawn at once and saved free (no Claude); they need a new approval. A new plan
   // from the director is a new asset, and the page gives the card a new key for it (so the draft starts from it)
@@ -226,9 +230,8 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
     }
   };
 
-  const nudge = (op: PlanNudge) => {
-    if (!plan) return;
-    const next = nudgeShot(plan, shotIdx, op);
+  /** The person's own free change: on the stage at once, saved a moment later. */
+  const change = (next: VideoPlan) => {
     setDraft(next);
     setEdited(true);
     setSaving("saving");
@@ -248,7 +251,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
     <div className={`space-y-2 rounded-xl border p-2 ${approved ? "border-teal bg-teal/5" : plan ? "border-[var(--film-blue)] bg-[var(--film-blue)]/5" : "border-line"}`}>
       <p className="text-xs font-extrabold leading-5">
         📐 تخطيط الفيديو {auto ? "(المخرج يسويه بروحه، وتقدر تشوفه وتعدّله)" : "(اختياري)"}
-        <span className="block font-bold text-muted">المخرج يبني عناصر المكان مجسمات ثري دي من شيتاتك، والشخصيات مانيكان ملوّن: حركة الكاميرا والقطعات ووين يوقف كل واحد ويتحرك. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد للكاميرا والحركة بس، مو للشكل. ثواني التسجيل تنحسب مع سعر الفيديو.</span>
+        <span className="block font-bold text-muted">المخرج يبني عناصر المكان مجسمات ثري دي من شيتاتك، والشخصيات أشكال رمادية عامة: الكاميرا والقطعات ووين يوقف كل واحد ويروح. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد. المولّد ياخذ منها المسار بس، ويرسم التمثيل والشكل من جديد. ثواني التسجيل تنحسب مع سعر الفيديو.</span>
       </p>
       {working === "plan" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> المخرج يخطط اللقطة ويبني مجسمات المكان… (دقيقة إلى ثلاث)</div>}
       {blocked && (plan || own) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {blocked}</p>}
@@ -256,14 +259,15 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
       {own && asset?.url && (
         <>
           <video src={asset.url} controls muted playsInline className="w-full rounded-lg bg-black" />
-          <p className="text-xs font-extrabold text-teal">✅ فيديو تخطيطك · ينرسل مع فيديو {genId} مرجعًا للكاميرا والحركة</p>
+          <p className="text-xs font-extrabold text-teal">✅ فيديو تخطيطك · ينرسل مع فيديو {genId} مرجعًا للكاميرا والقطعات ومسار الحركة</p>
           <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => ask({ on: false })}>🗑 شيل التخطيط</button>
         </>
       )}
       {!plan && !working && (
         <div className="flex flex-wrap gap-2">
+          <label className="flex w-full items-center gap-2 text-xs font-bold"><input type="checkbox" checked={fast} disabled={off} onChange={(e) => setFast(e.target.checked)} /> ⚡ تقطيع أوبننق أنمي: لقطات قصيرة وسريعة، وسكتة قبل الضربة الكبيرة (مع تخطيط المخرج)</label>
           {templates("📚 اختر حركة كاميرا جاهزة (مجانًا)")}
-          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={off} onClick={() => ask({ on: true })}>📐 خل المخرج يخططها من قصتك (من رصيدك)</button>
+          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={off} onClick={() => ask({ on: true, fast })}>📐 خل المخرج يخططها من قصتك (من رصيدك)</button>
           {endpoint && (
             <label className="btn btn-ghost min-h-9 flex-1 cursor-pointer text-xs">
               ⬆️ {own ? "بدّل الفيديو" : "ارفع فيديو تخطيط جاهز (MP4)"}
@@ -277,17 +281,21 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
           {plan.summary && <p className="text-xs font-bold leading-6">{plan.summary}</p>}
           {!!plan.models?.length && <p className="text-xs font-bold leading-6 text-muted">🧱 مجسمات المشهد ({plan.models.length}): {plan.models.map((m) => m.name).join("، ")}{plan.models.some((m) => !m.parts.length) ? ` · ${plan.models.filter((m) => !m.parts.length).length} طلع بشكل بسيط، اكتب تعديل وينبني من جديد` : ""}</p>}
           <PlanPlayer plan={plan} ratio={ratio} onShot={setShotIdx} />
+          {cutsTooFast(plan, model) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {plan.shots.length} لقطة في {plan.duration} ثانية سريعة على {VIDEO_MODELS[model!].label}: يدمج اللقطات مع بعض. HappyWan أضبط للتقطيع السريع.</p>}
+          {!isGeneralPlan(plan) && !working && (
+            <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "general" })}>🩶 حوّله للشكل الرمادي العام (مجانًا): المولّد ما ينسخ منه حركة المفاصل</button>
+          )}
           {!working && (
             <div className="space-y-1 rounded-lg bg-surface-2 p-2">
               <p className="text-xs font-extrabold">⚡ تعديل سريع على لقطة {shotIdx + 1} (مجاني، بدون المخرج){saving === "saving" ? " · نحفظ…" : saving === "saved" ? " · انحفظ ✓" : ""}</p>
               <div className="flex flex-wrap gap-1">
                 {(Object.keys(PLAN_NUDGES) as PlanNudge[]).map((op) => (
-                  <button key={op} className="btn btn-ghost min-h-8 px-2 text-xs" disabled={off} onClick={() => nudge(op)}>{PLAN_NUDGES[op]}</button>
+                  <button key={op} className="btn btn-ghost min-h-8 px-2 text-xs" disabled={off} onClick={() => change(nudgeShot(plan, shotIdx, op))}>{PLAN_NUDGES[op]}</button>
                 ))}
               </div>
             </div>
           )}
-          {approved && <p className="text-xs font-extrabold text-teal">✅ معتمد · ينرسل مع فيديو {genId} مرجعًا للكاميرا والحركة</p>}
+          {approved && <p className="text-xs font-extrabold text-teal">✅ معتمد · ينرسل مع فيديو {genId} مرجعًا للكاميرا والقطعات ومسار الحركة</p>}
           {working === "record" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> نسجّل التخطيط… {Math.round(progress * 100)}٪</div>}
           {!fixing && !working && (
             <div className="flex flex-wrap gap-2">

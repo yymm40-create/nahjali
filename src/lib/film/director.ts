@@ -19,7 +19,8 @@ import { createVideoTask, getVideoTask, type VideoTask } from "./seedance";
 import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { approvedImages, drawGenerationBoard, dropGenerationBoard, latestJob, sheetAssets } from "./sheets";
 import { confirmPlanVideo, dropPlan, makePlan, planUploadUrl, planVideoOf, savePlan, templatePlan, type TemplateChoice } from "./video-plan";
-import { PLAN_VIDEO_NOTE } from "@config/film-plan";
+import { aspectOf, PLAN_GENERAL_NOTE_SHORT, withPlanNote } from "@config/film-plan";
+import { planBlock, PROMPT_LIMIT, promptSize } from "@config/film-anime-studio";
 import { failJob, logReplyTokens, payerOf, replyTokens, startJob, succeedJob } from "./usage";
 import { passFit } from "@/lib/jawad/server/unlimited";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmJob, type FilmProject } from "./types";
@@ -27,8 +28,8 @@ import { filmVideoToStudio, studioVideoToFilm } from "./studio-link";
 import { generatorOfFilmModel } from "./studio-models";
 import { checkLipsyncs } from "./lipsync";
 import { checkRangeEdits, rangeEditSpliceDone, rangeEditSpliceUrl, rangeEditUploads, startRangeEdit } from "./range-edit-server";
-import { buildVoiceTrack, OWN_TRACK, uploadedVoiceTrack, voiceTrackNote, wavSeconds } from "./voice-track";
-import { checkMp3 } from "@/lib/jawad/student/audio";
+import { buildVoiceTrack, confirmTrack, dropTrack, trackUploadUrl, uploadedVoiceTrack, VOICE_TRACK_SHORT, voiceTrackNote } from "./voice-track";
+import { addStyleRefs } from "./style-refs";
 import { K45_DRAFT_DAYS } from "@config/jawad/kling45";
 import { clampVideoSeconds, DEFAULT_VIDEO_RESOLUTION, isFalWan, isKling, projectKind, videoCostUsd, VIDEO_KEEP_DAYS, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoUsd, type VideoModel, type VideoResolution } from "@config/film";
 import {
@@ -228,7 +229,7 @@ export type DirectorAction =
   /** «📐 صورة التموضع» of one generation, from its analysis (on: draw / redraw, with the person's correction; off: drop) */
   | { action: "blocking"; genId: string; on: boolean; note?: string }
   /** «📐 تخطيط الفيديو» of one generation: the director writes its camera-and-blocking plan (on, with the person's correction) or it is dropped (off) */
-  | { action: "plan"; genId: string; on: boolean; note?: string }
+  | { action: "plan"; genId: string; on: boolean; note?: string; /** «تقطيع أوبننق أنمي»: a fast cut list */ fast?: boolean }
   /** «📚 ابدأ من لقطة جاهزة»: its plan built here from a ready template (free, no Claude) */
   | ({ action: "plan_template"; genId: string } & TemplateChoice)
   /** the page recorded the plan: where to upload it, then the upload is confirmed (the plan then goes with the video) */
@@ -308,7 +309,7 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       const place = used.find((a) => /^ENV-\d+$/.test(a.ref_key));
       const characters = used.filter((a) => /^CHR-\d+$/.test(a.ref_key)).map((a) => ({ id: a.ref_key, name: named(a) }));
       if (input.action === "plan_template") return { jobId: null, plan: await templatePlan(project.id, v, characters, place ? named(place) : "", planSheets(used, named).find((x) => x.asset !== place)?.name ?? "", input) };
-      await makePlan(project, user, v, characters, place ? named(place) : "", input.note ?? "", planSheets(used, named));
+      await makePlan(project, user, { ...v, data: { ...v.data, ...(input.fast === true ? { tempo: "opening" as const } : {}) } }, characters, place ? named(place) : "", input.note ?? "", planSheets(used, named));
       return { jobId: null };
     }
 
@@ -564,45 +565,19 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       return { jobId: null };
     }
 
-    case "upload_voice_url": {
-      // «الحوار من جهازي»: an MP3 or WAV of this shot's dialogue, recorded or made by the person wherever they like
-      const ext = OWN_TRACK.mimes[String(input.mime)];
-      if (!ext || !/^GEN-\d{2,3}$/.test(String(input.genId))) throw new UserError("ملف صوت MP3 أو WAV فقط.", 400);
-      const path = `${projectDir(project)}/voices/own-${input.genId}-${Date.now()}.${ext}`;
-      const { data, error } = await storage.from(FILM_BUCKET).createSignedUploadUrl(path);
-      if (error) throw error;
-      return { jobId: null, upload: { path: data.path, token: data.token } };
-    }
-
-    case "upload_voice_confirm": {
-      const dir = `${projectDir(project)}/voices`;
-      const path = String(input.path ?? "");
-      if (!/^GEN-\d{2,3}$/.test(String(input.genId)) || !path.startsWith(`${dir}/own-${input.genId}-`) || path.includes("..")) throw new UserError("ملف غير صحيح.", 400);
-      const name = path.slice(dir.length + 1);
-      const { data: list } = await storage.from(FILM_BUCKET).list(dir, { search: name });
-      const file = list?.find((f) => f.name === name);
-      const size = Number(file?.metadata?.size ?? 0);
-      if (!file || size <= 0 || size > OWN_TRACK.maxBytes) throw new UserError("ما وصل الملف أو حجمه أكبر من ١٥ ميجا.", 400);
-      // how long it plays (the model's limits are checked when the video is sent, per model)
-      const f = await storage.from(FILM_BUCKET).download(path);
-      if (f.error) throw new Error(`storage: ${f.error.message}`);
-      const bytes = new Uint8Array(await f.data.arrayBuffer());
-      const mp3 = name.endsWith(".mp3") ? checkMp3(bytes) : null;
-      const seconds = mp3 ? (mp3.ok ? mp3.seconds : 0) : (wavSeconds(bytes) ?? 0);
-      if (mp3 && !mp3.ok) throw new UserError("ملف MP3 غير صالح.", 400);
-      const { data: older } = await db().from("film_assets").select("id").eq("project_id", project.id).eq("kind", "audio").eq("ref_key", `track:${input.genId}`).eq("status", "approved");
-      if (older?.length) await db().from("film_assets").update({ status: "rejected" }).in("id", older.map((x) => x.id));
-      const { error } = await db().from("film_assets").insert({
-        project_id: project.id, kind: "audio", ref_key: `track:${input.genId}`, storage_path: path, file_name: name,
-        mime: name.endsWith(".mp3") ? "audio/mpeg" : "audio/wav", bytes: size, status: "approved", meta: { uploaded: true, seconds },
-      });
-      if (error) throw error;
-      await tellSajjad(project.id, `${input.genId}: رفع الشخص حوار المقطع من جهازه (${seconds ? `${seconds} ث` : "ملف صوت"}) بدل تصنيعه هنا.`);
-      return { jobId: null };
-    }
-
+    // «الحوار من جهازي»: an MP3 or WAV of this shot's dialogue, recorded or made by the person wherever they like
+    case "upload_voice_url":
+    case "upload_voice_confirm":
     case "remove_voice_upload": {
-      await db().from("film_assets").update({ status: "rejected" }).eq("project_id", project.id).eq("kind", "audio").eq("ref_key", `track:${input.genId}`).eq("status", "approved");
+      const genId = String(input.genId);
+      if (!/^GEN-\d{2,3}$/.test(genId)) throw new UserError("ملف غير صحيح.", 400);
+      if (input.action === "upload_voice_url") return { jobId: null, upload: await trackUploadUrl(project, genId, input.mime) };
+      if (input.action === "remove_voice_upload") {
+        await dropTrack(project.id, genId);
+        return { jobId: null };
+      }
+      const seconds = await confirmTrack(project, genId, input.path);
+      await tellSajjad(project.id, `${genId}: رفع الشخص حوار المقطع من جهازه (${seconds ? `${seconds} ث` : "ملف صوت"}) بدل تصنيعه هنا.`);
       return { jobId: null };
     }
 
@@ -788,8 +763,9 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   // the dialogue from the voices only: the quoted Arabic lines leave the prompt (checked before the language rule)
   const own = !arabicInPrompt && useVoices ? { ...v, data: { ...v.data, prompt: withoutSpokenArabic(videoPrompt(v.data.prompt ?? "")) } } : v;
   const ready = readyForVideo(own, lib, model);
-  const refs = [...ready.refs];
+  let refs = [...ready.refs];
   let prompt = ready.prompt + lookLine(look);
+  const size = promptSize(model);
   // «📐 صورة التموضع» of this generation goes with it: in the place of a place's board the director named, else last
   const board = approvedImages(await sheetAssets(project.id))[blockingKey(v.ref_key)];
   if (board?.storage_path) {
@@ -805,7 +781,7 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   if (useVoices) {
     const t = voiceSource === "upload" ? await uploadedVoiceTrack(project, v.ref_key, model) : await buildVoiceTrack(project, v.ref_key, model);
     voiceTrack = t.path;
-    prompt += voiceTrackNote(t);
+    prompt += model === "pixverse-v7" && size(prompt + voiceTrackNote(t)) > PROMPT_LIMIT[model] ? VOICE_TRACK_SHORT : voiceTrackNote(t);
     durationSec = Math.min(VIDEO_MODELS[model].maxSeconds, Math.max(durationSec, Math.ceil(t.seconds) + 1));
   }
   // «📣 إعلان» on Wan 3.0 or HappyWan: the reference ad's own video goes with the generation, to be recreated shot for shot; its
@@ -815,10 +791,23 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   // («Seedance وجه واقعي» takes no video); an ad's reference ad comes first when there is one
   const planVideo = !adVideo && model !== "seedance-real-face" && !isKling(model) ? await planVideoOf(project.id, v.ref_key) : null;
   if (planVideo) {
-    prompt += PLAN_VIDEO_NOTE;
-    // who each coloured capsule is — left out only when PixVerse's 2,048-byte prompt would not take it
-    if (model !== "pixverse-v7" || Buffer.byteLength(prompt + planVideo.legend, "utf8") <= 2040) prompt += planVideo.legend;
+    const no = planBlock({ model, mode: "refs" }, planVideo.seconds);
+    if (no) throw new UserError(`${no} أو شيل التخطيط من صفحة المخرج.`, 409);
   }
+  // (Seedance publishes no hard limit: a long prompt of the director's still takes the site's own lines)
+  const room = isFalWan(model) || model === "pixverse-v7" ? PROMPT_LIMIT[model] : Math.max(PROMPT_LIMIT[model], prompt.length + 3000);
+  const drawn = isAnimeProject(project);
+  // «🎨 مراجع الستايل»: the project's own style pictures go first, and say so (Kling 4.5 takes no pictures)
+  const styled = await addStyleRefs(project.id, { prompt, refs, model, max: VIDEO_MODELS[model].maxImages, room: room - (planVideo ? PLAN_GENERAL_NOTE_SHORT.length : 0), size, drawn });
+  prompt = styled.prompt;
+  refs = styled.refs;
+  if (planVideo) {
+    const at = (id: string) => refs.findIndex((a) => a.ref_key === id) + 1;
+    const noted = withPlanNote(prompt, { plan: planVideo.plan, legend: planVideo.legend, room, size, aspect: aspectOf(ratio || v.data.ratio), drawn, label: (a) => (at(a.id) ? `<<<image_${at(a.id)}>>>` : undefined) });
+    if (noted.over && model === "pixverse-v7") throw new UserError(`البرومبت طويل على ${VIDEO_MODELS[model].label} مع التخطيط؛ اطلب من المخرج يقصّره، أو اختر HappyWan.`, 409);
+    prompt = noted.prompt;
+  }
+  const warning = [ready.warning, styled.warning].filter(Boolean).join(" ") || undefined;
   const refVideo = adVideo ?? planVideo;
   // «لامحدود» everywhere: the payer's pass for this video model puts the video on its quality, so it is free
   if (!refVideo) {
@@ -858,10 +847,10 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   if (holdMs && holdMs > 0) {
     const until = new Date(Date.now() + holdMs).toISOString();
     await db().from("film_assets").update({ meta: { ...meta, held: { until, prompt, refIds: refs.map((r) => r.id) } } }).eq("id", asset.id);
-    return { warning: ready.warning, held: until };
+    return { warning, held: until };
   }
   after(() => submitVideo(project, job.id, asset.id, { prompt, refs, ...meta, voiceTrack }));
-  return { warning: ready.warning };
+  return { warning };
 }
 
 /** A Kling 4.5 draft can be finished at 1080p for 14 days (fal keeps its draft id that long; an hour is kept spare). */

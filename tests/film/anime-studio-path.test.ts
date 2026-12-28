@@ -49,7 +49,7 @@ describe("«ستوديو الأنمي» on Higgsfield's path", () => {
   it("has Higgsfield's builder lists with «تلقائي»", () => {
     expect(PALETTES.length).toBe(21);
     expect(GENRES.map((g) => g.id)).toEqual(["auto", "fight", "romance", "family", "thriller"]);
-    expect(PACES.map((g) => g.id)).toEqual(["auto", "one-take", "slow", "steady", "fast", "rapid"]);
+    expect(PACES.map((g) => g.id)).toEqual(["auto", "one-take", "slow", "steady", "fast", "rapid", "opening"]);
     expect([...FPS_OPTIONS]).toEqual([0, 8, 12, 16, 24]);
   });
 

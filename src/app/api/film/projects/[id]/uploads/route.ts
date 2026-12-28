@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnedProject, requireFilmApiUser } from "@/lib/film/access";
 import { FILM_BUCKET, projectDir } from "@/lib/film/types";
 import { FILM_LIMITS } from "@config/film";
+import { roomForStyle } from "@/lib/film/style-refs";
 
 import { storage } from "@/lib/storage";
 const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
@@ -19,19 +20,23 @@ export const POST = handle(async (req: Request, { params }: { params: Promise<{ 
   const { id } = await params;
   const project = await getOwnedProject(id, user.id);
 
-  const { mime, bytes } = (await req.json().catch(() => ({}))) as { mime?: string; bytes?: number };
+  const { mime, bytes, style } = (await req.json().catch(() => ({}))) as { mime?: string; bytes?: number; /** «🎨 مراجع الستايل»: which kind of style picture it is */ style?: unknown };
   if (!mime || !EXT[mime] || typeof bytes !== "number" || bytes <= 0 || bytes > FILM_LIMITS.maxUploadBytes) {
     throw new UserError(BAD_FILE, 400);
   }
 
-  const db = createAdminClient();
-  const { count } = await db
-    .from("film_assets")
-    .select("id", { count: "exact", head: true })
-    .eq("project_id", project.id)
-    .eq("kind", "upload");
-  if ((count ?? 0) >= FILM_LIMITS.maxUploadsPerProject) {
-    throw new UserError(`وصلت للحد الأقصى للمراجع (${FILM_LIMITS.maxUploadsPerProject}).`, 403);
+  // the style pictures have their own small number, whatever else the project holds
+  if (style !== undefined) await roomForStyle(project.id, style);
+  else {
+    const db = createAdminClient();
+    const { count } = await db
+      .from("film_assets")
+      .select("id", { count: "exact", head: true })
+      .eq("project_id", project.id)
+      .eq("kind", "upload");
+    if ((count ?? 0) >= FILM_LIMITS.maxUploadsPerProject) {
+      throw new UserError(`وصلت للحد الأقصى للمراجع (${FILM_LIMITS.maxUploadsPerProject}).`, 403);
+    }
   }
 
   const path = `${projectDir(project)}/uploads/${randomUUID()}.${EXT[mime]}`;

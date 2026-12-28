@@ -45,7 +45,7 @@ export default async function ProjectView({ id, base }: { id: string; base: stri
   // frames are kept for the director and not listed
   const references = uploads
     .map((u, i) => ({ id: u.id, name: u.file_name ?? "", url: urls[i]?.signedUrl ?? "", brand: adBrandRole(u.meta?.brand)?.id ?? null }))
-    .filter((_, i) => !uploads[i].meta?.ad_reference && !uploads[i].meta?.ad_reference_video);
+    .filter((_, i) => !uploads[i].meta?.ad_reference && !uploads[i].meta?.ad_reference_video && !uploads[i].meta?.style_role);
   const kind = projectKind(project);
   const adPlan = adPlanOf(project);
   const refVideo = kind === "ad" ? await adReferenceVideo(project.id) : null;

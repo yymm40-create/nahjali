@@ -55,6 +55,19 @@ export function joinMp3(parts: Uint8Array[]): Buffer {
   return Buffer.concat(out);
 }
 
+/** An MP3 made at least `minSec` long with silent frames of its own kind after it (one already long enough stays as it is). */
+export function padMp3(b: Uint8Array, minSec: number): Buffer {
+  const clean = joinMp3([b]);
+  const fs = frames(clean);
+  const seconds = fs.reduce((s, f) => s + f.samples / f.rate, 0);
+  if (!fs.length || seconds >= minSec) return clean;
+  // a frame whose side information is all zeros holds no sound; its header says «no checksum», so none has to be made
+  const quiet = Buffer.alloc(fs[0].len);
+  quiet.set(clean.subarray(0, 4));
+  quiet[1] |= 1;
+  return Buffer.concat([clean, ...Array.from({ length: Math.ceil(((minSec - seconds) * fs[0].rate) / fs[0].samples) }, () => quiet)]);
+}
+
 /** The real check of an MP3: how many audio frames it has and how long it plays. */
 export function checkMp3(b: Uint8Array) {
   const fs = frames(b).filter((f, i) => !(i === 0 && isInfoFrame(b, f)));

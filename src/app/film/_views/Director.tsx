@@ -7,6 +7,7 @@ import { checkVideos, directorVersions, directorVideos, referenceLibrary, superD
 import { latestJob, sheetAssets } from "@/lib/film/sheets";
 import { isGenBoard } from "@/lib/film/blocking";
 import { plansOf } from "@/lib/film/video-plan";
+import { styleRefsView } from "@/lib/film/style-refs";
 import { projectCost } from "@/lib/film/usage";
 import { FILM_BUCKET } from "@/lib/film/types";
 import DirectorWorkspace from "../[id]/director/DirectorWorkspace";
@@ -21,7 +22,7 @@ export default async function DirectorView({ id, base }: { id: string; base: str
   if (project.stage === "sheets") redirect(`${base}/${id}/sheets`);
 
   const videosRunning = await checkVideos(project);
-  const [versions, videos, library, job, cost, sheetPics, plans] = await Promise.all([
+  const [versions, videos, library, job, cost, sheetPics, plans, styleRefs] = await Promise.all([
     directorVersions(id),
     directorVideos(id),
     referenceLibrary(id),
@@ -29,6 +30,7 @@ export default async function DirectorView({ id, base }: { id: string; base: str
     projectCost(id),
     sheetAssets(id),
     plansOf(id),
+    styleRefsView(id),
   ]);
   // «📐 صورة التموضع» of each generation (drawn after its analysis), the latest few of each
   const boards = sheetPics.filter((a) => a.kind === "image" && isGenBoard(a.ref_key) && a.status !== "rejected");
@@ -52,6 +54,7 @@ export default async function DirectorView({ id, base }: { id: string; base: str
       <DirectorWorkspace
         editsLeft={null}
         projectId={id}
+        styleRefs={styleRefs}
         stage={project.stage}
         versions={versions}
         superDirector={superDirectorOn(versions)}

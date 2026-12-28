@@ -39,6 +39,8 @@ import { passCovers, unlimitedPass, UNLIMITED } from "@config/jawad/unlimited";
 import { generatorOfFilmModel } from "@/lib/film/studio-models";
 import { dialoguePace, paceWarning } from "@/lib/film/pace";
 import { putSigned } from "@/lib/r2-relay";
+import { PLAN_MAX_SECONDS } from "@config/film-anime-studio";
+import { uploadOwnVoice } from "../../own-voice";
 import RangeEdit, { SpliceRunner } from "./RangeEdit";
 import type { SpliceInput } from "./splice";
 
@@ -302,14 +304,7 @@ export default function VideosWorkspace({
     setVoiceError("");
     setTrackBusy(g.id);
     try {
-      // m4a / aac / ogg… (the owner, 28 November 2026): turned into WAV here in the browser, so the server and the video
-      // models keep receiving the MP3 or WAV they accept
-      const file = isMp3OrWav(original) ? original : await toWav(original);
-      const mime = file.type || (file.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg");
-      const { upload } = await postJson<{ upload: { path: string; token: string } }>(`/api/film/projects/${projectId}/director`, { action: "upload_voice_url", genId: g.id, mime });
-      const put = await putSigned(upload.token, file, mime);
-      if (!put?.ok) throw new Error("تعذّر رفع الملف؛ تأكد من الإنترنت وجرّب.");
-      await postJson(`/api/film/projects/${projectId}/director`, { action: "upload_voice_confirm", genId: g.id, path: upload.path });
+      await uploadOwnVoice(`/api/film/projects/${projectId}/director`, g.id, original, { url: "upload_voice_url", confirm: "upload_voice_confirm" });
       setVoice(await api<VoiceState>(voicesUrl));
     } catch (e) {
       setVoiceError((e as Error).message);
@@ -739,7 +734,9 @@ export default function VideosWorkspace({
         const sec = secOf(g);
         // an ad's reference video goes with Wan 3.0 / HappyWan and its seconds are charged too
         // «📐 تخطيط الفيديو»: the generation's recorded plan goes with every model but «Seedance وجه واقعي», its seconds charged too
-        const planSec = model === "seedance-real-face" ? 0 : (g.planSec ?? 0);
+        // (Kling takes no reference video; a plan longer than the model takes is said before the press, not after)
+        const planMax = PLAN_MAX_SECONDS[model] ?? 0;
+        const planSec = planMax ? (g.planSec ?? 0) : 0;
         const cost = videoCostUsd(model, resolution, sec, isFalWan(model) && adRefVideoSec > 0 ? adRefVideoSec : planSec);
         // «لامحدود»: a pass for this video model makes it free at the pass's quality (the server puts it there by itself)
         const passDef = (isFalWan(model) && adRefVideoSec > 0) || planSec > 0 ? null : passes.map((p) => unlimitedPass(p.pass)).find((d) => d?.generatorId === generatorOfFilmModel(model)) ?? null;
@@ -779,7 +776,7 @@ export default function VideosWorkspace({
               <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">🔗 هذا التوليد يكمّل من {g.after}: ولّد {g.after} أول واعتمده، عشان تبدأ هذي من نهايته بالضبط.</p>
             )}
             {planSec > 0 && !(isFalWan(model) && adRefVideoSec > 0) && (
-              <p className="rounded-2xl border-2 border-teal bg-teal/10 p-3 text-sm font-bold">📐 تخطيط الفيديو ({planSec} ث) ينرسل مع هذا التوليد: المولّد ياخذ منه حركة الكاميرا والقطعات والحركة بس، والشكل من الصور. ثوانيه تنحسب مع السعر تحت.</p>
+              <p className="rounded-2xl border-2 border-teal bg-teal/10 p-3 text-sm font-bold">📐 تخطيط الفيديو ({planSec} ث) ينرسل مع هذا التوليد: المولّد ياخذ منه الكاميرا والقطعات ومسار الحركة بس، ويرسم التمثيل من جديد، والشكل من الصور. ثوانيه تنحسب مع السعر تحت.{planSec > planMax ? ` ⚠️ ${VIDEO_MODELS[model].label} ياخذ تخطيط لين ${planMax} ثانية: اختر مولد ثاني أو شيل التخطيط من صفحة المخرج.` : ""}</p>
             )}
             {g.refs > VIDEO_MODELS[model].maxImages && (
               <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">⚠️ المراجع ممتلئة: هذا التوليد فيه {g.refs} صور مرجعية و{VIDEO_MODELS[model].label} يقبل {VIDEO_MODELS[model].maxImages} بس؛ الزايد ما ينرسل. اطلب من المخرج يقلّلها، أو اختر نسخة تقبل أكثر.</p>
@@ -901,7 +898,7 @@ export default function VideosWorkspace({
                 {modeOf(g) === "none" && <p className="text-xs font-bold text-muted">الفيديو يتولد بدون حوار مرجعي؛ Seedance قد يولّد كلامًا من عنده حسب البرومبت.</p>}
                 {modeOf(g) === "upload" && (
                   <div className="space-y-2">
-                    <p className="text-xs font-bold text-muted">💡 سجّل الحوار أو صنّعه بأي برنامج أو حساب تبيه (ElevenLabs، تسجيل بصوتك…) بترتيب الجمل، وارفعه هنا: Seedance يحرّك الشفاه عليه ولا يولّد كلامًا غيره. من ٢ إلى {VIDEO_MODELS[model].maxSeconds} ثانية، حتى ١٥ ميجا.</p>
+                    <p className="text-xs font-bold text-muted">💡 سجّل الحوار أو صنّعه بأي برنامج أو حساب تبيه (ElevenLabs، تسجيل بصوتك…) بترتيب الجمل، وارفعه هنا: Seedance يحرّك الشفاه عليه ولا يولّد كلامًا غيره. لين {VIDEO_MODELS[model].maxSeconds} ثانية و١٥ ميجا، والصيحة القصيرة نكمّلها سكوت لين يقبلها المولّد.</p>
                     {trackOf(g) ? (
                       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 p-2 text-sm">
                         <span className="flex-1 truncate font-bold" dir="ltr">📁 {trackOf(g)!.name}{trackOf(g)!.seconds ? ` · ${trackOf(g)!.seconds}s` : ""}</span>
@@ -1041,32 +1038,4 @@ export default function VideosWorkspace({
     </div>
     </EditsLeftContext>
   );
-}
-
-/** An MP3 or WAV goes up as it is. */
-function isMp3OrWav(f: File) {
-  const n = f.name.toLowerCase();
-  return n.endsWith(".mp3") || n.endsWith(".wav") || ["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave"].includes(f.type);
-}
-
-/** Any audio the browser can play (m4a, aac, ogg…) as a 16-bit PCM WAV file. */
-async function toWav(f: File): Promise<File> {
-  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = new Ctx();
-  try {
-    const buf = await ctx.decodeAudioData(await f.arrayBuffer()).catch(() => {
-      throw new Error("ما قدرنا نقرأ ملف الصوت؛ ارفعه MP3 أو WAV أو M4A.");
-    });
-    const ch = Math.min(2, buf.numberOfChannels), rate = buf.sampleRate, n = buf.length;
-    const out = new DataView(new ArrayBuffer(44 + n * ch * 2));
-    const str = (o: number, t: string) => [...t].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
-    str(0, "RIFF"); out.setUint32(4, 36 + n * ch * 2, true); str(8, "WAVE"); str(12, "fmt ");
-    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true); out.setUint32(24, rate, true);
-    out.setUint32(28, rate * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); str(36, "data"); out.setUint32(40, n * ch * 2, true);
-    const data = Array.from({ length: ch }, (_, c) => buf.getChannelData(c));
-    for (let i = 0, o = 44; i < n; i++) for (let c = 0; c < ch; c++, o += 2) out.setInt16(o, Math.max(-1, Math.min(1, data[c][i])) * 0x7fff, true);
-    return new File([out.buffer], f.name.replace(/\.[^.]+$/, "") + ".wav", { type: "audio/wav" });
-  } finally {
-    void ctx.close();
-  }
 }
