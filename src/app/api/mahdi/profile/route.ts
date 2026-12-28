@@ -8,12 +8,14 @@ import { profileFromRow, type ProfileRow } from "@/lib/mahdi/server/rows";
 import { getShrines } from "@/lib/mahdi/server/snapshot";
 import { syncPublicProfile } from "@/lib/mahdi/server/public";
 import { savedWidgets } from "@/lib/mahdi/home-widgets";
+import { readPickIds, withPick } from "@/lib/mahdi/growth-pick";
+import type { Profile } from "@/lib/mahdi/types";
 import { readPlace } from "@/lib/mahdi/shrine-art";
-import { dayStartColumns, parseDayStart } from "@/lib/mahdi/engine";
+import { dayStartColumns, parseDayStart, todayFor } from "@/lib/mahdi/engine";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseBool, parseIntIn, parseTheme, parseTimeZone, requireName } from "@/lib/mahdi/server/validate";
 
-async function profileFields(supabase: SupabaseClient, body: Record<string, unknown>, creating: boolean) {
+async function profileFields(supabase: SupabaseClient, body: Record<string, unknown>, creating: boolean, before: Profile | null) {
   const out: Record<string, unknown> = {};
   if ("displayName" in body || creating) out.display_name = requireName(body.displayName, MAHDI_LIMITS.nameMax, t.onboarding.nameRequired);
   if ("shrineId" in body) {
@@ -27,7 +29,13 @@ async function profileFields(supabase: SupabaseClient, body: Record<string, unkn
   if ("showHijri" in body) out.show_hijri = parseBool(body.showHijri);
   if ("hijriOffset" in body) out.hijri_offset = parseIntIn(body.hijriOffset, -2, 2);
   // the home screen the person arranged (the widgets, in order)
-  if ("homeWidgets" in body) out.home_widgets = savedWidgets(body.homeWidgets);
+  if ("homeWidgets" in body) out.home_widgets = savedWidgets(body.homeWidgets, before?.homeWidgets);
+  // «نرجستي وبيتي»: the habits chosen to build with, from the person's today on
+  if ("growthPick" in body) {
+    const ids = readPickIds(body.growthPick);
+    if (!ids || !before) throw new UserError(t.errors.invalid, 400);
+    out.home_widgets = withPick((out.home_widgets as string[] | undefined) ?? before.homeWidgets, todayFor(before), ids);
+  }
   // where the drawn shrine shows (the person's choice over the design's)
   if ("shrinePlace" in body) out.shrine_place = readPlace(body.shrinePlace);
   // «بداية يومي»: Fajr in the person's area (the default), midnight, or a time they pick (SQL 0128)
@@ -80,7 +88,7 @@ async function beforeMigration<R extends { error: { code?: string } | null }>(wr
 /** Onboarding: creates the user's «لأجل المهدي» profile (name, shrine, look, time zone). */
 export const POST = mahdiRoute(async (req: Request) => {
   const { supabase, user, profile } = await requireUser(req);
-  const fields = await profileFields(supabase, await readJson(req), true);
+  const fields = await profileFields(supabase, await readJson(req), true, profile);
   // written with the server's own key: the earned columns (frame, variant, view) are checked above and are not
   // writable with a person's key (supabase/migrations/0029)
   const admin = createAdminClient();
@@ -94,7 +102,7 @@ export const POST = mahdiRoute(async (req: Request) => {
 export const PATCH = mahdiRoute(async (req: Request) => {
   const { supabase, user, profile } = await requireUser(req);
   if (!profile) throw new UserError(t.errors.noProfile, 403);
-  const fields = await profileFields(supabase, await readJson(req), false);
+  const fields = await profileFields(supabase, await readJson(req), false, profile);
   if (Object.keys(fields).length === 0) return NextResponse.json({ profile });
   const admin = createAdminClient();
   const row = check(await beforeMigration((f) => admin.from("mahdi_profiles").update(f).eq("user_id", user.id).select("*").single(), fields));
