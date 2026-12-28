@@ -4,7 +4,7 @@ import { HISTORY_DAYS } from "@config/mahdi";
 import { GROWTH_FROM, HOUSE_NEWS, houseImage, PLANT_NAMES, plantImage } from "@config/mahdi-growth";
 import { addDays, buildTimeline, excusedDays, GROWTH_YEAR, growthDay, growthOf, growthStart, HOUSE_STEPS, isISODate, PLANT_STEPS, type DayMark, type Item, type Version } from "@/lib/mahdi/engine";
 import { growthWords } from "@/components/mahdi/GrowthCard";
-import { DEFAULT_WIDGETS } from "@/lib/mahdi/home-widgets";
+import { DEFAULT_WIDGETS, arrangedWidgets, homeWidgets, savedWidgets } from "@/lib/mahdi/home-widgets";
 
 // «نرجستي وبيتي»: the owner's rules, 28 December 2026.
 
@@ -34,6 +34,8 @@ const house = (days: string) => {
   const { done, dry } = at(days).house;
   return `${done}${dry ? " dry" : ""}`;
 };
+
+const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
 describe("the narcissus of the week", () => {
   it("starts as a healthy bulb and grows one step for each day done", () => {
@@ -145,5 +147,31 @@ describe("the card", () => {
     }
     const rest = at("yye");
     expect(growthWords("plant", rest.plant, rest.today)[1]).toContain("راحة");
+  });
+});
+
+describe("«نرجستي وبيتي» in a home arranged before it came", () => {
+  it("comes first, with the person's own cards after it in their order", () => {
+    expect(homeWidgets(["priorities", "daily", "quick", "week"])).toEqual(["growth", "priorities", "daily", "quick", "week"]);
+  });
+  it("turned off, it stays off: on the account and on the device", () => {
+    const off = arrangedWidgets(["priorities", "quick"]);
+    expect(homeWidgets(savedWidgets(off))).toEqual(["priorities", "quick"]);
+    expect(homeWidgets(JSON.parse(JSON.stringify(off)))).toEqual(["priorities", "quick"]);
+  });
+  it("moved, it stays where the person put it; an emptied home stays empty", () => {
+    expect(homeWidgets(savedWidgets(arrangedWidgets(["quick", "growth"])))).toEqual(["quick", "growth"]);
+    expect(homeWidgets(["quick", "growth"])).toEqual(["quick", "growth"]);
+    expect(homeWidgets([])).toEqual([]);
+    expect(homeWidgets(savedWidgets(arrangedWidgets([])))).toEqual([]);
+  });
+  it("a page opened before the card came does not count as a choice, and nothing unknown is saved", () => {
+    expect(savedWidgets(["quick", "week"])).toEqual(["quick", "week"]);
+    expect(homeWidgets(savedWidgets(["quick", "week"]))).toEqual(["growth", "quick", "week"]);
+    expect(savedWidgets(["quick", "nope", "knows:growth", "knows:growth"])).toEqual(["quick", "knows:growth"]);
+  });
+  it("the home saves what the person arranged with the mark, and the server keeps it", () => {
+    expect(read("src/components/mahdi/HomeBoard.tsx")).toContain("json: { homeWidgets: kept }");
+    expect(read("src/app/api/mahdi/profile/route.ts")).toContain("savedWidgets(body.homeWidgets)");
   });
 });
