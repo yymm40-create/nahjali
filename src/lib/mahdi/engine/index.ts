@@ -8,6 +8,7 @@ export * from "./types";
 export * from "./schedule";
 export * from "./score";
 export * from "./streaks";
+export * from "./growth";
 export * from "./compare";
 export * from "./milestones";
 export * from "./reminders";

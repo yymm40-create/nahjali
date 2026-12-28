@@ -104,8 +104,8 @@ describe("five destinations, nothing hidden (the plan of 26 November 2026)", () 
 });
 
 describe("the home the person arranges", () => {
-  it("the standard home: the two daily goals first, then the habits to tap", () => {
-    expect(DEFAULT_WIDGETS.slice(0, 3)).toEqual(["habits", "reading", "quick"]);
+  it("the standard home: what the days build, the two daily goals, then the habits to tap", () => {
+    expect(DEFAULT_WIDGETS.slice(0, 4)).toEqual(["growth", "habits", "reading", "quick"]);
     expect(homeWidgets(null)).toEqual([...DEFAULT_WIDGETS]);
   });
   it("reads only known cards, each once, in the person's order", () => {
