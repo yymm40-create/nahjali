@@ -31,7 +31,7 @@ export interface Profile {
   hijriOffset: number;
   frame: string;
   viewMode: "list" | "compact";
-  /** the home cards the person arranged, in order (null = the standard home) */
+  /** the home cards the person arranged, in order (null = the standard home), and the habits chosen for «نرجستي وبيتي» (growth-pick.ts) */
   homeWidgets: string[] | null;
   /** where the drawn shrine shows: «auto» (as the design does), backdrop, banner, horizon, photo or off */
   shrinePlace: string;

@@ -7,6 +7,7 @@
 // added, removed and moved by the person.
 
 import { addDays, startOfWeek, type ISODate } from "./engine";
+import { isPickMark } from "./growth-pick";
 
 export type WidgetId = "habits" | "reading" | "quick" | "priorities" | "tasks" | "week" | "book" | "phrase" | "projects" | "health" | "khatma" | "booklet" | "stories" | "daily" | "dayNote" | "growth";
 
@@ -19,7 +20,7 @@ export interface WidgetDef {
 }
 
 export const WIDGETS: readonly WidgetDef[] = [
-  { id: "growth", name: "نرجستي وبيتي", hint: "نرجسة تكبر كل أسبوع وبيت ينبني كل شهر، من أيامك", size: "full" },
+  { id: "growth", name: "نرجستي وبيتي", hint: "نرجسة تكبر كل أسبوع وبيت ينبني كل شهر، من العادة اللي تختارها", size: "full" },
   { id: "habits", name: "هدف العادات اليومي", hint: "كم أنجزت من عادات اليوم، وسلسلة أيامك", size: "half" },
   { id: "reading", name: "هدف القراءة اليومي", hint: "كم قرأت اليوم من هدفك", size: "half" },
   { id: "daily", name: "آية اليوم ورواية اليوم", hint: "آية ورواية من الثقلين لكل يوم من السنة، بمصدرهما", size: "full" },
@@ -63,12 +64,19 @@ export const KNOWS_GROWTH = "knows:growth";
 /** What is saved for an arrangement made on the screen: its cards, and that the person saw «نرجستي وبيتي» among them. */
 export const arrangedWidgets = (list: readonly WidgetId[]): string[] => [...list, KNOWS_GROWTH];
 
-/** The same, checked by the server. A page opened before the card came does not send the mark, so it is never added for it. */
-export const savedWidgets = (v: unknown): string[] => (Array.isArray(v) && v.includes(KNOWS_GROWTH) ? arrangedWidgets(parseWidgets(v)) : parseWidgets(v));
+/**
+ * The same, checked by the server. A page opened before the card came does not send the mark, so it is never added for it.
+ * The habits chosen to build with (growth-pick.ts) are kept in the same place: arranging the cards never loses them.
+ */
+export const savedWidgets = (v: unknown, before: readonly string[] | null = null): string[] => [
+  ...(Array.isArray(v) && v.includes(KNOWS_GROWTH) ? arrangedWidgets(parseWidgets(v)) : parseWidgets(v)),
+  ...(before ?? []).filter(isPickMark),
+];
 
-/** The cards to show: the person's own arrangement (an emptied home stays empty), or the standard one. */
+/** The cards to show: the person's own arrangement (an emptied home stays empty), or the standard one (also when only a habit was chosen to build with). */
 export function homeWidgets(saved: unknown): WidgetId[] {
   const list = parseWidgets(saved);
+  if (Array.isArray(saved) && saved.length > 0 && saved.every(isPickMark)) return [...DEFAULT_WIDGETS];
   if (!Array.isArray(saved) || !list.length || list.includes("growth") || saved.includes(KNOWS_GROWTH)) return list;
   return ["growth", ...list];
 }
