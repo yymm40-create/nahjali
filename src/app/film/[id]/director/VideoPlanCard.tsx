@@ -97,7 +97,7 @@ function PlanPlayer({ plan, ratio, onShot }: { plan: VideoPlan; ratio: string; o
   const who = useMemo(() => plan.shots.map((_, i) => shotCast(plan, i, aspect).map((x) => x.name.trim())), [plan, aspect]);
   return (
     <div className="space-y-1.5">
-      <canvas ref={ref} className="w-full rounded-lg bg-black" style={{ aspectRatio: String(aspect) }} />
+      <canvas ref={ref} className="mx-auto w-full rounded-lg bg-black" style={{ aspectRatio: String(aspect), maxWidth: `calc(75dvh * ${aspect})` }} />
       <div className="flex items-center gap-2" dir="ltr">
         <button className="btn btn-ghost min-h-8 px-3 text-xs" onClick={() => setPlaying((p) => !p)}>{playing ? "⏸" : "▶"}</button>
         <input
@@ -124,7 +124,9 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
   const [fixing, setFixing] = useState(false);
   const [note, setNote] = useState("");
   const [picking, setPicking] = useState(false);
-  const [fast, setFast] = useState(fastPace);
+  // the scene's own pace until the person says otherwise here
+  const [chosenFast, setFast] = useState<boolean | null>(null);
+  const fast = chosenFast ?? fastPace;
   const closeTemplates = useCallback(() => setPicking(false), []);
   // «تعديل سريع»: the person's own changes, drawn at once and saved free (no Claude); they need a new approval. A new plan
   // from the director is a new asset, and the page gives the card a new key for it (so the draft starts from it)
@@ -258,7 +260,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
       {working === "upload" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> نرفع التخطيط…</div>}
       {own && asset?.url && (
         <>
-          <video src={asset.url} controls muted playsInline className="w-full rounded-lg bg-black" />
+          <video src={asset.url} controls muted playsInline className="max-h-[75dvh] w-full rounded-lg bg-black" />
           <p className="text-xs font-extrabold text-teal">✅ فيديو تخطيطك · ينرسل مع فيديو {genId} مرجعًا للكاميرا والقطعات ومسار الحركة</p>
           <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => ask({ on: false })}>🗑 شيل التخطيط</button>
         </>
@@ -281,7 +283,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
           {plan.summary && <p className="text-xs font-bold leading-6">{plan.summary}</p>}
           {!!plan.models?.length && <p className="text-xs font-bold leading-6 text-muted">🧱 مجسمات المشهد ({plan.models.length}): {plan.models.map((m) => m.name).join("، ")}{plan.models.some((m) => !m.parts.length) ? ` · ${plan.models.filter((m) => !m.parts.length).length} طلع بشكل بسيط، اكتب تعديل وينبني من جديد` : ""}</p>}
           <PlanPlayer plan={plan} ratio={ratio} onShot={setShotIdx} />
-          {cutsTooFast(plan, model) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {plan.shots.length} لقطة في {plan.duration} ثانية سريعة على {VIDEO_MODELS[model!].label}: يدمج اللقطات مع بعض. HappyWan أضبط للتقطيع السريع.</p>}
+          {cutsTooFast(plan, model) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {plan.shots.length} {plan.shots.length > 10 ? "لقطة" : "لقطات"} في {plan.duration} ثانية سريعة على {VIDEO_MODELS[model!].label}: يدمج اللقطات مع بعض. HappyWan أضبط للتقطيع السريع.</p>}
           {!isGeneralPlan(plan) && !working && (
             <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "general" })}>🩶 حوّله للشكل الرمادي العام (مجانًا): المولّد ما ينسخ منه حركة المفاصل</button>
           )}

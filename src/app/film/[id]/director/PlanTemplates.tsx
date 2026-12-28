@@ -100,9 +100,9 @@ export default function PlanTemplates({ cast, ratio, busy, replaces, error, onPi
             const why = templateBlock(t, cast) ?? (place && !t.places.includes(place as PlanPlace) ? `ما يناسب «${PLACE_LABELS[place as PlanPlace]}»` : null);
             return (
               <button key={t.id} type="button" disabled={busy || Boolean(why)} onClick={() => { setPicked(t.id); onPick({ template: t.id, hero, place }); }} className={`space-y-1 rounded-2xl border border-line p-2 text-start ${why ? "opacity-50 grayscale" : "hover:border-[var(--film-blue)]"}`}>
-                <span className="grid aspect-video w-full place-items-center overflow-hidden rounded-lg bg-surface-2">
+                <span className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-lg bg-surface-2">
                   {/* eslint-disable-next-line @next/next/no-img-element -- drawn here on the page, never a file */}
-                  {busy && picked === t.id ? <Spinner /> : pictures[t.id] ? <img src={pictures[t.id]} alt="" className="h-full w-full object-contain" /> : <span className="text-xl">🎥</span>}
+                  {busy && picked === t.id ? <Spinner /> : pictures[t.id] ? <img src={pictures[t.id]} alt="" className="absolute inset-0 h-full w-full object-contain" /> : <span className="text-xl">🎥</span>}
                 </span>
                 <span className="block text-sm font-extrabold">{t.name}</span>
                 <span className="block text-xs font-bold leading-5 text-muted">{t.use}</span>

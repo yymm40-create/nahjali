@@ -36,7 +36,7 @@ export default function OwnVoice({ endpoint, genId, track, blocked, pixverse, bu
       {!blocked && pixverse && track && <p className="text-xs font-bold leading-6 text-red-700">⚠️ PixVerse أحيانًا ما ينطق الصيحة القصيرة. إذا طلعت بدون صوت ركّب التسجيل عليها في حيدرة كت، أو ولّدها على HappyWan.</p>}
       {track && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="flex-1 truncate font-bold" dir="ltr">{track.name}{track.seconds ? ` · ${track.seconds}s` : ""}</span>
+          <span className="w-full truncate font-bold sm:w-auto sm:flex-1" dir="ltr">{track.name}{track.seconds ? ` · ${track.seconds}s` : ""}</span>
           {track.url && <audio controls preload="none" src={track.url} className="h-8 w-40" />}
           <button type="button" className="btn btn-ghost min-h-8 px-3 text-xs" disabled={off} onClick={() => void run(() => postJson(endpoint, { action: "voice_remove", genId }))}>🗑 شيله</button>
         </div>
