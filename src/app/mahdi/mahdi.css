@@ -1938,3 +1938,28 @@ html:has(.mahdi-root[data-mazaa="tiles"]:not(.m-sample)), html:has(.mahdi-root[d
 .tb-pulse { position: absolute; inset: 0; border-radius: 50%; border: 3px solid #7a5a44; pointer-events: none; animation: tb-pulse .9s ease-out forwards; }
 @keyframes tb-pulse { 0% { opacity: .7; transform: scale(.9); } 100% { opacity: 0; transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .tb-ring, .tb-num, .tb-bead.pop, .tb-tassel { transition: none; animation: none; } }
+
+/* ── «نرجستي وبيتي»: the narcissus and the house (GrowthCard) ── */
+.m-grow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.m-grow-tile { display: flex; flex-direction: column; min-width: 0; text-align: start; border-radius: 18px; }
+.m-grow-tile:focus-visible { outline: 2px solid var(--m-gold); outline-offset: 4px; }
+/* the pictures' own paper colour, so nothing flashes white while one loads */
+.m-grow-pic { position: relative; display: block; overflow: hidden; aspect-ratio: 1; border-radius: 18px; background: #fdf1d4 center / cover no-repeat; }
+.m-grow-pic img { display: block; width: 100%; height: 100%; object-fit: cover; animation: m-grow-in 0.7s ease both; }
+/* the house waits in the evening light until the next day done */
+.m-grow-pic { transition: filter 0.7s ease; }
+.m-grow-pic[data-dim] { filter: brightness(0.86) saturate(0.82); }
+.m-grow-head { margin-top: 10px; font-weight: 700; line-height: 1.4; }
+.m-grow-tile .m-hint { line-height: 1.5; }
+.m-grow-steps { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; }
+.m-grow-steps .m-hint { flex: none; font-size: 0.78rem; }
+/* a wide screen: the card takes the whole row, each picture beside its words */
+@media (min-width: 1024px) {
+  .m-grow { gap: 28px; }
+  .m-grow-tile { display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: 18px; }
+  .m-grow-pic { grid-row: 1 / -1; }
+  .m-grow-head { grid-area: 2 / 2; margin-top: 0; }
+  .m-grow-tile > .m-hint { grid-area: 3 / 2; }
+  .m-grow-steps { grid-area: 4 / 2; align-self: start; margin-top: 0; }
+}
+@keyframes m-grow-in { from { opacity: 0; } to { opacity: 1; } }
