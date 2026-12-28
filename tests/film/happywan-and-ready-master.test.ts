@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ submit: vi.fn(async () => "hw7"), task: vi.fn(
 vi.mock("@/lib/jawad/server/providers/fal", () => ({ falSubmit: mocks.submit, falTask: mocks.task }));
 import { createVideoTask, getVideoTask, wanFilmRequest } from "@/lib/film/seedance";
 import { clampVideoSeconds, isFalWan, VIDEO_MODELS, videoEstimateUsd } from "@config/film";
-import { findStyle, FILM_STYLES, NAHJ_ALI_MASTER_PATH, styleImage } from "@config/film-styles";
+import { findStyle, FILM_STYLES, NAHJ_ALI_MASTER_PATH, STORYBOOK_MASTER_PATH, styleImage } from "@config/film-styles";
 import { generatorOfFilmModel, filmModelOfGenerator } from "@/lib/film/studio-models";
 import { VOICE_TRACK_LIMIT } from "@/lib/film/voice-track";
 
@@ -47,7 +47,14 @@ describe("«ستايل نهج علي» and styles with a ready master", () => {
     expect(s.master).toBe(NAHJ_ALI_MASTER_PATH);
     expect(() => readFileSync(new URL(`../../public${NAHJ_ALI_MASTER_PATH}`, import.meta.url))).not.toThrow();
     expect(styleImage("nahj-ali")).toBe("/film/styles/nahj-ali.jpg");
-    expect(FILM_STYLES.filter((x) => x.master).map((x) => x.id)).toEqual(["nahj-ali"]);
+    expect(FILM_STYLES.filter((x) => x.master).map((x) => x.id)).toEqual(["nahj-ali", "storybook-cinema"]);
+  });
+  it("«كتاب القصص السينمائي» is in the library with its picture and its ready master", () => {
+    const s = findStyle("storybook-cinema")!;
+    expect(s.name).toBe("كتاب القصص السينمائي");
+    expect(s.master).toBe(STORYBOOK_MASTER_PATH);
+    expect(() => readFileSync(new URL(`../../public${STORYBOOK_MASTER_PATH}`, import.meta.url))).not.toThrow();
+    expect(styleImage("storybook-cinema")).toBe("/film/styles/storybook-cinema.jpg");
   });
   it("choosing it takes the master as it is (no drawing) and asks for every other sheet at once", () => {
     const src = read("src/lib/film/sheets.ts");

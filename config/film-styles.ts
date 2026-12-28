@@ -1,5 +1,6 @@
 // The shared style library used by image generation, video generation, content creation and the cinematic workflow
-// (scene, film, short scene and series): the course guide's 24 and the 78 of config/film-styles-extra.ts — 102 base
+// (scene, film, short scene and series): the course guide's 24, the two with a ready master («ستايل نهج علي» and «كتاب
+// القصص السينمائي») and the 78 of config/film-styles-extra.ts — 104 base
 // styles in 14 families («group»), each filed under the studio or school whose signature it carries («school»).
 // Prompts contain only reusable technical descriptions: no artist, studio or protected-work names and no negative prompt.
 import { EXTRA_STYLES, STYLE_FAMILIES } from "./film-styles-extra";
@@ -32,6 +33,8 @@ export interface FilmStyle {
 
 /** «ستايل نهج علي»'s ready master: the STY-00 board of the film «محبوبة الباري» (also every lesson's governing picture). */
 export const NAHJ_ALI_MASTER_PATH = "/film/lesson-master-style.png";
+/** «كتاب القصص السينمائي»'s ready master (the owner, 28 December 2026: «نبي نسوي له ماستر ونضيفه»): a board with no characters. */
+export const STORYBOOK_MASTER_PATH = "/film/storybook-cinema-master.png";
 
 /** Where the course guide's 24 sit on the map: family and school. */
 const PLACE: Record<string, [string, string]> = {
@@ -49,6 +52,7 @@ const PLACE: Record<string, [string, string]> = {
   "drawn-over-cg": ["stylized-3d", "الهجين الحديث"],
   "stylistic-drift": ["stylized-3d", "الهجين الحديث"],
   "nahj-ali": ["stylized-3d", "نهج علي"],
+  "storybook-cinema": ["illustration", "كتب الأطفال المصوّرة"],
   "golden-2d": ["classic-2d", "ديزني الكلاسيكية"],
   "renaissance-90s": ["classic-2d", "ديزني الكلاسيكية"],
   ghibli: ["anime", "جيبلي"],
@@ -120,6 +124,8 @@ const STYLE_DEFINITIONS: Guide[] = [
   // «ستايل نهج علي» (the owner, 12 December 2026): the look of the team's film «محبوبة الباري» — the text of «الانحراف
   // الأسلوبي» with its approved master picture ready, so the film maker draws no master for it
   { id: "nahj-ali", name: "ستايل نهج علي", description: "ستايل فيلم «محبوبة الباري»: ثلاثي أبعاد عصري منمّق بألوان قوية وتظليل مسطح، وماستره جاهز فما يتصنع له ماستر.", text: "Modern stylized 3D animation. Deliberate anime-influenced distortion, exaggerated squash in the shapes, flatter shading ramps, punchy saturated color, graphic simplification of secondary detail, expressive posing, cinematic lighting retained, consistent anatomy.", feel: "دفء · مغامرة · عصرية", bestFor: "أفلام نهج علي · قصص الفريق · دروس ومناسبات", tier: null, master: NAHJ_ALI_MASTER_PATH },
+  // «كتاب القصص السينمائي» (the owner, 28 December 2026): his reference frame's look, with its approved master ready
+  { id: "storybook-cinema", name: "كتاب القصص السينمائي", description: "شخصية بسيطة بعيون نقطتين وخدود وردية وبدون خطوط، فوق خلفية غواش وألوان مائية مليانة تفاصيل بشمس شتوية دافية، وماستره جاهز فما يتصنع له ماستر.", text: "Cinematic storybook 2D animation, painted like gouache over watercolour. Very simple rounded characters with two small black dot eyes, a tiny nose and a soft orange-pink blush on the cheeks. Almost no outline: forms are separated by colour and a slightly darker painted edge. Two-tone shading in flat painted shapes with crisp, slightly irregular shadow edges, dry-brush grain and paper tooth visible inside every colour. Low warm winter sun from one side, long soft shadows on the ground, pale hazy sky glow. Muted earthy palette of olive, mustard, brick red, dusty teal, slate blue and cream with small warm orange-red accents. The subject stays clean and graphic while the background is richly detailed and lightly softened by watercolour haze.", videoText: "gentle animation on twos, held poses with small breathing and cloth motion, dust and leaves drifting in the low sun", feel: "دفء · حنان · هدوء", bestFor: "قصص الأطفال · قصص المراقد والقرية · حكايات عائلية", tier: null, master: STORYBOOK_MASTER_PATH },
   { id: "chibi", name: "تشيبي لطيف", description: "نسب بطول رأسين أو ثلاثة، رأس كبير وجسم مبسط وحدود ناعمة وألوان باستيل.", text: "Chibi style. Compressed proportions of exactly [2 or 3] heads tall, oversized head and simplified body, thick soft outlines, pastel palette, flat gentle shading, minimal detail, cute rounded forms.", feel: "ظرافة · لعب", bestFor: "محتوى خفيف · ملصقات · تمائم", tier: null },
   { id: "renaissance-90s", name: "النهضة المسرحية ثنائية الأبعاد", description: "رسم تعبيري وتكوين مسرحي وألوان غنية مع توهج هوائي ناعم وخلفيات متعددة الطبقات.", text: "Theatrical hand-drawn 2D animation style. Bold expressive character draftsmanship, dramatic theatrical staging and lighting, rich saturated color keys, soft airbrushed glow effects composited over cel art, layered multiplane painted backgrounds with depth.", feel: "فخامة · شجن · مسرح", bestFor: "لحظة غنائية · ذروة عاطفية · مناسبات وطنية", tier: null },
 ];
@@ -132,7 +138,7 @@ const GUIDE: FilmStyle[] = STYLE_DEFINITIONS.map((style) => {
 });
 const EXTRA: FilmStyle[] = EXTRA_STYLES.map((style) => ({ ...style, group: familyName(style.family), tier: null }));
 
-/** All 103 (the guide's 24, «ستايل نهج علي» and the 78 more), family by family in the map's order; inside a family the guide's own come first. */
+/** All 104 (the guide's 24, «ستايل نهج علي», «كتاب القصص السينمائي» and the 78 more), family by family in the map's order; inside a family the guide's own come first. */
 export const FILM_STYLES: FilmStyle[] = STYLE_FAMILIES.flatMap((f) => [...GUIDE, ...EXTRA].filter((s) => s.family === f.id));
 
 export const findStyle = (id: string) => FILM_STYLES.find((style) => style.id === id);

@@ -714,6 +714,12 @@ function forgetPictures(e: AnimeElement) {
   delete e.research?.was;
 }
 
+/**
+ * The style's own board, sent with every base sheet and every face of the work (after the person's pictures): «كتاب القصص
+ * السينمائي» is drawn from its approved master, the words alone lose its paint. Every other style is drawn from its text.
+ */
+const styleBoardOf = (styleId: string): string | null => (styleId === "storybook-cinema" ? (findStyle(styleId)?.master ?? null) : null);
+
 async function drawElement(project: FilmProject, user: User, state: AnimeState, key: string) {
   const k = parseKey(key);
   const e = k && state.elements.find((x) => x.id === k.id);
@@ -739,9 +745,11 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
     refs.push(prev);
   }
   const pictures = own ? { keep: own.face ? 1 : own.keep.length, as: own.face ? ("face" as const) : e.photoLook === "same" ? ("same" as const) : ("style" as const), seen: e.seen, ideas: own.ideas.length } : undefined;
-  const prompt = elementPrompt({ kind: e.kind, look: lookOf(e), controls: e.controls, faceLight: e.faceLight, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined, pictures });
+  // a style with its own board is drawn from it; a version follows the picture before it, «مثل الصورة بالضبط» its own picture
+  const board = k.v === 1 && !(pictures?.keep && pictures.as === "same" && !e.faceLight) ? styleBoardOf(state.builder.style) : null;
+  const prompt = elementPrompt({ kind: e.kind, look: lookOf(e), controls: e.controls, faceLight: e.faceLight, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined, pictures, board: !!board });
   // «أي معصوم يكون النور نفس صورة الإمام علي»: the face light of Imam Ali's battle sheet rides as the last picture
-  const siteRefs = e.kind === "character" && e.faceLight ? [MASOOM_LIGHT_REF] : [];
+  const siteRefs = [...(board ? [board] : []), ...(e.kind === "character" && e.faceLight ? [MASOOM_LIGHT_REF] : [])];
   const ask = { kind: "picture" as const, characters: e.kind === "character" ? characterCount(state) : 0 };
   const free = await giftCovers(project, ask);
   await startImage(project, user, { sheetId: key, prompt, refs, siteRefs, kind: "sheet", versionId: null, meta: { anime: true }, ...(free ? { gift: ask } : {}) });
@@ -836,6 +844,7 @@ async function drawFace(project: FilmProject, user: User, state: AnimeState, e: 
   const sig = e.seen.sig;
   if ((await assetsOf(project.id)).some((a) => a.kind === "image" && a.ref_key === faceKey(e.id) && a.meta?.sig === sig && a.status === "generating")) throw new UserError("وجهه ينرسم الحين؛ انتظره شوي.", 409);
   const style = findStyle(state.builder.style);
+  const board = styleBoardOf(state.builder.style);
   const ask = { kind: "picture" as const, characters: characterCount(state) };
   const free = await giftCovers(project, ask);
   const then = async () => {
@@ -848,7 +857,7 @@ async function drawFace(project: FilmProject, user: User, state: AnimeState, e: 
     if (!now || !st || el?.seen?.sig !== sig || el.photoLook === "same" || el.faceLight || !faceOf(await assetsOf(project.id), el)?.storage_path) return;
     await drawElement(now, user, st, e.id);
   };
-  await startImage(project, user, { sheetId: faceKey(e.id), prompt: facePrompt(e.seen, style?.text ?? "Japanese 2D anime", own.keep.length, e.controls), refs: own.keep, kind: "portrait", versionId: null, meta: { anime: true, sig, ...(sheet ? { then: "sheet" } : {}) }, ...(sheet ? { then } : {}), ...(free ? { gift: ask } : {}) });
+  await startImage(project, user, { sheetId: faceKey(e.id), prompt: facePrompt(e.seen, style?.text ?? "Japanese 2D anime", own.keep.length, e.controls, !!board), refs: own.keep, ...(board ? { siteRefs: [board] } : {}), kind: "portrait", versionId: null, meta: { anime: true, sig, ...(sheet ? { then: "sheet" } : {}) }, ...(sheet ? { then } : {}), ...(free ? { gift: ask } : {}) });
 }
 
 /** «🔎 ابحث»: the robot searches the topic the person set and writes the element's look from what it found. */

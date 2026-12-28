@@ -351,6 +351,10 @@ export const MASOOM_LIGHT_REF = "/film/masoom-light.jpg";
 export const MASOOM_LIGHT_NOTE =
   "FACE LIGHT REFERENCE: the LAST attached picture shows the face light to copy. Draw the face EXACTLY like it: one soft radiant white-gold glowing oval where the face would be, a faint warm halo around the head, no eyes, nose, mouth or skin. Take ONLY the face light from that picture — never its clothes, turban, cloak, armour, weapons, colours, pose or background.";
 
+/** What the style's own board (its approved master) is for: `n` is its place among the attached pictures. */
+const boardNote = (n: number) =>
+  `STYLE BOARD: Picture ${n} (attached) is the approved master of the STYLE. Take ONLY the look from it: shape language, two-tone painted shading, painted edges, brush and paper grain, palette, light. Never draw the board itself, its panels, swatches, labels, spheres or cubes.`;
+
 /** The pictures sent with an element's drawing, in this order: `keep` of them ARE it, then `ideas` of inspiration. */
 export interface PromptPictures {
   /** how many pictures show the element itself */
@@ -387,7 +391,7 @@ function pictureBlocks(kind: AnimeElementKind, p: PromptPictures, outfit?: strin
   return out;
 }
 
-export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; styleText: string; change?: string; pictures?: PromptPictures }): string {
+export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; styleText: string; change?: string; pictures?: PromptPictures; /** the style's board goes along (its ready master), right after `pictures` */ board?: boolean }): string {
   const c = o.controls ?? {};
   const controls = o.kind === "character" ? [c.body && `Body: ${c.body}.`, c.face && `Face: ${c.face}.`, c.hair && `Hair: ${c.hair}.`, c.outfit && `Outfit: ${c.outfit}.`].filter(Boolean).join(" ") : "";
   const layout = o.kind === "character" ? (o.faceLight ? CHARACTER_LAYOUT_LIGHT : CHARACTER_LAYOUT) : o.kind === "location" ? LOCATION_LAYOUT : PROP_LAYOUT;
@@ -395,12 +399,13 @@ export function elementPrompt(o: { kind: AnimeElementKind; look: string; control
   const same = !!o.pictures?.keep && o.pictures.as === "same" && !o.faceLight;
   return [
     same ? "" : `STYLE (follow exactly): ${o.styleText}`,
+    o.board && !same ? boardNote((o.pictures ? o.pictures.keep + o.pictures.ideas : 0) + 1) : "",
     `${o.kind === "character" ? "CHARACTER" : o.kind === "location" ? "PLACE" : "PROP"}: ${o.look.trim()}${controls ? ` ${controls}` : ""}`,
     ...(o.pictures ? pictureBlocks(o.kind, o.pictures, c.outfit, o.faceLight) : []),
     o.kind === "character" && o.faceLight ? MASOOM_LIGHT_NOTE : "",
     wantsZaynabiAbaya(o.look, o.change, controls) ? `ABAYA (exactly this, it overrides any other abaya wording): ${ZAYNABI_ABAYA_EN}.` : "",
     o.change ? `THIS VERSION: the same ${o.kind === "location" ? "place" : o.kind === "prop" ? "object" : "character"} as the attached picture, changed only like this: ${o.change.trim()}. Everything else stays exactly as in the attached picture.` : "",
-    same ? layout.replace(", clean line art and flat cel shading.", ", in the picture's own art style.") : layout,
+    same ? layout.replace(", clean line art and flat cel shading.", ", in the picture's own art style.") : o.board ? layout.replace(", clean line art and flat cel shading.", ", painted exactly like the STYLE BOARD.") : layout,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -411,15 +416,16 @@ export function elementPrompt(o: { kind: AnimeElementKind; look: string; control
  * alone in the style from his real picture first, and the sheet is drawn from that face only — a sheet straight from the
  * photo redesigned him.
  */
-export function facePrompt(s: ElementSeen, styleText: string, photos: number, controls: CharacterControls = {}): string {
+export function facePrompt(s: ElementSeen, styleText: string, photos: number, controls: CharacterControls = {}, board = false): string {
   const asked = [controls.hair && `hair: ${controls.hair}`, controls.face && `face: ${controls.face}`, controls.body && `body: ${controls.body}`, controls.outfit && `wears ${controls.outfit} instead of the outfit in the photo`].filter(Boolean).join("; ");
   return [
     `Transform ${s.who || `the ${s.gender ?? "person"}`} in the reference photo into a character drawn fully in the STYLE below. Still image, waist-up portrait.`,
-    photos > 1 ? `All ${photos} attached photos show the same one; the FIRST is the main reference.` : "",
+    photos > 1 ? `${board ? `The first ${photos}` : `All ${photos}`} attached photos show the same one; the FIRST is the main reference.` : board ? "The FIRST attached picture is the reference photo." : "",
     (s.likeness ?? "").trim(),
     asked ? `CHANGES ASKED FOR (only these): ${asked}.` : "",
     wantsZaynabiAbaya(controls.outfit) ? `ABAYA: ${ZAYNABI_ABAYA_EN}.` : "",
     `STYLE: ${styleText.trim()} Fully stylized, not semi-realistic, no photographic texture anywhere.`,
+    board ? boardNote(photos + 1) : "",
     "AVOID: photorealism, realistic skin pores, warped features, extra people, text, logos, watermark.",
   ]
     .filter(Boolean)
