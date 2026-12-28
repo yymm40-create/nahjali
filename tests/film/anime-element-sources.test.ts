@@ -263,6 +263,56 @@ describe("«🔎 ابحث لي»", () => {
   });
 });
 
+describe("«كتاب القصص السينمائي»: its ready master goes with the drawing", () => {
+  const BOARD = "/film/storybook-cinema-master.png";
+  const pickStyle = (style: string) => {
+    (h.tables.film_projects[0] as { intake: { anime: { builder: { style: string } } } }).intake.anime.builder.style = style;
+  };
+  const site = (i: number) => h.drawn[i].siteRefs as string[] | undefined;
+
+  it("a base sheet is drawn from the board, named by its place, with no cel line asked for; another style is as before", async () => {
+    pickStyle("storybook-cinema");
+    await act({ action: "element_draw", key: "CHR-01" });
+    expect(site(0)).toEqual([BOARD]);
+    expect(h.drawn[0].prompt).toContain("STYLE BOARD: Picture 1 (attached)");
+    expect(h.drawn[0].prompt).not.toContain("clean line art and flat cel shading");
+    pickStyle("nahj-ali");
+    await act({ action: "element_draw", key: "PRP-01" });
+    expect(site(1)).toEqual([]);
+    expect(h.drawn[1].prompt).not.toContain("STYLE BOARD");
+  });
+
+  it("comes after the person's pictures, for the face and for the sheet from it", async () => {
+    pickStyle("storybook-cinema");
+    await act({ action: "element_photo", id: "CHR-01", fileId: "f1", use: "keep" });
+    await act({ action: "element_draw", key: "CHR-01" });
+    expect(h.drawn[0].sheetId).toBe(faceKey("CHR-01"));
+    expect(site(0)).toEqual([BOARD]);
+    expect(h.drawn[0].prompt).toContain("STYLE BOARD: Picture 2 (attached)");
+    await finish(0);
+    expect(h.drawn[1].sheetId).toBe("CHR-01");
+    expect(site(1)).toEqual([BOARD]);
+    expect(h.drawn[1].prompt).toContain("STYLE BOARD: Picture 2 (attached)");
+  });
+
+  it("stays out of «مثل الصورة بالضبط» and of a version, and before the face light", async () => {
+    pickStyle("storybook-cinema");
+    await act({ action: "element_photo", id: "PRP-01", fileId: "f1", use: "keep" });
+    await act({ action: "element_photo_look", id: "PRP-01", same: true });
+    await act({ action: "element_draw", key: "PRP-01" });
+    expect(site(0)).toEqual([]);
+    const c = (h.tables.film_projects[0] as { intake: { anime: { elements: AnimeElement[] } } }).intake.anime.elements[0];
+    c.faceLight = true;
+    await act({ action: "element_draw", key: "CHR-01" });
+    expect(site(1)).toEqual([BOARD, "/film/masoom-light.jpg"]);
+    await finish(1);
+    c.versions.push({ v: 2, note: "wet cloak" });
+    await act({ action: "element_draw", key: "CHR-01-V2" });
+    expect(site(2)).toEqual(["/film/masoom-light.jpg"]);
+    expect(h.drawn[2].prompt).not.toContain("STYLE BOARD");
+  });
+});
+
 describe("what is saved", () => {
   it("an element keeps its pictures' reading and its search when it is read back; without them it is as before", () => {
     const read = (e: Row) => readAnimeState({ anime: { ...emptyAnimeState(), elements: [e] } })!.elements[0];
