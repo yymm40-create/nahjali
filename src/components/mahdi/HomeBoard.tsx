@@ -12,7 +12,7 @@ import { fmtDateLong, fmtHijri, fmtNum, fmtPct, t } from "@/lib/mahdi/i18n";
 import { bySort, CHALLENGE_GROUP, groupProjects, pickPhrase, projectHref } from "@/lib/mahdi/client/derive";
 import { mahdiFetch } from "@/lib/mahdi/client/fetch";
 import { CONSISTENCY_THRESHOLD } from "@config/mahdi";
-import { WIDGETS, homeWidgets, moveWidget, widgetDef, type WidgetId } from "@/lib/mahdi/home-widgets";
+import { WIDGETS, arrangedWidgets, homeWidgets, moveWidget, widgetDef, type WidgetId } from "@/lib/mahdi/home-widgets";
 import type { Profile, Project } from "@/lib/mahdi/types";
 import BookletCard from "./BookletCard";
 import DailyCard from "./DailyCard";
@@ -89,13 +89,14 @@ export default function HomeBoard() {
 
   const save = async (next: WidgetId[]) => {
     setList(next);
+    const kept = arrangedWidgets(next);
     try {
-      localStorage.setItem(LOCAL, JSON.stringify(next));
+      localStorage.setItem(LOCAL, JSON.stringify(kept));
     } catch {}
     try {
-      const { profile: p } = await mahdiFetch<{ profile: Profile }>("/api/mahdi/profile", { method: "PATCH", json: { homeWidgets: next } });
+      const { profile: p } = await mahdiFetch<{ profile: Profile }>("/api/mahdi/profile", { method: "PATCH", json: { homeWidgets: kept } });
       // before the migration the account keeps no layout: this device's copy stays the one used
-      store.setProfile({ ...p, homeWidgets: p.homeWidgets ?? next });
+      store.setProfile({ ...p, homeWidgets: p.homeWidgets ?? kept });
     } catch (e) {
       toast((e as Error).message);
     }
