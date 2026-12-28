@@ -1,12 +1,8 @@
-// «نرجستي وبيتي» (the home's card): its first day, its pictures and its words. The rules are in src/lib/mahdi/engine/growth.ts.
-import type { ISODate } from "@/lib/mahdi/engine/dates";
-
-/** The first day that counts, the same for everyone: SET IT TO THE DAY IT GOES LIVE. */
-export const GROWTH_FROM: ISODate = "2026-12-28";
+// «نرجستي وبيتي» (the home's card): its pictures and its words. The rules are in src/lib/mahdi/engine/growth.ts.
 
 const DIR = "/mahdi/growth";
 
-export const PLANT_NAMES = ["بصلة", "جذور", "أوراق قصيرة", "أوراق طويلة", "برعم", "نصف تفتّح", "نرجسة متفتحة"] as const;
+export const PLANT_NAMES = ["نرجسة", "جذور", "أوراق قصيرة", "أوراق طويلة", "برعم", "نصف تفتّح", "نرجسة متفتحة"] as const;
 /** Seven pictures for 0 … 7 steps: the open flower comes with the sixth and is completed by the seventh. */
 export const plantStage = (done: number) => Math.min(done, PLANT_NAMES.length - 1);
 export const plantImage = (done: number, dry: boolean) => `${DIR}/plant-${plantStage(done)}${dry ? "-dry" : ""}.webp`;
