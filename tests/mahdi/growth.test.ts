@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { HISTORY_DAYS } from "@config/mahdi";
 import { HOUSE_NEWS, houseImage, PLANT_NAMES, plantImage } from "@config/mahdi-growth";
 import { addDays, buildTimeline, excusedDays, GROWTH_YEAR, growthDay, growthOf, growthStart, HOUSE_STEPS, PLANT_STEPS, type DayMark, type Item, type Version } from "@/lib/mahdi/engine";
-import { growthWords } from "@/components/mahdi/GrowthCard";
+import { growthWords, houseTile } from "@/components/mahdi/GrowthCard";
 import { PICK_MAX, readPickIds, readPicks, withPick } from "@/lib/mahdi/growth-pick";
-import { DEFAULT_WIDGETS, arrangedWidgets, homeWidgets, savedWidgets } from "@/lib/mahdi/home-widgets";
+import { DEFAULT_WIDGETS, arrangedWidgets, homeWidgets, savedWidgets, widgetDef } from "@/lib/mahdi/home-widgets";
 
 // «نرجستي وبيتي»: the owner's rules, 28 December 2026.
 
@@ -210,6 +210,18 @@ describe("the card", () => {
   it("calls the plant a narcissus from its first day, never a bulb", () => {
     expect(PLANT_NAMES[0]).toBe("نرجسة");
     for (const p of ["config/mahdi-growth.ts", "src/components/mahdi/GrowthCard.tsx", "config/mahdi/app-knowledge.ts"]) expect(read(p)).not.toContain("بصلة");
+  });
+  it("calls the house «البيت المهدوي», always in sight on the home", () => {
+    for (const s of ["n", "y", "yn", "yyn", "yynn", "yyny", "y".repeat(30)]) {
+      const g = at(s);
+      const [name, line] = houseTile(g.house, growthWords("house", g.house, g.today));
+      expect(name).toBe("البيت المهدوي");
+      expect(line.length).toBeGreaterThan(5);
+    }
+    const day = at("y");
+    expect(houseTile(day.house, growthWords("house", day.house, day.today))[1]).toContain(HOUSE_NEWS[1]);
+    expect(widgetDef("growth").name).toBe("نرجستي والبيت المهدوي");
+    for (const p of ["src/components/mahdi/GrowthCard.tsx", "config/mahdi/app-knowledge.ts"]) expect(read(p)).not.toContain("بيت الشهر");
   });
   it("never blames: it says what one habit brings back", () => {
     for (const s of ["yynn", "yynnn", "nn", "yyyyyynn"]) {
