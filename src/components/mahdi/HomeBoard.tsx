@@ -27,6 +27,7 @@ import HealthCard from "./health/HealthCard";
 import KhatmaCard from "./khatma/KhatmaCard";
 import MonthsHomeStrip from "./months/MonthsHomeStrip";
 import FirstSteps from "./FirstSteps";
+import GrowthCard from "./GrowthCard";
 import Icon from "./Icon";
 import ProgressRing from "./ProgressRing";
 import ProjectForm from "./ProjectForm";
@@ -211,9 +212,11 @@ function Widget({ id, list }: { id: WidgetId; list: WidgetId[] }) {
   const design = designOf(useLook().theme);
   const joined = design.goals !== "ring" && (id === "habits" || (id === "reading" && !list.includes("habits")));
   const size = widgetDef(id).size;
-  const cls = joined ? "m-w-full m-w-wide" : size === "half" ? "" : id === "quick" || id === "projects" ? "m-w-full m-w-wide" : "m-w-full";
+  const cls = joined ? "m-w-full m-w-wide" : size === "half" ? "" : id === "quick" || id === "projects" || id === "growth" ? "m-w-full m-w-wide" : "m-w-full";
   const body = (() => {
     switch (id) {
+      case "growth":
+        return <GrowthCard />;
       case "habits":
         return joined ? <DesignGoals style={design.goals} /> : <HabitsGoal />;
       case "reading":
