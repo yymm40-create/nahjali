@@ -134,8 +134,8 @@ describe("«نافذة وحدة بس في كل زيارة»", () => {
 });
 
 describe("«اليوم» and «تقدّمي»", () => {
-  it("the standard home is the day card and the habits, plus ONE card", () => {
-    expect(DEFAULT_WIDGETS).toEqual(["habits", "reading", "quick"]);
+  it("the standard home is what the days build, the day card and the habits, plus ONE card", () => {
+    expect(DEFAULT_WIDGETS).toEqual(["growth", "habits", "reading", "quick"]);
     const board = read("src/components/mahdi/HomeBoard.tsx");
     expect(board).toContain('<div className="m-one">');
     expect(board).not.toContain("<SheikhLink");
