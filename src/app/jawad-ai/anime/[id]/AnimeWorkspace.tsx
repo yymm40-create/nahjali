@@ -12,6 +12,9 @@ import {
   ANIME_MODELS,
   atOf,
   ELEMENT_LABEL,
+  MAX_PHOTOS,
+  RESEARCH_TOPIC_MAX,
+  type PhotoUse,
   elementKey,
   FPS_OPTIONS,
   GENRES,
@@ -33,7 +36,8 @@ import {
 
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
 type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[] };
-type View = { state: AnimeState; pictures: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; running: number; gift?: GiftView | null };
+type Photo = { id: string; url: string | null; use: PhotoUse };
+type View = { state: AnimeState; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; running: number; gift?: GiftView | null };
 type Style = { id: string; name: string; school: string; picture: string | null };
 
 const TABS = [
@@ -293,29 +297,32 @@ function Script({ state, act, disabled, goAssets }: { state: AnimeState; act: Ac
 
 // ───────────── العناصر ─────────────
 
-/** «⬆️ ارفع صورته»: the person's own picture (a sheet, a master, a photo) becomes the element's, chosen at once. Free. */
-function UploadPicture({ elementKey: key, act, disabled }: { elementKey: string; act: Act; disabled: boolean }) {
+/** Picks pictures from the device, uploads and checks each, and hands its upload id on. */
+function UploadPicture({ label, title, onUpload, disabled, many = 1, className = "btn text-xs" }: { label: string; title: string; onUpload: (fileId: string) => Promise<unknown>; disabled: boolean; /** how many at once */ many?: number; className?: string }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  async function choose(file: File | undefined) {
-    if (!file) return;
+  async function one(file: File) {
+    const probe = await probeFile(file);
+    if (probe.kind !== "image") throw new Error("هذي مو صورة. اختر PNG أو JPG أو WebP.");
+    setBusy("⬆️ 0٪");
+    const post = async <T,>(url: string, data: unknown) => {
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cache: "no-store" });
+      const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+      if (!res.ok) throw new Error(body.error ?? "تعذّر رفع الصورة.");
+      return body;
+    };
+    const signed = await post<{ id: string; signedUrl: string }>("/api/jawad/uploads", { kind: "image", mime: probe.mime, bytes: file.size, fileName: file.name });
+    await putWithProgress(signed.signedUrl, file, probe.mime, (p) => setBusy(`⬆️ ${Math.round(p * 100)}٪`));
+    setBusy("🔎");
+    const conf = await post<{ upload: { id: string; status: string; error: string | null } }>("/api/jawad/uploads/confirm", { id: signed.id });
+    if (conf.upload?.status !== "ready") throw new Error(conf.upload?.error ?? "تعذّر فحص الصورة.");
+    return onUpload(conf.upload.id);
+  }
+  async function choose(files: File[]) {
     setError("");
     try {
-      const probe = await probeFile(file);
-      if (probe.kind !== "image") throw new Error("هذي مو صورة. اختر PNG أو JPG أو WebP.");
-      setBusy("⬆️ 0٪");
-      const post = async <T,>(url: string, data: unknown) => {
-        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cache: "no-store" });
-        const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-        if (!res.ok) throw new Error(body.error ?? "تعذّر رفع الصورة.");
-        return body;
-      };
-      const signed = await post<{ id: string; signedUrl: string }>("/api/jawad/uploads", { kind: "image", mime: probe.mime, bytes: file.size, fileName: file.name });
-      await putWithProgress(signed.signedUrl, file, probe.mime, (p) => setBusy(`⬆️ ${Math.round(p * 100)}٪`));
-      setBusy("🔎");
-      const conf = await post<{ upload: { id: string; status: string; error: string | null } }>("/api/jawad/uploads/confirm", { id: signed.id });
-      if (conf.upload?.status !== "ready") throw new Error(conf.upload?.error ?? "تعذّر فحص الصورة.");
-      await act({ action: "element_upload", key, fileId: conf.upload.id }, "🖼️ أحط صورتك…");
+      // one after the other: a refused one stops the rest, with its reason
+      for (const f of files.slice(0, Math.max(1, many))) if ((await one(f)) === null) break;
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -323,10 +330,114 @@ function UploadPicture({ elementKey: key, act, disabled }: { elementKey: string;
     }
   }
   return (
-    <label className={`btn cursor-pointer text-xs ${disabled || busy ? "pointer-events-none opacity-60" : ""}`} title={error || "ارفع صورة من جهازك (شيت، ماستر، صورة) وتصير صورة هذا العنصر"}>
-      <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={disabled || !!busy} onChange={(x) => { void choose(x.target.files?.[0]); x.target.value = ""; }} />
-      {busy || (error ? "⚠️ ارفع مرة ثانية" : "⬆️ ارفع صورته")}
-    </label>
+    <span className="inline-flex flex-col gap-1">
+      <label className={`${className} cursor-pointer ${disabled || busy ? "pointer-events-none opacity-60" : ""}`} title={title}>
+        <input type="file" accept="image/png,image/jpeg,image/webp" multiple={many > 1} className="sr-only" disabled={disabled || !!busy} onChange={(x) => { const files = [...(x.target.files ?? [])]; x.target.value = ""; if (files.length) void choose(files); }} />
+        {busy || label}
+      </label>
+      {error && <small className="text-xs font-bold text-red-700" role="alert">{error}</small>}
+    </span>
+  );
+}
+
+const OWN_PHOTOS: Record<AnimeElementKind, { label: string; keeps: string }> = {
+  character: { label: "📷 صوره (نفس ملامحه)", keeps: "بنفس الملامح" },
+  location: { label: "📷 صور المكان (نفس شكله)", keeps: "بنفس الشكل" },
+  prop: { label: "📷 صور الغرض (نفس شكله)", keeps: "بنفس الشكل" },
+};
+const siteOf = (u: string) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, "");
+  } catch {
+    return u.slice(0, 40);
+  }
+};
+
+/** What an element is drawn from besides its words: the person's own pictures of it (its features kept), pictures for inspiration, and a web search. */
+function Sources({ e, view, act, disabled }: { e: AnimeElement; view: View; act: Act; disabled: boolean }) {
+  const photos = view.photos?.[e.id] ?? [];
+  const keep = photos.filter((p) => p.use === "keep");
+  const ideas = photos.filter((p) => p.use === "idea");
+  const faces = keep.length && e.photoLook !== "same" && !e.faceLight ? (view.faces?.[e.id] ?? []) : [];
+  const [asking, setAsking] = useState(false);
+  const [topic, setTopic] = useState("");
+  const add = (use: PhotoUse) => (fileId: string) => act({ action: "element_photo", id: e.id, fileId, use }, "🖼️ أحفظ صورتك…");
+  const search = async () => {
+    if (!topic.trim()) return;
+    if (await act({ action: "element_research", id: e.id, topic }, `🔎 أبحث عن «${topic.trim().slice(0, 60)}» وأكتب وصف ${e.name}… (دقيقة تقريبًا)`)) {
+      setTopic("");
+      setAsking(false);
+    }
+  };
+  const row = (list: Photo[], label: string) =>
+    list.length > 0 && (
+      <div className="space-y-1">
+        <p className="text-xs font-bold text-muted">{label}</p>
+        <div className="flex flex-wrap gap-1">
+          {list.map((p) => (
+            <span key={p.id} className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link */}
+              {p.url ? <img src={p.url} alt="" className="h-16 w-16 rounded-lg object-cover" /> : <span className="block h-16 w-16 rounded-lg bg-black/10" />}
+              <button type="button" className="absolute left-0 top-0 grid h-6 w-6 place-items-center rounded-lg bg-white text-xs font-bold text-red-700 shadow" disabled={disabled} onClick={() => act({ action: "element_photo_remove", photoId: p.id }, "🗑️ أشيلها…")} aria-label="شيل الصورة">✕</button>
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-bold ${on ? "border-pink-500 bg-pink-100" : "border-black/10"}`;
+  return (
+    <div className="space-y-2 rounded-xl bg-white/50 p-2">
+      <p className="text-xs font-bold">ارسمه من صورك أو من بحث <span className="text-muted">(اختياري)</span></p>
+      <div className="flex flex-wrap gap-1">
+        {keep.length < MAX_PHOTOS && <UploadPicture className="btn text-xs" label={OWN_PHOTOS[e.kind].label} title="صورة شخص أو مكان أو غرض حقيقي أو مرسوم: نصنع منها الشيت" many={MAX_PHOTOS - keep.length} onUpload={add("keep")} disabled={disabled} />}
+        {ideas.length < MAX_PHOTOS && <UploadPicture className="btn text-xs" label="💡 صور إلهام" title="نأخذ منها الفكرة والجو بس، وما ننسخها" many={MAX_PHOTOS - ideas.length} onUpload={add("idea")} disabled={disabled} />}
+        <button type="button" className="btn text-xs" disabled={disabled} aria-expanded={asking} onClick={() => setAsking((x) => !x)}>🔎 ابحث لي</button>
+      </div>
+      {asking && (
+        <div className="space-y-1">
+          <div className="flex gap-2">
+            <input className={input} value={topic} maxLength={RESEARCH_TOPIC_MAX} onChange={(x) => setTopic(x.target.value)} onKeyDown={(x) => { if (x.key === "Enter" && !disabled) void search(); }} placeholder={e.kind === "character" ? "وش أبحث عنه؟ مثل: لبس تجار الأحساء قبل ١٠٠ سنة" : e.kind === "location" ? "وش أبحث عنه؟ مثل: سوق القيصرية القديم من داخل" : "وش أبحث عنه؟ مثل: شكل الدلّة الحساوية القديمة"} aria-label="موضوع البحث" />
+            <button type="button" className="btn btn-primary shrink-0" disabled={disabled || !topic.trim()} onClick={() => void search()}>🔎 ابحث</button>
+          </div>
+          <p className="text-xs text-muted">المخرج يبحث في النت ويكتب وصف الشيت من اللي لقاه، وبعدها تضغط «ارسمه».</p>
+        </div>
+      )}
+      {row(keep, OWN_PHOTOS[e.kind].label.replace(/ \(.*/, ""))}
+      {keep.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          <button type="button" className={chip(e.photoLook !== "same")} disabled={disabled} onClick={() => e.photoLook === "same" && act({ action: "element_photo_look", id: e.id, same: false }, "💾 أحفظ…")}>🎨 حوّله لستايل العمل {OWN_PHOTOS[e.kind].keeps}</button>
+          <button type="button" className={chip(e.photoLook === "same")} disabled={disabled} onClick={() => e.photoLook !== "same" && act({ action: "element_photo_look", id: e.id, same: true }, "💾 أحفظ…")}>📄 خله مثل الصورة بالضبط</button>
+        </div>
+      )}
+      {keep.length > 0 && e.kind === "character" && e.photoLook !== "same" && !e.faceLight && <p className="text-xs text-muted">نرسم وجهه أول، وبعده الشيت من نفس الوجه (صورتين). لبسه من الصورة، إلا إذا كتبت «الملابس» من «✏️ عدّل».</p>}
+      {faces.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs font-bold text-muted">وجهه بستايل العمل. اختر الأقرب له{(view.pictures[e.id] ?? []).length > 0 ? "، وبعدها «🔁 ارسم من جديد» عشان ينرسم الشيت منه" : ""}</p>
+          <div className="flex flex-wrap items-end gap-1">
+            {faces.map((p) =>
+              p.url ? (
+                <button key={p.id} type="button" disabled={disabled || p.chosen} onClick={() => act({ action: "picture_pick", assetId: p.id }, "✅ أختاره…")} className={`overflow-hidden rounded-lg border-2 ${p.chosen ? "border-pink-500" : "border-transparent"}`} aria-pressed={p.chosen} title="اختر هذا الوجه">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link */}
+                  <img src={p.url} alt="" className="h-28 w-20 object-cover" />
+                </button>
+              ) : (
+                <span key={p.id} className="grid h-28 w-20 place-items-center rounded-lg bg-black/10 p-1 text-center text-xs font-bold">{p.status === "failed" ? `❌ ${p.error ?? "تعذّر"}` : "⏳ ينرسم…"}</span>
+              ),
+            )}
+            <button type="button" className="btn text-xs" disabled={disabled || faces.some((p) => p.status === "generating")} onClick={() => act({ action: "element_face", id: e.id }, "🎨 أبدأ وجه ثاني…")}>🔁 وجه ثاني</button>
+          </div>
+        </div>
+      )}
+      {row(ideas, "💡 إلهام")}
+      {e.research && (
+        <details className="rounded-lg bg-white/70 p-2 text-xs" open>
+          <summary className="cursor-pointer font-bold">🔎 نتيجة البحث: {e.research.topic}</summary>
+          <p className="mt-1 whitespace-pre-line leading-6">{e.research.facts}</p>
+          {e.research.sources.length > 0 && <p className="mt-1 text-muted">المصادر: {e.research.sources.map((u, i) => <span key={u}>{i ? "، " : ""}<a className="underline" href={u} target="_blank" rel="noreferrer nofollow">{siteOf(u)}</a></span>)}</p>}
+          {e.research.was && <button type="button" className="mt-1 font-bold underline" disabled={disabled} onClick={() => act({ action: "element_research_undo", id: e.id }, "↩️ أرجّع الوصف…")}>↩️ رجّع الوصف اللي قبل</button>}
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -362,7 +473,7 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(e.name);
   const [about, setAbout] = useState(e.about);
-  const [look, setLook] = useState(e.look);
+  const [look, setLook] = useState(e.seen?.look || e.look);
   const [controls, setControls] = useState<Record<string, string>>({ body: e.controls?.body ?? "", face: e.controls?.face ?? "", hair: e.controls?.hair ?? "", outfit: e.controls?.outfit ?? "" });
   const [change, setChange] = useState("");
   const save = () => act({ action: "element_save", id: e.id, name, about, look, ...(e.kind === "character" ? { controls } : {}) }, "💾 أحفظ…");
@@ -391,12 +502,13 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
               <PicStrip pics={pics} act={act} disabled={disabled} />
               <div className="flex gap-1">
                 <button type="button" className="btn flex-1 text-xs" disabled={disabled} onClick={() => act({ action: "element_draw", key }, "🎨 أبدأ الرسم…")}>{pics.length ? "🔁 ارسم من جديد" : "🎨 ارسمه"}</button>
-                <UploadPicture elementKey={key} act={act} disabled={disabled} />
+                <UploadPicture label="⬆️ حط شيت جاهز" title="عندك شيته جاهز؟ ارفعه ويصير صورته على طول، بدون رسم" onUpload={(fileId) => act({ action: "element_upload", key, fileId }, "🖼️ أحط صورتك…")} disabled={disabled} />
               </div>
             </div>
           );
         })}
       </div>
+      <Sources e={e} view={view} act={act} disabled={disabled} />
       {open && (
         <div className="space-y-2 border-t border-black/10 pt-2">
           <input className={input} value={name} onChange={(x) => setName(x.target.value)} placeholder="الاسم" />
@@ -423,11 +535,21 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
   );
 }
 
+/** A card opens again on the words that stand now when its pictures were read or a search wrote them. */
+const cardKey = (e: AnimeElement) => [e.id, e.seen?.sig ?? "", e.research ? `${e.research.topic}:${e.research.facts.length}` : ""].join("|");
+
 function Assets({ view, act, disabled }: { view: View; act: Act; disabled: boolean }) {
   const [kind, setKind] = useState<AnimeElementKind>("character");
   const [name, setName] = useState("");
   const s = view.state;
-  const undrawn = s.elements.filter((e) => !(view.pictures[e.id] ?? []).length);
+  const undrawn = s.elements.filter((e) => !(view.pictures[e.id] ?? []).length && !(view.faces?.[e.id] ?? []).some((p) => p.status === "generating"));
+  // a new element, and what comes with it at once: a picture of it, or a search
+  const addNew = async () => {
+    const r = await act({ action: "element_add", kind, name }, "➕ أضيفه…");
+    const id = r?.view.state.elements.filter((e) => e.kind === kind).at(-1)?.id;
+    if (id) setName("");
+    return id;
+  };
   return (
     <section className="space-y-4">
       {undrawn.length > 0 && (
@@ -447,14 +569,36 @@ function Assets({ view, act, disabled }: { view: View; act: Act; disabled: boole
         return (
           <div key={k} className="space-y-2">
             <h2 className="fs-group">{k === "character" ? "👤 الشخصيات" : k === "location" ? "🏞️ الأماكن" : "🗝️ الأغراض"} <small>({list.length})</small></h2>
-            <div className="grid gap-3 md:grid-cols-2">{list.map((e) => <ElementCard key={e.id} e={e} view={view} act={act} disabled={disabled} />)}</div>
+            <div className="grid gap-3 md:grid-cols-2">{list.map((e) => <ElementCard key={cardKey(e)} e={e} view={view} act={act} disabled={disabled} />)}</div>
           </div>
         );
       })}
       <div className="fs-glass flex flex-wrap gap-2 rounded-2xl p-3">
         <select className={input + " w-auto"} value={kind} onChange={(e) => setKind(e.target.value as AnimeElementKind)}>{KINDS.map((k) => <option key={k} value={k}>{ELEMENT_LABEL[k]}</option>)}</select>
         <input className={input + " flex-1"} value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم العنصر الجديد" />
-        <button type="button" className="btn" disabled={disabled || !name.trim()} onClick={async () => (await act({ action: "element_add", kind, name }, "➕ أضيفه…")) && setName("")}>➕ أضف</button>
+        <button type="button" className="btn" disabled={disabled || !name.trim()} onClick={() => void addNew()}>➕ أضف</button>
+        <UploadPicture
+          className="btn"
+          label="📷 أضفه من صورته"
+          title="اكتب اسمه، واختر صورة الشخص أو المكان أو الغرض"
+          disabled={disabled || !name.trim()}
+          onUpload={async (fileId) => {
+            const id = await addNew();
+            return id ? act({ action: "element_photo", id, fileId, use: "keep" }, "🖼️ أحفظ صورتك…") : null;
+          }}
+        />
+        <button
+          type="button"
+          className="btn"
+          disabled={disabled || !name.trim()}
+          onClick={async () => {
+            const topic = name.trim();
+            const id = await addNew();
+            if (id) await act({ action: "element_research", id, topic }, `🔎 أبحث عن «${topic}» وأكتب وصفه… (دقيقة تقريبًا)`);
+          }}
+        >
+          🔎 أضفه وابحث عنه
+        </button>
       </div>
     </section>
   );
@@ -499,9 +643,8 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
   // beside what the free film does not hold
   const paid = (outside: boolean) => (view.gift && outside ? " · من رصيدك" : "");
   const plan = view.plans?.[d.id];
-  // «📐 تخطيط الفيديو» is needed before every generation; the free film alone goes without one
+  // «📐 تخطيط الفيديو»: the director plans by himself before every generation, here as in «المخرج الذكي»; the free film goes without one
   const giftHeld = !!view.gift && !view.gift.pay;
-  const needsPlan = !giftHeld && plan?.status !== "approved";
   const planSeconds = Math.round(Number(plan?.meta.seconds ?? (plan?.meta.plan as { duration?: number } | undefined)?.duration ?? d.seconds));
   return (
     <div className="fs-glass space-y-3 rounded-2xl p-4">
@@ -582,7 +725,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
 
       {/* the scene's camera and blocking plan drawn in code (or a ready grey video): it goes as the generator's reference video */}
       <div className="space-y-1">
-        <VideoPlanCard key={plan?.id ?? "none"} cast={view.state.elements.filter((e) => e.kind === "character" && scene.elements.some((k) => parseKey(k)?.id === e.id)).map((e) => ({ id: e.id, name: e.name }))} projectId={projectId} genId={d.id} ratio={view.state.brief.ratio} plan={plan} busy={disabled || dirty} onDone={reload} endpoint={`/api/film/projects/${projectId}/anime`} required={!giftHeld} blocked={planBlock(d, planSeconds) ? `${VIDEO_MODELS[d.model].label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
+        <VideoPlanCard key={plan?.id ?? "none"} cast={view.state.elements.filter((e) => e.kind === "character" && scene.elements.some((k) => parseKey(k)?.id === e.id)).map((e) => ({ id: e.id, name: e.name }))} projectId={projectId} genId={d.id} ratio={view.state.brief.ratio} plan={plan} busy={disabled || dirty} onDone={reload} endpoint={`/api/film/projects/${projectId}/anime`} auto={!giftHeld} blocked={planBlock(d, planSeconds) ? `${VIDEO_MODELS[d.model].label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
         {dirty && <p className="text-xs font-bold text-muted">احفظ المشهد أول عشان ينكتب التخطيط على آخر تعديل.</p>}
       </div>
 
@@ -605,12 +748,16 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
         <select className={input + " w-auto"} value={takes} onChange={(e) => setTakes(Number(e.target.value))} aria-label="عدد المحاولات">
           {Array.from({ length: MAX_TAKES }, (_, i) => <option key={i} value={i + 1}>{i + 1} {i ? "محاولات" : "محاولة"}{paid(i > 0)}</option>)}
         </select>
-        <button type="button" className="btn btn-primary" disabled={disabled || needsPlan} title={needsPlan ? "خطّط الفيديو واعتمد التخطيط أول" : undefined} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_generate", id: d.id, resolution: d.model === "kling-4.5" ? "480p" : resolution, takes }, "🎬 المخرج يجهّز ويبدأ التوليد…"); }}>
+        <button type="button" className="btn btn-primary" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_generate", id: d.id, resolution: d.model === "kling-4.5" ? "480p" : resolution, takes }, "🎬 المخرج يجهّز ويبدأ التوليد…"); }}>
           🎬 {d.model === "kling-4.5" ? "ولّد مسودة 480p" : "ولّد"}
         </button>
         <button type="button" className="btn text-red-700" disabled={disabled} onClick={() => confirm(`أشيل ${d.id}؟`) && act({ action: "scene_remove", id: d.id }, "🗑️ أشيله…")}>🗑️</button>
       </div>
-      {needsPlan && <p className="text-xs font-bold text-red-700">📐 التخطيط لازم قبل كل توليد: خطّط الفيديو فوق، شوفه، واعتمده، وبعدها يفتح زر التوليد.</p>}
+      {!giftHeld && (
+        <p className="text-xs font-bold text-muted">
+          {plan?.status === "approved" ? "📐 يتولد على التخطيط اللي اعتمدته." : plan ? `📐 المخرج يكتب البرومبت على التخطيط اللي فوق.${planBlock(d, planSeconds) ? "" : " اعتمده إذا تبيه ينرسل فيديو مرجعي مع التوليد."}` : d.prompt?.trim() && !d.promptPlan ? "📐 هذا المشهد له برومبت مكتوب، ويتولد عليه مثل ما هو. تبي المخرج يخططه؟ امسح البرومبت أو سوّ التخطيط من فوق." : "📐 اضغط «ولّد» والمخرج يخطط الكاميرا والحركة بروحه قبل التوليد. تبي تشوف التخطيط وتعدّله أول؟ سوّه من فوق."}
+        </p>
+      )}
       {d.model === "kling-4.5" && <p className="text-xs font-bold text-muted">Kling 4.5: المسودة 480p أرخص؛ إذا عجبتك اضغط «اعتمد بـ1080p» وتطلع نفس اللقطة بجودة كاملة.</p>}
       <VideoList vids={view.videos[d.id] ?? []} act={act} disabled={disabled} />
     </div>
@@ -675,7 +822,7 @@ function Director({ view, act, disabled }: { view: View; act: Act; disabled: boo
             {plan.length ? ` الحين: ${plan.length === 1 ? "توليد واحد" : `${plan.length} توليدات`} — ${plan.map((g) => `${g.map((x) => x.id.replace(`${ep}-`, "")).join("+")} (${g.reduce((n, x) => n + x.seconds, 0)} ث)`).join(" · ")}` : ""}
           </p>
         )}
-        {!(view.gift && !view.gift.pay) && <p className="text-xs font-bold text-muted">📐 قبل كل توليد المخرج يخطط الكاميرا والحركة بروحه (تخطيط الفيديو)، ويكتب البرومبت عليه. تبي تشوف التخطيط وتعدّله بنفسك؟ ولّد المشهد من «المشاهد».</p>}
+        {!(view.gift && !view.gift.pay) && <p className="text-xs font-bold text-muted">📐 قبل كل توليد المخرج يخطط الكاميرا والحركة بروحه (تخطيط الفيديو)، ويكتب البرومبت عليه. تبي تشوف التخطيط وتعدّله أول؟ خططه واعتمده من «المشاهد»، والمخرج يمشي عليه هنا.</p>}
         <ol className="space-y-1">
           {scenes.map((x) => {
             const st = done.has(x.id) ? "✅ متولّد" : busy.has(x.id) ? "⏳ يتولد" : x.queued ? (x.after.some((a) => !done.has(a)) ? `🕒 ينتظر ${x.after.filter((a) => !done.has(a)).join("، ")}` : "🕒 بالدور") : "⬜ ما بدأ";

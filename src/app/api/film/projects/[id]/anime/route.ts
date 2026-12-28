@@ -3,6 +3,7 @@ import { handle } from "@/lib/api";
 import { getOwnedProject, requireFilmApiUser } from "@/lib/film/access";
 import { withProjectClaude } from "@/lib/film/journey";
 import { checkVideos } from "@/lib/film/director";
+import { runningImageJobs } from "@/lib/film/sheets";
 import { animeAction, animeView, startQueued, type AnimeAction } from "@/lib/film/anime-studio";
 
 // extracting a long script and writing a whole episode's prompts take a while
@@ -23,7 +24,8 @@ export const GET = handle(async (_req: Request, { params }: { params: Promise<{ 
   const user = await requireFilmApiUser();
   const { id } = await params;
   const project = await getOwnedProject(id, user.id);
-  await checkVideos(project).catch(() => 0);
+  // (a picture that never came is failed and given back, as on the film maker's pages)
+  await Promise.all([checkVideos(project).catch(() => 0), runningImageJobs(project.id).catch(() => [])]);
   const warning = await startQueued(project, user).catch((e) => (e instanceof Error ? e.message : undefined));
   return NextResponse.json({ view: await animeView(project), warning }, { headers: { "Cache-Control": "no-store" } });
 });

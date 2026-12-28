@@ -1217,7 +1217,7 @@ async function userMessages(projectId: string, head: string): Promise<string[]> 
   return (data ?? []).map((m) => String(m.content ?? ""));
 }
 
-export type ImageJob = { sheetId: string; prompt: string; refs: FilmAsset[]; /** fixed pictures the site ships (public/…), sent after `refs` */ siteRefs?: string[]; kind: "test" | "sheet" | "portrait"; quality?: "medium" | "high"; versionId: string | null; meta: Record<string, unknown>; /** «نسخة GPT Image»: the person's pick, read when the job is made */ gpt?: GptImagePick; /** part of the person's free film (lib/film/anime-gift) */ gift?: GiftAsk };
+export type ImageJob = { sheetId: string; prompt: string; refs: FilmAsset[]; /** fixed pictures the site ships (public/…), sent after `refs` */ siteRefs?: string[]; kind: "test" | "sheet" | "portrait"; quality?: "medium" | "high"; versionId: string | null; meta: Record<string, unknown>; /** «نسخة GPT Image»: the person's pick, read when the job is made */ gpt?: GptImagePick; /** part of the person's free film (lib/film/anime-gift) */ gift?: GiftAsk; /** what follows by itself once the picture is in and paid */ then?: () => Promise<void> };
 
 /** Creates the asset + paid job for one picture and generates it in the background. */
 export async function startImage(project: FilmProject, user: { id: string; email?: string | null }, o: ImageJob) {
@@ -1290,6 +1290,8 @@ async function runImage(project: FilmProject, jobId: string, assetId: string, o:
     // the master is a style board (no characters, no places): it is approved by itself, and the sheets' prompts are asked for
     if (o.kind === "sheet" && o.sheetId === MASTER_ID) await autoAfterMaster(project, jobId, assetId).catch((e) => console.error("sheet chain: after master", e));
     await succeedJob(jobId, { costUsd: costUsd ?? IMAGE_ESTIMATE_USD[o.kind], units: tokens });
+    // (what follows not starting never spoils this picture: the person starts it from the page)
+    await o.then?.().catch((e) => console.warn("film image: what follows did not start", e instanceof Error ? e.message : e));
   } catch (err) {
     console.error("film image failed", err);
     const msg = String(err instanceof Error ? err.message : err).slice(0, 300);

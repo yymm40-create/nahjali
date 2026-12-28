@@ -16,6 +16,7 @@
 
 import { ANIME_STYLE_IDS } from "./film-anime";
 import { VIDEO_MODELS, type VideoModel } from "./film";
+import { LIKENESS_SYSTEM, pronouns, type ConvertGender } from "./film-prompts/convert-person";
 
 export type AnimeElementKind = "character" | "location" | "prop";
 export const ELEMENT_PREFIX: Record<AnimeElementKind, string> = { character: "CHR", location: "LOC", prop: "PRP" };
@@ -49,7 +50,39 @@ export interface AnimeElement {
    *  يمكن ابي الوجه نور مابي فيه ملامح»): no eye strip on its sheet, and the director never draws its eyes */
   faceLight?: boolean;
   versions: AnimeElementVersion[];
+  /** the person's own pictures of it: drawn in the work's style with its features kept (missing), or exactly as they are */
+  photoLook?: "same";
+  /** what those pictures show, read once for this set of them (`sig`) */
+  seen?: ElementSeen;
+  /** «🔎 ابحث»: what the web said about the topic the person set, and the look it replaced */
+  research?: ElementResearch;
 }
+
+/** The person's pictures of an element: «keep» = it is this one, keep its features; «idea» = inspiration only. */
+export type PhotoUse = "keep" | "idea";
+/** Pictures of each use an element takes. */
+export const MAX_PHOTOS = 4;
+export interface ElementSeen {
+  sig: string;
+  /** the look in English, from the pictures (it stands for the element's own while they are there) */
+  look: string;
+  /** a character only, from its «keep» pictures: who it is («the boy», «the young camel»), its features word for word */
+  who?: string;
+  gender?: ConvertGender;
+  likeness?: string;
+  outfit?: string;
+  lower_body?: string;
+}
+export interface ElementResearch {
+  topic: string;
+  /** Arabic, for the person */
+  facts: string;
+  sources: string[];
+  /** the look (and the outfit) before it, for «رجّع الوصف»; missing once its pictures changed what stands */
+  was?: { look: string; outfit?: string };
+}
+/** The look that stands for an element now: from its pictures when it has them, else the written one. */
+export const lookOf = (e: Pick<AnimeElement, "look" | "about" | "seen">) => e.seen?.look || e.look || e.about;
 
 /** How the director makes an episode: ONE generation for as many scenes as fit (the owner: «الاولوية للتوليد الواحد»), or one per scene when the person wants it cut up. */
 export type EpisodeBy = "one" | "scenes";
@@ -114,6 +147,8 @@ export interface AnimeScene {
   /** the smart director's prompt (English), for `promptModel` */
   prompt?: string;
   promptModel?: VideoModel;
+  /** the plan the prompt was written on (planSig): another plan since asks for a new prompt */
+  promptPlan?: string;
   /** waiting for the scenes in `after`; the director starts it when they are done */
   queued?: boolean;
 }
@@ -285,6 +320,10 @@ export const parseKey = (key: string): { id: string; v: number } | null => {
 };
 export const ANIME_KEY = /^(?:CHR|LOC|PRP)-\d{2}(?:-V\d+)?$/;
 
+/** A character's face in the work's style, drawn from its real picture before its sheet («CHR-01:F»). */
+export const faceKey = (id: string) => `${id}:F`;
+export const FACE_KEY = /^CHR-\d{2}:F$/;
+
 const CHARACTER_LAYOUT =
   "ONE 16:9 character sheet on a plain light grey background, no text, no labels, no numbers: LEFT a full-body turnaround — front view and back view standing side by side in a neutral pose, same scale, head to toe; RIGHT a large three-quarter portrait (head and shoulders) with a calm expression; under the left panel a thin EYE STRIP: a tight close-up of both eyes (iris shape, colour, highlights, lashes) so the eyes never drift between shots. Same character, same outfit and colours in every panel, clean line art and flat cel shading.";
 const CHARACTER_LAYOUT_LIGHT =
@@ -312,20 +351,127 @@ export const MASOOM_LIGHT_REF = "/film/masoom-light.jpg";
 export const MASOOM_LIGHT_NOTE =
   "FACE LIGHT REFERENCE: the LAST attached picture shows the face light to copy. Draw the face EXACTLY like it: one soft radiant white-gold glowing oval where the face would be, a faint warm halo around the head, no eyes, nose, mouth or skin. Take ONLY the face light from that picture — never its clothes, turban, cloak, armour, weapons, colours, pose or background.";
 
-export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; styleText: string; change?: string }): string {
+/** The pictures sent with an element's drawing, in this order: `keep` of them ARE it, then `ideas` of inspiration. */
+export interface PromptPictures {
+  /** how many pictures show the element itself */
+  keep: number;
+  /** «style»: redrawn in the work's style with its features kept · «same»: exactly as in the pictures · «face»: the one picture is its approved face, already in the style */
+  as: "style" | "same" | "face";
+  seen?: ElementSeen;
+  ideas: number;
+}
+
+const THING = { character: "character", location: "place", prop: "object" } as const;
+const span = (from: number, n: number) => (n > 1 ? `Pictures ${from}–${from + n - 1} (attached, in order)` : `Picture ${from} (attached)`);
+
+/** What the attached pictures are for, one clear block each. */
+function pictureBlocks(kind: AnimeElementKind, p: PromptPictures, outfit?: string, faceLight?: boolean): string[] {
+  const thing = THING[kind];
+  const s = p.seen;
+  const out: string[] = [];
+  if (p.keep > 0) {
+    const where = span(1, p.keep);
+    const many = p.keep > 1;
+    if (kind === "character" && !faceLight && p.as === "face") {
+      const g = pronouns(s?.gender ?? "man");
+      out.push(`THE SAME CHARACTER: ${where} is this character, already drawn in the style. It must be the EXACT same character, do not redesign ${g.him} and do not make ${g.him} younger or older: copy ${g.his} face shape, eyes, eyebrows, nose, mouth, ears, hair shape and colour, skin tone, age, head size and proportions, ${outfit || s?.outfit || "the outfit"}, and the exact same art style, line work and colours. Only the background, the framing and the pose change${s?.lower_body && !outfit ? `; ${s.lower_body.replace(/\.$/, "")}` : ""}.`);
+    } else if (kind === "character" && faceLight) {
+      out.push(`ITS OWN PICTURE: ${where} show${many ? "" : "s"} this character's build, clothes and colours: keep them the same. Never copy a face from ${many ? "them" : "it"}: the face is only light.`);
+    } else if (p.as === "same") {
+      out.push(`MAKE THE SHEET FROM ITS PICTURE: ${where} show${many ? "" : "s"} this exact ${thing}. Keep it EXACTLY as it is: the same ${kind === "character" ? "face, age, hair, body and outfit" : "design, layout, shapes and proportions"}, the same colours and materials, and the same art style and rendering as the picture${many ? "s" : ""}. Nothing is redesigned, added or beautified; only the framing asked for below changes.`);
+    } else {
+      out.push(`KEEP ITS FEATURES: ${where} show${many ? "" : "s"} the real ${thing}. Redraw THIS SAME ${thing} in the STYLE above, recognisable at first sight to someone who knows it: ${kind === "character" ? "the same face, age, hair, build and outfit" : kind === "location" ? "the same layout, buildings, openings, landmark, proportions, materials and colours, each thing where it stands" : "the same shape, parts, proportions, materials, colours and markings"}. Do not design another one. Only the drawing changes: fully in the style, no photographic texture anywhere${kind === "location" ? "; people in the picture are left out" : ""}.`);
+    }
+  }
+  if (p.ideas > 0) out.push(`INSPIRATION ONLY: ${span(p.keep + 1, p.ideas)} ${p.ideas > 1 ? "are" : "is"} for ideas — mood, shapes, clothing details, materials, colours — where they fit the description. The design stays our own: never copy a picture, a real person's face, a known character, text or a logo from ${p.ideas > 1 ? "them" : "it"}.`);
+  return out;
+}
+
+export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; styleText: string; change?: string; pictures?: PromptPictures }): string {
   const c = o.controls ?? {};
   const controls = o.kind === "character" ? [c.body && `Body: ${c.body}.`, c.face && `Face: ${c.face}.`, c.hair && `Hair: ${c.hair}.`, c.outfit && `Outfit: ${c.outfit}.`].filter(Boolean).join(" ") : "";
   const layout = o.kind === "character" ? (o.faceLight ? CHARACTER_LAYOUT_LIGHT : CHARACTER_LAYOUT) : o.kind === "location" ? LOCATION_LAYOUT : PROP_LAYOUT;
+  // «نفس الشكل بالضبط»: the picture's own drawing is the style
+  const same = !!o.pictures?.keep && o.pictures.as === "same" && !o.faceLight;
   return [
-    `STYLE (follow exactly): ${o.styleText}`,
+    same ? "" : `STYLE (follow exactly): ${o.styleText}`,
     `${o.kind === "character" ? "CHARACTER" : o.kind === "location" ? "PLACE" : "PROP"}: ${o.look.trim()}${controls ? ` ${controls}` : ""}`,
+    ...(o.pictures ? pictureBlocks(o.kind, o.pictures, c.outfit, o.faceLight) : []),
     o.kind === "character" && o.faceLight ? MASOOM_LIGHT_NOTE : "",
     wantsZaynabiAbaya(o.look, o.change, controls) ? `ABAYA (exactly this, it overrides any other abaya wording): ${ZAYNABI_ABAYA_EN}.` : "",
     o.change ? `THIS VERSION: the same ${o.kind === "location" ? "place" : o.kind === "prop" ? "object" : "character"} as the attached picture, changed only like this: ${o.change.trim()}. Everything else stays exactly as in the attached picture.` : "",
-    layout,
+    same ? layout.replace(", clean line art and flat cel shading.", ", in the picture's own art style.") : layout,
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/**
+ * The approved way to keep a person's features (2 November 2026, config/film-prompts/convert-person.ts): his face is drawn
+ * alone in the style from his real picture first, and the sheet is drawn from that face only — a sheet straight from the
+ * photo redesigned him.
+ */
+export function facePrompt(s: ElementSeen, styleText: string, photos: number, controls: CharacterControls = {}): string {
+  const asked = [controls.hair && `hair: ${controls.hair}`, controls.face && `face: ${controls.face}`, controls.body && `body: ${controls.body}`, controls.outfit && `wears ${controls.outfit} instead of the outfit in the photo`].filter(Boolean).join("; ");
+  return [
+    `Transform ${s.who || `the ${s.gender ?? "person"}`} in the reference photo into a character drawn fully in the STYLE below. Still image, waist-up portrait.`,
+    photos > 1 ? `All ${photos} attached photos show the same one; the FIRST is the main reference.` : "",
+    (s.likeness ?? "").trim(),
+    asked ? `CHANGES ASKED FOR (only these): ${asked}.` : "",
+    wantsZaynabiAbaya(controls.outfit) ? `ABAYA: ${ZAYNABI_ABAYA_EN}.` : "",
+    `STYLE: ${styleText.trim()} Fully stylized, not semi-realistic, no photographic texture anywhere.`,
+    "AVOID: photorealism, realistic skin pores, warped features, extra people, text, logos, watermark.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+// ───────────── reading the person's pictures ─────────────
+
+const s0 = { type: "string" } as const;
+/** What Claude returns for an element's pictures: its look, and for a character with its own pictures its features too. */
+export const photoReadSchema = (likeness: boolean) => {
+  const properties = { look: s0, about: s0, ...(likeness ? { who: s0, gender: { type: "string", enum: GENDERS }, likeness: s0, outfit: s0, lower_body: s0 } : {}) };
+  return { type: "object", additionalProperties: false, required: Object.keys(properties), properties } as const;
+};
+
+/** Claude looks at an element's pictures before it is drawn. `likeness`: a character whose own face must stay the same. */
+export function photoReadRules(kind: AnimeElementKind, keep: number, likeness: boolean, faceLight = false): string {
+  const thing = THING[kind];
+  return [
+    `You are the design-sheet artist of an anime studio. You prepare ONE ${thing} for drawing from the pictures attached to the message, which says what each picture is for.`,
+    `Return "look": one English paragraph (at most 1200 characters) that describes the ${thing} for its sheet — ${kind === "character" ? "age, build, face, eyes, hair, skin, outfit and colours, a signature detail" : kind === "location" ? "layout, buildings, openings, landmark, materials, colours, light" : "shape, parts, material, colours, markings, size"}.${keep ? ` The pictures of the ${thing} itself decide everything they show, even where the written description says otherwise; the description only fills what they do not show.` : " Start from the written description (keep its story facts) and enrich it with ideas from the inspiration pictures; never describe a real person's face or a known character from them."} No text and no logos.`,
+    `Return "about": one short Arabic line that says who or what it is (keep the given one when it still fits).`,
+    faceLight ? `This character's face is a soft light with no features: start the look with "FACE = LIGHT:" and never describe a face or eyes.` : "",
+    likeness
+      ? `${LIKENESS_SYSTEM.split("\nAlso return:")[0].replace("Look ONLY at the attached photo.", "Look ONLY at the pictures of the character itself (the first one is the main one).")}
+That filled block is "likeness". When the picture shows an animal, a creature or an already drawn character instead of a real person, fill the same template for it in the same detail, naming what it is.
+Also return: "who" — how to call it in "Transform … in the reference photo", e.g. "the boy", "the woman", "the young camel"; "gender" — boy, girl, man or woman (for an animal or creature the one its pronouns follow); "outfit" — the outfit in the picture, short, no logos or badges ("" when it wears nothing); "lower_body" — what it wears below the waist on full-body views, as one clause; when the picture does not show it, choose what suits the outfit.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+// ───────────── «🔎 ابحث»: the web, before the sheet ─────────────
+
+export const RESEARCH_TOPIC_MAX = 600;
+
+/** The robot searches a topic for one element and writes its look from what it found. */
+export const elementResearchRules = (kind: AnimeElementKind, keepsPicture: boolean) => `You research the web so that ONE ${THING[kind]} of an Arabic anime work is drawn truthfully. Search reliable sources (reference works, museums, histories, official bodies, scholarship; Arabic sources when good ones exist) for the topic the client sets, and only for it: what it really LOOKED like — ${kind === "character" ? "clothing layer by layer, fabrics, headwear, hair, footwear, what is carried, colours, what people of that time, place and role wore" : kind === "location" ? "plan and layout, building materials, doors, roofs, furniture, plants, colours, light, scale" : "shape, parts, materials, colours, size, how it is held or used"}.
+Every fact comes from a source you found. When nothing reliable turns up for a part, say so in the facts and leave it out of the look; never invent.
+Religious history: prefer Twelver Shia sources, tell a narration as «روي», and never describe the face of a Ma'sum (a face-light character keeps "FACE = LIGHT:" at the start of its look).
+Answer with these headings exactly, nothing before or after:
+## LOOK
+one English paragraph (at most 1200 characters): the full description for its sheet. Start from the CURRENT LOOK, keep its story facts${keepsPicture ? " and every feature that comes from the client's own pictures" : ""}, and correct and enrich the rest with what you found. No text, no logos.
+${kind === "character" ? "## OUTFIT\none English line (at most 280 characters): only what the character wears and carries.\n" : ""}## FACTS
+in simple Arabic, 3 to 7 short lines starting with «- »: what you found that decides how it is drawn, with dates, places and materials.`;
+
+/** The robot's answer → the look, the outfit and the facts (null when it wrote no look). */
+export function readElementResearch(text: string): { look: string; outfit: string; facts: string } | null {
+  const part = (name: string) => new RegExp(`^##\\s*${name}\\s*\\n([\\s\\S]*?)(?=^##\\s|$(?![\\s\\S]))`, "im").exec(text.replace(/\r/g, ""))?.[1].trim() ?? "";
+  const look = part("LOOK").replace(/\s+/g, " ").slice(0, 3000);
+  return look ? { look, outfit: part("OUTFIT").replace(/\s+/g, " ").slice(0, 300), facts: part("FACTS").slice(0, 4000) } : null;
 }
 
 // ───────────── the smart director's order ─────────────
@@ -402,6 +548,7 @@ export function normalizeScene(v: unknown, builder: SceneBuilder): AnimeScene | 
     sound: model === "kling-4.5" ? false : s.sound !== false,
     ...(typeof s.prompt === "string" && s.prompt.trim() ? { prompt: s.prompt.slice(0, 60000) } : {}),
     ...(isAnimeModel(s.promptModel) ? { promptModel: s.promptModel } : {}),
+    ...(typeof s.promptPlan === "string" && s.promptPlan ? { promptPlan: s.promptPlan.slice(0, 80) } : {}),
     ...(s.queued === true ? { queued: true } : {}),
   };
 }
@@ -425,8 +572,27 @@ function normalizeElement(v: unknown): AnimeElement | null {
     ...(kind === "character" ? { controls: { body: str(c.body, 300), face: str(c.face, 300), hair: str(c.hair, 300), outfit: str(c.outfit, 300) } } : {}),
     ...(kind === "character" && e.faceLight === true ? { faceLight: true } : {}),
     versions: versions.sort((a, b) => a.v - b.v),
+    ...(e.photoLook === "same" ? { photoLook: "same" as const } : {}),
+    ...normalizeSources(e),
   };
 }
+
+/** What an element was read from (its pictures, a web search), as saved. */
+function normalizeSources(e: Record<string, unknown>): Pick<AnimeElement, "seen" | "research"> {
+  const seen = (e.seen && typeof e.seen === "object" ? e.seen : null) as Record<string, unknown> | null;
+  const res = (e.research && typeof e.research === "object" ? e.research : null) as Record<string, unknown> | null;
+  const was = (res?.was && typeof res.was === "object" ? res.was : null) as Record<string, unknown> | null;
+  const opt = (k: string, max: number) => (seen && str(seen[k], max) ? { [k]: str(seen[k], max) } : {});
+  return {
+    ...(seen && str(seen.sig, 80)
+      ? { seen: { sig: str(seen.sig, 80), look: str(seen.look, 3000), ...opt("who", 120), ...(GENDERS.includes(seen.gender as ConvertGender) ? { gender: seen.gender as ConvertGender } : {}), ...opt("likeness", 3000), ...opt("outfit", 600), ...opt("lower_body", 600) } }
+      : {}),
+    ...(res && str(res.topic, 600)
+      ? { research: { topic: str(res.topic, 600), facts: str(res.facts, 4000), sources: strs(res.sources, 6).map((u) => u.slice(0, 600)), ...(was ? { was: { look: str(was.look, 3000), ...(typeof was.outfit === "string" ? { outfit: was.outfit.slice(0, 300) } : {}) } } : {}) } }
+      : {}),
+  };
+}
+const GENDERS: ConvertGender[] = ["boy", "girl", "man", "woman"];
 
 export function emptyAnimeState(idea = ""): AnimeState {
   return { on: true, v: 2, brief: { idea, genre: "auto", ratio: "16:9", language: "ar" }, script: { text: "" }, extracted: false, episodes: [], scenes: [], elements: [], builder: DEFAULT_BUILDER, deliverables: [] };

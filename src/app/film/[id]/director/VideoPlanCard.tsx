@@ -114,7 +114,7 @@ function PlanPlayer({ plan, ratio, onShot }: { plan: VideoPlan; ratio: string; o
   );
 }
 
-export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, cast, busy, onDone, endpoint, blocked = null, required = false }: { projectId: string; genId: string; ratio: string; plan?: PlanAsset; /** this generation's characters (sheet id and name): which ready templates suit it */ cast: { id: string; name: string }[]; busy: boolean; onDone: () => void; /** «ستوديو الأنمي»: no generation without an approved plan */ required?: boolean; /** «ستوديو الأنمي»: its own endpoint (the same actions), where a ready plan video can be put up too */ endpoint?: string; /** why the plan can't go with this video */ blocked?: string | null }) {
+export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, cast, busy, onDone, endpoint, blocked = null, auto = false }: { projectId: string; genId: string; ratio: string; plan?: PlanAsset; /** this generation's characters (sheet id and name): which ready templates suit it */ cast: { id: string; name: string }[]; busy: boolean; onDone: () => void; /** «ستوديو الأنمي»: with no plan here the director makes one by himself before the generation */ auto?: boolean; /** «ستوديو الأنمي»: its own endpoint (the same actions), where a ready plan video can be put up too */ endpoint?: string; /** why the plan can't go with this video */ blocked?: string | null }) {
   const [working, setWorking] = useState<"" | "plan" | "template" | "record" | "upload">("");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
@@ -247,7 +247,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
   return (
     <div className={`space-y-2 rounded-xl border p-2 ${approved ? "border-teal bg-teal/5" : plan ? "border-[var(--film-blue)] bg-[var(--film-blue)]/5" : "border-line"}`}>
       <p className="text-xs font-extrabold leading-5">
-        📐 تخطيط الفيديو {required ? "(لازم قبل التوليد)" : "(اختياري)"}
+        📐 تخطيط الفيديو {auto ? "(المخرج يسويه بروحه، وتقدر تشوفه وتعدّله)" : "(اختياري)"}
         <span className="block font-bold text-muted">المخرج يبني عناصر المكان مجسمات ثري دي من شيتاتك، والشخصيات مانيكان ملوّن: حركة الكاميرا والقطعات ووين يوقف كل واحد ويتحرك. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد للكاميرا والحركة بس، مو للشكل. ثواني التسجيل تنحسب مع سعر الفيديو.</span>
       </p>
       {working === "plan" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> المخرج يخطط اللقطة ويبني مجسمات المكان… (دقيقة إلى ثلاث)</div>}
@@ -262,8 +262,8 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
       )}
       {!plan && !working && (
         <div className="flex flex-wrap gap-2">
-          {templates("📚 ابدأ من لقطة جاهزة (مجانًا)")}
-          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={off} onClick={() => ask({ on: true })}>📐 خطّط الفيديو قبل التوليد</button>
+          {templates("📚 اختر حركة كاميرا جاهزة (مجانًا)")}
+          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={off} onClick={() => ask({ on: true })}>📐 خل المخرج يخططها من قصتك (من رصيدك)</button>
           {endpoint && (
             <label className="btn btn-ghost min-h-9 flex-1 cursor-pointer text-xs">
               ⬆️ {own ? "بدّل الفيديو" : "ارفع فيديو تخطيط جاهز (MP4)"}

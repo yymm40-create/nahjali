@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   reply: null as unknown,
   poor: false,
   background: [] as (() => unknown)[],
+  planned: [] as string[],
 }));
 
 vi.mock("@/lib/supabase/admin", () => {
@@ -98,7 +99,7 @@ vi.mock("@/lib/film/anthropic", () => ({
   totalTokens: () => 100,
 }));
 // a paid film's scene has a plan the person put up and approved (h.plan; null = none yet)
-vi.mock("@/lib/film/video-plan", () => ({ planVideoOf: async () => null, scenePlansOf: async () => new Map(), planOf: async () => h.plan }));
+vi.mock("@/lib/film/video-plan", () => ({ planVideoOf: async () => null, scenePlansOf: async () => new Map(), planOf: async () => h.plan, makePlan: async (_p: unknown, _u: unknown, v: { ref_key: string }) => void h.planned.push(v.ref_key) }));
 vi.mock("@/lib/film/director", () => ({
   VIDEO_OP: "director_video", MAX_VIDEOS_AT_ONCE: 10, klingDraftOpen: () => false,
   finalizeKlingDraft: async () => ({}),
@@ -149,7 +150,7 @@ const run = (p: Project, user = "u1") => act(p, { action: "director_run", episod
 
 beforeEach(() => {
   vi.useRealTimers();
-  Object.assign(h, { plan: { status: "approved", meta: {} }, tables: {}, down: false, wallet: [], sent: [], drawn: [], asked: [], reply: null, poor: false, background: [] });
+  Object.assign(h, { plan: { status: "approved", meta: {} }, tables: {}, down: false, wallet: [], sent: [], drawn: [], asked: [], reply: null, poor: false, background: [], planned: [] });
 });
 
 describe("the free path", () => {
@@ -298,17 +299,36 @@ describe("one film a person", () => {
 });
 
 describe("«📐 تخطيط الفيديو» before every generation", () => {
-  it("a paid scene is not generated until its plan is approved; the free film goes without one", async () => {
+  it("a paid scene with no plan is planned by the director himself, then generated; the free film goes without one", async () => {
     await openOffer();
     h.plan = null;
     const paid = await make("u1", { free: false });
-    put(paid, {});
-    await expect(act(paid, { action: "scene_generate", id: "EP1-SC01" })).rejects.toThrow(/التخطيط لازم قبل كل توليد/);
-    expect(h.sent).toEqual([]);
+    put(paid, { scenes: [scene("EP1-SC01", 8, { prompt: undefined })] });
+    await act(paid, { action: "scene_generate", id: "EP1-SC01" });
+    expect(h.planned).toEqual(["EP1-SC01"]);
+    expect(h.sent).toHaveLength(1);
     const free = await make("u2");
     put(free, {});
     await run(free, "u2");
-    expect(h.sent).toHaveLength(1);
+    expect(h.sent).toHaveLength(2);
+    expect(h.planned).toHaveLength(1);
+  });
+
+  it("a prompt the person wrote is kept, and a plan made since a prompt was written asks for a new one", async () => {
+    await openOffer();
+    h.plan = null;
+    const paid = await make("u1", { free: false });
+    put(paid, { scenes: [scene("EP1-SC01", 8, { prompt: "my own words" })] });
+    await act(paid, { action: "scene_generate", id: "EP1-SC01" });
+    expect(h.sent.at(-1)!.prompt).toContain("my own words");
+    expect(h.planned).toEqual([]);
+    h.plan = { id: "plan-1", status: "generated", meta: { plan: { duration: 8, shots: [], actors: [], props: [], features: [] } } };
+    await act(paid, { action: "scene_generate", id: "EP1-SC01" });
+    expect(h.sent.at(-1)!.prompt).toContain("A quiet shot.");
+    // written on this plan: the next press keeps it
+    const asked = h.asked.length;
+    await act(paid, { action: "scene_generate", id: "EP1-SC01" });
+    expect(h.asked).toHaveLength(asked);
   });
 });
 
