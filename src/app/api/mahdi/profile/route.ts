@@ -7,7 +7,7 @@ import { check, mahdiRoute, readJson, requireUser, UserError } from "@/lib/mahdi
 import { profileFromRow, type ProfileRow } from "@/lib/mahdi/server/rows";
 import { getShrines } from "@/lib/mahdi/server/snapshot";
 import { syncPublicProfile } from "@/lib/mahdi/server/public";
-import { parseWidgets } from "@/lib/mahdi/home-widgets";
+import { savedWidgets } from "@/lib/mahdi/home-widgets";
 import { readPlace } from "@/lib/mahdi/shrine-art";
 import { dayStartColumns, parseDayStart } from "@/lib/mahdi/engine";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -27,7 +27,7 @@ async function profileFields(supabase: SupabaseClient, body: Record<string, unkn
   if ("showHijri" in body) out.show_hijri = parseBool(body.showHijri);
   if ("hijriOffset" in body) out.hijri_offset = parseIntIn(body.hijriOffset, -2, 2);
   // the home screen the person arranged (the widgets, in order)
-  if ("homeWidgets" in body) out.home_widgets = parseWidgets(body.homeWidgets);
+  if ("homeWidgets" in body) out.home_widgets = savedWidgets(body.homeWidgets);
   // where the drawn shrine shows (the person's choice over the design's)
   if ("shrinePlace" in body) out.shrine_place = readPlace(body.shrinePlace);
   // «بداية يومي»: Fajr in the person's area (the default), midnight, or a time they pick (SQL 0128)
