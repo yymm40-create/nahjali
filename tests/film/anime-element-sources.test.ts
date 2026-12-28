@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   tables: {} as Record<string, Row[]>,
   n: 0,
   drawn: [] as (Row & { asset: string; then?: () => Promise<void> })[],
+  plans: [] as { body: string; people: { id: string }[] }[],
   read: [] as { system: string; turns: { content: { type: string }[] }[] }[],
   photo: {} as Row,
   searched: [] as string[],
@@ -70,7 +71,7 @@ vi.mock("@/lib/film/intake", () => ({ ownUpload: async () => null }));
 vi.mock("@/lib/film/skill-picker", () => ({ pickFilmSkills: async () => ({ ids: [], usd: 0, tokens: 0 }), filmSkillsNote: () => "" }));
 vi.mock("@/lib/film/usage", () => ({ startJob: async () => ({ job: { id: "job" } }), succeedJob: async () => {}, failJob: async () => {}, payerOf: async () => ({ id: "u1" }) }));
 vi.mock("@/lib/film/anime-gift", () => ({ giftCovers: async () => false, giftHeld: async () => false, giftOf: async () => null, giftView: async () => null }));
-vi.mock("@/lib/film/video-plan", () => ({ planVideoOf: async () => null, scenePlansOf: async () => new Map(), planOf: async () => null }));
+vi.mock("@/lib/film/video-plan", () => ({ planVideoOf: async () => null, scenePlansOf: async () => new Map(), planOf: async () => null, makePlan: async (_p: unknown, _u: unknown, source: { body: string }, people: { id: string }[]) => void h.plans.push({ body: source.body, people }) }));
 vi.mock("@/lib/film/director", () => ({ VIDEO_OP: "director_video", MAX_VIDEOS_AT_ONCE: 10, klingDraftOpen: () => false }));
 vi.mock("@/lib/film/anthropic", () => ({
   callClaudeJson: async (o: (typeof h.read)[number]) => (h.read.push(o), { data: h.photo, usage: {} }),
@@ -110,7 +111,7 @@ beforeEach(() => {
       jawad_uploads: [{ id: "f1", user_id: "u1", kind: "image", status: "ready", storage_path: "u/f1.png", mime: "image/png", file_name: "a.png" }],
       film_assets: [],
     },
-    drawn: [], read: [], searched: [], during: undefined, photo: FACE,
+    drawn: [], plans: [], read: [], searched: [], during: undefined, photo: FACE,
     found: "## LOOK\nA merchant in a striped robe.\n## OUTFIT\nstriped robe, white headcloth\n## FACTS\n- لبس مخطط",
   });
 });
@@ -198,6 +199,91 @@ describe("«📷 صوره»: the sheet from the person's own pictures", () => {
     expect(lookOf(el())).toBe("a boy with curly hair");
     for (const photoId of photos("CHR-01")) await act({ action: "element_photo_remove", photoId });
     expect(lookOf(el())).toBe("written look");
+  });
+});
+
+describe("«👥 مجموعة أشخاص»: different people in one picture", () => {
+  const add = async (people: unknown, extra: Row = {}) => {
+    await act({ action: "element_add", kind: "character", name: "زوار", people, ...extra });
+    return "CHR-02";
+  };
+
+  it("is drawn as so many different people, from its name alone, not as one character's sheet", async () => {
+    const id = await add(12);
+    expect(el(id).people).toBe(12);
+    await act({ action: "element_draw", key: id });
+    expect(h.drawn).toHaveLength(1);
+    expect(h.drawn[0]).toMatchObject({ sheetId: id, kind: "sheet" });
+    const prompt = String(h.drawn[0].prompt);
+    expect(prompt).toContain("A GROUP OF 12 DIFFERENT PEOPLE: «زوار»");
+    expect(prompt).toContain("EXACTLY 12 DIFFERENT people");
+    expect(prompt).toContain("NO TWO LOOK ALIKE");
+    expect(prompt).not.toContain("turnaround — front view");
+    expect(prompt).not.toContain("eye strip of");
+  });
+
+  it("holds 2 to 15 people, only on a character, and goes back to one", async () => {
+    const id = await add(40);
+    expect(el(id).people).toBe(15);
+    await act({ action: "element_save", id, people: 8 });
+    expect(el(id).people).toBe(8);
+    await act({ action: "element_save", id, name: "ضيوف" });
+    expect(el(id).people).toBe(8);
+    await act({ action: "element_save", id, people: 1 });
+    expect(el(id).people).toBeUndefined();
+    await act({ action: "element_save", id: "LOC-01", people: 8 });
+    expect(el("LOC-01").people).toBeUndefined();
+    // a single character still needs a description
+    await expect(act({ action: "element_draw", key: id })).rejects.toThrow("اكتب وصف");
+  });
+
+  it("the person's pictures are people who stand among the others: one step, no face drawn first", async () => {
+    const id = await add(10);
+    h.photo = { look: "pilgrims of many lands", about: "زوار" };
+    await act({ action: "element_photo", id, fileId: "f1", use: "keep" });
+    await act({ action: "element_draw", key: id });
+    expect(h.drawn).toHaveLength(1);
+    expect(h.drawn[0].sheetId).toBe(id);
+    expect(refs(0)).toEqual(photos(id));
+    expect(h.drawn[0].prompt).toContain("PEOPLE WHO ARE IN THE GROUP: Picture 1");
+    await expect(act({ action: "element_face", id })).rejects.toThrow();
+  });
+
+  it("«وجوههم نور»: every face is light, with the light's own reference picture", async () => {
+    const id = await add(5);
+    await act({ action: "element_save", id, faceLight: true });
+    await act({ action: "element_draw", key: id });
+    expect(h.drawn[0].prompt).toContain("Every FACE is only a soft white glowing light");
+    expect(h.drawn[0].prompt).toContain("Draw EVERY face EXACTLY");
+    expect(h.drawn[0].prompt).not.toContain("Every face is different");
+    expect(h.drawn[0].siteRefs).toHaveLength(1);
+  });
+
+  it("the director is told it is a group of extras, and the plan never makes them a lettered character", async () => {
+    const id = await add(12);
+    const row = h.tables.film_projects[0] as { intake: { anime: { episodes: unknown[]; scenes: { id: string; elements: string[] }[] } } };
+    row.intake.anime.episodes = [{ id: "EP1", title: "الأولى" }];
+    await act({ action: "scene_add", episode: "EP1", title: "الصحن" });
+    const [scene] = row.intake.anime.scenes;
+    scene.elements = ["CHR-01", id];
+    h.photo = { prompt: "a courtyard full of pilgrims" };
+    await act({ action: "scene_write", id: scene.id });
+    expect(h.plans).toHaveLength(1);
+    expect(h.plans[0].people.map((p) => p.id)).toEqual(["CHR-01"]);
+    expect(h.plans[0].body).toContain("«زوار»: 12 people");
+    const brief = JSON.stringify(h.read.at(-1));
+    expect(brief).toContain("GROUP OF 12");
+    expect(brief).toContain("nobody appears twice");
+  });
+
+  it("«مثل الصورة بالضبط»: the people of the picture as they are, with no other number asked for", async () => {
+    const id = await add(10);
+    await act({ action: "element_photo", id, fileId: "f1", use: "keep" });
+    await act({ action: "element_photo_look", id, same: true });
+    await act({ action: "element_draw", key: id });
+    expect(h.drawn[0].prompt).toContain("every person of the attached picture, each once");
+    expect(h.drawn[0].prompt).not.toContain("10 DIFFERENT");
+    expect(h.drawn[0].prompt).toContain("in the picture's own art style");
   });
 });
 

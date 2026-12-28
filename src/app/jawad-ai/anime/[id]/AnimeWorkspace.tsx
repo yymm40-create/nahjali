@@ -18,6 +18,8 @@ import {
   elementKey,
   FPS_OPTIONS,
   GENRES,
+  GROUP_SIZES,
+  peopleOf,
   MAX_TAKES,
   modesFor,
   PACES,
@@ -51,6 +53,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 const KINDS: AnimeElementKind[] = ["character", "location", "prop"];
+const groupLabel = (n: number) => `${n.toLocaleString("ar-u-nu-arab")} ${n > 10 ? "شخص مختلف" : "أشخاص مختلفين"}`;
 const input = "w-full rounded-xl border border-black/10 bg-white/70 p-2 text-sm font-bold";
 
 export default function AnimeWorkspace({ projectId, title, initial, styles, autoRead = false }: { projectId: string; title: string; initial: View; styles: Style[]; autoRead?: boolean }) {
@@ -345,6 +348,7 @@ const OWN_PHOTOS: Record<AnimeElementKind, { label: string; keeps: string }> = {
   location: { label: "📷 صور المكان (نفس شكله)", keeps: "بنفس الشكل" },
   prop: { label: "📷 صور الغرض (نفس شكله)", keeps: "بنفس الشكل" },
 };
+const GROUP_PHOTOS = { label: "📷 صور ناس تبيهم بينهم", keeps: "بنفس ملامحهم" };
 const siteOf = (u: string) => {
   try {
     return new URL(u).hostname.replace(/^www\./, "");
@@ -358,7 +362,8 @@ function Sources({ e, view, act, disabled }: { e: AnimeElement; view: View; act:
   const photos = view.photos?.[e.id] ?? [];
   const keep = photos.filter((p) => p.use === "keep");
   const ideas = photos.filter((p) => p.use === "idea");
-  const faces = keep.length && e.photoLook !== "same" && !e.faceLight ? (view.faces?.[e.id] ?? []) : [];
+  const faces = keep.length && e.photoLook !== "same" && !e.faceLight && !e.people ? (view.faces?.[e.id] ?? []) : [];
+  const own = e.people ? GROUP_PHOTOS : OWN_PHOTOS[e.kind];
   const [asking, setAsking] = useState(false);
   const [topic, setTopic] = useState("");
   const add = (use: PhotoUse) => (fileId: string) => act({ action: "element_photo", id: e.id, fileId, use }, "🖼️ أحفظ صورتك…");
@@ -389,27 +394,27 @@ function Sources({ e, view, act, disabled }: { e: AnimeElement; view: View; act:
     <div className="space-y-2 rounded-xl bg-white/50 p-2">
       <p className="text-xs font-bold">ارسمه من صورك أو من بحث <span className="text-muted">(اختياري)</span></p>
       <div className="flex flex-wrap gap-1">
-        {keep.length < MAX_PHOTOS && <UploadPicture className="btn text-xs" label={OWN_PHOTOS[e.kind].label} title="صورة شخص أو مكان أو غرض حقيقي أو مرسوم: نصنع منها الشيت" many={MAX_PHOTOS - keep.length} onUpload={add("keep")} disabled={disabled} />}
+        {keep.length < MAX_PHOTOS && <UploadPicture className="btn text-xs" label={own.label} title="صورة شخص أو مكان أو غرض حقيقي أو مرسوم: نصنع منها الشيت" many={MAX_PHOTOS - keep.length} onUpload={add("keep")} disabled={disabled} />}
         {ideas.length < MAX_PHOTOS && <UploadPicture className="btn text-xs" label="💡 صور إلهام" title="نأخذ منها الفكرة والجو بس، وما ننسخها" many={MAX_PHOTOS - ideas.length} onUpload={add("idea")} disabled={disabled} />}
         <button type="button" className="btn text-xs" disabled={disabled} aria-expanded={asking} onClick={() => setAsking((x) => !x)}>🔎 ابحث لي</button>
       </div>
       {asking && (
         <div className="space-y-1">
           <div className="flex gap-2">
-            <input className={input} value={topic} maxLength={RESEARCH_TOPIC_MAX} onChange={(x) => setTopic(x.target.value)} onKeyDown={(x) => { if (x.key === "Enter" && !disabled) void search(); }} placeholder={e.kind === "character" ? "وش أبحث عنه؟ مثل: لبس تجار الأحساء قبل ١٠٠ سنة" : e.kind === "location" ? "وش أبحث عنه؟ مثل: سوق القيصرية القديم من داخل" : "وش أبحث عنه؟ مثل: شكل الدلّة الحساوية القديمة"} aria-label="موضوع البحث" />
+            <input className={input} value={topic} maxLength={RESEARCH_TOPIC_MAX} onChange={(x) => setTopic(x.target.value)} onKeyDown={(x) => { if (x.key === "Enter" && !disabled) void search(); }} placeholder={e.people ? "وش أبحث عنه؟ مثل: لبس زوار كربلاء من كل بلد" : e.kind === "character" ? "وش أبحث عنه؟ مثل: لبس تجار الأحساء قبل ١٠٠ سنة" : e.kind === "location" ? "وش أبحث عنه؟ مثل: سوق القيصرية القديم من داخل" : "وش أبحث عنه؟ مثل: شكل الدلّة الحساوية القديمة"} aria-label="موضوع البحث" />
             <button type="button" className="btn btn-primary shrink-0" disabled={disabled || !topic.trim()} onClick={() => void search()}>🔎 ابحث</button>
           </div>
           <p className="text-xs text-muted">المخرج يبحث في النت ويكتب وصف الشيت من اللي لقاه، وبعدها تضغط «ارسمه».</p>
         </div>
       )}
-      {row(keep, OWN_PHOTOS[e.kind].label.replace(/ \(.*/, ""))}
+      {row(keep, own.label.replace(/ \(.*/, ""))}
       {keep.length > 0 && (
         <div className="flex flex-wrap gap-1">
-          <button type="button" className={chip(e.photoLook !== "same")} disabled={disabled} onClick={() => e.photoLook === "same" && act({ action: "element_photo_look", id: e.id, same: false }, "💾 أحفظ…")}>🎨 حوّله لستايل العمل {OWN_PHOTOS[e.kind].keeps}</button>
+          <button type="button" className={chip(e.photoLook !== "same")} disabled={disabled} onClick={() => e.photoLook === "same" && act({ action: "element_photo_look", id: e.id, same: false }, "💾 أحفظ…")}>🎨 {e.people ? "حوّلهم" : "حوّله"} لستايل العمل {own.keeps}</button>
           <button type="button" className={chip(e.photoLook === "same")} disabled={disabled} onClick={() => e.photoLook !== "same" && act({ action: "element_photo_look", id: e.id, same: true }, "💾 أحفظ…")}>📄 خله مثل الصورة بالضبط</button>
         </div>
       )}
-      {keep.length > 0 && e.kind === "character" && e.photoLook !== "same" && !e.faceLight && <p className="text-xs text-muted">نرسم وجهه أول، وبعده الشيت من نفس الوجه (صورتين). لبسه من الصورة، إلا إذا كتبت «الملابس» من «✏️ عدّل».</p>}
+      {keep.length > 0 && e.kind === "character" && e.photoLook !== "same" && !e.faceLight && !e.people && <p className="text-xs text-muted">نرسم وجهه أول، وبعده الشيت من نفس الوجه (صورتين). لبسه من الصورة، إلا إذا كتبت «الملابس» من «✏️ عدّل».</p>}
       {faces.length > 0 && (
         <div className="space-y-1">
           <p className="text-xs font-bold text-muted">وجهه بستايل العمل. اختر الأقرب له{(view.pictures[e.id] ?? []).length > 0 ? "، وبعدها «🔁 ارسم من جديد» عشان ينرسم الشيت منه" : ""}</p>
@@ -470,7 +475,9 @@ function PicStrip({ pics, act, disabled }: { pics: Pic[]; act: Act; disabled: bo
 }
 
 function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; act: Act; disabled: boolean }) {
-  const [open, setOpen] = useState(false);
+  const people = peopleOf(e);
+  // a new group opens on «مين هم؟»: that line is what they are drawn from
+  const [open, setOpen] = useState(!!people && !e.look && !e.about && !e.seen);
   const [name, setName] = useState(e.name);
   const [about, setAbout] = useState(e.about);
   const [look, setLook] = useState(e.seen?.look || e.look);
@@ -486,9 +493,19 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
           {e.kind === "character" && (
             <label className="mt-1 flex items-center gap-2 text-xs font-bold">
               <input type="checkbox" checked={!!e.faceLight} disabled={disabled} onChange={(x) => act({ action: "element_save", id: e.id, faceLight: x.target.checked }, "💾 أحفظ…")} />
-              ✨ الوجه نور بدون ملامح (بدون العيون المقرّبة)
+              ✨ {people ? "وجوههم نور بدون ملامح" : "الوجه نور بدون ملامح (بدون العيون المقرّبة)"}
             </label>
           )}
+          {e.kind === "character" && (
+            <label className="mt-1 flex flex-wrap items-center gap-2 text-xs font-bold">
+              👥 كم شخص بالصورة؟
+              <select className="rounded-lg border border-black/10 bg-white/70 px-2 py-1 text-xs font-bold" value={people || 1} disabled={disabled} onChange={(x) => act({ action: "element_save", id: e.id, people: Number(x.target.value) }, "💾 أحفظ…")}>
+                <option value={1}>شخص واحد (وجه وظهر وعيون)</option>
+                {[...new Set([...GROUP_SIZES, ...(people ? [people] : [])])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{groupLabel(n)}</option>)}
+              </select>
+            </label>
+          )}
+          {people > 0 && <p className="mt-1 text-xs text-muted">كلهم بصورة وحدة، وكل واحد بشكل ولبس غير. المخرج يوزعهم في المكان كناس حول شخصياتك.</p>}
         </div>
         <button type="button" className="text-xs font-bold text-muted" onClick={() => setOpen((o) => !o)}>{open ? "إخفاء" : "✏️ عدّل"}</button>
       </div>
@@ -512,9 +529,9 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
       {open && (
         <div className="space-y-2 border-t border-black/10 pt-2">
           <input className={input} value={name} onChange={(x) => setName(x.target.value)} placeholder="الاسم" />
-          <input className={input} value={about} onChange={(x) => setAbout(x.target.value)} placeholder="سطر عنه" />
+          <input className={input} value={about} onChange={(x) => setAbout(x.target.value)} placeholder={people ? "مين هم؟ مثل: زوار رجال وأطفال من بلدان مختلفة، بدون نساء" : "سطر عنه"} />
           <textarea className={input} rows={4} dir="ltr" value={look} onChange={(x) => setLook(x.target.value)} placeholder="Look (English)" />
-          {e.kind === "character" && (
+          {e.kind === "character" && !people && (
             <div className="grid gap-2 sm:grid-cols-2">
               {([["body", "الجسم"], ["face", "الوجه"], ["hair", "الشعر"], ["outfit", "الملابس"]] as const).map(([k, l]) => (
                 <label key={k} className="text-xs font-bold">{l}<input className={input} value={controls[k]} onChange={(x) => setControls({ ...controls, [k]: x.target.value })} /></label>
@@ -536,16 +553,18 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
 }
 
 /** A card opens again on the words that stand now when its pictures were read or a search wrote them. */
-const cardKey = (e: AnimeElement) => [e.id, e.seen?.sig ?? "", e.research ? `${e.research.topic}:${e.research.facts.length}` : ""].join("|");
+const cardKey = (e: AnimeElement) => [e.id, e.people ? "group" : "", e.seen?.sig ?? "", e.research ? `${e.research.topic}:${e.research.facts.length}` : ""].join("|");
 
 function Assets({ view, act, disabled }: { view: View; act: Act; disabled: boolean }) {
-  const [kind, setKind] = useState<AnimeElementKind>("character");
+  const [pick, setPick] = useState<AnimeElementKind | "group">("character");
+  const kind: AnimeElementKind = pick === "group" ? "character" : pick;
+  const [size, setSize] = useState(10);
   const [name, setName] = useState("");
   const s = view.state;
   const undrawn = s.elements.filter((e) => !(view.pictures[e.id] ?? []).length && !(view.faces?.[e.id] ?? []).some((p) => p.status === "generating"));
   // a new element, and what comes with it at once: a picture of it, or a search
   const addNew = async () => {
-    const r = await act({ action: "element_add", kind, name }, "➕ أضيفه…");
+    const r = await act({ action: "element_add", kind, name, ...(pick === "group" ? { people: size } : {}) }, "➕ أضيفه…");
     const id = r?.view.state.elements.filter((e) => e.kind === kind).at(-1)?.id;
     if (id) setName("");
     return id;
@@ -574,8 +593,14 @@ function Assets({ view, act, disabled }: { view: View; act: Act; disabled: boole
         );
       })}
       <div className="fs-glass flex flex-wrap gap-2 rounded-2xl p-3">
-        <select className={input + " w-auto"} value={kind} onChange={(e) => setKind(e.target.value as AnimeElementKind)}>{KINDS.map((k) => <option key={k} value={k}>{ELEMENT_LABEL[k]}</option>)}</select>
-        <input className={input + " flex-1"} value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم العنصر الجديد" />
+        <select className={input + " w-auto"} value={pick} onChange={(e) => setPick(e.target.value as AnimeElementKind | "group")} aria-label="نوع العنصر">
+          <option value="character">{ELEMENT_LABEL.character}</option>
+          <option value="group">👥 مجموعة أشخاص</option>
+          <option value="location">{ELEMENT_LABEL.location}</option>
+          <option value="prop">{ELEMENT_LABEL.prop}</option>
+        </select>
+        {pick === "group" && <select className={input + " w-auto"} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="كم شخص">{GROUP_SIZES.map((n) => <option key={n} value={n}>{groupLabel(n)}</option>)}</select>}
+        <input className={input + " flex-1"} value={name} onChange={(e) => setName(e.target.value)} placeholder={pick === "group" ? "اسم المجموعة (زوار، ضيوف، جمهور…)" : "اسم العنصر الجديد"} />
         <button type="button" className="btn" disabled={disabled || !name.trim()} onClick={() => void addNew()}>➕ أضف</button>
         <UploadPicture
           className="btn"
@@ -725,7 +750,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
 
       {/* the scene's camera and blocking plan drawn in code (or a ready grey video): it goes as the generator's reference video */}
       <div className="space-y-1">
-        <VideoPlanCard key={plan?.id ?? "none"} cast={view.state.elements.filter((e) => e.kind === "character" && scene.elements.some((k) => parseKey(k)?.id === e.id)).map((e) => ({ id: e.id, name: e.name }))} projectId={projectId} genId={d.id} ratio={view.state.brief.ratio} plan={plan} busy={disabled || dirty} onDone={reload} endpoint={`/api/film/projects/${projectId}/anime`} auto={!giftHeld} blocked={planBlock(d, planSeconds) ? `${VIDEO_MODELS[d.model].label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
+        <VideoPlanCard key={plan?.id ?? "none"} cast={view.state.elements.filter((e) => e.kind === "character" && !peopleOf(e) && scene.elements.some((k) => parseKey(k)?.id === e.id)).map((e) => ({ id: e.id, name: e.name }))} projectId={projectId} genId={d.id} ratio={view.state.brief.ratio} plan={plan} busy={disabled || dirty} onDone={reload} endpoint={`/api/film/projects/${projectId}/anime`} auto={!giftHeld} blocked={planBlock(d, planSeconds) ? `${VIDEO_MODELS[d.model].label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
         {dirty && <p className="text-xs font-bold text-muted">احفظ المشهد أول عشان ينكتب التخطيط على آخر تعديل.</p>}
       </div>
 

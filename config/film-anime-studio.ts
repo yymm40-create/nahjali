@@ -49,6 +49,9 @@ export interface AnimeElement {
   /** a character whose face is a soft light with no features (the owner, 21 December 2026: «مب غصب يسوي العيون المقربة،
    *  يمكن ابي الوجه نور مابي فيه ملامح»): no eye strip on its sheet, and the director never draws its eyes */
   faceLight?: boolean;
+  /** «👥 مجموعة أشخاص» (the owner, 28 December 2026: «عدة أشخاص بصورة واحدة، يمكن 10 15، ما أبي نفس الشكل، مثلًا زوار»):
+   *  this many DIFFERENT people in one picture instead of one character's front, back and face */
+  people?: number;
   versions: AnimeElementVersion[];
   /** the person's own pictures of it: drawn in the work's style with its features kept (missing), or exactly as they are */
   photoLook?: "same";
@@ -57,6 +60,16 @@ export interface AnimeElement {
   /** «🔎 ابحث»: what the web said about the topic the person set, and the look it replaced */
   research?: ElementResearch;
 }
+
+/** How many different people a group's picture may hold, as the page offers them. */
+export const GROUP_SIZES = [3, 5, 8, 10, 12, 15] as const;
+/** The people of a group element (0: a single character, a place or an object). */
+export const peopleOf = (e: Pick<AnimeElement, "kind" | "people">) => (e.kind === "character" && e.people ? e.people : 0);
+/** A group's size as kept: 2 to 15 people, else none (one character). */
+export const cleanPeople = (v: unknown): number | undefined => {
+  const n = Math.round(Number(v));
+  return n >= 2 ? Math.min(n, GROUP_SIZES[GROUP_SIZES.length - 1]) : undefined;
+};
 
 /** The person's pictures of an element: «keep» = it is this one, keep its features; «idea» = inspiration only. */
 export type PhotoUse = "keep" | "idea";
@@ -328,6 +341,14 @@ const CHARACTER_LAYOUT =
   "ONE 16:9 character sheet on a plain light grey background, no text, no labels, no numbers: LEFT a full-body turnaround — front view and back view standing side by side in a neutral pose, same scale, head to toe; RIGHT a large three-quarter portrait (head and shoulders) with a calm expression; under the left panel a thin EYE STRIP: a tight close-up of both eyes (iris shape, colour, highlights, lashes) so the eyes never drift between shots. Same character, same outfit and colours in every panel, clean line art and flat cel shading.";
 const CHARACTER_LAYOUT_LIGHT =
   "ONE 16:9 character sheet on a plain light grey background, no text, no labels, no numbers: LEFT a full-body turnaround — front view and back view standing side by side in a neutral pose, same scale, head to toe; RIGHT a large three-quarter portrait (head and shoulders). The FACE is a soft white glowing light in every panel: no eyes, nose, mouth or any facial feature is ever drawn. Same character, same outfit and colours in every panel, clean line art and flat cel shading.";
+/** «👥 مجموعة أشخاص»: a line-up of different people. `exact`: the group of the person's own picture, as it is there. */
+const groupLayout = (n: number, faceLight: boolean, exact: boolean) =>
+  [
+    `ONE 16:9 picture on a plain light grey background, no text, no labels, no numbers: ${exact ? "every person of the attached picture, each once" : `EXACTLY ${n} DIFFERENT people`}, standing side by side in relaxed natural poses, turned to the viewer, ${n > 6 ? "in two staggered rows, the back row raised so that nobody hides another's face or clothes" : "in one row"}. Every one full body, head to toe, at the same scale.`,
+    exact ? "" : "NO TWO LOOK ALIKE: each has his own age, height, build, skin tone, hair or head covering, and his own clothes and colours; never the same outfit twice, never the same person again from another angle. The description decides who they are (men, women, children, ages, dress): add nobody it leaves out.",
+    faceLight ? "Every FACE is only a soft white glowing light: no eyes, nose, mouth or any facial feature is ever drawn." : `${exact ? "Every face is" : "Every face is different,"} clear and finished, the back row too.`,
+    "This is NOT a single character's sheet: no turnaround, no back view, no portrait panel, no eye strip, clean line art and flat cel shading.",
+  ].filter(Boolean).join(" ");
 const LOCATION_LAYOUT =
   "ONE 16:9 wide establishing shot of the place, EMPTY of people, eye level, everything in clear view: a visible way in and way out and one clear landmark that makes the place recognisable from any angle. No text.";
 const PROP_LAYOUT = "The object ALONE, centred, whole and in clear view, three-quarter angle, on a plain light grey background with a soft shadow. No hands, no people, no text.";
@@ -366,17 +387,20 @@ export interface PromptPictures {
 }
 
 const THING = { character: "character", location: "place", prop: "object" } as const;
+const thingOf = (kind: AnimeElementKind, people = 0) => (people ? "group of people" : THING[kind]);
 const span = (from: number, n: number) => (n > 1 ? `Pictures ${from}–${from + n - 1} (attached, in order)` : `Picture ${from} (attached)`);
 
 /** What the attached pictures are for, one clear block each. */
-function pictureBlocks(kind: AnimeElementKind, p: PromptPictures, outfit?: string, faceLight?: boolean): string[] {
-  const thing = THING[kind];
+function pictureBlocks(kind: AnimeElementKind, p: PromptPictures, outfit?: string, faceLight?: boolean, people = 0): string[] {
+  const thing = thingOf(kind, people);
   const s = p.seen;
   const out: string[] = [];
   if (p.keep > 0) {
     const where = span(1, p.keep);
     const many = p.keep > 1;
-    if (kind === "character" && !faceLight && p.as === "face") {
+    if (people && (p.as !== "same" || faceLight)) {
+      out.push(`PEOPLE WHO ARE IN THE GROUP: ${where} show${many ? "" : "s"} people who stand among them. Draw each of them ONCE, redrawn in the STYLE above and recognisable at first sight${faceLight ? " by build and clothes (the face is only light)" : ": the same face, age, hair, build and clothes"}; everyone else in the group is a new, different person who does not look like them. No photographic texture anywhere.`);
+    } else if (kind === "character" && !faceLight && p.as === "face") {
       const g = pronouns(s?.gender ?? "man");
       out.push(`THE SAME CHARACTER: ${where} is this character, already drawn in the style. It must be the EXACT same character, do not redesign ${g.him} and do not make ${g.him} younger or older: copy ${g.his} face shape, eyes, eyebrows, nose, mouth, ears, hair shape and colour, skin tone, age, head size and proportions, ${outfit || s?.outfit || "the outfit"}, and the exact same art style, line work and colours. Only the background, the framing and the pose change${s?.lower_body && !outfit ? `; ${s.lower_body.replace(/\.$/, "")}` : ""}.`);
     } else if (kind === "character" && faceLight) {
@@ -391,20 +415,22 @@ function pictureBlocks(kind: AnimeElementKind, p: PromptPictures, outfit?: strin
   return out;
 }
 
-export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; styleText: string; change?: string; pictures?: PromptPictures; /** the style's board goes along (its ready master), right after `pictures` */ board?: boolean }): string {
-  const c = o.controls ?? {};
+export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; /** a group of this many different people (peopleOf) */ people?: number; styleText: string; change?: string; pictures?: PromptPictures; /** the style's board goes along (its ready master), right after `pictures` */ board?: boolean }): string {
+  const people = o.kind === "character" ? (o.people ?? 0) : 0;
+  // (body, face, hair and outfit are one character's; a group is told by its description)
+  const c = people ? {} : (o.controls ?? {});
   const controls = o.kind === "character" ? [c.body && `Body: ${c.body}.`, c.face && `Face: ${c.face}.`, c.hair && `Hair: ${c.hair}.`, c.outfit && `Outfit: ${c.outfit}.`].filter(Boolean).join(" ") : "";
-  const layout = o.kind === "character" ? (o.faceLight ? CHARACTER_LAYOUT_LIGHT : CHARACTER_LAYOUT) : o.kind === "location" ? LOCATION_LAYOUT : PROP_LAYOUT;
   // «نفس الشكل بالضبط»: the picture's own drawing is the style
   const same = !!o.pictures?.keep && o.pictures.as === "same" && !o.faceLight;
+  const layout = people ? groupLayout(people, !!o.faceLight, same) : o.kind === "character" ? (o.faceLight ? CHARACTER_LAYOUT_LIGHT : CHARACTER_LAYOUT) : o.kind === "location" ? LOCATION_LAYOUT : PROP_LAYOUT;
   return [
     same ? "" : `STYLE (follow exactly): ${o.styleText}`,
     o.board && !same ? boardNote((o.pictures ? o.pictures.keep + o.pictures.ideas : 0) + 1) : "",
-    `${o.kind === "character" ? "CHARACTER" : o.kind === "location" ? "PLACE" : "PROP"}: ${o.look.trim()}${controls ? ` ${controls}` : ""}`,
-    ...(o.pictures ? pictureBlocks(o.kind, o.pictures, c.outfit, o.faceLight) : []),
-    o.kind === "character" && o.faceLight ? MASOOM_LIGHT_NOTE : "",
+    `${people ? (same ? "A GROUP OF PEOPLE" : `A GROUP OF ${people} DIFFERENT PEOPLE`) : o.kind === "character" ? "CHARACTER" : o.kind === "location" ? "PLACE" : "PROP"}: ${o.look.trim()}${controls ? ` ${controls}` : ""}`,
+    ...(o.pictures ? pictureBlocks(o.kind, o.pictures, c.outfit, o.faceLight, people) : []),
+    o.kind === "character" && o.faceLight ? (people ? MASOOM_LIGHT_NOTE.replace("Draw the face EXACTLY", "Draw EVERY face EXACTLY") : MASOOM_LIGHT_NOTE) : "",
     wantsZaynabiAbaya(o.look, o.change, controls) ? `ABAYA (exactly this, it overrides any other abaya wording): ${ZAYNABI_ABAYA_EN}.` : "",
-    o.change ? `THIS VERSION: the same ${o.kind === "location" ? "place" : o.kind === "prop" ? "object" : "character"} as the attached picture, changed only like this: ${o.change.trim()}. Everything else stays exactly as in the attached picture.` : "",
+    o.change ? `THIS VERSION: the same ${thingOf(o.kind, people)} as the attached picture, changed only like this: ${o.change.trim()}. Everything else stays exactly as in the attached picture.` : "",
     same ? layout.replace(", clean line art and flat cel shading.", ", in the picture's own art style.") : o.board ? layout.replace(", clean line art and flat cel shading.", ", painted exactly like the STYLE BOARD.") : layout,
   ]
     .filter(Boolean)
@@ -442,11 +468,11 @@ export const photoReadSchema = (likeness: boolean) => {
 };
 
 /** Claude looks at an element's pictures before it is drawn. `likeness`: a character whose own face must stay the same. */
-export function photoReadRules(kind: AnimeElementKind, keep: number, likeness: boolean, faceLight = false): string {
-  const thing = THING[kind];
+export function photoReadRules(kind: AnimeElementKind, keep: number, likeness: boolean, faceLight = false, people = 0): string {
+  const thing = thingOf(kind, people);
   return [
     `You are the design-sheet artist of an anime studio. You prepare ONE ${thing} for drawing from the pictures attached to the message, which says what each picture is for.`,
-    `Return "look": one English paragraph (at most 1200 characters) that describes the ${thing} for its sheet — ${kind === "character" ? "age, build, face, eyes, hair, skin, outfit and colours, a signature detail" : kind === "location" ? "layout, buildings, openings, landmark, materials, colours, light" : "shape, parts, material, colours, markings, size"}.${keep ? ` The pictures of the ${thing} itself decide everything they show, even where the written description says otherwise; the description only fills what they do not show.` : " Start from the written description (keep its story facts) and enrich it with ideas from the inspiration pictures; never describe a real person's face or a known character from them."} No text and no logos.`,
+    `Return "look": one English paragraph (at most 1200 characters) that describes the ${thing} for its sheet — ${people ? `who these ${people} different people are together (ages, men, women or children as told, dress and colours, what they carry), and each person the pictures show in a few words` : kind === "character" ? "age, build, face, eyes, hair, skin, outfit and colours, a signature detail" : kind === "location" ? "layout, buildings, openings, landmark, materials, colours, light" : "shape, parts, material, colours, markings, size"}.${keep ? ` The pictures of the ${thing} itself decide everything they show, even where the written description says otherwise; the description only fills what they do not show.` : " Start from the written description (keep its story facts) and enrich it with ideas from the inspiration pictures; never describe a real person's face or a known character from them."} No text and no logos.`,
     `Return "about": one short Arabic line that says who or what it is (keep the given one when it still fits).`,
     faceLight ? `This character's face is a soft light with no features: start the look with "FACE = LIGHT:" and never describe a face or eyes.` : "",
     likeness
@@ -464,7 +490,7 @@ Also return: "who" — how to call it in "Transform … in the reference photo",
 export const RESEARCH_TOPIC_MAX = 600;
 
 /** The robot searches a topic for one element and writes its look from what it found. */
-export const elementResearchRules = (kind: AnimeElementKind, keepsPicture: boolean) => `You research the web so that ONE ${THING[kind]} of an Arabic anime work is drawn truthfully. Search reliable sources (reference works, museums, histories, official bodies, scholarship; Arabic sources when good ones exist) for the topic the client sets, and only for it: what it really LOOKED like — ${kind === "character" ? "clothing layer by layer, fabrics, headwear, hair, footwear, what is carried, colours, what people of that time, place and role wore" : kind === "location" ? "plan and layout, building materials, doors, roofs, furniture, plants, colours, light, scale" : "shape, parts, materials, colours, size, how it is held or used"}.
+export const elementResearchRules = (kind: AnimeElementKind, keepsPicture: boolean, people = 0) => `You research the web so that ONE ${thingOf(kind, people)}${people ? ` (${people} people, no two alike: the look tells the range of ages, dress and colours among them)` : ""} of an Arabic anime work is drawn truthfully. Search reliable sources (reference works, museums, histories, official bodies, scholarship; Arabic sources when good ones exist) for the topic the client sets, and only for it: what it really LOOKED like — ${kind === "character" ? "clothing layer by layer, fabrics, headwear, hair, footwear, what is carried, colours, what people of that time, place and role wore" : kind === "location" ? "plan and layout, building materials, doors, roofs, furniture, plants, colours, light, scale" : "shape, parts, materials, colours, size, how it is held or used"}.
 Every fact comes from a source you found. When nothing reliable turns up for a part, say so in the facts and leave it out of the look; never invent.
 Religious history: prefer Twelver Shia sources, tell a narration as «روي», and never describe the face of a Ma'sum (a face-light character keeps "FACE = LIGHT:" at the start of its look).
 Answer with these headings exactly, nothing before or after:
@@ -577,6 +603,7 @@ function normalizeElement(v: unknown): AnimeElement | null {
     about: str(e.about, 600),
     ...(kind === "character" ? { controls: { body: str(c.body, 300), face: str(c.face, 300), hair: str(c.hair, 300), outfit: str(c.outfit, 300) } } : {}),
     ...(kind === "character" && e.faceLight === true ? { faceLight: true } : {}),
+    ...(kind === "character" && cleanPeople(e.people) ? { people: cleanPeople(e.people) } : {}),
     versions: versions.sort((a, b) => a.v - b.v),
     ...(e.photoLook === "same" ? { photoLook: "same" as const } : {}),
     ...normalizeSources(e),
@@ -667,7 +694,7 @@ export const ANIME_PROMPT_RULES = `You are the smart director of an Arabic anime
 
 1. START FRAME = REFERENCE SHEET — only when the way in is a reference sheet: "The video opens on a still image that is NOT part of the film: a reference sheet of N numbered panels. Hold it completely still for the first 6 frames, a quarter of a second, then HARD CUT straight into the film; the sheet never comes back. The film is full-frame animation: no panels, borders, numbers, collage or split screen. The panels are design reference only — people, places and things look exactly like their panels (faces, hair, clothes, colours, line and drawing style) — but poses, framing and action come only from the text. Nothing morphs out of the sheet: the cut is a cut. All times count from that cut." Then INPUT MAP: "PANEL n = …" for each panel. When a panel shows a place: "take no figure from it".
    With reference pictures instead: name each by its tag exactly as given (<<<image_1>>> …) where the element first appears. With a start (and end) frame: the shot begins exactly on the start picture (and ends exactly on the end picture).
-2. FACES — one locked line per character, repeated word for word in every prompt of the work: eye shape, size and colour, nose, mouth, skin, hair — and "never larger, rounder or shinier eyes, never a different or prettier face". A character marked FACE = LIGHT gets instead: "face hidden in a soft white light, no eyes, nose or mouth ever drawn" — and no close-up of its eyes or face.
+2. FACES — one locked line per character, repeated word for word in every prompt of the work: eye shape, size and colour, nose, mouth, skin, hair — and "never larger, rounder or shinier eyes, never a different or prettier face". A character marked FACE = LIGHT gets instead: "face hidden in a soft white light, no eyes, nose or mouth ever drawn" — and no close-up of its eyes or face. An element marked GROUP OF n is NOT a character: it is n different people from one picture, the extras of the place — no locked line; say who they are together, that each keeps the face and clothes he has in that picture, that no two look alike and nobody appears twice, and where they stand or move in the depth of the frame. Use as many of them as the shot needs, never one face copied over a crowd.
 3. SCENE CONTEXT — runtime, genre and tone in one or two lines; what has happened just before (from IT FOLLOWS and STATE IN).
 4. LOOK — the chosen style written as drawing technique (line, fills, shading, grain), the drawing rate, smear frames on the fastest moves. "No 3D, no CG shading" for 2D styles; for a 3D style keep its own look with anime motion.
 5. PALETTE — lock the colours: name 5–6 colours and the one energy colour. Follow the chosen palette (Auto: choose one that fits the scene).
