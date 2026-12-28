@@ -8,7 +8,7 @@
 
 import { addDays, startOfWeek, type ISODate } from "./engine";
 
-export type WidgetId = "habits" | "reading" | "quick" | "priorities" | "tasks" | "week" | "book" | "phrase" | "projects" | "health" | "khatma" | "booklet" | "stories" | "daily" | "dayNote";
+export type WidgetId = "habits" | "reading" | "quick" | "priorities" | "tasks" | "week" | "book" | "phrase" | "projects" | "health" | "khatma" | "booklet" | "stories" | "daily" | "dayNote" | "growth";
 
 export interface WidgetDef {
   id: WidgetId;
@@ -19,6 +19,7 @@ export interface WidgetDef {
 }
 
 export const WIDGETS: readonly WidgetDef[] = [
+  { id: "growth", name: "نرجستي وبيتي", hint: "نرجسة تكبر كل أسبوع وبيت ينبني كل شهر، من أيامك", size: "full" },
   { id: "habits", name: "هدف العادات اليومي", hint: "كم أنجزت من عادات اليوم، وسلسلة أيامك", size: "half" },
   { id: "reading", name: "هدف القراءة اليومي", hint: "كم قرأت اليوم من هدفك", size: "half" },
   { id: "daily", name: "آية اليوم ورواية اليوم", hint: "آية ورواية من الثقلين لكل يوم من السنة، بمصدرهما", size: "full" },
@@ -37,11 +38,11 @@ export const WIDGETS: readonly WidgetDef[] = [
 ];
 
 /**
- * The standard home is lean («اليوم» of the redesign, 26 November 2026): the day card (the two goals, drawn the design's way) and
+ * The standard home is lean («اليوم» of the redesign, 26 November 2026): what the days build («نرجستي وبيتي», 28 December 2026), the day card (the two goals, drawn the design's way) and
  * the habits to tap. Under them the home adds ONE card of its own (an excuse day, a note to write, a day to make up, the
  * notifications, or «آية اليوم ورواية اليوم»). Every other card is one switch away in «رتّب رئيسيتك».
  */
-export const DEFAULT_WIDGETS: readonly WidgetId[] = ["habits", "reading", "quick"];
+export const DEFAULT_WIDGETS: readonly WidgetId[] = ["growth", "habits", "reading", "quick"];
 
 const IDS = new Set<string>(WIDGETS.map((w) => w.id));
 
