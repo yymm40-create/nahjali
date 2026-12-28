@@ -193,7 +193,7 @@ export async function savePlan(projectId: string, genId: string, plan: VideoPlan
   if (!cur) throw new UserError("اطلب تخطيط الفيديو أول.", 409);
   const old = cur.meta?.plan as VideoPlan | undefined;
   const clean = cleanPlan(plan, Number(plan?.duration) || old?.duration || 10);
-  const { error } = await db().from("film_assets").update({ status: "generated", storage_path: null, meta: { ...(cur.meta ?? {}), plan: clean, seconds: undefined } }).eq("id", cur.id);
+  const { error } = await db().from("film_assets").update({ status: "generated", storage_path: null, meta: { ...(cur.meta ?? {}), plan: clean, seconds: undefined, auto: undefined } }).eq("id", cur.id);
   if (error) throw error;
   return clean;
 }

@@ -11,7 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { storage } from "@/lib/storage";
 import { isUuid } from "@/lib/jawad/server/uploads";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
-import { callClaudeJson, claudeCost, totalTokens, type ClaudePart } from "./anthropic";
+import { callClaudeJson, callClaudeSearch, claudeCost, totalTokens, type ClaudePart } from "./anthropic";
 import { filmSkillsNote, pickFilmSkills } from "./skill-picker";
 import { FILM_SECRETS_DIRECTOR } from "@config/film-secrets";
 import { forTask } from "./claude-model";
@@ -38,6 +38,18 @@ import {
   atOf,
   elementKey,
   elementPrompt,
+  elementResearchRules,
+  FACE_KEY,
+  faceKey,
+  facePrompt,
+  lookOf,
+  MAX_PHOTOS,
+  photoReadRules,
+  photoReadSchema,
+  readElementResearch,
+  RESEARCH_TOPIC_MAX,
+  type ElementSeen,
+  type PhotoUse,
   emptyAnimeState,
   fitPrompt,
   fpsLine,
@@ -145,6 +157,10 @@ export interface AnimeView {
   videos: Record<string, { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[] }[]>;
   /** scene id → its «📐 تخطيط بالكود» */
   plans: Record<string, { id: string; status: string; meta: Record<string, unknown>; url: string }>;
+  /** element id → the person's own pictures of it (first added first) */
+  photos: Record<string, { id: string; url: string | null; use: PhotoUse }[]>;
+  /** character id → its face in the work's style, drawn from its pictures before the sheet (newest first) */
+  faces: Record<string, AnimeView["pictures"][string]>;
   running: number;
   /** «هدية ستوديو الأنمي»: this work is the person's free film */
   gift: GiftView | null;
@@ -162,29 +178,38 @@ const pictureOf = (assets: FilmAsset[], key: string) =>
 const takeOf = (assets: FilmAsset[], sceneId: string) =>
   assets.find((a) => a.kind === "video" && a.ref_key === sceneId && a.status === "approved" && a.storage_path) ?? assets.find((a) => a.kind === "video" && a.ref_key === sceneId && a.status === "generated" && a.storage_path);
 
+const FOLLOW_MS = 5 * 60_000;
 export async function animeView(project: FilmProject): Promise<AnimeView> {
   const state = animeState(project);
   const assets = await assetsOf(project.id);
-  const mine = assets.filter((a) => (a.kind === "image" ? ANIME_KEY.test(a.ref_key) : state.scenes.some((s) => s.id === a.ref_key) || GROUP_KEY.test(a.ref_key)) && a.status !== "rejected");
-  const planned = await scenePlansOf(project.id, state.scenes.map((s) => s.id));
-  const paths = [...mine, ...planned.values()].map((a) => a.storage_path).filter((p): p is string => !!p);
+  const mine = assets.filter((a) => (a.kind === "image" ? ANIME_KEY.test(a.ref_key) || FACE_KEY.test(a.ref_key) : state.scenes.some((s) => s.id === a.ref_key) || GROUP_KEY.test(a.ref_key)) && a.status !== "rejected");
+  const [planned, own] = await Promise.all([scenePlansOf(project.id, state.scenes.map((s) => s.id)), photosOf(project.id)]);
+  const paths = [...mine, ...planned.values(), ...own].map((a) => a.storage_path).filter((p): p is string => !!p);
   const signed = paths.length ? ((await storage.from(FILM_BUCKET).createSignedUrls(paths, 3600)).data ?? []) : [];
   const url = (p: string | null) => (p ? signed.find((s) => s.path === p)?.signedUrl ?? null : null);
   const pictures: AnimeView["pictures"] = {};
   const videos: AnimeView["videos"] = {};
+  const photos: AnimeView["photos"] = {};
+  const faces: AnimeView["faces"] = {};
+  for (const a of own) (photos[a.ref_key] ??= []).push({ id: a.id, url: url(a.storage_path), use: purposeOf(a) });
   for (const a of mine) {
     if (a.kind === "image") {
+      const face = FACE_KEY.test(a.ref_key);
+      // the faces of pictures the person took away since are not shown
+      if (face && !state.elements.some((e) => faceKey(e.id) === a.ref_key && e.seen?.sig === a.meta?.sig)) continue;
       const chosen = pictureOf(mine, a.ref_key)?.id === a.id;
-      (pictures[a.ref_key] ??= []).push({ id: a.id, url: url(a.storage_path), status: a.status, chosen, error: a.error });
+      ((face ? faces : pictures)[face ? a.ref_key.slice(0, -2) : a.ref_key] ??= []).push({ id: a.id, url: url(a.storage_path), status: a.status, chosen, error: a.error });
     } else {
       const m = (a.meta ?? {}) as { model?: string; resolution?: string; durationSec?: number; finalOf?: string; scenes?: string[] };
       (videos[a.ref_key] ??= []).push({ id: a.id, url: url(a.storage_path), status: a.status, chosen: takeOf(mine, a.ref_key)?.id === a.id, error: a.error, model: m.model ?? "", resolution: m.resolution ?? "", seconds: Number(m.durationSec ?? 0), draftOpen: klingDraftOpen(a), finalOf: m.finalOf ?? null, createdAt: a.created_at, ...(Array.isArray(m.scenes) ? { scenes: m.scenes } : {}) });
     }
   }
-  const running = mine.filter((a) => a.status === "generating" || a.status === "queued").length;
+  // a face just in whose sheet follows by itself: still being made, so the page keeps looking until the sheet starts
+  const following = mine.filter((a) => a.meta?.then === "sheet" && (a.status === "generated" || a.status === "approved") && Date.now() - new Date(a.created_at).getTime() < FOLLOW_MS && !mine.some((b) => b.ref_key === a.ref_key.slice(0, -2) && b.created_at > a.created_at));
+  const running = mine.filter((a) => a.status === "generating" || a.status === "queued").length + following.length;
   const plans: AnimeView["plans"] = {};
   for (const [id, a] of planned) plans[id] = { id: a.id, status: a.status, meta: a.meta ?? {}, url: url(a.storage_path) ?? "" };
-  return { state, pictures, videos, plans, running, gift: await giftView(project) };
+  return { state, pictures, videos, plans, photos, faces, running, gift: await giftView(project) };
 }
 
 // ───────────── the actions ─────────────
@@ -201,6 +226,12 @@ export type AnimeAction =
   | { action: "element_version"; id: string; note: string }
   | { action: "picture_pick"; assetId: string }
   | { action: "element_upload"; key: string; fileId: string }
+  | { action: "element_photo"; id: string; fileId: string; use: PhotoUse }
+  | { action: "element_photo_remove"; photoId: string }
+  | { action: "element_photo_look"; id: string; same: boolean }
+  | { action: "element_face"; id: string }
+  | { action: "element_research"; id: string; topic: string }
+  | { action: "element_research_undo"; id: string }
   | { action: "scene_save"; scene: Partial<AnimeScene> & { id: string } }
   | { action: "scene_add"; episode: string; title?: string }
   | { action: "scene_remove"; id: string }
@@ -247,7 +278,8 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       if (!e) throw new UserError("العنصر ما انلقى.", 404);
       if (typeof input.name === "string" && input.name.trim()) e.name = input.name.trim().slice(0, 80);
       if (typeof input.about === "string") e.about = input.about.slice(0, 600);
-      if (typeof input.look === "string") e.look = input.look.slice(0, 3000);
+      // the look on the card is the one that stands now: from its pictures when it has them (lookOf)
+      if (typeof input.look === "string") setLook(e, input.look);
       if (e.kind === "character" && input.controls && typeof input.controls === "object") {
         const c = input.controls;
         e.controls = { body: String(c.body ?? "").slice(0, 300), face: String(c.face ?? "").slice(0, 300), hair: String(c.hair ?? "").slice(0, 300), outfit: String(c.outfit ?? "").slice(0, 300) };
@@ -270,6 +302,8 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
     }
     case "element_remove": {
       state.elements = state.elements.filter((e) => e.id !== input.id);
+      // a later element may take this id: it never starts with this one's pictures of the person's
+      await db().from("film_assets").update({ status: "rejected" }).eq("project_id", project.id).eq("kind", "upload").eq("ref_key", input.id).eq("status", "uploaded");
       for (const s of state.scenes) {
         s.elements = s.elements.filter((k) => parseKey(k)?.id !== input.id);
         s.refs = s.refs.filter((k) => parseKey(k)?.id !== input.id);
@@ -294,9 +328,46 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
     case "element_upload":
       await uploadElementPicture(project, user.id, state, input.key, input.fileId);
       return { ok: true };
+    case "element_photo":
+      await addPhoto(project, user.id, state, input);
+      return { ok: true };
+    case "element_photo_remove": {
+      const all = await photosOf(project.id);
+      const photo = all.find((a) => a.id === input.photoId);
+      if (!photo) throw new UserError("الصورة ما انلقت.", 404);
+      await db().from("film_assets").update({ status: "rejected" }).eq("id", photo.id);
+      const e = state.elements.find((x) => x.id === photo.ref_key);
+      if (e?.seen && !all.some((a) => a.id !== photo.id && a.ref_key === e.id)) {
+        forgetPictures(e);
+        await saveState(project, state);
+      }
+      return { ok: true };
+    }
+    case "element_photo_look": {
+      const e = elementOf(state, input.id);
+      if (input.same === true) e.photoLook = "same";
+      else delete e.photoLook;
+      await saveState(project, state);
+      return { ok: true };
+    }
+    case "element_face":
+      await drawFace(project, user, state, elementOf(state, input.id));
+      return { ok: true };
+    case "element_research":
+      await researchElement(project, user, state, elementOf(state, input.id), input.topic);
+      return { ok: true };
+    case "element_research_undo": {
+      const e = elementOf(state, input.id);
+      if (!e.research?.was) return { ok: true };
+      setLook(e, e.research.was.look);
+      if (e.research.was.outfit !== undefined) e.controls = { ...e.controls, outfit: e.research.was.outfit };
+      delete e.research;
+      await saveState(project, state);
+      return { ok: true };
+    }
     case "picture_pick": {
       const { data: a } = await db().from("film_assets").select("*").eq("id", input.assetId).eq("project_id", project.id).maybeSingle();
-      if (!a || a.kind !== "image" || !ANIME_KEY.test(a.ref_key) || !a.storage_path) throw new UserError("الصورة ما انلقت.", 404);
+      if (!a || a.kind !== "image" || !(ANIME_KEY.test(a.ref_key) || FACE_KEY.test(a.ref_key)) || !a.storage_path) throw new UserError("الصورة ما انلقت.", 404);
       await db().from("film_assets").update({ status: "generated" }).eq("project_id", project.id).eq("kind", "image").eq("ref_key", a.ref_key).eq("status", "approved");
       await db().from("film_assets").update({ status: "approved" }).eq("id", a.id);
       return { ok: true };
@@ -349,9 +420,12 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       const resolution = (VIDEO_OPEN_RESOLUTIONS as readonly string[]).includes(String(input.resolution)) ? (input.resolution as VideoResolution) : DEFAULT_VIDEO_RESOLUTION;
       // (said before the director writes anything for it)
       await giftCovers(project, videoAsk(state, s, resolution, Number(input.takes) || 1, !!(await planVideoOf(project.id, s.id))));
-      // «📐 تخطيط الفيديو» is needed before every generation (the owner, 25 December 2026: «هيذي ضرورية قبل كل توليد»):
-      // the person watches the scene's plan and approves it first. The free film alone goes without one (its plan is not free)
-      if (!(await giftHeld(project)) && (await planOf(project.id, s.id))?.status !== "approved") throw new UserError("📐 خطّط الفيديو واعتمد التخطيط أول؛ التخطيط لازم قبل كل توليد.", 409);
+      // «📐 تخطيط الفيديو» comes before every generation (the owner, 25 December 2026), one way in «المشاهد» and in «المخرج
+      // الذكي» (the owner, 28 December 2026: «ارسى على بر»): the director plans by himself when there is no plan, and the
+      // person may watch, change and approve one first. A plan made since the prompt was written asks for a new prompt.
+      // (a prompt that was there with no plan stays: it may be the person's own words)
+      const kept = (await giftHeld(project)) ? null : await planOf(project.id, s.id);
+      if (kept?.meta?.plan && kept.status !== "approved" && s.promptPlan !== planSig(kept)) delete s.prompt;
       if (!s.prompt || s.promptModel !== s.model) {
         await writePrompts(project, user, state, [s]);
         await saveState(project, state);
@@ -567,7 +641,7 @@ async function extract(project: FilmProject, user: User, state: AnimeState) {
     // a new element never takes an id an earlier element had (its pictures stay with that id)
     const id = same && !elements.some((x) => x.id === same.id) ? same.id : nextElementId([...state.elements, ...elements], kind);
     idMap.set(e.id, id);
-    elements.push({ ...(same ?? { versions: [{ v: 1, note: "" }] }), id, kind, name: e.name.trim().slice(0, 80) || id, about: e.about.slice(0, 600), look: e.look.slice(0, 3000), ...(kind === "character" ? { controls: same?.controls ?? {}, ...(same?.faceLight || /FACE = LIGHT/i.test(e.look) ? { faceLight: true } : {}) } : {}) } as AnimeElement);
+    elements.push({ ...(same ?? { versions: [{ v: 1, note: "" }] }), id, kind, name: e.name.trim().slice(0, 80) || id, about: e.about.slice(0, 600), look: same?.research ? same.look : e.look.slice(0, 3000), ...(kind === "character" ? { controls: same?.controls ?? {}, ...(same?.faceLight || /FACE = LIGHT/i.test(e.look) ? { faceLight: true } : {}) } : {}) } as AnimeElement);
   }
   const episodes = (d.episodes.length ? (gift ? d.episodes.slice(0, 1) : d.episodes) : [{ id: "EP1", title: "الحلقة ١" }]).map((e, i) => ({ id: `EP${i + 1}`, title: e.title.slice(0, 200) || `الحلقة ${i + 1}`, was: e.id }));
   const epOf = (id: string) => episodes.find((e) => e.was === id)?.id ?? episodes[0].id;
@@ -614,23 +688,58 @@ async function extract(project: FilmProject, user: User, state: AnimeState) {
 
 // ───────────── element pictures ─────────────
 
+const elementOf = (state: AnimeState, id: unknown): AnimeElement => {
+  const e = state.elements.find((x) => x.id === id);
+  if (!e) throw new UserError("العنصر ما انلقى.", 404);
+  return e;
+};
+/** The look that stands now is changed where it is kept: read from its pictures, or its own. */
+function setLook(e: AnimeElement, look: string) {
+  if (e.seen) e.seen.look = look.slice(0, 3000);
+  else e.look = look.slice(0, 3000);
+}
+
+/** Saves one element over the work as it stands now: what was changed or started while Claude read or searched stays. */
+async function saveElement(project: FilmProject, e: AnimeElement) {
+  const { data } = await db().from("film_projects").select("intake").eq("id", project.id).single();
+  const now = readAnimeState(data?.intake);
+  if (!now?.elements.some((x) => x.id === e.id)) return;
+  now.elements = now.elements.map((x) => (x.id === e.id ? e : x));
+  await saveState(project, now);
+}
+
+/** Its pictures are gone: the written look stands again. */
+function forgetPictures(e: AnimeElement) {
+  delete e.seen;
+  delete e.research?.was;
+}
+
 async function drawElement(project: FilmProject, user: User, state: AnimeState, key: string) {
   const k = parseKey(key);
   const e = k && state.elements.find((x) => x.id === k.id);
   if (!k || !e) throw new UserError("العنصر ما انلقى.", 404);
   const version = e.versions.find((x) => x.v === k.v);
   if (!version) throw new UserError("هذي النسخة ما انلقت.", 404);
-  if (!e.look.trim() && !e.about.trim()) throw new UserError("اكتب وصف العنصر أول.", 400);
-  const style = findStyle(state.builder.style);
+  // the base look is drawn from the person's own pictures when he put some; a version, from the look before it
+  const own = k.v === 1 ? await ownPictures(project, user, e) : null;
+  if (!own && !e.look.trim() && !e.about.trim()) throw new UserError("اكتب وصف العنصر أول، أو ارفع له صورة.", 400);
   const assets = await assetsOf(project.id);
+  if (own?.face) {
+    const face = faceOf(assets, e);
+    // «الوجه أول»: his face in the style, then the sheet from it by itself
+    if (!face?.storage_path) return void (await drawFace(project, user, state, e, true));
+    own.refs = [face, ...own.ideas];
+  }
+  const style = findStyle(state.builder.style);
   // a version is drawn FROM the one before it (the base look, or the last version): the same element, changed
-  const refs: FilmAsset[] = [];
+  const refs: FilmAsset[] = own?.refs ?? [];
   if (k.v > 1) {
     const prev = [...e.versions].filter((x) => x.v < k.v).reverse().map((x) => pictureOf(assets, elementKey(e.id, x.v))).find(Boolean);
     if (!prev) throw new UserError("ارسم الشكل الأساسي أول؛ النسخة تنرسم منه.", 409);
     refs.push(prev);
   }
-  const prompt = elementPrompt({ kind: e.kind, look: e.look || e.about, controls: e.controls, faceLight: e.faceLight, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined });
+  const pictures = own ? { keep: own.face ? 1 : own.keep.length, as: own.face ? ("face" as const) : e.photoLook === "same" ? ("same" as const) : ("style" as const), seen: e.seen, ideas: own.ideas.length } : undefined;
+  const prompt = elementPrompt({ kind: e.kind, look: lookOf(e), controls: e.controls, faceLight: e.faceLight, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined, pictures });
   // «أي معصوم يكون النور نفس صورة الإمام علي»: the face light of Imam Ali's battle sheet rides as the last picture
   const siteRefs = e.kind === "character" && e.faceLight ? [MASOOM_LIGHT_REF] : [];
   const ask = { kind: "picture" as const, characters: e.kind === "character" ? characterCount(state) : 0 };
@@ -638,9 +747,158 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
   await startImage(project, user, { sheetId: key, prompt, refs, siteRefs, kind: "sheet", versionId: null, meta: { anime: true }, ...(free ? { gift: ask } : {}) });
 }
 
+// ───────────── the person's own pictures of an element: kept features, or inspiration ─────────────
+
+const purposeOf = (a: FilmAsset): PhotoUse => (a.meta?.use === "idea" ? "idea" : "keep");
+/** Every live picture the person put up for his elements (kind «upload», keyed by the element), first added first. */
+async function photosOf(projectId: string): Promise<FilmAsset[]> {
+  const { data } = await db().from("film_assets").select("*").eq("project_id", projectId).eq("kind", "upload").eq("status", "uploaded").order("created_at", { ascending: true });
+  return ((data ?? []) as FilmAsset[]).filter((a) => a.meta?.anime === true && a.storage_path);
+}
+
+/** The face standing for a character's pictures now: the chosen one, else the newest drawn, else the one being drawn. */
+function faceOf(assets: FilmAsset[], e: AnimeElement): FilmAsset | undefined {
+  const mine = assets.filter((a) => a.kind === "image" && a.ref_key === faceKey(e.id) && a.meta?.sig === e.seen?.sig);
+  return pictureOf(mine, faceKey(e.id)) ?? mine.find((a) => a.status === "generating");
+}
+
+/** A picture of the person's for an element, kept in the project (upright, at most 2048 px, so the painter sees it as he does). */
+async function addPhoto(project: FilmProject, userId: string, state: AnimeState, input: { id: string; fileId: string; use: PhotoUse }) {
+  const e = elementOf(state, input.id);
+  const use: PhotoUse = input.use === "idea" ? "idea" : "keep";
+  const has = (await photosOf(project.id)).filter((a) => a.ref_key === e.id && purposeOf(a) === use).length;
+  if (has >= MAX_PHOTOS) throw new UserError(`لين ${MAX_PHOTOS} صور لكل نوع؛ شيل وحدة أول.`, 409);
+  const f = await readyUpload(userId, input.fileId);
+  const bytes = await sharp(f.bytes).rotate().resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).png().toBuffer();
+  const path = `${projectDir(project)}/anime/photo-${e.id}-${randomUUID()}.png`;
+  const up = await storage.from(FILM_BUCKET).upload(path, bytes, { contentType: "image/png", upsert: false });
+  if (up.error) throw up.error;
+  const { error } = await db().from("film_assets").insert({ project_id: project.id, kind: "upload", ref_key: e.id, storage_path: path, mime: "image/png", bytes: bytes.length, status: "uploaded", meta: { anime: true, use, fileName: f.name } });
+  if (error) throw error;
+}
+
+/**
+ * The element's pictures, read by Claude once for this set of them (its look, and a character's features word for word);
+ * null when it has none. `face`: its own face has to be drawn in the style first, and the sheet from that face.
+ */
+async function ownPictures(project: FilmProject, user: User, e: AnimeElement): Promise<{ keep: FilmAsset[]; ideas: FilmAsset[]; refs: FilmAsset[]; face: boolean } | null> {
+  const all = (await photosOf(project.id)).filter((a) => a.ref_key === e.id);
+  if (!all.length) {
+    if (e.seen) {
+      forgetPictures(e);
+      await saveElement(project, e);
+    }
+    return null;
+  }
+  const keep = all.filter((a) => purposeOf(a) === "keep");
+  const ideas = all.filter((a) => purposeOf(a) === "idea");
+  const own = keep.length > 0 && e.kind === "character" && !e.faceLight;
+  const out = { keep, ideas, refs: [...keep, ...ideas], face: own && e.photoLook !== "same" };
+  const sig = createHash("sha1").update(JSON.stringify([keep.map((a) => a.id), ideas.map((a) => a.id), !!e.faceLight])).digest("hex");
+  if (e.seen?.sig === sig) return out;
+
+  const signed = (await storage.from(FILM_BUCKET).createSignedUrls(out.refs.map((a) => a.storage_path!), 3600)).data ?? [];
+  const content: ClaudePart[] = [
+    {
+      type: "text",
+      text: [
+        `Name: ${e.name}`,
+        `About: ${e.about || "—"}`,
+        `Written description: ${e.look || "—"}`,
+        ...(keep.length ? [`The first ${keep.length === 1 ? "picture is" : `${keep.length} pictures are`} of the ${e.kind === "location" ? "place" : e.kind === "prop" ? "object" : "character"} itself.`] : []),
+        ...(ideas.length ? [`The ${keep.length ? "last" : ""} ${ideas.length === 1 ? "picture is" : `${ideas.length} pictures are`} inspiration only.`] : []),
+      ].join("\n"),
+    },
+    ...out.refs.flatMap((_, i): ClaudePart[] => (signed[i]?.signedUrl ? [{ type: "image", url: signed[i].signedUrl }] : [])),
+  ];
+  const { job } = await startWriting(project, user, "anime-photos", 0.06);
+  let d: Omit<ElementSeen, "sig"> & { about?: string };
+  try {
+    const r = await forTask("script.handoff", () => callClaudeJson<Omit<ElementSeen, "sig"> & { about?: string }>({ system: photoReadRules(e.kind, keep.length, own, e.faceLight), turns: [{ role: "user", content }], schema: photoReadSchema(own), maxTokens: 6000, effort: "low" }));
+    await succeedJob(job.id, { costUsd: claudeCost(r.usage), units: totalTokens(r.usage) });
+    d = r.data;
+  } catch (err) {
+    await failJob(job.id, err);
+    throw new UserError("ما قدرت أقرا صورك الحين؛ جرّب مرة ثانية.", 502);
+  }
+  if (!e.about.trim() && d.about) e.about = d.about.slice(0, 600);
+  e.seen = { sig, look: (d.look || lookOf(e)).slice(0, 3000), ...(own ? { who: d.who, gender: d.gender, likeness: d.likeness, outfit: d.outfit, lower_body: d.lower_body } : {}) };
+  // the look before the search is not the one that stands now: there is nothing to put back
+  delete e.research?.was;
+  await saveElement(project, e);
+  return out;
+}
+
+/** A character's face in the work's style from its own pictures; `sheet`: its sheet follows by itself once the face is in. */
+async function drawFace(project: FilmProject, user: User, state: AnimeState, e: AnimeElement, sheet = false) {
+  const own = await ownPictures(project, user, e);
+  if (!own?.face || !e.seen) throw new UserError("ارفع صورته أول (بنفس ملامحه وبستايلنا).", 409);
+  const sig = e.seen.sig;
+  if ((await assetsOf(project.id)).some((a) => a.kind === "image" && a.ref_key === faceKey(e.id) && a.meta?.sig === sig && a.status === "generating")) throw new UserError("وجهه ينرسم الحين؛ انتظره شوي.", 409);
+  const style = findStyle(state.builder.style);
+  const ask = { kind: "picture" as const, characters: characterCount(state) };
+  const free = await giftCovers(project, ask);
+  const then = async () => {
+    // the work as it is now: the person may have changed it while the face was drawn
+    const { data } = await db().from("film_projects").select("*").eq("id", project.id).single();
+    const now = data ? (data as FilmProject) : null;
+    const st = now && readAnimeState(now.intake);
+    const el = st?.elements.find((x) => x.id === e.id);
+    // (pictures changed meanwhile, or no face came: nothing is drawn by itself again)
+    if (!now || !st || el?.seen?.sig !== sig || el.photoLook === "same" || el.faceLight || !faceOf(await assetsOf(project.id), el)?.storage_path) return;
+    await drawElement(now, user, st, e.id);
+  };
+  await startImage(project, user, { sheetId: faceKey(e.id), prompt: facePrompt(e.seen, style?.text ?? "Japanese 2D anime", own.keep.length, e.controls), refs: own.keep, kind: "portrait", versionId: null, meta: { anime: true, sig, ...(sheet ? { then: "sheet" } : {}) }, ...(sheet ? { then } : {}), ...(free ? { gift: ask } : {}) });
+}
+
+/** «🔎 ابحث»: the robot searches the topic the person set and writes the element's look from what it found. */
+async function researchElement(project: FilmProject, user: User, state: AnimeState, e: AnimeElement, given: unknown) {
+  const topic = String(given ?? "").replace(/\s+/g, " ").trim().slice(0, RESEARCH_TOPIC_MAX);
+  if (!topic) throw new UserError("اكتب وش يبحث عنه (مثل: لبس تجار الأحساء قبل ١٠٠ سنة).", 400);
+  const keeps = e.kind === "character" && !!e.seen?.likeness;
+  const { job } = await startWriting(project, user, "anime-research", 0.3);
+  let found: ReturnType<typeof readElementResearch>;
+  let sources: string[];
+  try {
+    const r = await callClaudeSearch({
+      system: elementResearchRules(e.kind, !!e.seen),
+      prompt: [`موضوع البحث: ${topic}`, `العنصر: ${e.name}${e.about ? ` — ${e.about}` : ""}`, `CURRENT LOOK:\n${lookOf(e) || "—"}`, `العمل (للسياق فقط): ${project.title}\n${state.brief.idea.slice(0, 1500)}`].join("\n\n"),
+      maxUses: 5,
+      maxTokens: 5000,
+    });
+    // paid whatever it says: the search was made
+    await succeedJob(job.id, { costUsd: r.usd, units: 0 });
+    found = readElementResearch(r.text);
+    sources = r.sources;
+  } catch (err) {
+    await failJob(job.id, err);
+    throw new UserError("ما قدرت أبحث الحين؛ جرّب مرة ثانية.", 502);
+  }
+  if (!found) throw new UserError("ما طلع من البحث وصف واضح؛ اكتب الموضوع بتفصيل أكثر.", 409);
+  const was = e.research?.was ?? { look: lookOf(e), ...(keeps ? { outfit: e.controls?.outfit ?? "" } : {}) };
+  setLook(e, found.look);
+  // a character with his own face: the search dresses him, his features stay from his pictures
+  if (keeps && found.outfit) e.controls = { ...e.controls, outfit: found.outfit };
+  e.research = { topic, facts: found.facts, sources, was };
+  await saveElement(project, e);
+}
+
 // ───────────── «⬆️ ارفع صورته»: the person's own picture as the element's ─────────────
 
 const PIC_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+
+/** One of the person's ready image uploads, read. */
+async function readyUpload(userId: string, fileId: unknown) {
+  if (!isUuid(fileId)) throw new UserError("ارفع الصورة أول.", 400);
+  const { data: row } = await db().from("jawad_uploads").select("*").eq("id", String(fileId)).eq("user_id", userId).maybeSingle();
+  if (!row || row.kind !== "image" || row.status !== "ready" || !row.storage_path) throw new UserError("الصورة ما انلقت أو ما جهزت. ارفعها من جديد.", 400);
+  const mime = String(row.mime ?? "");
+  const ext = PIC_EXT[mime];
+  if (!ext) throw new UserError("ارفع الصورة PNG أو JPG أو WebP.", 400);
+  const { data: blob, error: dl } = await storage.from(JAWAD_BUCKET).download(row.storage_path);
+  if (dl || !blob) throw new UserError("تعذّر نسخ الصورة للمشروع؛ جرّب مرة ثانية.", 502);
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), mime, ext, name: String(row.file_name ?? "").slice(0, 120) };
+}
 
 /**
  * One of the person's ready image uploads becomes the element's (or version's) picture, chosen at once: it goes to the
@@ -651,21 +909,13 @@ async function uploadElementPicture(project: FilmProject, userId: string, state:
   const k = parseKey(String(key));
   const e = k && state.elements.find((x) => x.id === k.id);
   if (!k || !e || !e.versions.some((v) => v.v === k.v)) throw new UserError("العنصر ما انلقى.", 404);
-  if (!isUuid(fileId)) throw new UserError("ارفع الصورة أول.", 400);
-  const { data: row } = await db().from("jawad_uploads").select("*").eq("id", String(fileId)).eq("user_id", userId).maybeSingle();
-  if (!row || row.kind !== "image" || row.status !== "ready" || !row.storage_path) throw new UserError("الصورة ما انلقت أو ما جهزت. ارفعها من جديد.", 400);
-  const mime = String(row.mime ?? "");
-  const ext = PIC_EXT[mime];
-  if (!ext) throw new UserError("ارفع الصورة PNG أو JPG أو WebP.", 400);
-  const { data: blob, error: dl } = await storage.from(JAWAD_BUCKET).download(row.storage_path);
-  if (dl || !blob) throw new UserError("تعذّر نسخ الصورة للمشروع؛ جرّب مرة ثانية.", 502);
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const { bytes, mime, ext, name } = await readyUpload(userId, fileId);
   const refKey = elementKey(k.id, k.v);
   const path = `${projectDir(project)}/anime/upload-${refKey}-${Date.now()}.${ext}`;
   const up = await storage.from(FILM_BUCKET).upload(path, bytes, { contentType: mime, upsert: false });
   if (up.error) throw up.error;
   await db().from("film_assets").update({ status: "generated" }).eq("project_id", project.id).eq("kind", "image").eq("ref_key", refKey).eq("status", "approved");
-  const { error } = await db().from("film_assets").insert({ project_id: project.id, kind: "image", ref_key: refKey, storage_path: path, mime, bytes: bytes.length, status: "approved", meta: { anime: true, uploaded: true, fileName: String(row.file_name ?? "").slice(0, 120) } });
+  const { error } = await db().from("film_assets").insert({ project_id: project.id, kind: "image", ref_key: refKey, storage_path: path, mime, bytes: bytes.length, status: "approved", meta: { anime: true, uploaded: true, fileName: name } });
   if (error) throw error;
 }
 
@@ -697,7 +947,7 @@ function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[], r
     const ver = e.versions.find((x) => x.v === k.v);
     const n = pics.findIndex((p) => p.key === key);
     const where = n < 0 ? "no picture: describe it fully in words" : sheet ? `PANEL ${n + 1} of the reference sheet` : s.mode === "frames" ? `it is in the ${n ? "END" : "START"} frame picture` : `reference picture <<<image_${n + 1}>>>`;
-    return [`- ${atOf(e, k.v)} (${e.kind}) — ${e.look || e.about}${ver?.note ? ` · THIS VERSION: ${ver.note}` : ""}${e.kind === "character" ? (e.faceLight ? " · FACE = LIGHT: its face is a soft white glow, never draw eyes or features" : " · its picture has an eye strip: lock the eyes to it") : ""} · ${where}`];
+    return [`- ${atOf(e, k.v)} (${e.kind}) — ${lookOf(e)}${ver?.note ? ` · THIS VERSION: ${ver.note}` : ""}${e.kind === "character" ? (e.faceLight ? " · FACE = LIGHT: its face is a soft white glow, never draw eyes or features" : " · its picture has an eye strip: lock the eyes to it") : ""} · ${where}`];
   });
   const prev = s.after.map((id) => state.scenes.find((x) => x.id === id)).filter(Boolean) as AnimeScene[];
   const sound = s.sound && s.model !== "kling-4.5";
@@ -746,6 +996,18 @@ function sceneCast(state: AnimeState, s: AnimeScene) {
   return { called, people, place: called.find((e) => e.kind === "location")?.name ?? "" };
 }
 
+/** What a prompt was written on: this plan, as it stands. */
+const planSig = (a: FilmAsset) => createHash("sha1").update(JSON.stringify([a.id, a.meta?.plan ?? null])).digest("hex");
+/** The scene a one-generation group's plan is kept under: a group of one scene is that scene, with its own plan. */
+const planHome = (s: Pick<AnimeScene, "id">, run?: AnimeScene[]) => (run?.length === 1 ? run[0].id : s.id);
+/** What the director planned by himself was planned for: a plan nobody approved is made again when the scenes change. */
+const planFor = (run: AnimeScene[]) => createHash("sha1").update(JSON.stringify(run.map((x) => [x.title, x.summary, x.dialogue, x.state_in, x.state_out, x.seconds, x.elements]))).digest("hex");
+/** The plans the person watched and approved for the scenes of a run (scene id → its plan). */
+async function approvedPlans(projectId: string, run: AnimeScene[]): Promise<Map<string, FilmAsset>> {
+  const all = await scenePlansOf(projectId, run.map((x) => x.id));
+  return new Map([...all].filter(([, a]) => a.status === "approved" && a.meta?.plan));
+}
+
 /** The director's plan of one generation — a scene, or a one-generation group of scenes (`run`) — kept under its id. */
 async function writeScenePlan(project: FilmProject, user: User, state: AnimeState, s: AnimeScene, note = "", run?: AnimeScene[]): Promise<VideoPlan> {
   const { people, place } = sceneCast(state, s);
@@ -759,8 +1021,11 @@ async function writeScenePlan(project: FilmProject, user: User, state: AnimeStat
     seen.add(asset.id);
     return [{ asset, name: e.name, place: e.kind === "location" }];
   }).sort((a, b) => Number(b.place) - Number(a.place));
-  const body = run && run.length > 1 ? `SCENES IN THIS ONE GENERATION (in order):\n${groupLines(run)}` : [`${s.title}: ${s.summary}`, s.dialogue && `DIALOGUE:\n${s.dialogue}`, s.state_in && `AT THE START: ${s.state_in}`, s.state_out && `AT THE END: ${s.state_out}`].filter(Boolean).join("\n\n");
-  return makePlan(project, user, { ref_key: s.id, id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, place, note, sheets);
+  // the scenes' plans the person approved in «المشاهد» go into the group's plan as they are
+  const approved = run && run.length > 1 ? await approvedPlans(project.id, run) : new Map<string, FilmAsset>();
+  const kept = [...approved].map(([id, a]) => `SCENE ${id} (its times count from this scene's own start):\n${planDigest(a.meta.plan as VideoPlan)}`);
+  const body = run && run.length > 1 ? [`SCENES IN THIS ONE GENERATION (in order):\n${groupLines(run)}`, kept.length ? `PLANS THE CLIENT APPROVED FOR THESE SCENES (keep each one's shots, camera and blocking exactly, moved to its scene's window):\n${kept.join("\n\n")}` : ""].filter(Boolean).join("\n\n") : [`${s.title}: ${s.summary}`, s.dialogue && `DIALOGUE:\n${s.dialogue}`, s.state_in && `AT THE START: ${s.state_in}`, s.state_out && `AT THE END: ${s.state_out}`].filter(Boolean).join("\n\n");
+  return makePlan(project, user, { ref_key: planHome(s, run), id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, place, note, sheets);
 }
 
 async function writePrompts(project: FilmProject, user: User, state: AnimeState, scenes: AnimeScene[], runs?: Map<string, AnimeScene[]>) {
@@ -775,11 +1040,19 @@ async function writePrompts(project: FilmProject, user: User, state: AnimeState,
         const pics = scenePictures(state, s, assets);
         // the plan comes before the prompt: a generation without one gets it from the director now (not the free film,
         // whose plan is not free), and the prompt is written ON it — its shots, times, camera path and blocking
-        const kept = await planOf(project.id, s.id);
+        const run = runs?.get(s.id);
+        const home = planHome(s, run);
+        const plannedFor = planFor(run ?? [s]);
+        let kept = await planOf(project.id, home);
+        if (kept?.meta?.auto && kept.meta.auto !== plannedFor && kept.status !== "approved") kept = null;
         let planned = kept?.meta?.plan as VideoPlan | undefined;
         // (a ready plan video the person put up has no plan to read: it stays as it is)
-        if (!kept && !held) planned = await writeScenePlan(project, user, state, s, "", runs?.get(s.id)).catch(() => undefined);
-        const brief = [sceneBrief(state, s, pics, runs?.get(s.id)), planned ? `CAMERA AND BLOCKING PLAN (the approved previs of this generation — keep its shots, their times and order, the camera path and lens of each, and where everyone stands and moves; write them as the prompt's shot list):\n${planDigest(planned)}` : ""].filter(Boolean).join("\n\n");
+        if (!kept && !held) {
+          planned = await writeScenePlan(project, user, state, s, "", run).catch(() => undefined);
+          if (planned) kept = await planOf(project.id, home);
+          if (kept) await db().from("film_assets").update({ meta: { ...kept.meta, auto: plannedFor } }).eq("id", kept.id);
+        }
+        const brief = [sceneBrief(state, s, pics, run), planned ? `CAMERA AND BLOCKING PLAN (the approved previs of this generation — keep its shots, their times and order, the camera path and lens of each, and where everyone stands and moves; write them as the prompt's shot list):\n${planDigest(planned)}` : ""].filter(Boolean).join("\n\n");
         // «قدرة المخرج الخارق»: the skills this scene needs, from the library
         const skills = await pickFilmSkills(`Anime studio: write ONE ${s.model} video prompt (${s.seconds} s) for this scene.\n${brief}`);
         cost += skills.usd;
@@ -790,6 +1063,8 @@ async function writePrompts(project: FilmProject, user: User, state: AnimeState,
         tokens += totalTokens(r.usage);
         s.prompt = fitPrompt(r.data.prompt, s.model);
         s.promptModel = s.model;
+        if (kept?.meta?.plan) s.promptPlan = planSig(kept);
+        else delete s.promptPlan;
       }),
     );
     await succeedJob(job.id, { costUsd: cost, units: tokens });
@@ -869,7 +1144,8 @@ async function startSceneVideo(project: FilmProject, user: User, state: AnimeSta
   // «📐 تخطيط بالكود»: the scene's approved plan goes as reference video 1, for the camera, the cuts and the blocking only
   // (a generator that takes no reference video — Kling —, start/end frames, or a plan too long for it: the plan does not go
   // as a video; the director wrote the prompt on it instead, see writePrompts)
-  const recorded = run ? null : await planVideoOf(project.id, s.id);
+  // (a group of one scene goes with that scene's own approved plan)
+  const recorded = run && run.length > 1 ? null : await planVideoOf(project.id, planHome(s, run));
   const plan = recorded && !planBlock(s, recorded.seconds) ? recorded : null;
   let prompt = s.prompt;
   if (plan) {
@@ -961,9 +1237,10 @@ async function checkGiftRun(project: FilmProject, state: AnimeState, todo: Anime
 }
 
 /** What a group's prompt was written for: a change in any of it asks the director for a new one. */
-function groupSig(run: AnimeScene[]) {
+function groupSig(run: AnimeScene[], approved: Map<string, FilmAsset>) {
   const text = JSON.stringify(run.map((x) => [x.id, x.title, x.summary, x.dialogue, x.state_in, x.state_out, x.seconds, x.elements, x.refs, x.mode, x.model, x.builder, x.sound]));
-  return createHash("sha1").update(text).digest("hex");
+  const plans = run.flatMap((x) => (approved.has(x.id) ? [planSig(approved.get(x.id)!)] : []));
+  return createHash("sha1").update(plans.length ? `${text}${plans.join()}` : text).digest("hex");
 }
 
 /**
@@ -982,7 +1259,9 @@ async function directorRunOne(project: FilmProject, user: User, state: AnimeStat
   const old = ep.groups ?? [];
   const taken = new Set(assets.filter((a) => a.kind === "video" && GROUP_KEY.test(a.ref_key) && a.ref_key.startsWith(`${episode}-G`)).map((a) => a.ref_key));
   // a group made of the same scenes, words and settings keeps its prompt (no new Claude call); a new one takes a free id
-  const runs = episodeGroups(todo).map((run) => ({ run, sig: groupSig(run) }));
+  // (the free film goes without plans, and none of its scenes has one)
+  const approved = await approvedPlans(project.id, todo);
+  const runs = episodeGroups(todo).map((run) => ({ run, sig: groupSig(run, approved) }));
   await checkGiftRun(project, state, todo, runs.length);
   const reused = runs.map(({ sig }) => old.find((g) => g.sig === sig && g.prompt && !taken.has(g.id)));
   const reserved = new Set([...taken, ...reused.flatMap((g) => (g ? [g.id] : []))]);
@@ -997,6 +1276,8 @@ async function directorRunOne(project: FilmProject, user: User, state: AnimeStat
   const made = groups.map(({ g, run }) => ({ g, run, scene: { ...groupScene(g.id, run), prompt: g.prompt, promptModel: g.prompt ? g.model : undefined } }));
   const missing = made.filter((m) => !m.scene.prompt);
   if (missing.length) {
+    // a group written again under an id it had before is planned again: its old plan was for other scenes or words
+    for (const m of missing) if (m.run.length > 1 && old.some((g) => g.id === m.g.id)) await dropPlan(project.id, m.g.id);
     await writePrompts(project, user, state, missing.map((m) => m.scene), new Map(missing.map((m) => [m.scene.id, m.run])));
     for (const m of missing) m.g.prompt = m.scene.prompt;
   }
