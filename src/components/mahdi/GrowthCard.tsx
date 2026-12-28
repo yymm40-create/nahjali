@@ -1,6 +1,6 @@
 "use client";
 
-// «نرجستي وبيتي»: the home's card with what the habits the person CHOSE build, a weekly narcissus and a 30-day house with its garden.
+// «نرجستي والبيت المهدوي» (named «نرجستي وبيتي» at first): the home's card with what the habits the person CHOSE build, a weekly narcissus and a 30-day house with its garden.
 // One tap on either opens it large, with its steps and its rules. The rules are in engine/growth.ts, the pictures and names in
 // config/mahdi-growth.ts; the choice is made here and kept on the account (lib/mahdi/growth-pick.ts). Never a word of blame: a missed day is «عطشانة» or «البناء واقف», and one habit brings it back.
 
@@ -19,11 +19,18 @@ import Sheet from "./Sheet";
 
 type Kind = "plant" | "house";
 
+const NAME: Record<Kind, string> = { house: "البيت المهدوي", plant: "نرجسة الأسبوع" };
+
+/** The house on the home always carries its name; under it, what today built or what comes next. */
+export function houseTile(g: Growth, [title, line]: [string, string]): [string, string] {
+  return [NAME.house, g.full ? `اكتمل. ${line}` : g.today === "back" ? `رجع نوره. ${line}` : g.today === "grew" ? `${title}. بكرة نكمّل.` : line];
+}
+
 /** The two lines under a picture: where it is, and what comes next. */
 export function growthWords(kind: Kind, g: Growth, today: GrowthDay, chosen = true): [string, string] {
   const plant = kind === "plant";
-  if (!chosen) return [plant ? PLANT_NAMES[plantStage(g.done)] : g.done ? HOUSE_NEWS[g.done] : "أرض بيتك", plant ? "تكبر من العادة اللي تختارها." : "ينبني من العادة اللي تختارها."];
-  if (g.full) return plant ? ["اكتملت نرجسة الأسبوع", "بكرة تبدأ نرجسة جديدة."] : ["اكتمل البيت", "بكرة يبدأ بيت جديد."];
+  if (!chosen) return [plant ? PLANT_NAMES[plantStage(g.done)] : NAME.house, plant ? "تكبر من العادة اللي تختارها." : "ينبني من العادة اللي تختارها."];
+  if (g.full) return plant ? ["اكتملت نرجسة الأسبوع", "بكرة تبدأ نرجسة جديدة."] : ["اكتمل البيت المهدوي", "بكرة يبدأ بيت جديد."];
   const resting = today === "rest";
   if (g.dry) {
     const title = !plant ? "البناء واقف" : plantStage(g.done) === 6 ? "النرجسة ذبلت شوي" : g.missed > 1 && g.done > 0 ? "رجعت مرحلة" : "نرجستك عطشانة";
@@ -31,7 +38,7 @@ export function growthWords(kind: Kind, g: Growth, today: GrowthDay, chosen = tr
     return [title, plant ? "عادتك اليوم ترجّع ماءها." : "ما ضاع شي. عادتك اليوم ترجّع نوره."];
   }
   const title = plant ? PLANT_NAMES[plantStage(g.done)] : HOUSE_NEWS[g.done];
-  if (g.today === "back") return plant ? ["رجع ماؤها", "بكرة تكمّل نموها."] : ["رجع نور البيت", "بكرة يكمل البناء."];
+  if (g.today === "back") return plant ? ["رجع ماؤها", "بكرة تكمّل نموها."] : ["رجع نور البيت المهدوي", "بكرة يكمل البناء."];
   if (g.today === "grew") return [title, plant ? "كبرت اليوم. بكرة مرحلة جديدة." : "انبنى اليوم. بكرة نكمّل."];
   if (resting) return [title, "اليوم راحة، ما ينقص شي."];
   return [title, plant ? "كمّل عادتك اليوم وتكبر." : g.done ? "كمّل عادتك اليوم ويكمل البناء." : "كمّل عادتك اليوم ويبدأ البناء."];
@@ -71,7 +78,6 @@ function useGrowth() {
 const steps = (k: Kind) => (k === "plant" ? PLANT_STEPS : HOUSE_STEPS);
 const image = (k: Kind, g: Growth) => (k === "plant" ? plantImage(g.done, g.dry) : houseImage(g.done));
 const countOf = (k: Kind, g: Growth) => (k === "plant" ? `${fmtNum(g.done)} من ${fmtNum(PLANT_STEPS)}` : `${fmtNum(g.done)} من ${fmtNum(HOUSE_STEPS)} يوم`);
-const NAME: Record<Kind, string> = { house: "بيت الشهر", plant: "نرجسة الأسبوع" };
 const altOf = (k: Kind, g: Growth, title: string) => `${NAME[k]}: ${title}، ${countOf(k, g)}`;
 
 export default function GrowthCard() {
@@ -90,9 +96,10 @@ export default function GrowthCard() {
   const g = all[shown];
   const [title, line] = growthWords(shown, g, all.today, picked);
   return (
-    <section className="m-card m-widget m-grow" aria-label="نرجستي وبيتي">
+    <section className="m-card m-widget m-grow" aria-label="نرجستي والبيت المهدوي">
       {(["house", "plant"] as const).map((k) => {
-        const [head, sub] = growthWords(k, all[k], all.today, picked);
+        const words = growthWords(k, all[k], all.today, picked);
+        const [head, sub] = k === "house" ? houseTile(all[k], words) : words;
         return (
           <button key={k} type="button" className="m-grow-tile" onClick={() => setOpen(picked ? k : "pick")} aria-haspopup="dialog">
             <Picture src={image(k, all[k])} alt={NAME[k]} dim={k === "house" && all[k].dry} />
@@ -130,7 +137,7 @@ export default function GrowthCard() {
           <ul className="m-soft space-y-2 p-4 text-sm">
             {(shown === "plant"
               ? ["كل يوم تكمّل فيه عادتك المختارة، تكبر النرجسة مرحلة.", "يوم يفوتك تعطش، وكل يوم زيادة ترجع مرحلة، وما ترجع قبل أول مرحلة.", "أول يوم تكمّلها بعده يرجع ماؤها، واليوم اللي بعده تكمّل نموها."]
-              : ["كل يوم تكمّل فيه عادتك المختارة، ينبني جزء من البيت وحديقته.", "يوم يفوتك يوقف البناء ويخفت النور، وما ينهدم شي.", "أول يوم تكمّلها بعده يرجع النور، واليوم اللي بعده يكمّل البناء."]
+              : ["كل يوم تكمّل فيه عادتك المختارة، ينبني جزء من البيت المهدوي وحديقته.", "يوم يفوتك يوقف البناء ويخفت النور، وما ينهدم شي.", "أول يوم تكمّلها بعده يرجع النور، واليوم اللي بعده يكمّل البناء."]
             )
               .concat("يوم العذر ما يأثر، واليوم اللي تقضيه ينحسب لك.")
               .map((x) => (
@@ -180,7 +187,7 @@ function Picker({ habits, chosen, onDone }: { habits: Habit[]; chosen: Habit[]; 
   };
   return (
     <div className="space-y-4">
-      <p className="m-muted text-sm leading-relaxed">بس اللي تختاره هنا يكبّر نرجستك ويبني بيتك، وباقي عاداتك تكمّلها مثل ما هي. لو اخترت أكثر من عادة، تكفيك وحدة منها في اليوم.</p>
+      <p className="m-muted text-sm leading-relaxed">بس اللي تختاره هنا يكبّر نرجستك ويبني البيت المهدوي، وباقي عاداتك تكمّلها مثل ما هي. لو اخترت أكثر من عادة، تكفيك وحدة منها في اليوم.</p>
       <ul className="space-y-2">
         {habits.map((h) => {
           const v = currentVersion(h, state.today);
