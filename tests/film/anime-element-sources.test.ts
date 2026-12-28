@@ -214,7 +214,7 @@ describe("«👥 مجموعة أشخاص»: different people in one picture", ()
     await act({ action: "element_draw", key: id });
     expect(h.drawn).toHaveLength(1);
     expect(h.drawn[0]).toMatchObject({ sheetId: id, kind: "sheet" });
-    const { prompt } = h.drawn[0] as { prompt: string };
+    const prompt = String(h.drawn[0].prompt);
     expect(prompt).toContain("A GROUP OF 12 DIFFERENT PEOPLE: «زوار»");
     expect(prompt).toContain("EXACTLY 12 DIFFERENT people");
     expect(prompt).toContain("NO TWO LOOK ALIKE");
