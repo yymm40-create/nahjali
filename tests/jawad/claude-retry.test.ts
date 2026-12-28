@@ -64,3 +64,45 @@ describe("a request that stumbles is tried again, not handed back", () => {
     expect(claudeWhy(e, "ما قدر حيدرا ماكس يرد الحين.", "someone@else.com")).toBe("ما قدر حيدرا ماكس يرد الحين.");
   });
 });
+
+// «لما أقول له سوي التخطيط يقول لي حدث خطأ» (the owner, 28 December 2026): «📐 تخطيط الفيديو»'s format had grown past what
+// the API compiles, so every plan was refused. Such a format is written in the system instead, and the work goes on.
+describe("a reply format too large for the API to compile", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  beforeAll(() => void (process.env.ANTHROPIC_API_KEY = "test"));
+  const TOO_LARGE = "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools.";
+  type Sent = { system: { text: string }[]; output_config: { format?: object } };
+  const api = (reply = '{"a":1}') => {
+    const sent: Sent[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_: string, init: { body: string }) => {
+      const b = JSON.parse(init.body) as Sent;
+      sent.push(b);
+      return b.output_config.format ? bad(400, TOO_LARGE) : ok(reply);
+    }));
+    return sent;
+  };
+  const ask = (schema: object, more: object = {}) => callClaudeJson<{ a: number }>({ system: "s", turns: [{ role: "user", content: "hi" }], schema, maxTokens: 100, ...more });
+
+  it("is asked again with the format in words, and is not tried again on this server", async () => {
+    const schema = { type: "object", properties: { a: { type: "number" } } };
+    const sent = api();
+    expect((await ask(schema)).data.a).toBe(1);
+    expect(sent.map((b) => !!b.output_config.format)).toEqual([true, false]);
+    expect(JSON.stringify(sent[1].system)).toContain("# REPLY FORMAT");
+    expect((await ask(schema)).data.a).toBe(1);
+    expect(sent).toHaveLength(3);
+  });
+
+  it("goes straight in words when the call says so, and reads a fenced reply", async () => {
+    const sent = api('Here it is:\n```json\n{"a":1}\n```');
+    expect((await ask({ type: "object" }, { formatInWords: true })).data.a).toBe(1);
+    expect(sent.map((b) => !!b.output_config.format)).toEqual([false]);
+  });
+
+  it("another refusal of the request is still final", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => (n++, bad(400, "images too many"))));
+    await expect(ask({ type: "object" })).rejects.toThrow("images too many");
+    expect(n).toBe(1);
+  });
+});

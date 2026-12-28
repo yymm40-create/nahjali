@@ -366,6 +366,13 @@ const toBlock = (p: ClaudePart) =>
         ? { type: "document", source: { type: "url", url: p.url }, ...(p.name ? { title: p.name.slice(0, 120) } : {}) }
         : { type: "image", source: { type: "url", url: p.url } };
 
+/** Reply formats the API said are too large to compile (this server's memory: the next call does not try them again). */
+const TOO_LARGE = new WeakSet<object>();
+/** A reply format said in words, for a call that cannot impose it. */
+const formatWords = (schema: object) => `# REPLY FORMAT\nReply with ONE JSON object only: no words before or after it, no code fence, no comments. It has every field of this JSON Schema, with exactly these names, types and allowed values:\n${JSON.stringify(schema)}`;
+/** The JSON object inside a reply whose format was not imposed (a code fence or a word around it is left out). */
+const jsonIn = (text: string) => text.slice(Math.max(0, text.indexOf("{")), text.lastIndexOf("}") + 1);
+
 /**
  * One Messages API call with a cached system prompt and a JSON-schema reply.
  * The conversation prefix is cached too, so each next step re-reads it at the cheap cache rate.
@@ -391,6 +398,7 @@ export async function callClaudeJson<T>({
   systemExtra,
   stableNote,
   systemTtl,
+  formatInWords = false,
 }: {
   system: string;
   turns: ClaudeTurn[];
@@ -450,6 +458,12 @@ export async function callClaudeJson<T>({
   stableNote?: string;
   /** "1h": the system's blocks alone live an hour (the conversation's marks keep 5 minutes): the same system for everyone, with pauses between messages. */
   systemTtl?: "1h";
+  /**
+   * A reply format the API refuses to compile («Claude 400: The compiled grammar is too large»: «📐 تخطيط الفيديو» from
+   * 22 to 28 December 2026): it is written in the system instead of imposed, and the reply is read as JSON. Any other
+   * call falls back to this by itself when its format is refused for its size.
+   */
+  formatInWords?: boolean;
 }): Promise<{ data: T; raw: string; usage: ClaudeUsage; partial?: boolean }> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) {
@@ -507,6 +521,7 @@ export async function callClaudeJson<T>({
   let withFallback = fallback && asked.key !== "haiku" && !turnEffort;
   let perTurn = Boolean(turnEffort && asked.effort);
   let useSchema = schema;
+  let inWords = !rawText && (formatInWords || TOO_LARGE.has(schema));
   const call = async (level: typeof effort) => {
     // ANTHROPIC_BASE_URL only for a local test server; production talks to the API directly
     // streamed: a long reply is never cut by a clock on the whole answer (only a line gone quiet is dropped)
@@ -522,11 +537,11 @@ export async function callClaudeJson<T>({
       body: JSON.stringify({
         model: asked.id,
         max_tokens: maxTokens,
-        system: siteSystem(system, true, leader, cacheTtl ?? systemTtl, systemExtra ?? ""),
+        system: siteSystem(inWords ? `${system}\n\n${formatWords(useSchema)}` : system, true, leader, cacheTtl ?? systemTtl, systemExtra ?? ""),
         // the reply's own level rides as an effort-only system message after the latest turn (the top level stays fixed);
         // a retry that has to think less («low» after max_tokens) lowers it the same way
         messages: perTurn ? [...messages, { role: "system", content: [], output_config: { effort: level === effort ? turnEffort : level } }] : messages,
-        output_config: { ...(asked.effort ? { effort: perTurn ? effort : turnEffort && level === effort ? turnEffort : level } : {}), ...(rawText ? {} : { format: { type: "json_schema", schema: useSchema } }) },
+        output_config: { ...(asked.effort ? { effort: perTurn ? effort : turnEffort && level === effort ? turnEffort : level } : {}), ...(rawText || inWords ? {} : { format: { type: "json_schema", schema: useSchema } }) },
         ...(withFallback ? { fallbacks: "default" } : {}),
       }),
     }, CLAUDE_TRIES, Math.max(CLAUDE_IDLE_MS, timeoutMs ?? 0), resume, onText);
@@ -535,6 +550,15 @@ export async function callClaudeJson<T>({
 
   // the safety nets of a newer request shape: a 400 over the per-message effort or the shared format is asked once more
   // the plain way (the level on the request, the step's own branch) and said in the log — the work never stops on it
+  // a format too large for the API to compile: written in words from now on (the work never stops on it)
+  const tooLarge = async (e: unknown) => {
+    const why = e instanceof Error ? e.message : String(e);
+    if (rawText || inWords || !/^Claude 400/.test(why) || !/compiled grammar|grammar (is )?too large|too complex/i.test(why)) throw e;
+    console.warn("claude: the reply format is too large to compile, it is written in the system instead", why.slice(0, 200));
+    TOO_LARGE.add(schema);
+    inWords = true;
+    return call(effort);
+  };
   const first = async () => {
     try {
       return await call(effort);
@@ -549,9 +573,9 @@ export async function callClaudeJson<T>({
       if (schemaFallback && useSchema !== schemaFallback && /schema|format|anyOf|grammar|json/i.test(why)) {
         console.warn("claude: the shared reply format refused, the step's own branch is used", why.slice(0, 300));
         useSchema = schemaFallback;
-        return call(effort);
+        return call(effort).catch((again) => tooLarge(again));
       }
-      throw e;
+      return tooLarge(e);
     }
   };
   let body = await first();
@@ -579,13 +603,13 @@ export async function callClaudeJson<T>({
   let raw = textOf(body);
   if (rawText) return { data: undefined as T, raw, usage: withModel(body.usage as ClaudeUsage, body.model, asked) };
   try {
-    return { data: JSON.parse(raw) as T, raw, usage: withModel(body.usage as ClaudeUsage, body.model, asked) };
+    return { data: JSON.parse(inWords ? jsonIn(raw) : raw) as T, raw, usage: withModel(body.usage as ClaudeUsage, body.model, asked) };
   } catch {
     // a reply that isn't the JSON asked for: once more before giving up (it is almost always a one-off)
     body = await call(effort);
     raw = textOf(body);
     try {
-      return { data: JSON.parse(raw) as T, raw, usage: withModel(body.usage as ClaudeUsage, body.model, asked) };
+      return { data: JSON.parse(inWords ? jsonIn(raw) : raw) as T, raw, usage: withModel(body.usage as ClaudeUsage, body.model, asked) };
     } catch {
       throw new Error(`Claude reply was not the JSON asked for (${raw.slice(0, 120)})`);
     }
