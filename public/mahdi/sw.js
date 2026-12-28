@@ -1,6 +1,6 @@
 /* «لأجل المهدي» service worker. Scope: /mahdi/
  *  - Offline: when a page cannot be loaded, shows the offline page. Pages of the signed-in user are NEVER stored.
- *  - Speed: keeps the app's own static files (scripts, styles, fonts, icons, the shrine picture) after first use.
+ *  - Speed: keeps the app's own static files (scripts, styles, fonts, icons, the shrine picture, the plant and the house) after first use.
  *  - Web Push: shows the reminder sent by the server and opens the app when it is tapped.
  */
 const VERSION = "v3";
@@ -28,7 +28,7 @@ self.addEventListener("activate", (event) => {
 
 // On a developer's machine, files under /_next/static/ change without new names, so nothing is kept there
 const DEV = self.location.hostname === "localhost" || self.location.hostname === "127.0.0.1";
-const isStaticAsset = (url) => !DEV && url.pathname.startsWith("/_next/static/") || /^\/mahdi\/(icons|shrines)\//.test(url.pathname);
+const isStaticAsset = (url) => !DEV && url.pathname.startsWith("/_next/static/") || /^\/mahdi\/(icons|shrines|growth)\//.test(url.pathname);
 
 // Old builds leave old files behind: keep the newest ones only
 const MAX_FILES = 150;
