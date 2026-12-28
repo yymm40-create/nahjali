@@ -387,5 +387,5 @@ export function buildTemplate(t: PlanTemplate, shot: TemplateShot): VideoPlan {
   const d = t.build(s), { place, features } = placeOf(kind, d);
   const D = s.D;
   const shots: PlanShot[] = d.shots.map(([from, to, name, keys], i) => ({ from: r3(from), to: i === d.shots.length - 1 ? D : r3(to), name: `${AR[i] ?? i + 1}) ${name}`.slice(0, 60), keys }));
-  return cleanPlan({ summary: `«${t.name}»: ${d.summary}`, duration: D, place, features: [...(d.features ?? []), ...features], actors: d.actors, props: d.props ?? [], shots }, D);
+  return cleanPlan({ look: "general", summary: `«${t.name}»: ${d.summary}`, duration: D, place, features: [...(d.features ?? []), ...features], actors: d.actors, props: d.props ?? [], shots }, D);
 }

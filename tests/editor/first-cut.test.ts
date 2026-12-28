@@ -38,6 +38,19 @@ describe("a film's first cut", () => {
     expect(main(again).clips.map((c) => [c.assetId, c.in, c.out, c.start])).toEqual(main(t).clips.map((c) => [c.assetId, c.in, c.out, c.start]));
   });
 
+  it("cuts one generation of several scenes where each scene ends, keeping its sound and its film's order", () => {
+    // s2 is one 10 s take of three scenes (3 + 4 + 3), and s1 a scene of its own before it
+    const cuts = firstCut(tl, [{ assetId: "s1", plannedMs: 5000 }, { assetId: "s2", plannedMs: 10000, cutsMs: [3000, 7000] }], assets);
+    const c = main(applyAll(tl, cuts, assets).timeline).clips;
+    expect(c.map((x) => [x.assetId, x.in, x.out])).toEqual([["s1", 0, 5000], ["s2", 0, 3000], ["s2", 3000, 7000], ["s2", 7000, 10000]]);
+    expect(c.map((x) => x.start + x.out - x.in).slice(1, 3)).toEqual(c.slice(2).map((x) => x.start));
+    // no dissolve inside the take; the ending's fade stays on the last piece
+    expect(c.map((x) => x.transition?.kind ?? null)).toEqual(["fade", null, null, null]);
+    expect([c[1].fadeOut, c[3].fadeOut]).toEqual([0, 900]);
+    // a cut too near an end is left out
+    expect(main(applyAll(tl, firstCut(tl, [{ assetId: "s1", plannedMs: 5000, cutsMs: [100, 4800] }], assets), assets).timeline).clips).toHaveLength(1);
+  });
+
   it("skips what isn't in the library and does nothing without videos", () => {
     expect(firstCut(tl, [{ assetId: "missing" }], assets)).toEqual([]);
     const one = applyAll(tl, firstCut(tl, [{ assetId: "s1" }], assets), assets).timeline;

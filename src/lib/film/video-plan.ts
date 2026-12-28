@@ -8,7 +8,7 @@ import { callClaudeJson, claudeCost, claudeWhy, totalTokens } from "./anthropic"
 import { forTask, withClaude } from "./claude-model";
 import { failJob, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
-import { cleanPlan, planKey, planLegendNote, PLAN_EDIT_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
+import { cleanPlan, openingAsk, planKey, planLegendNote, PLAN_EDIT_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
 import { buildTemplate, planCast, templateBlock, templateOf } from "@config/film-plan-templates";
 import { cleanModels, MODEL_MAKER_SYSTEM, MODELS_SCHEMA, modelsAsk, type PlanModel } from "@config/film-models";
 import type { ClaudePart } from "./anthropic";
@@ -58,16 +58,16 @@ export async function ownPlan(projectId: string, genId: string) {
   if (error) throw error;
 }
 
-/** The recorded plan that goes with a generation's video (approved, with its file), else null. */
-export async function planVideoOf(projectId: string, genId: string): Promise<{ path: string; seconds: number; legend: string } | null> {
+/** The recorded plan that goes with a generation's video (approved, with its file), else null; `plan`: its numbers (none for the person's own recording). */
+export async function planVideoOf(projectId: string, genId: string): Promise<{ path: string; seconds: number; legend: string; plan?: VideoPlan } | null> {
   const p = await planOf(projectId, genId);
   if (!p || p.status !== "approved" || !p.storage_path) return null;
   const plan = p.meta?.plan as VideoPlan | undefined;
-  return { path: p.storage_path, seconds: Math.max(1, Math.round(Number(p.meta?.seconds ?? plan?.duration ?? 10))), legend: plan ? planLegendNote(plan) : "" };
+  return { path: p.storage_path, seconds: Math.max(1, Math.round(Number(p.meta?.seconds ?? plan?.duration ?? 10))), legend: plan ? planLegendNote(plan) : "", ...(plan ? { plan } : {}) };
 }
 
 /** What a plan is written from: the director's generation, or an anime scene (no version of its own). */
-export type PlanSource = Pick<DirectorVersion, "ref_key" | "body"> & { id: string | null; data: { duration_sec?: number; ratio?: string; prompt?: string } };
+export type PlanSource = Pick<DirectorVersion, "ref_key" | "body"> & { id: string | null; data: { duration_sec?: number; ratio?: string; prompt?: string; /** the generator it is for: how fast it may cut */ video_model?: string; /** «تقطيع أوبننق أنمي» */ tempo?: "opening" } };
 
 /** An approved sheet of the place or of an object: the picture its 3D model is built from. */
 export interface PlanSheet { asset: FilmAsset; name: string }
@@ -143,6 +143,7 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
   const cast = planCast(characters);
   // an edit of an existing plan: only the plan and the correction go (no analysis, no prompt) to the lightest mind
   const edit = Boolean(old && note.trim());
+  const opening = !edit && v.data.tempo === "opening";
   const sheets = allSheets.filter((s) => s.asset.storage_path).slice(0, MAX_SHEETS);
   const urls: Record<string, string> = {};
   if (sheets.length) {
@@ -154,10 +155,11 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
   const haveText = have.length ? [`EXISTING MODELS (already built; use them by id, new ids start at M${Math.max(...have.map((m) => Number(m.id.slice(1)))) + 1}):\n${have.map((m) => `- ${m.id} «${m.name}» ${m.width} × ${m.height} × ${m.depth} m (w × h × d)`).join("\n")}`] : [];
   const sheetText = sheets.length ? [`SHEETS (their pictures are attached in this order; "from" = the id):\n${sheets.map((s, i) => `- SHEET ${i + 1}: id ${s.asset.id} «${s.name}»`).join("\n")}`] : [];
   const ask = edit
-    ? [`THE CURRENT PLAN (${duration} s):\n${JSON.stringify({ ...old, models: [] })}`, ...haveText, ...sheetText.map((t) => t.replace("their pictures are attached in this order; ", "")), `CLIENT'S CORRECTION (apply exactly; keep everything else as it is):\n${note.trim().slice(0, 1500)}`].join("\n\n")
+    ? [`THE CURRENT PLAN (${duration} s):\n${JSON.stringify({ ...old, look: undefined, tempo: undefined, models: [] })}`, ...haveText, ...sheetText.map((t) => t.replace("their pictures are attached in this order; ", "")), `CLIENT'S CORRECTION (apply exactly; keep everything else as it is):\n${note.trim().slice(0, 1500)}`].join("\n\n")
     : [
         `GENERATION ${genId}: ${duration} seconds, aspect ${v.data.ratio || "16:9"}. Place: ${placeName || "—"}.`,
         `CHARACTERS (use these marks, ids, names and colours exactly):\n${cast.map((c) => `- ${c.mark} = ${c.id} «${c.name}» ${c.color}`).join("\n") || "(none named)"}`,
+        ...(opening ? [openingAsk(duration, v.data.video_model)] : []),
         ...sheetText,
         ...haveText,
         `THE DIRECTOR'S APPROVED ANALYSIS:\n${v.body.slice(0, 12000)}`,
@@ -173,7 +175,9 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
     const used = new Set([...(r.data.features ?? []).filter((f) => f.kind === "model").map((f) => f.model), ...(r.data.props ?? []).map((p) => p.model), ...(r.data.actors ?? []).map((a) => a.carry)].map((x) => String(x ?? "").trim().toUpperCase()));
     const models = all.filter((m) => used.has(m.id));
     const made = await buildModels(models.filter((m) => !m.parts.length), sheets, urls, placeName);
-    const plan = cleanPlan({ ...r.data, models: models.map((m) => (m.parts.length ? m : { ...m, parts: made.parts.get(m.id) ?? [] })) }, duration);
+    // a new plan is drawn in the general look; a corrected one keeps the look and pace it has
+    const kept = edit ? { look: old!.look, tempo: old!.tempo } : { look: "general" as const, tempo: opening ? ("opening" as const) : undefined };
+    const plan = cleanPlan({ ...r.data, ...kept, models: models.map((m) => (m.parts.length ? m : { ...m, parts: made.parts.get(m.id) ?? [] })) }, duration);
     if (!plan.actors.length && !plan.props.length) throw new UserError("ما طلعت خطة فيها شخصيات أو حركة. جرّب مرة ثانية أو اكتب وش تبي.", 409);
     await putPlan(project.id, v, plan, note.trim() ? { note: note.trim().slice(0, 1500) } : {});
     await succeedJob(job.id, { costUsd: claudeCost(r.usage) + made.costUsd, units: totalTokens(r.usage) + made.tokens });

@@ -1,11 +1,13 @@
 // «📐 تخطيط الفيديو»: the plain grey 3D stage that draws a generation's plan (config/film-plan.ts) at any moment, in the
 // browser. Deterministic — `seek(t)` always draws the same frame for the same t — so the page can play it and record it
 // frame by frame. Its look is deliberately plain: the generator takes only the camera, the cuts and the blocking from it.
+// The GENERAL look (every new plan since 28 December 2026) goes further, so nothing of it can be copied: light grey, each
+// person one smooth piece on the mannequin's hidden bones, no shadows, trees or effects, and a slight blur.
 
 import * as THREE from "three";
-import { actorPath, cameraAt, isNamedActor, isPlainActor, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
+import { actorPath, cameraAt, isGeneralPlan, isNamedActor, isPlainActor, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
 import { buildModel } from "./model-mesh";
-import { dressPuppet, isShared, Puppet } from "./mannequin";
+import { dressPuppet, holdOnly, isShared, Puppet } from "./mannequin";
 
 export interface PlanStage {
   seek(t: number): void;
@@ -14,6 +16,108 @@ export interface PlanStage {
 }
 
 const mat = (color: string | number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
+
+// ─────────────── the general look ───────────────
+
+/** Its greys (the ones of the approved HappyWan video): the set light, the people dark, what they follow darkest. */
+const GREY = { air: "#d2d2d2", set: "#b9b9b9", crowd: "#8f8f8f", body: "#5a5a5a", held: "#6f6f6f", prop: "#3c3c3c" } as const;
+type GreyPart = "crowd" | "body" | "held" | "prop";
+/** Marks an object (and all under it) as something other than the set, for the greys. */
+const part = <T extends THREE.Object3D>(o: T, p: GreyPart) => { o.userData.grey = p; return o; };
+
+/** Everything of the scene in flat grey: the set keeps only how light or dark each piece is (lines, a road, a trench). */
+function paintGrey(scene: THREE.Scene) {
+  const made = new Map<string, THREE.MeshLambertMaterial>();
+  const paint = (o: THREE.Object3D, from: GreyPart | undefined) => {
+    const p = (o.userData.grey as GreyPart | undefined) ?? from;
+    if (o instanceof THREE.Mesh) {
+      const old = o.material as THREE.MeshStandardMaterial;
+      const lum = old.vertexColors ? 0.5 : new THREE.Color().copy(old.color).convertLinearToSRGB().toArray().reduce((n, v) => n + v / 3, 0);
+      const g = Math.round((0.6 + 0.28 * lum) * 255);
+      const color = p ? GREY[p] : old.vertexColors ? GREY.set : `rgb(${g},${g},${g})`;
+      const key = `${color}|${old.side}|${old.wireframe}`;
+      if (!made.has(key)) made.set(key, new THREE.MeshLambertMaterial({ color, side: old.side, wireframe: old.wireframe, transparent: old.transparent, opacity: old.opacity }));
+      old.dispose();
+      o.material = made.get(key)!;
+    }
+    o.children.forEach((c) => paint(c, p));
+  };
+  paint(scene, undefined);
+}
+
+/** A slight blur over the finished frame: no edge or shape of the plan is sharp enough to be copied. */
+function softFrame(renderer: THREE.WebGLRenderer, w: number, h: number) {
+  const rt = () => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+  const [a, b] = [rt(), rt()];
+  const pass = new THREE.ShaderMaterial({
+    uniforms: { map: { value: null }, dir: { value: new THREE.Vector2() }, sigma: { value: 1 } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: `uniform sampler2D map; uniform vec2 dir; uniform float sigma; varying vec2 vUv;
+      void main() {
+        vec3 sum = vec3(0.0); float total = 0.0;
+        for (int i = -8; i <= 8; i++) { float x = float(i), k = exp(-0.5 * x * x / (sigma * sigma)); sum += texture2D(map, vUv + dir * x).rgb * k; total += k; }
+        gl_FragColor = vec4(sum / total, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const screen = new THREE.Scene(), eye = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pass);
+  quad.frustumCulled = false;
+  screen.add(quad);
+  let W = w, H = h;
+  const run = (from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget | null, x: number, y: number) => {
+    pass.uniforms.map.value = from.texture;
+    pass.uniforms.dir.value.set(x, y);
+    renderer.setRenderTarget(to);
+    renderer.render(screen, eye);
+  };
+  return {
+    render(scene: THREE.Scene, camera: THREE.Camera) {
+      pass.uniforms.sigma.value = Math.max(0.6, (1.6 * Math.min(W, H)) / 720);
+      renderer.setRenderTarget(a);
+      renderer.render(scene, camera);
+      run(a, b, 1 / W, 0);
+      run(b, null, 0, 1 / H);
+    },
+    resize(nw: number, nh: number) { [W, H] = [nw, nh]; a.setSize(nw, nh); b.setSize(nw, nh); },
+    dispose() { a.dispose(); b.dispose(); pass.dispose(); quad.geometry.dispose(); },
+  };
+}
+
+/** One smooth body: a peg from the feet to the neck, an egg head, and a small nose that only tells where he looks. */
+function buildPeg(scene: THREE.Scene, p: Puppet, mounted: boolean) {
+  const k = p.a.height / 1.75, r = 0.105 * k, m = mat(GREY.body);
+  const line = [[0.001, 0], [0.13, 0.01], [0.155, 0.12], [0.15, 0.4], [0.18, 0.62], [0.225, 0.84], [0.17, 0.95], [0.06, 1], [0.001, 1.01]].map(([x, y]) => new THREE.Vector2(x * k * 1.05, y));
+  const body = part(new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(line).getPoints(40), 28), m), "body");
+  const head = part(new THREE.Group(), "body");
+  const egg = new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 28, 20), m);
+  egg.scale.set(0.95, 1.1, 1);
+  egg.position.y = r * 0.9;
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(r * 0.2, r * 0.5, 14), m);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, r * 0.85, r * 1.25);
+  head.add(egg, nose);
+  scene.add(body, head);
+  const up = new THREE.Vector3(0, 1, 0), low = new THREE.Vector3(), q = new THREE.Vector3(), way = new THREE.Vector3();
+  const at = (b: string, v: THREE.Vector3) => v.setFromMatrixPosition(p.bones[b].matrixWorld);
+  return () => {
+    // a rider's body starts at the saddle: his legs are the horse's sides
+    if (mounted) at("pelvis", low);
+    else at("footL", low).add(at("footR", q)).multiplyScalar(0.5);
+    at("neck", way).sub(low);
+    const len = Math.max(0.2, way.length());
+    // the bones stand on their ankles: the peg goes down to the ground
+    const foot = mounted ? 0.12 * k : 0.08 * k;
+    way.normalize();
+    body.position.copy(low).addScaledVector(way, -foot);
+    body.position.y = Math.max(0.01, body.position.y);
+    body.quaternion.setFromUnitVectors(up, way);
+    body.scale.set(1, len + foot, 1);
+    at("head", head.position);
+    p.bones.head.getWorldQuaternion(head.quaternion);
+  };
+}
 
 /** The place: ground, its lines, a goal and stands for a pitch; walls for a room or hall; two rows of buildings for a street. */
 function buildPlace(scene: THREE.Scene, plan: VideoPlan) {
@@ -30,7 +134,8 @@ function buildPlace(scene: THREE.Scene, plan: VideoPlan) {
     scene.add(l);
   };
   if (kind === "pitch") {
-    for (let i = 0; i < 12; i++) {
+    // (the general look has no mowing stripes: they read as a pattern to copy)
+    for (let i = 0; i < (isGeneralPlan(plan) ? 0 : 12); i++) {
       const s = new THREE.Mesh(new THREE.PlaneGeometry(W, D / 12), mat(i % 2 ? "#44784c" : "#3c6a43"));
       s.rotation.x = -Math.PI / 2;
       s.position.set(0, 0.005, -D / 2 + (i + 0.5) * (D / 12));
@@ -191,6 +296,7 @@ function buildFeature(scene: THREE.Scene, f: PlanFeature, model: ModelMaker, kee
       const cols = Math.max(1, Math.floor(W / gap)), rows = Math.max(1, Math.floor(D / gap));
       const n = Math.min(1500, cols * rows);
       const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, ch, 0.55), mat(f.kind === "army" ? "#6f6a63" : "#8c8780"), n);
+      part(m, "crowd");
       const o = new THREE.Object3D();
       const cos = Math.cos(g.rotation.y), sin = Math.sin(g.rotation.y);
       let i = 0;
@@ -233,24 +339,28 @@ function buildMount(color = "#6d5a48") {
 interface ActorMesh { a: PlanActor; pose(t: number, look: THREE.Vector3 | null): void }
 
 /** A character: a jointed mannequin in his colour that really moves (mannequin.ts); a holy figure stays a plain capsule. */
-function buildActor(scene: THREE.Scene, a: PlanActor, duration: number, model: ModelMaker): ActorMesh {
+function buildActor(scene: THREE.Scene, a: PlanActor, duration: number, model: ModelMaker, general = false): ActorMesh {
   // a named character stands out in his own bright colour, lit a little from within; a nameless extra stays grey
   const named = isNamedActor(a);
-  const mount = a.mounted ? buildMount() : null;
+  const mount = a.mounted ? part(buildMount(), "held") : null;
   if (mount) scene.add(mount);
   const place = (o: THREE.Object3D, k: { x: number; y: number; z: number; face: number }) => { o.position.set(k.x, k.y, k.z); o.rotation.y = (k.face * Math.PI) / 180; };
   if (isPlainActor(a)) {
     const h = a.height, r = Math.max(0.12, h * 0.13);
     const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, h - 2 * r, 8, 20), named ? mat(a.color, { emissive: a.color, emissiveIntensity: 0.35 }) : mat("#cfd2d8"));
     m.castShadow = true;
-    const g = new THREE.Group();
+    const g = part(new THREE.Group(), "body");
     m.position.y = h / 2 + (a.mounted ? 1.15 : 0);
     g.add(m);
     scene.add(g);
     return { a, pose(t) { const k = actorPath(a, t); place(g, k); if (mount) place(mount, k); } };
   }
   const p = new Puppet(a, duration);
-  dressPuppet(p, named ? a.color : "#a9adb5", named ? 0.18 : 0);
+  // the general look: the same bones, but only one smooth piece on them (and what he holds)
+  const peg = general ? buildPeg(scene, p, a.mounted) : null;
+  if (peg) holdOnly(p);
+  else dressPuppet(p, named ? a.color : "#a9adb5", named ? 0.18 : 0);
+  part(p.root, "held");
   const held = model(a.carry);
   if (held) {
     // held by its middle, upright when the forearm is level
@@ -261,7 +371,7 @@ function buildActor(scene: THREE.Scene, a: PlanActor, duration: number, model: M
     p.bones.handR.add(held);
   }
   scene.add(p.root);
-  return { a, pose(t, look) { p.pose(t, look); if (mount) place(mount, actorPath(a, t)); } };
+  return { a, pose(t, look) { p.pose(t, look); peg?.(); if (mount) place(mount, actorPath(a, t)); } };
 }
 
 /** Builds the stage on a canvas; the returned stage draws any moment of the plan. */
@@ -271,16 +381,21 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
   renderer.setSize(w, h, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#1d2230");
+  const general = isGeneralPlan(plan), air = general ? GREY.air : "#1d2230";
+  scene.background = new THREE.Color(air);
   const span = Math.max(plan.place.width, plan.place.depth);
-  scene.fog = new THREE.Fog("#1d2230", span * 1.2 + 40, span * 3 + 160);
-  scene.add(new THREE.HemisphereLight("#dfe6ff", "#3a3f33", 1.6));
+  scene.fog = general ? new THREE.Fog(air, 12, span * 1.5 + 150) : new THREE.Fog(air, span * 1.2 + 40, span * 3 + 160);
+  if (!general) scene.add(new THREE.HemisphereLight("#dfe6ff", "#3a3f33", 1.6));
   const sun = new THREE.DirectionalLight("#ffffff", 1.6);
   sun.position.set(span * 0.4 + 10, span * 0.8 + 20, span * 0.3 + 10);
-  scene.add(sun);
+  if (general) {
+    const side = new THREE.DirectionalLight("#ffffff", 1.5);
+    side.position.set(4, 7, 5);
+    scene.add(new THREE.HemisphereLight("#ffffff", "#6b6b6b", 2.1), side);
+  } else scene.add(sun);
   buildPlace(scene, plan);
   // the shadow of whoever the camera looks at: it shows the generator which foot is on the ground
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !general;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -295,22 +410,25 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
     ...plan.shots.flatMap((s) => s.keys.filter((k) => k.y < 3).map((k) => ({ x: k.x, z: k.z, r: 1.4 }))),
   ];
   const model = modelMaker(plan);
-  for (const f of plan.features ?? []) buildFeature(scene, f, model, keepClear);
-  const actors = plan.actors.map((a) => buildActor(scene, a, plan.duration, model));
+  // (a plant or a fire drawn from balls and cones comes out of the generator as balls and cones: the general look has none)
+  for (const f of plan.features ?? []) if (!general || !["tree", "palm", "fire"].includes(f.kind)) buildFeature(scene, f, model, keepClear);
+  const actors = plan.actors.map((a) => buildActor(scene, a, plan.duration, model, general));
   const props = plan.props.map((p) => {
     const own = model(p.model);
     if (own) {
-      scene.add(own);
+      scene.add(part(own, "prop"));
       return { m: own, p };
     }
     const g = p.kind === "box" ? new THREE.BoxGeometry(p.size, p.size, p.size) : p.kind === "pole" ? new THREE.CylinderGeometry(p.size * 0.08, p.size * 0.08, p.size, 10) : new THREE.SphereGeometry(p.size / 2, 18, 12);
     const m = new THREE.Mesh(g, mat(p.kind === "ball" ? "#f4f4f4" : "#5a4632"));
     m.castShadow = true;
-    scene.add(m);
+    scene.add(part(m, "prop"));
     return { m, p };
   });
   const ball = props.find((q) => q.p.kind === "ball");
   scene.traverse((o) => { if (o instanceof THREE.Mesh) o.receiveShadow = true; });
+  if (general) paintGrey(scene);
+  const soft = general ? softFrame(renderer, w, h) : null;
   const camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 1200);
   const look = new THREE.Vector3();
   let aspect = w / h;
@@ -331,11 +449,13 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
       camera.updateProjectionMatrix();
       camera.position.set(c.x, c.y, c.z);
       camera.lookAt(look.set(c.lx, c.ly, c.lz));
-      renderer.render(scene, camera);
+      if (soft) soft.render(scene, camera);
+      else renderer.render(scene, camera);
     },
     resize(nw: number, nh: number) {
       aspect = nw / nh;
       renderer.setSize(nw, nh, false);
+      soft?.resize(nw, nh);
     },
     dispose() {
       scene.traverse((o) => {
@@ -344,6 +464,7 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
         const mm = m.material as THREE.Material | THREE.Material[] | undefined;
         (Array.isArray(mm) ? mm : mm ? [mm] : []).forEach((x) => x.dispose());
       });
+      soft?.dispose();
       renderer.dispose();
     },
   };

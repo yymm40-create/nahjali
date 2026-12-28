@@ -294,11 +294,11 @@ function gait(phase: number, v: number): { pose: number[]; pelvis: number } {
 
 // ─────────────── the plan's keys, second by second ───────────────
 
-interface Track { x: number[]; z: number[]; y: number[]; face: number[]; phase: number[]; speed: number[] }
+interface Track { x: number[]; z: number[]; y: number[]; face: number[]; phase: number[]; speed: number[]; /** the seconds he is moved elsewhere at a cut (two keys at one second) */ jumps: number[] }
 const HZ = 60;
 /** The way he goes, its speed and the steps it takes, sampled once for the whole plan. */
 function trackOf(a: PlanActor, duration: number, scale: number): Track {
-  const n = Math.ceil(duration * HZ) + 2, T: Track = { x: [], z: [], y: [], face: [], phase: [0], speed: [] };
+  const n = Math.ceil(duration * HZ) + 2, T: Track = { x: [], z: [], y: [], face: [], phase: [0], speed: [], jumps: a.keys.filter((k, i) => i > 0 && a.keys[i - 1].t === k.t).map((k) => k.t) };
   for (let i = 0; i < n; i++) {
     const k = actorPath(a, i / HZ);
     T.x.push(k.x); T.y.push(k.y); T.z.push(k.z); T.face.push(k.face);
@@ -306,6 +306,8 @@ function trackOf(a: PlanActor, duration: number, scale: number): Track {
   const signed: number[] = [];
   for (let i = 0; i < n; i++) {
     const p = Math.max(0, i - 1), q = Math.min(n - 1, i + 1), dt = (q - p) / HZ;
+    // moved at a cut, not run there
+    if (T.jumps.some((c) => c > p / HZ && c <= q / HZ)) { signed.push(signed[i - 1] ?? 0); continue; }
     const vx = (T.x[q] - T.x[p]) / dt, vz = (T.z[q] - T.z[p]) / dt, f = T.face[i] * D;
     // walking backwards turns the steps round
     signed.push(((vx * Math.sin(f) + vz * Math.cos(f) < -0.1 ? -1 : 1) * Math.hypot(vx, vz)) / scale);
@@ -359,6 +361,8 @@ export class Puppet {
 
   private sample(list: number[], t: number) {
     const f = clamp(t * HZ, 0, list.length - 1), i = Math.min(list.length - 2, Math.floor(f));
+    const cut = this.track.jumps.find((c) => c > i / HZ && c <= (i + 1) / HZ);
+    if (cut !== undefined) return t < cut ? list[i] : list[i + 1];
     return mix(list[i], list[i + 1], f - i);
   }
 
@@ -668,5 +672,7 @@ export function dressPuppet(p: Puppet, color: string, glow: number) {
   }
   buildHeld(p, dark);
 }
+/** Only what he holds, on bones with no body (the general look draws him as one smooth piece). */
+export const holdOnly = (p: Puppet) => buildHeld(p, new THREE.MeshStandardMaterial({ color: "#555555" }));
 /** The shared body parts stay for the next stage; everything else of a scene is thrown away with it. */
 export const isShared = (g: THREE.BufferGeometry | undefined) => Boolean(g && cache && (g === cache.ball || Object.values(cache.parts).includes(g)));

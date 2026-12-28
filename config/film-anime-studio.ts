@@ -107,6 +107,8 @@ export interface EpisodeGroup {
   prompt?: string;
   /** what the prompt was written for (scenes, their words, lengths, elements, model): a change asks for a new prompt */
   sig?: string;
+  /** the plan the prompt was written on (as a scene's promptPlan) */
+  plan?: string;
 }
 export interface AnimeEpisode {
   id: string;
@@ -233,6 +235,8 @@ export const GENRES: Choice[] = [
   { id: "thriller", label: "إثارة", en: "Thriller: tension, shadows, slow reveals and sudden sharp cuts" },
 ];
 
+/** «أوبننق أنمي»: the pace whose plan is a fast cut list (openingAsk of config/film-plan.ts). */
+export const OPENING_PACE = "opening";
 export const PACES: Choice[] = [
   AUTO,
   { id: "one-take", label: "لقطة وحدة", en: "ONE continuous shot, no cut inside it" },
@@ -240,6 +244,8 @@ export const PACES: Choice[] = [
   { id: "steady", label: "متوازن", en: "steady tempo: shots of about 2–3 seconds" },
   { id: "fast", label: "سريع", en: "fast tempo: shots of about 1.5–2 seconds" },
   { id: "rapid", label: "خاطف", en: "rapid tempo: shots of about 1–1.5 seconds" },
+  // (the owner, 28 December 2026, on the approved HappyWan video: «نبي جو التقطيع يكون خرافي»)
+  { id: OPENING_PACE, label: "أوبننق أنمي", en: "ANIME OPENING cutting: most shots 0.4–1 second, every one a different size, height and side, with a few longer beats to breathe; one HELD silent moment (0.5–1 second, no movement but cloth and hair) right before the biggest hit, then the hit with its impact frame" },
 ];
 
 /** Drawings per second (0 = تلقائي): anime is drawn on threes, twos or ones. */
@@ -282,6 +288,9 @@ export const PROMPT_LIMIT: Record<VideoModel, number> = {
  * 2,000–16,000 characters for 4–45 s), at least 1,500, never above 90% of the generator's limit.
  */
 export const promptTarget = (m: VideoModel, seconds = 10) => Math.min(Math.floor(PROMPT_LIMIT[m] * 0.9), Math.max(1500, Math.round(seconds * 450)));
+
+/** A prompt's length as its generator counts it: bytes for PixVerse V7, characters for the others. */
+export const promptSize = (m: VideoModel) => (t: string) => (m === "pixverse-v7" ? Buffer.byteLength(t, "utf8") : t.length);
 
 /** Held to the limit at the last full sentence (or line) that fits. */
 export function fitPrompt(prompt: string, m: VideoModel): string {
@@ -635,7 +644,7 @@ export function emptyAnimeState(idea = ""): AnimeState {
 function normalizeEpisode(e: AnimeEpisode): AnimeEpisode {
   const groups = (Array.isArray(e.groups) ? e.groups : []).flatMap((g) =>
     g && typeof g === "object" && typeof g.id === "string" && GROUP_KEY.test(g.id) && Array.isArray(g.scenes) && isAnimeModel(g.model)
-      ? [{ id: g.id, scenes: g.scenes.filter((x): x is string => typeof x === "string").slice(0, 60), model: g.model, ...(typeof g.prompt === "string" && g.prompt ? { prompt: g.prompt.slice(0, 60000) } : {}), ...(typeof g.sig === "string" ? { sig: g.sig.slice(0, 80) } : {}) }]
+      ? [{ id: g.id, scenes: g.scenes.filter((x): x is string => typeof x === "string").slice(0, 60), model: g.model, ...(typeof g.prompt === "string" && g.prompt ? { prompt: g.prompt.slice(0, 60000) } : {}), ...(typeof g.sig === "string" ? { sig: g.sig.slice(0, 80) } : {}), ...(typeof g.plan === "string" && g.plan ? { plan: g.plan.slice(0, 80) } : {}) }]
       : [],
   );
   return { id: str(e.id, 20), title: str(e.title, 200), ...(e.by === "scenes" ? { by: "scenes" as const } : {}), ...(groups.length ? { groups } : {}) };
@@ -702,10 +711,13 @@ export const ANIME_PROMPT_RULES = `You are the smart director of an Arabic anime
 7. LOCATION MAP and POSITIONS — the place's layout and landmark; who is on which side of the frame; CAMERA RULE: the camera never crosses the line between them.
 8. FIRST FRAME — the composition at 0.0 s.
 9. SHOTS — the timeline with absolute times from 0.0 to the length, one shot per line: "0.0-2.5 | framing, angle, action". The cuts follow the chosen tempo (Auto: choose; ONE continuous shot when the tempo says so). Mark a still shot "HELD." Hold poses, then snap with 2–4 drawings; stillness is a held drawing, never slow motion. Impact frames, speed lines and flash frames ONLY on the exact frame of a hit — never before it, between shots or as a transition. End on STATE OUT exactly.
+   When a CAMERA AND BLOCKING PLAN is given, its shots ARE this timeline: the same number, the same order and the same seconds (to the hundredth), its framing, camera move and who is in frame from left to right. The plan is a rough grey sketch: take only its camera, cuts and paths, and write every movement NEW as drawn acting — anticipation, bent knees, a twisting torso, weight, a smear on the fastest drawing, follow-through of cloth and hair — never "as in the plan", never its stiff bodies.
+   FAST CUTTING (tempo ANIME OPENING, or a plan of short shots): one short line per shot, no shot merged with the next; vary the size, height and side every cut; keep the held silent beat right before the biggest hit, and give that hit its impact frame.
+9a. POWERS — when a body changes (stretches, grows, coils, burns), say exactly what it becomes and keep real anatomy: a stretching arm stays a ROUND arm with its sleeve, elbow, wrist and five fingers, never a flat strip, ribbon or rope; the rest of the body keeps its size. When a shouted line switches a power on: a close-up of the face for about 2 seconds while the whole line is shouted, then the power starts on the cut after its last word.
 9b. SEVERAL SCENES IN ONE GENERATION — when the brief gives SCENES IN THIS ONE GENERATION, it is still ONE prompt: one FIRST FRAME, then one SHOTS timeline running through the scenes in order with the absolute times given for each; a HARD CUT where one scene ends and the next begins; each scene reaches its own STATE OUT before the cut and the next starts from it; the same faces, clothes and palette all through.
 10. DIALOGUE — the given Arabic lines word for word inside «» on the shot where they are said, with who says them, on or off screen: "speaks in Modern Standard Arabic, exactly the words between « », a natural native performance". No English, no narrator. When the generator makes no sound: the line is mouthed only (lips move in sync), the voice is added in the edit. No dialogue given: "DIALOGUE: none; cries and breaths are wordless".
 11. AUDIO — when the generator makes sound: production sound only, timed to the picture (footsteps, cloth, wind, impacts); NO music, no score, no drums (music is added in the edit). No sound: "AUDIO: none".
-12. POSITIVE CONSTRAINTS — asymmetric frames, no main subject dead centre, the camera at least 30 degrees off the line, hard cuts only, normal speed, no text, letters, numbers or subtitles anywhere, five-fingered hands, each character once per shot, exactly the props named.
+12. POSITIVE CONSTRAINTS — every shot one full-frame picture (never a split screen, panels or a collage), asymmetric frames, no main subject dead centre, the camera at least 30 degrees off the line, hard cuts only, normal speed, no text, letters, numbers or subtitles anywhere, five-fingered hands, each character once per shot, exactly the props named.
 
 Length: write what the shot needs — about the TARGET length given, NEVER over the generator's LIMIT (count characters). Everything visible, concrete and physical; no camera brand names, no "masterpiece/8k" filler. Families and twelve-year-olds watch: nothing indecent, no gore. Return JSON {"prompt": "..."}.`;
 

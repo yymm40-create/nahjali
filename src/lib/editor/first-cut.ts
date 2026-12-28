@@ -12,12 +12,15 @@ export interface Shot {
   plannedMs?: number | null;
   /** «ستوديو الأنمي»: the opening ms that are not the film (Kling 4.5's reference sheet held before its hard cut) */
   skipMs?: number | null;
+  /** «ستوديو الأنمي»: where one generation of several scenes is cut into its scenes (ms from the film's own start) */
+  cutsMs?: number[];
 }
 
 /** A video a little longer than planned keeps its extra (a planned 5 s shot that came out 5.3 s stays whole). */
 const SLACK_MS = 600;
 const DISSOLVE_MS = 400;
 const TITLE_MS = 3000;
+const MIN_PIECE_MS = 500;
 
 export function firstCut(tl: Timeline, shots: Shot[], infos: Map<string, AssetInfo>, o: { title?: string; ratio?: string | null } = {}): Command[] {
   const cmds: Command[] = [];
@@ -25,7 +28,7 @@ export function firstCut(tl: Timeline, shots: Shot[], infos: Map<string, AssetIn
   // each step runs here on the real clip ids, and is kept with "$N" in their place (the server makes fresh ids)
   const real = new Map<string, string>();
   const step = (c: Command) => {
-    const ids = "clipId" in c ? { ...c, clipId: real.get(c.clipId) ?? c.clipId } : c;
+    const ids = "clipId" in c ? { ...c, clipId: real.get(c.clipId) ?? c.clipId } : c.type === "split" ? { ...c, clipIds: c.clipIds?.map((x) => real.get(x) ?? x) } : c;
     const r = apply(t, ids as Command, infos);
     t = r.timeline;
     cmds.push(c);
@@ -39,7 +42,7 @@ export function firstCut(tl: Timeline, shots: Shot[], infos: Map<string, AssetIn
   const usable = shots.filter((s) => infos.has(s.assetId));
   if (!main || !usable.length) return cmds;
 
-  const placed = usable.map((s) => ({ ...step({ type: "add_clip", assetId: s.assetId, trackId: main.id }), plannedMs: s.plannedMs, skipMs: s.skipMs }));
+  const placed = usable.map((s) => ({ ...step({ type: "add_clip", assetId: s.assetId, trackId: main.id }), plannedMs: s.plannedMs, skipMs: s.skipMs, cutsMs: s.cutsMs }));
   const clip = (id: string) => t.tracks.flatMap((x) => x.clips).find((c) => c.id === id);
 
   // the opening frames that are not the film leave first (from the last scene back), and the gaps close
@@ -64,6 +67,12 @@ export function firstCut(tl: Timeline, shots: Shot[], infos: Map<string, AssetIn
   const last = clip(placed[placed.length - 1].id);
   if (first) step({ type: "update_clip", clipId: placed[0].ref, patch: { fadeIn: 300 } });
   if (last) step({ type: "update_clip", clipId: placed[placed.length - 1].ref, patch: { fadeOut: 900 } });
+
+  // last of all, so no dissolve lands inside a take; from its last scene back, as the piece before a cut keeps its name
+  for (const p of placed) for (const ms of [...(p.cutsMs ?? [])].reverse()) {
+    const c = clip(p.id);
+    if (c && ms >= MIN_PIECE_MS && clipEnd(c) - c.start - ms >= MIN_PIECE_MS) step({ type: "split", at: c.start + ms, clipIds: [p.ref] });
+  }
 
   const title = o.title?.trim();
   if (title && first) {
