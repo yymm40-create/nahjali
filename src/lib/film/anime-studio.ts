@@ -81,6 +81,8 @@ import {
   groupKey,
   GROUP_KEY,
   type EpisodeBy,
+  cleanPeople,
+  peopleOf,
 } from "@config/film-anime-studio";
 import { createEditorProject, importAssets, requireEditorProject, runCommands, assetInfo, assetViews } from "@/lib/editor/server";
 import { firstCut } from "@/lib/editor/first-cut";
@@ -219,8 +221,8 @@ export type AnimeAction =
   | { action: "script"; text?: string; pdf?: { name: string; fileId: string } | null }
   | { action: "script_write"; text?: string }
   | { action: "extract" }
-  | { action: "element_save"; id: string; name?: string; about?: string; look?: string; controls?: Record<string, string>; faceLight?: boolean }
-  | { action: "element_add"; kind: AnimeElementKind; name: string; about?: string; look?: string }
+  | { action: "element_save"; id: string; name?: string; about?: string; look?: string; controls?: Record<string, string>; faceLight?: boolean; /** «👥 مجموعة أشخاص»: how many different people (1: one character) */ people?: number }
+  | { action: "element_add"; kind: AnimeElementKind; name: string; about?: string; look?: string; people?: number }
   | { action: "element_remove"; id: string }
   | { action: "element_draw"; key: string }
   | { action: "element_version"; id: string; note: string }
@@ -288,6 +290,11 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
         if (input.faceLight) e.faceLight = true;
         else delete e.faceLight;
       }
+      if (e.kind === "character" && input.people !== undefined) {
+        const n = cleanPeople(input.people);
+        if (n) e.people = n;
+        else delete e.people;
+      }
       await saveState(project, state);
       return { ok: true };
     }
@@ -295,7 +302,7 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       const kind: AnimeElementKind = input.kind === "location" || input.kind === "prop" ? input.kind : "character";
       if (kind === "character" && characterCount(state) >= ANIME_GIFT.characters && (await giftHeld(project))) throw giftError("characters");
       if (!String(input.name ?? "").trim()) throw new UserError("اكتب اسم العنصر.", 400);
-      const e: AnimeElement = { id: nextElementId(state.elements, kind), kind, name: String(input.name).trim().slice(0, 80), about: String(input.about ?? "").slice(0, 600), look: String(input.look ?? "").slice(0, 3000), versions: [{ v: 1, note: "" }], ...(kind === "character" ? { controls: {} } : {}) };
+      const e: AnimeElement = { id: nextElementId(state.elements, kind), kind, name: String(input.name).trim().slice(0, 80), about: String(input.about ?? "").slice(0, 600), look: String(input.look ?? "").slice(0, 3000), versions: [{ v: 1, note: "" }], ...(kind === "character" ? { controls: {}, ...(cleanPeople(input.people) ? { people: cleanPeople(input.people) } : {}) } : {}) };
       state.elements.push(e);
       await saveState(project, state);
       return { ok: true };
@@ -728,7 +735,9 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
   if (!version) throw new UserError("هذي النسخة ما انلقت.", 404);
   // the base look is drawn from the person's own pictures when he put some; a version, from the look before it
   const own = k.v === 1 ? await ownPictures(project, user, e) : null;
-  if (!own && !e.look.trim() && !e.about.trim()) throw new UserError("اكتب وصف العنصر أول، أو ارفع له صورة.", 400);
+  const people = peopleOf(e);
+  // (a group may go by its name alone: «زوار»)
+  if (!own && !e.look.trim() && !e.about.trim() && !people) throw new UserError("اكتب وصف العنصر أول، أو ارفع له صورة.", 400);
   const assets = await assetsOf(project.id);
   if (own?.face) {
     const face = faceOf(assets, e);
@@ -747,7 +756,7 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
   const pictures = own ? { keep: own.face ? 1 : own.keep.length, as: own.face ? ("face" as const) : e.photoLook === "same" ? ("same" as const) : ("style" as const), seen: e.seen, ideas: own.ideas.length } : undefined;
   // a style with its own board is drawn from it; a version follows the picture before it, «مثل الصورة بالضبط» its own picture
   const board = k.v === 1 && !(pictures?.keep && pictures.as === "same" && !e.faceLight) ? styleBoardOf(state.builder.style) : null;
-  const prompt = elementPrompt({ kind: e.kind, look: lookOf(e), controls: e.controls, faceLight: e.faceLight, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined, pictures, board: !!board });
+  const prompt = elementPrompt({ kind: e.kind, look: people ? [`«${e.name}»`, lookOf(e)].filter(Boolean).join(" — ") : lookOf(e), controls: e.controls, faceLight: e.faceLight, people, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined, pictures, board: !!board });
   // «أي معصوم يكون النور نفس صورة الإمام علي»: the face light of Imam Ali's battle sheet rides as the last picture
   const siteRefs = [...(board ? [board] : []), ...(e.kind === "character" && e.faceLight ? [MASOOM_LIGHT_REF] : [])];
   const ask = { kind: "picture" as const, characters: e.kind === "character" ? characterCount(state) : 0 };
@@ -800,9 +809,11 @@ async function ownPictures(project: FilmProject, user: User, e: AnimeElement): P
   }
   const keep = all.filter((a) => purposeOf(a) === "keep");
   const ideas = all.filter((a) => purposeOf(a) === "idea");
-  const own = keep.length > 0 && e.kind === "character" && !e.faceLight;
+  const people = peopleOf(e);
+  // (a group has no face of its own to draw first: the people of the pictures stand among the others)
+  const own = keep.length > 0 && e.kind === "character" && !e.faceLight && !people;
   const out = { keep, ideas, refs: [...keep, ...ideas], face: own && e.photoLook !== "same" };
-  const sig = createHash("sha1").update(JSON.stringify([keep.map((a) => a.id), ideas.map((a) => a.id), !!e.faceLight])).digest("hex");
+  const sig = createHash("sha1").update(JSON.stringify([keep.map((a) => a.id), ideas.map((a) => a.id), !!e.faceLight, ...(people ? [people] : [])])).digest("hex");
   if (e.seen?.sig === sig) return out;
 
   const signed = (await storage.from(FILM_BUCKET).createSignedUrls(out.refs.map((a) => a.storage_path!), 3600)).data ?? [];
@@ -813,7 +824,7 @@ async function ownPictures(project: FilmProject, user: User, e: AnimeElement): P
         `Name: ${e.name}`,
         `About: ${e.about || "—"}`,
         `Written description: ${e.look || "—"}`,
-        ...(keep.length ? [`The first ${keep.length === 1 ? "picture is" : `${keep.length} pictures are`} of the ${e.kind === "location" ? "place" : e.kind === "prop" ? "object" : "character"} itself.`] : []),
+        ...(keep.length ? [people ? `The first ${keep.length === 1 ? "picture shows" : `${keep.length} pictures show`} people who stand in the group.` : `The first ${keep.length === 1 ? "picture is" : `${keep.length} pictures are`} of the ${e.kind === "location" ? "place" : e.kind === "prop" ? "object" : "character"} itself.`] : []),
         ...(ideas.length ? [`The ${keep.length ? "last" : ""} ${ideas.length === 1 ? "picture is" : `${ideas.length} pictures are`} inspiration only.`] : []),
       ].join("\n"),
     },
@@ -822,7 +833,7 @@ async function ownPictures(project: FilmProject, user: User, e: AnimeElement): P
   const { job } = await startWriting(project, user, "anime-photos", 0.06);
   let d: Omit<ElementSeen, "sig"> & { about?: string };
   try {
-    const r = await forTask("script.handoff", () => callClaudeJson<Omit<ElementSeen, "sig"> & { about?: string }>({ system: photoReadRules(e.kind, keep.length, own, e.faceLight), turns: [{ role: "user", content }], schema: photoReadSchema(own), maxTokens: 6000, effort: "low" }));
+    const r = await forTask("script.handoff", () => callClaudeJson<Omit<ElementSeen, "sig"> & { about?: string }>({ system: photoReadRules(e.kind, keep.length, own, e.faceLight, people), turns: [{ role: "user", content }], schema: photoReadSchema(own), maxTokens: 6000, effort: "low" }));
     await succeedJob(job.id, { costUsd: claudeCost(r.usage), units: totalTokens(r.usage) });
     d = r.data;
   } catch (err) {
@@ -854,7 +865,7 @@ async function drawFace(project: FilmProject, user: User, state: AnimeState, e: 
     const st = now && readAnimeState(now.intake);
     const el = st?.elements.find((x) => x.id === e.id);
     // (pictures changed meanwhile, or no face came: nothing is drawn by itself again)
-    if (!now || !st || el?.seen?.sig !== sig || el.photoLook === "same" || el.faceLight || !faceOf(await assetsOf(project.id), el)?.storage_path) return;
+    if (!now || !st || el?.seen?.sig !== sig || el.photoLook === "same" || el.faceLight || peopleOf(el) || !faceOf(await assetsOf(project.id), el)?.storage_path) return;
     await drawElement(now, user, st, e.id);
   };
   await startImage(project, user, { sheetId: faceKey(e.id), prompt: facePrompt(e.seen, style?.text ?? "Japanese 2D anime", own.keep.length, e.controls, !!board), refs: own.keep, ...(board ? { siteRefs: [board] } : {}), kind: "portrait", versionId: null, meta: { anime: true, sig, ...(sheet ? { then: "sheet" } : {}) }, ...(sheet ? { then } : {}), ...(free ? { gift: ask } : {}) });
@@ -870,7 +881,7 @@ async function researchElement(project: FilmProject, user: User, state: AnimeSta
   let sources: string[];
   try {
     const r = await callClaudeSearch({
-      system: elementResearchRules(e.kind, !!e.seen),
+      system: elementResearchRules(e.kind, !!e.seen, peopleOf(e)),
       prompt: [`موضوع البحث: ${topic}`, `العنصر: ${e.name}${e.about ? ` — ${e.about}` : ""}`, `CURRENT LOOK:\n${lookOf(e) || "—"}`, `العمل (للسياق فقط): ${project.title}\n${state.brief.idea.slice(0, 1500)}`].join("\n\n"),
       maxUses: 5,
       maxTokens: 5000,
@@ -956,7 +967,8 @@ function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[], r
     const ver = e.versions.find((x) => x.v === k.v);
     const n = pics.findIndex((p) => p.key === key);
     const where = n < 0 ? "no picture: describe it fully in words" : sheet ? `PANEL ${n + 1} of the reference sheet` : s.mode === "frames" ? `it is in the ${n ? "END" : "START"} frame picture` : `reference picture <<<image_${n + 1}>>>`;
-    return [`- ${atOf(e, k.v)} (${e.kind}) — ${lookOf(e)}${ver?.note ? ` · THIS VERSION: ${ver.note}` : ""}${e.kind === "character" ? (e.faceLight ? " · FACE = LIGHT: its face is a soft white glow, never draw eyes or features" : " · its picture has an eye strip: lock the eyes to it") : ""} · ${where}`];
+    const people = peopleOf(e);
+    return [`- ${atOf(e, k.v)} (${people ? `GROUP OF ${people}` : e.kind}) — ${lookOf(e) || e.name}${ver?.note ? ` · THIS VERSION: ${ver.note}` : ""}${people ? ` · ${people} different people standing in one picture, extras of the place${e.faceLight ? " · FACE = LIGHT: every face is a soft white glow, never draw eyes or features" : ": each keeps his own face and clothes, nobody appears twice"}` : e.kind === "character" ? (e.faceLight ? " · FACE = LIGHT: its face is a soft white glow, never draw eyes or features" : " · its picture has an eye strip: lock the eyes to it") : ""} · ${where}`];
   });
   const prev = s.after.map((id) => state.scenes.find((x) => x.id === id)).filter(Boolean) as AnimeScene[];
   const sound = s.sound && s.model !== "kling-4.5";
@@ -1001,8 +1013,10 @@ function groupLines(run: AnimeScene[]) {
 /** The elements a scene calls, its characters (one each, whatever their versions) and its place's name. */
 function sceneCast(state: AnimeState, s: AnimeScene) {
   const called = s.elements.flatMap((k) => state.elements.filter((e) => e.id === parseKey(k)?.id));
-  const people = [...new Map(called.filter((e) => e.kind === "character").map((e) => [e.id, { id: e.id, name: e.name }])).values()];
-  return { called, people, place: called.find((e) => e.kind === "location")?.name ?? "" };
+  // (a group is a crowd of the place, never one of the plan's coloured characters)
+  const people = [...new Map(called.filter((e) => e.kind === "character" && !peopleOf(e)).map((e) => [e.id, { id: e.id, name: e.name }])).values()];
+  const groups = [...new Map(called.filter(peopleOf).map((e) => [e.id, `«${e.name}»: ${peopleOf(e)} people`])).values()];
+  return { called, people, groups, place: called.find((e) => e.kind === "location")?.name ?? "" };
 }
 
 /** What a prompt was written on: this plan, as it stands. */
@@ -1019,7 +1033,7 @@ async function approvedPlans(projectId: string, run: AnimeScene[]): Promise<Map<
 
 /** The director's plan of one generation — a scene, or a one-generation group of scenes (`run`) — kept under its id. */
 async function writeScenePlan(project: FilmProject, user: User, state: AnimeState, s: AnimeScene, note = "", run?: AnimeScene[]): Promise<VideoPlan> {
-  const { people, place } = sceneCast(state, s);
+  const { people, groups, place } = sceneCast(state, s);
   // the place's and objects' pictures: the plan's 3D models are built from them
   const assets = await assetsOf(project.id);
   const seen = new Set<string>();
@@ -1033,7 +1047,8 @@ async function writeScenePlan(project: FilmProject, user: User, state: AnimeStat
   // the scenes' plans the person approved in «المشاهد» go into the group's plan as they are
   const approved = run && run.length > 1 ? await approvedPlans(project.id, run) : new Map<string, FilmAsset>();
   const kept = [...approved].map(([id, a]) => `SCENE ${id} (its times count from this scene's own start):\n${planDigest(a.meta.plan as VideoPlan)}`);
-  const body = run && run.length > 1 ? [`SCENES IN THIS ONE GENERATION (in order):\n${groupLines(run)}`, kept.length ? `PLANS THE CLIENT APPROVED FOR THESE SCENES (keep each one's shots, camera and blocking exactly, moved to its scene's window):\n${kept.join("\n\n")}` : ""].filter(Boolean).join("\n\n") : [`${s.title}: ${s.summary}`, s.dialogue && `DIALOGUE:\n${s.dialogue}`, s.state_in && `AT THE START: ${s.state_in}`, s.state_out && `AT THE END: ${s.state_out}`].filter(Boolean).join("\n\n");
+  const crowd = groups.length ? `GROUPS OF EXTRAS IN THE PLACE (never lettered characters: draw them as "crowd", or a few as grey people with mark "·" where the action needs them):\n${groups.map((g) => `- ${g}`).join("\n")}` : "";
+  const body = run && run.length > 1 ? [`SCENES IN THIS ONE GENERATION (in order):\n${groupLines(run)}`, kept.length ? `PLANS THE CLIENT APPROVED FOR THESE SCENES (keep each one's shots, camera and blocking exactly, moved to its scene's window):\n${kept.join("\n\n")}` : "", crowd].filter(Boolean).join("\n\n") : [`${s.title}: ${s.summary}`, crowd, s.dialogue && `DIALOGUE:\n${s.dialogue}`, s.state_in && `AT THE START: ${s.state_in}`, s.state_out && `AT THE END: ${s.state_out}`].filter(Boolean).join("\n\n");
   return makePlan(project, user, { ref_key: planHome(s, run), id: null, body, data: { duration_sec: s.seconds, ratio: state.brief.ratio, prompt: s.prompt } }, people, place, note, sheets);
 }
 
