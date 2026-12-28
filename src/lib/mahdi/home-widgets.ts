@@ -20,7 +20,7 @@ export interface WidgetDef {
 }
 
 export const WIDGETS: readonly WidgetDef[] = [
-  { id: "growth", name: "نرجستي وبيتي", hint: "نرجسة تكبر كل أسبوع وبيت ينبني كل شهر، من العادة اللي تختارها", size: "full" },
+  { id: "growth", name: "نرجستي والبيت المهدوي", hint: "نرجسة تكبر كل أسبوع والبيت المهدوي ينبني في ٣٠ يوم، من العادة اللي تختارها", size: "full" },
   { id: "habits", name: "هدف العادات اليومي", hint: "كم أنجزت من عادات اليوم، وسلسلة أيامك", size: "half" },
   { id: "reading", name: "هدف القراءة اليومي", hint: "كم قرأت اليوم من هدفك", size: "half" },
   { id: "daily", name: "آية اليوم ورواية اليوم", hint: "آية ورواية من الثقلين لكل يوم من السنة، بمصدرهما", size: "full" },
