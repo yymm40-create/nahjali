@@ -4,7 +4,7 @@
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { storage } from "@/lib/storage";
-import { callClaudeJson, claudeCost, totalTokens } from "./anthropic";
+import { callClaudeJson, claudeCost, claudeWhy, totalTokens } from "./anthropic";
 import { forTask, withClaude } from "./claude-model";
 import { failJob, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
@@ -165,7 +165,7 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
       ].join("\n\n");
   const { job } = await startJob({ projectId: project.id, user, service: "anthropic", operation: "director_plan", idempotencyKey: `plan:${genId}:${Date.now()}`, estimateUsd: edit ? EDIT_ESTIMATE_USD : ESTIMATE_USD, units: 0, unit: "tokens" });
   try {
-    const call = () => callClaudeJson<VideoPlan>({ system: edit ? PLAN_EDIT_SYSTEM : PLAN_SYSTEM, turns: [{ role: "user", content: edit ? ask : [...sheets.filter((s) => urls[s.asset.id]).map((s): ClaudePart => ({ type: "image", url: urls[s.asset.id] })), { type: "text", text: ask }] }], schema: PLAN_SCHEMA, maxTokens: 24000, effort: edit ? "low" : "medium" });
+    const call = () => callClaudeJson<VideoPlan>({ system: edit ? PLAN_EDIT_SYSTEM : PLAN_SYSTEM, turns: [{ role: "user", content: edit ? ask : [...sheets.filter((s) => urls[s.asset.id]).map((s): ClaudePart => ({ type: "image", url: urls[s.asset.id] })), { type: "text", text: ask }] }], schema: PLAN_SCHEMA, formatInWords: true, maxTokens: 24000, effort: edit ? "low" : "medium" });
     const r = edit ? await withClaude(EDIT_MODEL, call) : await forTask("director.plan", call);
     // the existing models keep their solids; what the plan adds is built now, from the sheets
     const listed = cleanModels(r.data.models).filter((m) => !have.some((h) => h.id === m.id)).map((m) => ({ ...m, from: sheets.some((s) => s.asset.id === m.from) ? m.from : "", parts: [] as string[] }));
@@ -180,7 +180,10 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
     return plan;
   } catch (e) {
     await failJob(job.id, e);
-    throw e;
+    if (e instanceof UserError) throw e;
+    // said as it is, never a bare «صار خطأ غير متوقع» (the server log keeps the whole of it)
+    console.error("video plan", genId, e);
+    throw new UserError(claudeWhy(e, "ما قدر المخرج يسوي التخطيط الحين؛ جرّب مرة ثانية. ما انخصم منك شي.", user.email), 502);
   }
 }
 
