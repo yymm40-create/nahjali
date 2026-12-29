@@ -1,4 +1,4 @@
-// «ستوديو الأنمي» · «🎚️ الصوت» → «حيدرة كت»: an episode's audio montage laid on its timeline the way the owner lays his
+// «ستوديو الأنمي» · «🎚️ مونتاج الصوت» → «حيدرة كت»: an episode's audio montage laid on its timeline the way the owner lays his
 // series: the dialogue on its own tracks (a second one where two speak over each other), the places' sound with no
 // speech under it on another, and the pictures' track muted by its switch. The person's own clips are never changed, and
 // laying it again replaces only what was laid before. Pure.

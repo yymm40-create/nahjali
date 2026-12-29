@@ -7,7 +7,9 @@ import { api, postJson } from "@/lib/fetch";
 import StoryPdfUpload from "@/app/film/StoryPdfUpload";
 import VideoPlanCard, { type PlanAsset } from "@/app/film/[id]/director/VideoPlanCard";
 import StyleRefs, { type StyleRef } from "@/app/film/StyleRefs";
-import OwnVoice, { type VoiceTrackView } from "./OwnVoice";
+import type { VoiceTrackView } from "./OwnVoice";
+import SceneVoices, { type VoicesView } from "./SceneVoices";
+import { linesOf, voicesFor } from "@/lib/film/voices-first";
 import Spinner from "@/components/Spinner";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
 import { ANIME_GIFT, type GiftView } from "@config/anime-gift";
@@ -44,18 +46,20 @@ import {
 } from "@config/film-anime-studio";
 
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
-type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[] };
+type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[]; /** made with the person's voices */ voiced?: boolean };
 type Photo = { id: string; url: string | null; use: PhotoUse };
-type View = { state: AnimeState; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[] }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; running: number; gift?: GiftView | null };
+type View = { state: AnimeState; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; gift?: GiftView | null };
 type Style = { id: string; name: string; school: string; picture: string | null };
 
 const TABS = [
   { id: "brief", label: "📝 الملخص" },
   { id: "script", label: "📜 السكربت" },
   { id: "assets", label: "🎨 العناصر" },
+  // (before the scenes: the voices go with their videos — the owner, 29 December 2026)
+  { id: "voices", label: "🎙️ الأصوات" },
   { id: "builder", label: "🎬 المشاهد" },
   { id: "director", label: "🎥 المخرج الذكي" },
-  { id: "sound", label: "🎚️ الصوت" },
+  { id: "sound", label: "🎚️ مونتاج الصوت" },
   { id: "all", label: "🗂️ كل التوليدات" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -69,6 +73,8 @@ const input = "w-full rounded-xl border border-black/10 bg-white/70 p-2 text-sm 
 
 export default function AnimeWorkspace({ projectId, title, initial, styles, autoRead = false }: { projectId: string; title: string; initial: View; styles: Style[]; autoRead?: boolean }) {
   const [view, setView] = useState<View>(initial);
+  // the episode «🎙️ الأصوات» opens on
+  const [voicesEp, setVoicesEp] = useState<string>();
   const [tab, setTab] = useState<Tab>(initial.state.extracted ? "assets" : initial.state.script.text || initial.state.script.pdf ? "script" : "brief");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -130,6 +136,10 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
   }, [waiting, url]);
 
   const s = view.state;
+  const goVoices = (episode: string) => {
+    setVoicesEp(episode);
+    setTab("voices");
+  };
   return (
     <div className="mx-auto max-w-6xl space-y-4 px-3 pb-24 pt-6">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -142,7 +152,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
 
       <nav className="flex flex-wrap gap-2" aria-label="تبويبات المشروع">
         {TABS.map((t) => (
-          <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`btn ${tab === t.id ? "btn-primary" : ""}`} aria-current={tab === t.id ? "page" : undefined}>
+          <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`btn px-4 ${tab === t.id ? "btn-primary" : ""}`} aria-current={tab === t.id ? "page" : undefined}>
             {t.label}
           </button>
         ))}
@@ -169,9 +179,9 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
       {tab === "brief" && <Brief title={title} state={s} styles={styles} act={act} disabled={!!busy} />}
       {tab === "script" && <Script state={s} act={act} disabled={!!busy} goAssets={() => setTab("assets")} />}
       {tab === "assets" && <Assets view={view} act={act} disabled={!!busy} />}
-      {tab === "builder" && <Builder projectId={projectId} view={view} styles={styles} act={act} reload={reload} disabled={!!busy} />}
-      {tab === "director" && <Director projectId={projectId} view={view} act={act} reload={reload} disabled={!!busy} />}
-      {tab === "sound" && <SoundTab projectId={projectId} episodes={s.episodes} payOn={async () => !!(await act({ action: "gift_pay", on: true }))} onAssembled={reload} disabled={!!busy} />}
+      {tab === "builder" && <Builder projectId={projectId} view={view} styles={styles} act={act} reload={reload} goVoices={goVoices} disabled={!!busy} />}
+      {tab === "director" && <Director projectId={projectId} view={view} act={act} reload={reload} goVoices={goVoices} disabled={!!busy} />}
+      {(tab === "voices" || tab === "sound") && <SoundTab key={tab} part={tab === "voices" ? "voices" : "montage"} projectId={projectId} episodes={s.episodes} opens={voicesEp} go={setTab} payOn={async () => !!(await act({ action: "gift_pay", on: true }))} onChange={reload} disabled={!!busy} />}
       {tab === "all" && <All view={view} />}
     </div>
   );
@@ -654,7 +664,7 @@ function VideoList({ vids, act, disabled }: { vids: Vid[]; act: Act; disabled: b
       {vids.map((v) => (
         <div key={v.id} className={`space-y-1 rounded-xl border-2 p-1 ${v.chosen ? "border-pink-500" : "border-transparent"}`}>
           {v.url ? <video src={v.url} controls playsInline className="w-full rounded-lg" /> : <div className="grid aspect-video place-items-center rounded-lg bg-black/10 text-xs font-bold">{v.status === "generating" ? "⏳ يتولد…" : `❌ ${v.error ?? "تعذّر"}`}</div>}
-          <p className="text-[11px] font-bold text-muted">{VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث{v.finalOf ? " · النسخة النهائية" : ""}</p>
+          <p className="text-[11px] font-bold text-muted">{VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث{v.finalOf ? " · النسخة النهائية" : ""}{v.voiced ? " · 🎙️ على أصواتك" : ""}</p>
           <div className="flex flex-wrap gap-1">
             {v.url && !v.chosen && <button type="button" className="btn text-xs" disabled={disabled} onClick={() => act({ action: "video_pick", assetId: v.id }, "✅ أختاره…")}>✅ اختره للحلقة</button>}
             {v.draftOpen && <button type="button" className="btn btn-primary text-xs" disabled={disabled} onClick={() => act({ action: "video_final", assetId: v.id }, "✨ أبدأ النسخة بـ1080p…")}>✨ اعتمد بـ1080p</button>}
@@ -665,23 +675,22 @@ function VideoList({ vids, act, disabled }: { vids: Vid[]; act: Act; disabled: b
   );
 }
 
-/** One generation's plan and the person's own recording for it: a scene's, or a one-generation group's. */
-function PlanAndVoice({ projectId, view, s, disabled, reload }: { projectId: string; view: View; s: AnimeScene; disabled: boolean; reload: () => void }) {
+/** One generation's voices and its plan, before it is made: a scene's, or a one-generation group's (`run`: its scenes). */
+function PlanAndVoice({ projectId, view, s, run = [s], act, goVoices, disabled, reload }: { projectId: string; view: View; s: AnimeScene; run?: AnimeScene[]; act: Act; goVoices: (episode: string) => void; disabled: boolean; reload: () => void }) {
   const endpoint = `/api/film/projects/${projectId}/anime`;
   const plan = view.plans?.[s.id];
   const seconds = Math.round(Number(plan?.meta.seconds ?? (plan?.meta.plan as { duration?: number } | undefined)?.duration ?? s.seconds));
   const cast = view.state.elements.filter((e) => e.kind === "character" && !peopleOf(e) && s.elements.some((k) => parseKey(k)?.id === e.id)).map((e) => ({ id: e.id, name: e.name }));
   const label = VIDEO_MODELS[s.model].label;
-  const silent = s.model.startsWith("kling") ? `${label} ما ياخذ صوت مرجعي: ركّب التسجيل على الفيديو في حيدرة كت.` : !s.sound ? "شغّل «صوت مدمج» في المشهد عشان ينرسل التسجيل." : null;
   return (
     <div className="space-y-2">
+      <SceneVoices endpoint={endpoint} s={s} scenes={run} elements={view.state.elements} voices={view.voices ?? {}} track={view.tracks?.find((t) => t.genId === s.id)} act={act} onVoices={() => goVoices(run[0].episode)} disabled={disabled} onDone={reload} />
       <VideoPlanCard key={plan?.id ?? `${s.id}:none`} cast={cast} projectId={projectId} genId={s.id} ratio={view.state.brief.ratio} model={s.model} fastPace={s.builder.pace === OPENING_PACE} plan={plan} busy={disabled} onDone={reload} endpoint={endpoint} auto={!(view.gift && !view.gift.pay)} blocked={planBlock(s, seconds) ? `${label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
-      <OwnVoice endpoint={endpoint} genId={s.id} track={view.tracks?.find((t) => t.genId === s.id)} blocked={silent} pixverse={s.model === "pixverse-v7"} busy={disabled} onDone={reload} />
     </div>
   );
 }
 
-function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: { projectId: string; scene: AnimeScene; view: View; styles: Style[]; act: Act; reload: () => void; disabled: boolean }) {
+function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, disabled }: { projectId: string; scene: AnimeScene; view: View; styles: Style[]; act: Act; reload: () => void; goVoices: (episode: string) => void; disabled: boolean }) {
   const [d, setD] = useState<AnimeScene>(scene);
   const [takes, setTakes] = useState(1);
   const [resolution, setResolution] = useState("480p");
@@ -772,10 +781,10 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
         )}
       </div>
 
-      {/* the scene's camera and blocking plan drawn in code (or a ready grey video): it goes as the generator's reference video */}
+      {/* before it is generated: its lines' voices, and its camera and blocking plan drawn in code (or a ready grey video), which goes as the generator's reference video */}
       <div className="space-y-1">
-        <PlanAndVoice projectId={projectId} view={view} s={dirty ? { ...d, elements: scene.elements } : scene} disabled={disabled || dirty} reload={reload} />
-        {dirty && <p className="text-xs font-bold text-muted">احفظ المشهد أول عشان ينكتب التخطيط على آخر تعديل.</p>}
+        <PlanAndVoice projectId={projectId} view={view} s={dirty ? { ...d, elements: scene.elements } : scene} act={act} goVoices={goVoices} disabled={disabled || dirty} reload={reload} />
+        {dirty && <p className="text-xs font-bold text-muted">احفظ المشهد أول عشان تمشي الأصوات والتخطيط على آخر تعديل.</p>}
       </div>
 
       <div className="space-y-1">
@@ -813,7 +822,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
   );
 }
 
-function Builder({ projectId, view, styles, act, reload, disabled }: { projectId: string; view: View; styles: Style[]; act: Act; reload: () => void; disabled: boolean }) {
+function Builder({ projectId, view, styles, act, reload, goVoices, disabled }: { projectId: string; view: View; styles: Style[]; act: Act; reload: () => void; goVoices: (episode: string) => void; disabled: boolean }) {
   const s = view.state;
   const [ep, setEp] = useState(s.episodes[0]?.id ?? "EP1");
   const scenes = s.scenes.filter((x) => x.episode === ep);
@@ -835,14 +844,14 @@ function Builder({ projectId, view, styles, act, reload, disabled }: { projectId
         })}
       </div>
       {/* a fresh editor whenever the saved scene changes (a save, the director's prompt) */}
-      {scene && <SceneEditor key={JSON.stringify(scene)} projectId={projectId} scene={scene} view={view} styles={styles} act={act} reload={reload} disabled={disabled} />}
+      {scene && <SceneEditor key={JSON.stringify(scene)} projectId={projectId} scene={scene} view={view} styles={styles} act={act} reload={reload} goVoices={goVoices} disabled={disabled} />}
     </section>
   );
 }
 
 // ───────────── المخرج الذكي ─────────────
 
-function Director({ projectId, view, act, reload, disabled }: { projectId: string; view: View; act: Act; reload: () => void; disabled: boolean }) {
+function Director({ projectId, view, act, reload, goVoices, disabled }: { projectId: string; view: View; act: Act; reload: () => void; goVoices: (episode: string) => void; disabled: boolean }) {
   const s = view.state;
   const [ep, setEp] = useState(s.episodes[0]?.id ?? "EP1");
   const scenes = s.scenes.filter((x) => x.episode === ep);
@@ -856,6 +865,10 @@ function Director({ projectId, view, act, reload, disabled }: { projectId: strin
   const plan = episodeGroups(scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)));
   const groupVids = all.filter((x) => x.scenes && x.key.startsWith(`${ep}-G`) && (x.url || x.status === "generating"));
   const deliverable = s.deliverables.find((d) => d.episode === ep);
+  // «الأصوات قبل التوليد»: the lines still to be generated, and whether a scene goes with its own voices
+  const said = linesOf(s.elements, scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)), view.voices ?? {});
+  const spoken = said.filter((l) => l.ms).length;
+  const voiced = (x: AnimeScene) => !!voicesFor(x, [x], linesOf(s.elements, [x], view.voices ?? {})).pack;
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap gap-2">{s.episodes.map((e) => <button key={e.id} type="button" className={`btn ${ep === e.id ? "btn-primary" : ""}`} onClick={() => setEp(e.id)}>{e.title}</button>)}</div>
@@ -873,15 +886,22 @@ function Director({ projectId, view, act, reload, disabled }: { projectId: strin
           </p>
         )}
         {!(view.gift && !view.gift.pay) && <p className="text-xs font-bold text-muted">📐 قبل كل توليد المخرج يخطط الكاميرا والحركة بروحه (تخطيط الفيديو)، ويكتب البرومبت عليه. تبي تشوف التخطيط وتعدّله أول؟ {split ? "خططه واعتمده من «المشاهد»، والمخرج يمشي عليه هنا." : "خططه واعتمده من تحت، وينرسل فيديو مرجعي مع التوليد كله."}</p>}
+        {said.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 flex-1 text-xs font-bold leading-6">🎙️ {spoken === said.length ? "أصوات الحوار كلها جاهزة." : `أصوات الحوار: ${spoken} من ${said.length} جاهزة. الأفضل تجهّزها قبل التوليد عشان يتكلم كل واحد بصوته، ومب إجباري.`}</p>
+            {spoken < said.length && <button type="button" className="btn btn-ghost min-h-8 px-3 text-xs" disabled={disabled} onClick={() => goVoices(ep)}>🎙️ {spoken ? "كمّل الباقي" : "جهّز الأصوات"}</button>}
+          </div>
+        )}
         <StyleRefs projectId={projectId} refs={view.styleRefs ?? []} busy={disabled} onDone={reload} />
         {!split && !(view.gift && !view.gift.pay) && (view.runs?.[ep] ?? []).map((r) => {
           const run = r.scenes.flatMap((id) => s.scenes.find((x) => x.id === id) ?? []);
           if (!run.length) return null;
-          const whole = run.length > 1 ? groupScene(r.id, run) : run[0];
+          // (the prompt that will be sent is the group's own, not the scene's)
+          const whole = run.length > 1 ? { ...groupScene(r.id, run), ...(r.voices === false ? { voices: false as const } : {}) } : { ...run[0], prompt: undefined };
           return (
             <details key={r.id} className="rounded-xl bg-white/60 p-2" open={!!view.plans?.[r.id]}>
-              <summary className="cursor-pointer text-sm font-bold">📐 تخطيط وصوت {run.map((x) => x.id.replace(`${ep}-`, "")).join(" + ")} ({whole.seconds} ث)</summary>
-              <div className="mt-2"><PlanAndVoice projectId={projectId} view={view} s={whole} disabled={disabled} reload={reload} /></div>
+              <summary className="cursor-pointer text-sm font-bold">🎙️ أصوات وتخطيط {run.map((x) => x.id.replace(`${ep}-`, "")).join(" + ")} ({whole.seconds} ث)</summary>
+              <div className="mt-2"><PlanAndVoice projectId={projectId} view={view} s={whole} run={run} act={act} goVoices={goVoices} disabled={disabled} reload={reload} /></div>
             </details>
           );
         })}
@@ -891,7 +911,7 @@ function Director({ projectId, view, act, reload, disabled }: { projectId: strin
             return (
               <li key={x.id} className="rounded-xl bg-white/60 p-2 text-sm">
                 <div className="flex flex-wrap justify-between gap-2"><b>{x.id} · {x.title}</b><span className="text-xs font-bold">{st}</span></div>
-                <p className="text-xs text-muted">▶️ {x.state_in || "—"} ← ⏹️ {x.state_out || "—"}{x.after.length ? ` · بعد ${x.after.join("، ")}` : ""} · {VIDEO_MODELS[x.model].label} · {x.seconds} ث</p>
+                <p className="text-xs text-muted">▶️ {x.state_in || "—"} ← ⏹️ {x.state_out || "—"}{x.after.length ? ` · بعد ${x.after.join("، ")}` : ""} · {VIDEO_MODELS[x.model].label} · {x.seconds} ث{split && !done.has(x.id) && voiced(x) ? " · 🎙️ بأصواتك" : ""}</p>
               </li>
             );
           })}
@@ -901,7 +921,7 @@ function Director({ projectId, view, act, reload, disabled }: { projectId: strin
             {groupVids.map((v) => (
               <div key={v.id} className="rounded-xl bg-white/60 p-2">
                 {v.url ? <video src={v.url} controls playsInline className="w-full rounded-lg" /> : <p className="text-xs font-bold">⏳ يتولد…</p>}
-                <p className="text-xs font-bold">{v.key} · {(v.scenes ?? []).join(" + ")} · {VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث</p>
+                <p className="text-xs font-bold">{v.key} · {(v.scenes ?? []).join(" + ")} · {VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث{v.voiced ? " · 🎙️ على أصواتك" : ""}</p>
                 {v.draftOpen && <button type="button" className="btn mt-1" disabled={disabled} onClick={() => act({ action: "video_final", assetId: v.id }, "✨ أعتمد بـ1080p…")}>✨ اعتمد بـ1080p</button>}
               </div>
             ))}

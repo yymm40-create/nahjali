@@ -8,7 +8,7 @@ export const maxDuration = 800;
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** «ستوديو الأنمي» · «🎚️ الصوت»: an episode's lines, their voices, its takes and what was read of them (`?episode=`). */
+/** «ستوديو الأنمي» · «🎙️ الأصوات» and «🎚️ مونتاج الصوت»: an episode's lines, their voices, its takes and what was read of them (`?episode=`). */
 export const GET = handle(async (req: Request, { params }: Ctx) => {
   const user = await requireFilmApiUser();
   const project = await getOwnedProject((await params).id, user.id);

@@ -1,6 +1,7 @@
-// «ستوديو الأنمي» · «🎚️ الصوت»: the voices of an episode and its audio montage. The person makes each line's voice here
-// or brings it from ElevenLabs. Each take's own sound is read once: its dialogue is taken off its ambience, and what is
-// said in it is heard word by word. The page works the montage out of that (src/lib/film/sound-montage.ts) and plays it;
+// «ستوديو الأنمي» · «🎙️ الأصوات» and «🎚️ مونتاج الصوت»: the voices of an episode and its audio montage. The person makes
+// each line's voice here or brings it from ElevenLabs; it goes with its scene's video (voices-first.ts), or is laid on a
+// take made without it: that take's own sound is read once, its dialogue taken off its ambience, and what is said in it
+// heard word by word. The page works the montage out of that (src/lib/film/sound-montage.ts) and plays it;
 // what was heard there is then laid on the episode's edit in «حيدرة كت», on tracks of its own. Server only.
 
 import { createHash, randomUUID } from "node:crypto";
@@ -18,7 +19,7 @@ import { charged, priceOf, type Who } from "@/lib/editor/pricing";
 import { editorTeamSeries, importAssets, isUuid, requireEditorProject, saveTimeline, stillOpen, type EditorProject } from "@/lib/editor/server";
 import { isSoundTrack, laySound, type LaidTake, type LaidVoice } from "@/lib/editor/sound-lay";
 import { mixWavs, parseWav, toWav } from "@/lib/editor/wav";
-import { animeState, assemble, assetsOf } from "./anime-studio";
+import { animeState, assemble, assetsOf, voicedTake } from "./anime-studio";
 import { giftError, giftHeld } from "./anime-gift";
 import { animeLines, speakerColors } from "./anime-lines";
 import { ambienceOf, levelsOf, packLevels, readPlan, ROOMS, speechBits, type HeardWord, type MontagePlan, type Room } from "./sound-montage";
@@ -76,6 +77,8 @@ export interface SoundTake {
   plays: Span[];
   lines: TakeLine[];
   mute: boolean;
+  /** made with the person's voices («الأصوات قبل التوليد») */
+  voiced: boolean;
   lengthMs: number;
   reading: boolean;
   read: TakeRead | null;
@@ -140,7 +143,7 @@ export async function soundView(project: FilmProject, user: User, episode: unkno
     takes: takes.map((t, i): SoundTake => {
       const r = kept[i];
       return {
-        id: t.take.id, name: t.name, url: url(t.take.storage_path), scenes: t.scenes, plays: t.plays, lines: t.lines, mute: t.mute, lengthMs: t.lengthMs, reading: !r && reading.has(t.take.id),
+        id: t.take.id, name: t.name, url: url(t.take.storage_path), scenes: t.scenes, plays: t.plays, lines: t.lines, mute: t.mute, voiced: voicedTake(t.take), lengthMs: t.lengthMs, reading: !r && reading.has(t.take.id),
         read: r
           ? {
               at: r.created_at, high: r.meta?.high === true, lengthMs: Number(r.meta?.lengthMs ?? 0) || t.lengthMs, silent: r.meta?.silent === true, levels: String(r.meta?.levels ?? ""), bed: String(r.meta?.bed ?? ""),

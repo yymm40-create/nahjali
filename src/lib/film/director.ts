@@ -914,7 +914,7 @@ export async function sendHeldFilmVideos(projectId?: string, limit = 20) {
     await db().from("film_jobs").update({ started_at: new Date().toISOString() }).eq("id", job.id);
     const byId = new Map(((refRows ?? []) as FilmAsset[]).map((r) => [r.id, r]));
     const refs = held.refIds.map((id) => byId.get(id)).filter(Boolean) as FilmAsset[];
-    const m = rest as { model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan"; frames?: boolean };
+    const m = rest as { model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; voiceTracks?: string[]; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan"; frames?: boolean };
     await submitVideo(project as FilmProject, String(job.id), a.id, { prompt: held.prompt, refs, ...m }).catch((e) => console.error("film held send", a.id, e));
   }
 }
@@ -926,7 +926,7 @@ export async function submitVideo(
   project: FilmProject,
   jobId: string,
   assetId: string,
-  o: { prompt: string; refs: FilmAsset[]; model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan"; draftId?: string; /** «ستوديو الأنمي»: the pictures are the start frame and (if two) the end frame, not references */ frames?: boolean },
+  o: { prompt: string; refs: FilmAsset[]; model: VideoModel; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; voiceTrack?: string | null; /** «ستوديو الأنمي»: the lines' finished voices, as the prompt numbers them */ voiceTracks?: string[]; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan"; draftId?: string; /** «ستوديو الأنمي»: the pictures are the start frame and (if two) the end frame, not references */ frames?: boolean },
 ) {
   const client = db();
   try {
@@ -934,10 +934,14 @@ export async function submitVideo(
     const signed = paths.length ? (await storage.from(FILM_BUCKET).createSignedUrls(paths, 7200)).data ?? [] : [];
     const imageUrls = signed.map((s) => s.signedUrl).filter(Boolean) as string[];
     const track = o.voiceTrack ? (await storage.from(FILM_BUCKET).createSignedUrl(o.voiceTrack, 7200)).data?.signedUrl : null;
+    // (each is named in the prompt by its place: one that cannot be signed stops the generation, never made and charged without it)
+    const voices = o.voiceTracks?.length ? ((await storage.from(FILM_BUCKET).createSignedUrls(o.voiceTracks, 7200)).data ?? []) : [];
+    const spoken = (o.voiceTracks ?? []).map((p) => voices.find((v) => v.path === p)?.signedUrl);
+    if (spoken.some((u) => !u)) throw new Error("أصوات الحوار ما انقرت؛ ما انرسل التوليد.");
     // the reference ad's video: if it cannot be signed the generation stops (never made and charged without it)
     const refVideo = o.refVideo ? (await storage.from(FILM_BUCKET).createSignedUrl(o.refVideo, 7200)).data?.signedUrl : null;
     if (o.refVideo && !refVideo) throw new Error(o.refVideoKind === "plan" ? "تسجيل تخطيط الفيديو ما انقرا؛ ما انرسل التوليد." : "فيديو الإعلان المرجعي ما انقرا؛ ما انرسل التوليد.");
-    const taskId = await createVideoTask({ model: o.model, prompt: o.prompt, imageUrls, audioUrls: track ? [track] : [], videoUrls: refVideo ? [refVideo] : [], videoKind: o.refVideoKind === "plan" ? "plan" : "ad", durationSec: o.durationSec, resolution: o.resolution, ratio: o.ratio, generateAudio: o.generateAudio, ...(o.draftId ? { draftId: o.draftId } : {}), ...(o.frames ? { frames: true } : {}) });
+    const taskId = await createVideoTask({ model: o.model, prompt: o.prompt, imageUrls, audioUrls: track ? [track] : (spoken as string[]), videoUrls: refVideo ? [refVideo] : [], videoKind: o.refVideoKind === "plan" ? "plan" : "ad", durationSec: o.durationSec, resolution: o.resolution, ratio: o.ratio, generateAudio: o.generateAudio, ...(o.draftId ? { draftId: o.draftId } : {}), ...(o.frames ? { frames: true } : {}) });
     await client.from("film_jobs").update({ provider_task_id: taskId }).eq("id", jobId);
     // Keep watching for a while; the page's polling (checkVideos) finishes the rest
     const until = Date.now() + WATCH_MS;
