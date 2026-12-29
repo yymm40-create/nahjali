@@ -1,4 +1,5 @@
 import type { GiftAsk } from "@config/anime-gift";
+import { isSheetId } from "./sheet-id";
 import { sheetNameFromBody } from "@/lib/film/sheet-name";
 import { isAnimeProject, isAnimeStyle } from "@config/film-anime";
 import { after } from "next/server";
@@ -846,7 +847,7 @@ export function backToSheetPlan(choices: Record<string, MapChoice>, assets: Film
  * its kind from its ID, its name from the first line of its description. null: no such sheet.
  */
 export function mapItemFromPrompt(sheetId: string, versions: Pick<SheetVersion, "kind" | "ref_key" | "body">[]): MapItem | null {
-  if (!/^[A-Z]{3}-\d{2}$/.test(sheetId) || sheetId === MASTER_ID) return null;
+  if (!isSheetId(sheetId) || sheetId === MASTER_ID) return null;
   const v = versions.filter((x) => x.kind === "sheet_prompt" && x.ref_key === sheetId).at(-1);
   if (!v) return null;
   return { id: sheetId, kind: sheetId.startsWith("CHR-") ? "character" : sheetId.startsWith("PRP-") ? "prop" : "environment", name: sheetNameFromBody(v.body) || sheetId, coverage: "" };
@@ -1643,7 +1644,9 @@ function convertEditNote(v: SheetVersion) {
 /** Upload of the user's own picture for one map item (step 1: one-time signed URL). */
 export async function sheetUploadUrl(project: FilmProject, sheetId: string, mime: string) {
   const ext = ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" } as Record<string, string>)[mime];
-  if (!ext || !/^[A-Z]{3}-\d{2}$/.test(sheetId)) throw new UserError("صورة JPG أو PNG أو WEBP فقط.", 400);
+  if (!ext) throw new UserError("صورة JPG أو PNG أو WEBP فقط.", 400);
+  // a version («CHR-01-V2») or an item added later takes a picture like any other; what is wrong is said as it is
+  if (!isSheetId(sheetId)) throw new UserError("الصورة سليمة، بس هذا الشيت ما له رقم صحيح. اكتب لصانع الشيتات يعيد كتابة وصفه برقم، وبعدها ارفعها.", 400);
   const path = `${projectDir(project)}/sheets/upload-${sheetId}-${Date.now()}.${ext}`;
   const { data, error } = await storage.from(FILM_BUCKET).createSignedUploadUrl(path);
   if (error) throw error;
@@ -1707,7 +1710,7 @@ async function understandEdit(project: FilmProject, user: { id: string; email?: 
  */
 export async function takeSeriesCast(project: FilmProject, sheetId: string, castId: unknown) {
   if (!project.series_id) throw new UserError("هذا مو مشهد من مسلسل.", 400);
-  if (!/^[A-Z]{3}-\d{2}$/.test(sheetId)) throw new UserError("طلب غير صحيح.", 400);
+  if (!isSheetId(sheetId)) throw new UserError("طلب غير صحيح.", 400);
   const { data: c } = await db().from("film_series_cast").select("id,name,storage_path,status").eq("id", String(castId)).eq("series_id", project.series_id).maybeSingle();
   if (!c?.storage_path || c.status !== "ready") throw new UserError("صورتها في المسلسل مو جاهزة بعد.", 409);
   const name = `upload-${sheetId}-${Date.now()}.png`;

@@ -10,6 +10,7 @@ import { storage } from "@/lib/storage";
 import { isUuid } from "@/lib/jawad/server/uploads";
 import { JAWAD_BUCKET } from "@/lib/jawad/server/runtime";
 import { addMessage } from "./conversation";
+import { isSheetId } from "./sheet-id";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
 import { normalizeAdPlan, readBrand, type AdPlan } from "./intake";
 import { AD_REF_VIDEO_MAX_SEC, AD_BRIEF, AD_BRAND_ROLES, AD_CONVERT_NOTE, adBrandLines, adBrandRole, adSheetsNote, type AdBrandPicture, type AdBrandRole } from "@config/film-ad";
@@ -133,7 +134,7 @@ export const brandMeta = (role: unknown): Record<string, unknown> => (adBrandRol
  * own upload, like «📚 من المسلسل»), so the real logo or product goes to every generation as a reference.
  */
 export async function takeBrandPicture(project: FilmProject, sheetId: string, assetId: unknown) {
-  if (!/^[A-Z]{3}-\d{2}$/.test(sheetId) || !isUuid(assetId)) throw new UserError("طلب غير صحيح.", 400);
+  if (!isSheetId(sheetId) || !isUuid(assetId)) throw new UserError("طلب غير صحيح.", 400);
   const { data: a } = await db().from("film_assets").select("id,storage_path,mime,meta,file_name,ref_key,kind").eq("id", String(assetId)).eq("project_id", project.id).maybeSingle();
   if (!a?.storage_path || a.kind !== "upload" || a.ref_key !== "" || !adBrandRole(a.meta?.brand)) throw new UserError("صورة البراند ما انلقت. ارفعها من جديد في «مراجع».", 404);
   const ext = EXT[String(a.mime ?? "")] ?? "png";
