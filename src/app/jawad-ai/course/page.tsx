@@ -3,8 +3,11 @@ import Link from "next/link";
 import Riyal from "@/components/Riyal";
 import { jawadSession } from "@/lib/jawad/server/access";
 import { loadTree, myCourses } from "@/lib/learn/server";
-import { COURSE, isLadder, offersAt } from "@config/course";
+import { COURSE, isLadder, offersAt, opensAt } from "@config/course";
+import { loadPages } from "@/lib/course/page-store";
+import { coverUrl } from "@/lib/course/pages";
 import { loadSettings } from "@/lib/course/settings";
+import { thumbOf } from "@/lib/storage/public";
 import { LEARN } from "@config/learn";
 import "./course.css";
 
@@ -26,6 +29,7 @@ export default async function CoursesPage() {
     return o ? { halalas: Math.round(o.price * 100), was: o.was > o.price ? Math.round(o.was * 100) : null, soon: false } : { halalas: 0, was: null, soon: true };
   };
   const sale = list.filter((c) => c.priceSar);
+  const pages = await loadPages(sale.map((c) => c.id)).catch(() => new Map<string, never>());
   const owned = new Set(user ? (await myCourses(user).catch(() => [])).map((c) => c.id) : []);
   return (
     <div className="cr" dir="rtl">
@@ -44,17 +48,21 @@ export default async function CoursesPage() {
               {sale.map((c, i) => {
                 const mine = owned.has(c.id);
                 const lessons = c.days.flatMap((d) => d.lessons).filter((l) => l.status === "ready").length;
+                const own = pages.get(c.id.toLowerCase());
+                const cover = thumbOf(coverUrl(own), 960);
+                const opens = opensAt(own, lessons);
                 return (
                   <li key={c.id} className="cr-reveal" style={{ ["--i" as string]: i + 3 }}>
                     <Link href={mine ? `${LEARN.base}/${c.id}` : `${COURSE.base}/${c.id}`} className="cr-course">
                       <div className="cr-course-art">
                         <span className="cr-kicker">دورة · {two(i + 1)} / {two(sale.length)}</span>
-                        <b aria-hidden>{ICONS[i % ICONS.length]}</b>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- the course's picture, already made small by /files/thumb */}
+                        {cover ? <img src={cover} alt="" loading="lazy" /> : <b aria-hidden>{ICONS[i % ICONS.length]}</b>}
                       </div>
                       {mine && <span className="cr-owned">✓ عندك</span>}
                       <h2>{c.title}</h2>
                       {c.summary && <p>{c.summary}</p>}
-                      <p className="cr-mute">{isLadder(s, c.id) ? "مباشرة + مسجلة" : `${c.days.length} أيام`}{lessons ? ` · ${lessons} فيديو` : ""}</p>
+                      <p className="cr-mute">{opens ? `📅 تسجيل مبكر · الدروس تفتح ${opens}` : <>{isLadder(s, c.id) ? "مباشرة + مسجلة" : `${c.days.length} أيام`}{lessons ? ` · ${lessons} فيديو` : ""}</>}</p>
                       <div className="cr-course-foot">
                         {(() => {
                           const p = priceOf(c);

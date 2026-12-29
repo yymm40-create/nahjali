@@ -6,7 +6,7 @@ import type { CourseView } from "@/lib/learn/server";
 import SecurePlayer from "./SecurePlayer";
 
 /** A course page: the player on one side, the days and their videos on the other. */
-export default function LearnCourse({ course, initial }: { course: CourseView; initial: string | null }) {
+export default function LearnCourse({ course, initial, opens = "" }: { course: CourseView; initial: string | null; /** when the lessons open, while none is up («تسجيل مبكر») */ opens?: string }) {
   const lessons = useMemo(() => course.days.flatMap((d) => d.lessons.filter((l) => l.status === "ready")), [course]);
   const [id, setId] = useState(() => (lessons.find((l) => l.id === initial) ?? lessons[0])?.id ?? null);
   const cur = lessons.find((l) => l.id === id) ?? null;
@@ -29,7 +29,7 @@ export default function LearnCourse({ course, initial }: { course: CourseView; i
               </div>
             </>
           ) : (
-            <div className="ln-card"><p className="font-bold">ما انرفعت فيديوهات لهذي الدورة بعد. ترجع قريب بإذن الله.</p></div>
+            <div className="ln-card"><p className="font-bold">{opens ? `اشتراكك محفوظ ✅ الدروس تفتح ${opens}، وتلقاها هنا.` : "ما انرفعت فيديوهات لهذي الدورة بعد. ترجع قريب بإذن الله."}</p></div>
           )}
         </div>
         <aside className="ln-card" aria-label="محتوى الدورة">
@@ -45,7 +45,7 @@ export default function LearnCourse({ course, initial }: { course: CourseView; i
               {!d.lessons.some((l) => l.status === "ready") && <p className="ln-dim px-2">قريبًا</p>}
             </div>
           ))}
-          {!course.days.length && <p className="ln-dim">لا أيام بعد.</p>}
+          {!course.days.length && <p className="ln-dim">{opens ? `الدروس تفتح ${opens}` : "لا أيام بعد."}</p>}
         </aside>
       </div>
     </>

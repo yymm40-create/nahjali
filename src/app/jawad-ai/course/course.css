@@ -65,6 +65,9 @@
 .cr h1 em { font-style: normal; color: var(--cr-accent); }
 .cr-sub { color: var(--cr-mute); font-size: clamp(15px, 4vw, 18px); max-width: 560px; text-wrap: pretty; }
 
+/* the course's own picture, first thing on its page */
+.cr-cover { display: block; width: min(100%, 560px); aspect-ratio: 5 / 4; object-fit: cover; border-radius: 24px; background: #0d1530; box-shadow: var(--cr-shadow-lg); }
+
 .cr-video { margin-top: 8px; width: min(100%, 340px); border-radius: 22px; overflow: hidden; background: #000; border: 6px solid var(--cr-card); box-shadow: var(--cr-shadow-lg); }
 .cr-video video, .cr-video iframe { display: block; width: 100%; aspect-ratio: 9 / 16; max-height: 62dvh; border: 0; background: #000; object-fit: cover; }
 @media (min-width: 760px) { .cr-video { width: min(100%, 640px); } .cr-video video, .cr-video iframe { aspect-ratio: 16 / 9; max-height: none; } }
@@ -84,6 +87,14 @@
 .cr-now s { font-size: 0.36em; color: var(--cr-faint); font-weight: 500; text-decoration-thickness: 2px; letter-spacing: 0; }
 .cr-now > span:nth-of-type(2) { font-size: 0.24em; padding: 4px 12px; border-radius: 999px; background: var(--cr-green-soft); color: var(--cr-green); font-weight: 800; line-height: 1.5; letter-spacing: 0; }
 .cr-gift { padding: 10px 14px; border-radius: 14px; background: var(--cr-accent-soft); border: 1px dashed rgba(232, 87, 42, 0.45); font-size: 14.5px; text-align: center; color: var(--cr-ink-2); }
+
+/* «تسجيل مبكر»: when the lessons open, told before the button; the price for two under it */
+.cr-early { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: #eaf1ff; border: 1px solid #bcd0fb; color: #17306e; text-align: center; font-size: 14px; line-height: 1.8; }
+.cr-early b { font-size: 16px; }
+.cr-needs { text-align: center; font-size: 14px; font-weight: 700; color: var(--cr-ink-2); }
+.cr-pair { display: grid; gap: 8px; justify-items: center; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--cr-line); text-align: center; font-size: 15px; }
+.cr-points > li { align-items: center; }
+.cr-points h3 { padding-top: 0; margin-bottom: 0; }
 
 .cr-choices { display: grid; gap: 10px; }
 .cr-choice { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; width: 100%; padding: 14px 14px; border-radius: 18px; border: 1.5px solid var(--cr-line); background: var(--cr-card); color: inherit; font: inherit; text-align: start; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; min-height: 76px; }
@@ -174,7 +185,7 @@
 .cr-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .cr-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 8px 20px; border-radius: 999px; border: 1px solid var(--cr-line-2); background: var(--cr-card); color: var(--cr-ink); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; text-decoration: none; transition: border-color 0.15s, transform 0.15s; }
 .cr-btn:hover { border-color: var(--cr-ink); transform: translateY(-1px); }
-.cr-primary { background: var(--cr-dark); border-color: transparent; color: #fff; }
+.cr-primary, .cr a.cr-primary { background: var(--cr-dark); border-color: transparent; color: #fff; }
 
 /* ——— the payment sheet: a bottom sheet on a phone ——— */
 .cr-modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: end center; background: rgba(20, 16, 10, 0.42); backdrop-filter: blur(6px); animation: cr-fade 0.2s ease both; }
@@ -214,6 +225,7 @@
 .cr-course { position: relative; display: grid; gap: 12px; padding: 18px; border-radius: 26px; background: var(--cr-card); border: 1px solid var(--cr-line); box-shadow: var(--cr-shadow); text-decoration: none; color: inherit; transition: transform 0.18s, box-shadow 0.18s; }
 .cr-course:hover { transform: translateY(-3px); box-shadow: var(--cr-shadow-lg); }
 .cr-course-art { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: linear-gradient(135deg, #1a1a1a, #3a2a22 60%, var(--cr-accent)); display: grid; place-items: center; color: #fff; }
+.cr-course-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cr-course-art b { font-size: 46px; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.35)); }
 .cr-course-art .cr-kicker { position: absolute; top: 12px; inset-inline-start: 12px; color: rgba(255, 255, 255, 0.85); }
 .cr-course-art .cr-kicker::before { background: #fff; }

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { loadPages } from "@/lib/course/page-store";
 import { requireJawadUser } from "@/lib/jawad/server/access";
 import { myCourses } from "@/lib/learn/server";
-import { COURSE } from "@config/course";
+import { COURSE, opensAt } from "@config/course";
 import { LEARN } from "@config/learn";
 import "@/components/learn/learn.css";
 
@@ -13,6 +14,7 @@ export const metadata: Metadata = { title: "دوراتي", robots: { index: fals
 export default async function LearnHome() {
   const { user } = await requireJawadUser(LEARN.base);
   const courses = await myCourses(user);
+  const pages = await loadPages(courses.map((c) => c.id)).catch(() => new Map<string, never>());
   return (
     <div className="ln-page" dir="rtl">
       <div className="ln-wrap">
@@ -24,13 +26,15 @@ export default async function LearnHome() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {courses.map((c) => {
               const lessons = c.days.flatMap((d) => d.lessons).filter((l) => l.status === "ready").length;
+              // bought before its lessons are up: the card says when they open
+              const opens = opensAt(pages.get(c.id.toLowerCase()), lessons);
               return (
                 <Link key={c.id} href={`${LEARN.base}/${c.id}`} className="ln-card">
                   <div className="ln-art" aria-hidden>🎬</div>
                   <h2 className="text-lg font-extrabold">{c.title}</h2>
                   {c.summary && <p className="ln-dim">{c.summary}</p>}
-                  <p className="ln-dim">{c.days.length} أيام · {lessons} فيديو{!c.published && " · (مخفية عن الطلاب)"}</p>
-                  <span className="ln-go">ابدأ المشاهدة ←</span>
+                  <p className="ln-dim">{opens ? `📅 الدروس تفتح ${opens}` : <>{c.days.length} أيام · {lessons} فيديو</>}{!c.published && " · (مخفية عن الطلاب)"}</p>
+                  <span className="ln-go">{opens ? "افتح الدورة ←" : "ابدأ المشاهدة ←"}</span>
                 </Link>
               );
             })}

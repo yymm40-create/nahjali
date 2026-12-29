@@ -9,6 +9,7 @@ import { COURSE, PRODUCT_LABEL, cleanPhone, codedOffer, isLadder, isProduct, off
 import { loadSettings } from "./settings";
 import * as moyasar from "@/lib/credits/moyasar";
 import { checkoutUrl, formEnabled, formPaymentPaid } from "@/lib/credits/checkout";
+import { opensOf } from "./page-store";
 import { notifyPaid, notifyTransfer } from "./telegram";
 
 const db = () => createAdminClient();
@@ -211,7 +212,7 @@ async function paidByCard(o: Order, by = "ميسّر (بطاقة)"): Promise<{ o
   // the owner's phone: a failure to message must never fail the buyer
   if (!already) {
     try {
-      await notifyPaid(order, await loadSettings());
+      await notifyPaid(order, await loadSettings(), await opensOf(order.courseId));
     } catch (e) {
       console.error("course notify paid", e);
     }

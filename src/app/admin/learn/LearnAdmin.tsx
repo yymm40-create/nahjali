@@ -1,16 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { putWithProgress } from "@/components/jawad/studio/upload";
 import { api, postJson } from "@/lib/fetch";
 import { LEARN, fmtDuration } from "@config/learn";
-import { PRODUCT_LABEL, type Product } from "@config/course";
+import { PRODUCT_LABEL, type CoursePage, type Product } from "@config/course";
 import type { CourseView, DayView, LessonView } from "@/lib/learn/server";
 
 interface Grant { id: string; course_id: string; email: string; created_at: string }
 interface Flag { id: string; email: string; lesson_id: string | null; session_id: string | null; kind: string; detail: string; created_at: string }
 interface Sess { id: string; email: string; lesson_id: string; started_at: string; last_seen: string; served_s: number; pieces: number; revoked: boolean; revoked_reason: string; ip: string }
 interface Code { id: string; course_id: string; code: string; price_sar: number }
-interface Data { courses: CourseView[]; grants: Grant[]; codes?: Code[]; flags: Flag[]; sessions: Sess[] }
+type Page = CoursePage & { coverUrl: string | null };
+interface Data { courses: CourseView[]; grants: Grant[]; codes?: Code[]; pages?: Record<string, Page>; flags: Flag[]; sessions: Sess[] }
 interface Up { p: number; label: string; err?: string }
 
 const URL = "/api/learn/admin";
@@ -115,6 +117,7 @@ export default function LearnAdmin() {
           c={c}
           grants={d.grants.filter((g) => g.course_id === c.id)}
           codes={(d.codes ?? []).filter((x) => x.course_id === c.id)}
+          page={d.pages?.[c.id.toLowerCase()] ?? null}
           ups={ups}
           act={act}
           addVideo={addVideo}
@@ -151,7 +154,7 @@ export default function LearnAdmin() {
 
 type Act = (body: Record<string, unknown>, ok?: string) => Promise<Record<string, unknown> | null>;
 
-function CourseCard({ c, grants, codes, ups, act, addVideo, reupload, confirmDel }: { c: CourseView; grants: Grant[]; codes: Code[]; ups: Record<string, Up>; act: Act; addVideo: (d: DayView, f: File) => void; reupload: (l: LessonView, f: File) => void; confirmDel: (w: string) => boolean }) {
+function CourseCard({ c, grants, codes, page, ups, act, addVideo, reupload, confirmDel }: { c: CourseView; grants: Grant[]; codes: Code[]; page: Page | null; ups: Record<string, Up>; act: Act; addVideo: (d: DayView, f: File) => void; reupload: (l: LessonView, f: File) => void; confirmDel: (w: string) => boolean }) {
   const [title, setTitle] = useState(c.title);
   const [summary, setSummary] = useState(c.summary);
   const [email, setEmail] = useState("");
@@ -215,6 +218,8 @@ function CourseCard({ c, grants, codes, ups, act, addVideo, reupload, confirmDel
         ))}
       </div>
 
+      <SalePage id={c.id} page={page} codes={codes} act={act} />
+
       {c.days.map((x) => (
         <div key={x.id} className="space-y-2 rounded-xl border border-white/10 p-3">
           <DayHead x={x} act={act} confirmDel={confirmDel} />
@@ -256,6 +261,80 @@ function CourseCard({ c, grants, codes, ups, act, addVideo, reupload, confirmDel
         ))}
       </div>
     </section>
+  );
+}
+
+const asLines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
+
+/**
+ * «صفحة البيع»: what this course's own page says beside its name and price — the picture, when the lessons open (told while none is up),
+ * what the student does in it, what he needs, and the price for two (the price of the code picked here; the code itself never shows).
+ */
+function SalePage({ id, page, codes, act }: { id: string; page: Page | null; codes: Code[]; act: Act }) {
+  const [opens, setOpens] = useState(page?.opens ?? "");
+  const [points, setPoints] = useState((page?.points ?? []).join("\n"));
+  const [needs, setNeeds] = useState(page?.needs ?? "");
+  const [risks, setRisks] = useState((page?.risks ?? []).join("\n"));
+  const [later, setLater] = useState(page?.pairLater ? String(page.pairLater) : "");
+  const [up, setUp] = useState("");
+  const save = (patch: Record<string, unknown>) => void act({ action: "page_save", id, ...patch }, "انحفظت الصفحة");
+  async function cover(file: File) {
+    setUp("أرفع الغلاف…");
+    try {
+      const signed = await postJson<{ path: string; signedUrl: string }>(URL, { action: "cover_sign", mime: file.type, bytes: file.size });
+      await putWithProgress(signed.signedUrl, file, file.type, (p) => setUp(`أرفع الغلاف… ${Math.round(p * 100)}٪`));
+      await act({ action: "cover", id, path: signed.path }, "انرفع الغلاف");
+      setUp("");
+    } catch (e) {
+      setUp((e as Error).message);
+    }
+  }
+  return (
+    <details className="rounded-xl border border-white/10 p-3">
+      <summary className="cursor-pointer font-extrabold">🖼️ صفحة البيع: الغلاف، وموعد الدروس، ووش يتعلم، وسعر الشخصين</summary>
+      <div className="grid gap-3 pt-3 text-sm font-bold">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element -- the picture just uploaded, shown to the owner only */}
+          {page?.coverUrl && <img src={page.coverUrl} alt="غلاف الدورة" className="h-24 rounded-lg" />}
+          <label className="btn btn-ghost cursor-pointer">
+            {page?.coverUrl ? "غيّر الغلاف" : "➕ ارفع غلاف"}
+            <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void cover(f); e.target.value = ""; }} />
+          </label>
+          {page?.coverUrl && <button type="button" className="chip" onClick={() => void act({ action: "cover", id, path: null }, "انشال الغلاف")}>🗑️ شيل الغلاف</button>}
+          {up && <span className="text-muted">{up}</span>}
+        </div>
+        <label className="grid gap-1">
+          📅 متى تفتح الدروس؟ (يطلع في الصفحة لين ترفع أول فيديو، وبعدها يختفي لحاله)
+          <input className="field" value={opens} maxLength={80} placeholder="مثل: الخميس ٣١ ديسمبر ٢٠٢٦ إن شاء الله" onChange={(e) => setOpens(e.target.value)} onBlur={() => opens.trim() !== (page?.opens ?? "") && save({ opens })} />
+        </label>
+        <label className="grid gap-1">
+          ✅ وش بيسوي الطالب في الدورة؟ (كل سطر نقطة)
+          <textarea className="field" rows={6} value={points} onChange={(e) => setPoints(e.target.value)} onBlur={() => asLines(points).join("\n") !== (page?.points ?? []).join("\n") && save({ points: asLines(points) })} />
+        </label>
+        <label className="grid gap-1">
+          🧰 وش يحتاج؟
+          <input className="field" value={needs} maxLength={200} placeholder="تحتاج حساب ورصيد في الجواد الذكي" onChange={(e) => setNeeds(e.target.value)} onBlur={() => needs.trim() !== (page?.needs ?? "") && save({ needs })} />
+        </label>
+        <label className="grid gap-1">
+          🤝 «تشترك وأنت مطمّن» لهذي الدورة (كل سطر نقطة؛ فاضي = ما تطلع)
+          <textarea className="field" rows={3} value={risks} onChange={(e) => setRisks(e.target.value)} onBlur={() => asLines(risks).join("\n") !== (page?.risks ?? []).join("\n") && save({ risks: asLines(risks) })} />
+        </label>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid gap-1">
+            👥 كود الشخصين (يطلع سعره في الصفحة، والكود نفسه ما يطلع)
+            <select className="field" value={page?.pairCode ?? ""} onChange={(e) => save({ pairCode: e.target.value })}>
+              <option value="">بدون</option>
+              {page?.pairCode && !codes.some((x) => x.code === page.pairCode) && <option value={page.pairCode}>{page.pairCode} (محذوف)</option>}
+              {codes.map((x) => <option key={x.id} value={x.code}>{`${x.code} → ${x.price_sar}`}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1">
+            سعر الواحد بعد ما تنزل الدروس
+            <input className="field w-28" inputMode="numeric" dir="ltr" placeholder="اختياري" value={later} onChange={(e) => setLater(e.target.value.replace(/\D/g, ""))} onBlur={() => Number(later || 0) !== (page?.pairLater ?? 0) && save({ pairLater: later || 0 })} />
+          </label>
+        </div>
+      </div>
+    </details>
   );
 }
 
