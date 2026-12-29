@@ -93,8 +93,9 @@
 .cr-early b { font-size: 16px; }
 .cr-needs { text-align: center; font-size: 14px; font-weight: 700; color: var(--cr-ink-2); }
 .cr-pair { display: grid; gap: 8px; justify-items: center; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--cr-line); text-align: center; font-size: 15px; }
-.cr-points > li { align-items: center; }
-.cr-points h3 { padding-top: 0; margin-bottom: 0; }
+.cr-pair .cr-btn { white-space: nowrap; }
+.cr .cr-points { margin-top: 14px; }
+.cr-points h3 { margin-bottom: 0; }
 
 .cr-choices { display: grid; gap: 10px; }
 .cr-choice { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; width: 100%; padding: 14px 14px; border-radius: 18px; border: 1.5px solid var(--cr-line); background: var(--cr-card); color: inherit; font: inherit; text-align: start; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; min-height: 76px; }
@@ -222,7 +223,7 @@
 /* ——— «الدورات»: the shop of courses ——— */
 .cr-shop-grid { display: grid; gap: 18px; }
 @media (min-width: 760px) { .cr-shop-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); } }
-.cr-course { position: relative; display: grid; gap: 12px; padding: 18px; border-radius: 26px; background: var(--cr-card); border: 1px solid var(--cr-line); box-shadow: var(--cr-shadow); text-decoration: none; color: inherit; transition: transform 0.18s, box-shadow 0.18s; }
+.cr-course { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px; border-radius: 26px; background: var(--cr-card); border: 1px solid var(--cr-line); box-shadow: var(--cr-shadow); text-decoration: none; color: inherit; transition: transform 0.18s, box-shadow 0.18s; }
 .cr-course:hover { transform: translateY(-3px); box-shadow: var(--cr-shadow-lg); }
 .cr-course-art { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: linear-gradient(135deg, #1a1a1a, #3a2a22 60%, var(--cr-accent)); display: grid; place-items: center; color: #fff; }
 .cr-course-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -231,9 +232,9 @@
 .cr-course-art .cr-kicker::before { background: #fff; }
 .cr-course h2 { font-size: 21px; font-weight: 800; line-height: 1.45; letter-spacing: -0.01em; }
 .cr-course p { color: var(--cr-mute); font-size: 14.5px; line-height: 1.8; }
-.cr-course-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--cr-line); }
+.cr-course-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--cr-line); }
 .cr-course-foot .cr-cn { font-size: 28px; }
-.cr-course-go { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 18px; border-radius: 999px; background: var(--cr-dark); color: #fff; font-weight: 800; font-size: 15px; }
+.cr-course-go { display: inline-flex; white-space: nowrap; align-items: center; gap: 8px; min-height: 44px; padding: 6px 18px; border-radius: 999px; background: var(--cr-dark); color: #fff; font-weight: 800; font-size: 15px; }
 .cr-owned { position: absolute; top: 28px; inset-inline-end: 28px; padding: 4px 12px; border-radius: 999px; background: var(--cr-green); color: #fff; font-size: 12px; font-weight: 800; }
 
 /* «مربع يحطون عليه صح» — the consent box before any money moves: the two policies are links that open in their own

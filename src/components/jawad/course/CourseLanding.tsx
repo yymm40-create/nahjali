@@ -293,7 +293,7 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
                         👥 <b>اثنين مع بعض؟</b> <Coined text={`¤${own.pair.price}`} size={14} /> للواحد
                         {own.pair.later > 0 && <>، وبعد ما تنزل <Coined text={`¤${own.pair.later}`} size={14} /> للواحد</>}
                       </p>
-                      {own.pair.ask ? <a className="cr-btn" href={own.pair.ask} target="_blank" rel="noreferrer">💬 راسلونا واتساب ونعطيكم الكود</a> : <span className="cr-mute">تواصلوا معنا ونعطيكم الكود.</span>}
+                      {own.pair.ask ? <a className="cr-btn" href={own.pair.ask} target="_blank" rel="noreferrer">💬 اطلبوا الكود بالواتساب</a> : <span className="cr-mute">تواصلوا معنا ونعطيكم الكود.</span>}
                     </div>
                   )}
                   {!s.payable && <p className="cr-urgent">الدفع يفتح بعد قليل.</p>}
