@@ -1,4 +1,4 @@
-// «ستوديو الأنمي» · «🎚️ الصوت»: what an episode's sound is made of — the takes it plays, the lines said in each and where,
+// «ستوديو الأنمي» · «🎚️ مونتاج الصوت»: what an episode's sound is made of — the takes it plays, the lines said in each and where,
 // and which voice belongs to which line. Pure: the server fills it, the page shows it.
 
 import { episodeCut, GROUP_KEY, type AnimeState, type SceneTake } from "@config/film-anime-studio";
@@ -31,26 +31,62 @@ export interface EpisodeTake<T extends SceneTake> {
 const SHOT_TIME = /(?:^|[^\d.])(\d{1,3}(?:\.\d+)?)\s*(?:s|sec|seconds)?\s*(?:[-–—]|to)\s*(\d{1,3}(?:\.\d+)?)/iu;
 const QUOTE = /«([^»\n]*)»|“([^”\n]*)”|"([^"\n]*)"/gu;
 
+/** A place where a prompt quotes one of the lines. */
+export interface Quoted {
+  key: string;
+  /** where its quote mark stands in the prompt */
+  at: number;
+  /** the row it is on, and the time of that row's shot (ms from the film's start), when it says one */
+  row: number;
+  shot?: Span;
+}
+/**
+ * Every place a prompt quotes a line, in the prompt's order. Its words may differ a little (diacritics, a mark); the same
+ * words said twice are the lines that say them, one after the other.
+ */
+export function quotesOf(prompt: string, lines: { key: string; text: string }[]): Quoted[] {
+  const out: Quoted[] = [];
+  const bare = lines.map((l) => ({ key: l.key, text: bareLetters(l.text), used: 0 }));
+  let start = 0;
+  prompt.split("\n").forEach((words, row) => {
+    const time = SHOT_TIME.exec(words);
+    const shot = time && ([Math.round(1000 * Number(time[1])), Math.round(1000 * Number(time[2]))] as Span);
+    for (const m of words.matchAll(QUOTE)) {
+      const said = bareLetters(m[1] ?? m[2] ?? m[3] ?? "");
+      const near = bare.map((l) => ({ l, x: likeness(said, l.text) })).filter((p) => p.x >= 0.7);
+      const top = Math.max(...near.map((p) => p.x));
+      const it = near.filter((p) => p.x >= top - 0.02).sort((a, b) => a.l.used - b.l.used)[0]?.l;
+      if (!it) continue;
+      it.used++;
+      out.push({ key: it.key, at: start + m.index, row, ...(shot && shot[1] > shot[0] && shot[1] <= 600_000 ? { shot } : {}) });
+    }
+    start += words.length + 1;
+  });
+  return out;
+}
+
+/** The shots of a prompt that say lines, each with the lines it says, in order. A line is where it is quoted first. */
+export function shotsSaying(prompt: string, lines: { key: string; text: string }[]): { shot: Span; keys: string[] }[] {
+  const rows = new Map<number, { shot: Span; keys: string[] }>();
+  const placed = new Set<string>();
+  for (const q of quotesOf(prompt, lines)) {
+    if (!q.shot || placed.has(q.key)) continue;
+    placed.add(q.key);
+    const r = rows.get(q.row);
+    if (r) r.keys.push(q.key);
+    else rows.set(q.row, { shot: q.shot, keys: [q.key] });
+  }
+  return [...rows.values()];
+}
+
 /**
  * When a prompt has each line said (ms from the film's start): the shot whose row quotes its words. Rows with no time in
  * them say nothing; several lines in one shot share it in order.
  */
 export function spokenAt(prompt: string, lines: { key: string; text: string }[]): Record<string, Span> {
-  const out: Record<string, Span> = {};
-  for (const row of prompt.split(/\n/)) {
-    const time = SHOT_TIME.exec(row);
-    if (!time) continue;
-    const [a, b] = [Math.round(1000 * Number(time[1])), Math.round(1000 * Number(time[2]))];
-    if (b <= a || b > 600_000) continue;
-    const said = [...row.matchAll(QUOTE)].flatMap((m) => {
-      const words = bareLetters(m[1] ?? m[2] ?? m[3] ?? "");
-      const best = lines.filter((l) => !out[l.key]).map((l) => ({ l, x: likeness(words, bareLetters(l.text)) })).sort((x, y) => y.x - x.x)[0];
-      return best && best.x >= 0.7 ? [best.l.key] : [];
-    });
-    const keys = [...new Set(said)];
-    keys.forEach((k, i) => (out[k] = [Math.round(a + ((b - a) * i) / keys.length), Math.round(a + ((b - a) * (i + 1)) / keys.length)]));
-  }
-  return out;
+  return Object.fromEntries(
+    shotsSaying(prompt, lines).flatMap(({ shot: [a, b], keys }) => keys.map((k, i): [string, Span] => [k, [Math.round(a + ((b - a) * i) / keys.length), Math.round(a + ((b - a) * (i + 1)) / keys.length)]])),
+  );
 }
 
 /** The episode's takes in the order they first play, each once. */

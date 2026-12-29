@@ -84,6 +84,25 @@ export function mixWavs(parts: Pcm[]): Buffer {
   );
 }
 
+/** The sounds one after the other, as one 16-bit WAV at the first one's rate (two channels at most). */
+export function joinWavs(parts: Pcm[]): Buffer {
+  const rate = parts[0].rate;
+  const ch = Math.min(2, Math.max(...parts.map((p) => p.channels.length)));
+  return toWav(
+    rate,
+    Array.from({ length: ch }, (_, c) => {
+      const list = parts.map((p) => channelAt(p, c, ch, rate));
+      const out = new Float32Array(list.reduce((n, d) => n + d.length, 0));
+      let at = 0;
+      for (const d of list) {
+        out.set(d, at);
+        at += d.length;
+      }
+      return out;
+    }),
+  );
+}
+
 /** Samples as a 16-bit PCM WAV file. */
 export function toWav(rate: number, channels: Float32Array[]): Buffer {
   const ch = channels.length;

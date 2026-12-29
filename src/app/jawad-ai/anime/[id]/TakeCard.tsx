@@ -183,8 +183,8 @@ export default function TakeCard({ take, lines, heard, plan, onPlan, work, onRea
               <p className="text-sm font-bold">⏳ {work ?? "يقرا أمواج المقطع… (دقيقة تقريبًا)"}</p>
             ) : (
               <>
-                <p className="text-sm font-bold leading-7">{take.mute ? "هذا المقطع انولد بدون صوت، فما فيه أمواج تنقرا. الجمل تنحط على وقتها بالبرومبت، وتضبطها على الفم بيدك." : "الجواد يسمع المقطع، يفصل الحوار عن الأجواء، ويعرف وين تبدأ كل جملة ووين تخلص."}</p>
-                <button type="button" className="btn btn-primary min-h-10 px-4 text-sm" disabled={disabled || !take.url || !canRead} onClick={() => onRead(false)}>{take.mute ? "🎚️ حط أصواته" : <>🌊 اقرا الأمواج {price}</>}</button>
+                <p className="text-sm font-bold leading-7">{take.voiced ? "🎙️ انولد على أصواتك، فما يحتاج مونتاج. اقرا أمواجه إذا تبي تغيّر صوت فيه." : take.mute ? "هذا المقطع انولد بدون صوت، فما فيه أمواج تنقرا. الجمل تنحط على وقتها بالبرومبت، وتضبطها على الفم بيدك." : "الجواد يسمع المقطع، يفصل الحوار عن الأجواء، ويعرف وين تبدأ كل جملة ووين تخلص."}</p>
+                <button type="button" className={`btn min-h-10 px-4 text-sm ${take.voiced ? "btn-ghost" : "btn-primary"}`} disabled={disabled || !take.url || !canRead} onClick={() => onRead(false)}>{take.mute ? "🎚️ حط أصواته" : <>🌊 اقرا الأمواج {price}</>}</button>
               </>
             )}
           </div>

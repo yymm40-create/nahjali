@@ -1,6 +1,6 @@
 "use client";
 
-// «🎚️ الصوت» in the browser: a take's own sound taken out of its video, the voices read (their phrases, their loudness),
+// «🎚️ مونتاج الصوت» in the browser: a take's own sound taken out of its video, the voices read (their phrases, their loudness),
 // and the take played with its montage on it before any of it is laid on «حيدرة كت».
 
 import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output, QUALITY_HIGH } from "mediabunny";

@@ -322,7 +322,7 @@ export async function prepareLines(project: FilmProject, user: { id: string; ema
  */
 export const QUICK = "quick natural delivery";
 
-/** `fast`: said at a character's pace, for a voice laid on a video's mouth («ستوديو الأنمي» · «🎚️ الصوت»). */
+/** `fast`: said at a character's pace, for a voice a video is made with or that is laid on its mouth («ستوديو الأنمي» · «🎙️ الأصوات»). */
 export async function speakLine(project: FilmProject, user: { id: string; email?: string | null }, key: unknown, idempotencyKey: unknown, emotionRaw?: unknown, dictionRaw?: unknown, preparedRaw?: unknown, fast = false) {
   const emotion = cleanEmotion(emotionRaw);
   const diction = cleanDiction(dictionRaw);

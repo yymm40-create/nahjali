@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, n: 0, sent: [
 vi.mock("@/lib/supabase/admin", async () => ({ createAdminClient: (await import("../helpers/film-db")).filmDb(h) }));
 vi.mock("next/server", async (real) => ({ ...(await real<object>()), after: (f: () => unknown) => void h.background.push(f) }));
 vi.mock("@/lib/storage", () => ({ storage: { from: () => ({
-  createSignedUrls: async (p: string[]) => ({ data: p.map((path) => ({ path, signedUrl: path })) }),
+  createSignedUrls: async (p: string[]) => ({ data: p.filter((x) => x !== "gone.mp3").map((path) => ({ path, signedUrl: path })) }),
   createSignedUrl: async (path: string) => ({ data: { signedUrl: path } }),
 }) } }));
 vi.mock("@/lib/film/usage", () => ({ startJob: async () => ({ job: { id: `job-${++h.n}` }, created: true }), succeedJob: async () => {}, failJob: async () => {}, logReplyTokens: async () => {}, replyTokens: async () => ({}), payerOf: async (_p: string, u: unknown) => u }));
@@ -26,7 +26,7 @@ vi.mock("@/lib/feature-use", () => ({ countUse: async () => {} }));
 vi.mock("@/lib/film/sajjad", () => ({ tellSajjad: async () => {} }));
 vi.mock("@/lib/editor/server", () => ({ filmPathsInUse: async () => new Set() }));
 
-const { directorAction } = await import("@/lib/film/director");
+const { directorAction, submitVideo } = await import("@/lib/film/director");
 type Project = Parameters<typeof directorAction>[0];
 const user = { id: "u1", email: "u1@x.com" } as Parameters<typeof directorAction>[1];
 const project = { id: "p1", user_id: "u1", title: "t", stage: "director", video_model: "happy-wan", intake: null } as unknown as Project;
@@ -87,5 +87,19 @@ describe("a generation's video in the film maker", () => {
     expect(sent.imageUrls).toEqual(["sheet-1.png", "sheet-2.png"]);
     expect(sent.prompt.startsWith("<<<image_1>>> leaps at <<<image_2>>>.")).toBe(true);
     expect(sent.videoUrls).toEqual([]);
+  });
+});
+
+describe("an anime scene's finished voices («الأصوات قبل التوليد»)", () => {
+  const send = (voiceTracks: string[]) => submitVideo(project, "job-1", "a-1", { prompt: "with the voice of <<<audio_1>>>", refs: [], model: "happy-wan", durationSec: 10, resolution: "480p", ratio: "16:9", generateAudio: true, voiceTracks });
+  it("go in the order the prompt numbers them", async () => {
+    await send(["b.mp3", "a.wav"]);
+    expect(h.sent.at(-1)!.audioUrls).toEqual(["b.mp3", "a.wav"]);
+  });
+  it("one that cannot be read stops the generation: nothing is sent or paid", async () => {
+    h.tables.film_assets = [{ id: "a-1", status: "generating" }];
+    await send(["b.mp3", "gone.mp3"]);
+    expect(h.sent).toHaveLength(0);
+    expect(h.tables.film_assets[0]).toMatchObject({ status: "failed" });
   });
 });

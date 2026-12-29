@@ -41,6 +41,26 @@ export const VIDEO_MODELS = {
 } as const;
 export type VideoModel = keyof typeof VIDEO_MODELS;
 
+/** The reference sound each generator accepts, in all: seconds (config/jawad/generators.ts holds the full schemas). */
+export const VOICE_TRACK_LIMIT: Record<VideoModel, { minSec: number; maxSec: number }> = {
+  // ModelArk: 2–30 s on 2.5, 2–15 s on 2.0
+  "seedance-2.5": { minSec: 2, maxSec: 30 },
+  "seedance-2.0": { minSec: 2, maxSec: 15 },
+  // the real-face partner's 2.5: audio references up to 30 s in all
+  "seedance-real-face": { minSec: 2, maxSec: 30 },
+  // Wan 3.0's reference sounds: 15 s in all (fal's schema)
+  "wan-3.0": { minSec: 1, maxSec: 15 },
+  // HappyWan's reference sounds: each 2–45 s, 45 s in all (fal's schema)
+  "happy-wan": { minSec: 2, maxSec: 45 },
+  // PixVerse V7's reference sounds: each 3–30 s, 30 s in all (fal's schema)
+  "pixverse-v7": { minSec: 3, maxSec: 30 },
+  // Kling takes no reference sound: the voices are laid on the video in the edit
+  "kling-4": { minSec: 0, maxSec: 0 },
+  "kling-4.5": { minSec: 0, maxSec: 0 },
+};
+/** How many reference sounds each takes in one request (the same schemas). */
+export const VOICE_FILES: Record<VideoModel, number> = { "seedance-2.5": 10, "seedance-2.0": 3, "seedance-real-face": 10, "wan-3.0": 5, "happy-wan": 10, "pixverse-v7": 5, "kling-4": 0, "kling-4.5": 0 };
+
 /**
  * The film's assistants read the generators' limits from VIDEO_MODELS, never from a number written into their prompts (the
  * owner, 17 December 2026: «الاسئلة اللي تنسأل العميل تتحدث مع الادوات والمولدات الجديدة… مثل ان بيكس فيرس يوصل لدقيقة»).
