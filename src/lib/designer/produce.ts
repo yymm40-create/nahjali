@@ -1,7 +1,7 @@
 // «المصمم الذكي» — the produce step: «حيدرا ماكس» designs EVERY design in code, in the person's browser (the exact
 // Arabic writing in the site's fonts, the shapes, the layout, the person's own photos placed unchanged), looks at it and
 // rewrites it until it passes. When the design needs a painted picture (a scene, a realistic background, an
-// illustration), جواد paints it FIRST with GPT Image 2 — WITHOUT any writing in it — and «حيدرا ماكس» places it and
+// illustration), جواد paints it FIRST with GPT Image (the person's «نسخة GPT Image»: 2, or 2.6) — WITHOUT any writing in it — and «حيدرا ماكس» places it and
 // sets every word over it. Nothing else draws a design (the owner's order: حيدرا ماكس + GPT Image 2, no third way).
 // Server only.
 
@@ -19,11 +19,13 @@ import { findContentFont, FONT_PIN, fontBlock } from "@config/content-fonts";
 import { darkToLight, findPalette } from "@config/content-palettes";
 import { baseUrl, isMajlisMaker, poseUrl, readOrder, templateOf, viewUrl, type MajlisMaker, type MajlisOrder } from "@config/designer-majlis";
 import { GPT_IMAGE_26_ID } from "@config/jawad/generators";
+import { gptImageGenerator } from "@config/jawad/gpt-image";
+import { gptImagePickOf } from "@/lib/jawad/server/gpt-image-pick";
 import { isAdmin } from "@config/site";
 import { MAJLIS_FONTS, majlisGptPrompt, majlisPhotos, majlisProgram } from "./majlis";
 import { cutPeople } from "./majlis-cut";
 
-/** GPT Image 2 for the artwork: the high tier (the design is exported at this size), high quality. */
+/** GPT Image for the artwork: the high tier (the design is exported at this size), high quality. */
 export const IMAGE_TIER = "hi" as const;
 export const IMAGE_QUALITY = "high" as const;
 
@@ -123,12 +125,12 @@ export function pickedLook(p: { fontId?: string; paletteId?: string }): string {
 }
 
 /** What «حيدرا ماكس» is told about the painted picture he places (it is photo1). */
-const ART_NOTE = 'photo1 is the PICTURE painted for this design by GPT Image 2 (it has no writing in it): use it as the design asks (the background, the scene, the hero illustration) — crop and place it with K.picture, grade or frame it if the design needs, and set EVERY word yourself in code over the calm areas it left for the writing. Never paint text into it or redraw it.';
+const ART_NOTE = 'photo1 is the PICTURE painted for this design by GPT Image (it has no writing in it): use it as the design asks (the background, the scene, the hero illustration) — crop and place it with K.picture, grade or frame it if the design needs, and set EVERY word yourself in code over the calm areas it left for the writing. Never paint text into it or redraw it.';
 
 /**
  * What the page needs to draw the pending design in code: the full brief (with the exact writing), its shape, the
  * references for the look and the photos to place. When the design needs a painted picture and it is not painted yet,
- * جواد paints it now with GPT Image 2 — without any writing — and it becomes the first photo to place.
+ * جواد paints it now with the person's GPT Image version — without any writing — and it becomes the first photo to place.
  */
 export async function codeBrief(userId: string, chatId: string, o: { email?: string | null; origin?: string } = {}) {
   const chat = await getChat(userId, chatId);
@@ -145,7 +147,9 @@ export async function codeBrief(userId: string, chatId: string, o: { email?: str
     // the person's pictures that are not placed as they are guide the painting (a template's look, a place)
     const refs = images.filter((a) => !place.has(a.id)).slice(0, 6).map((a, i) => ({ uploadId: a.id, name: `ref${i + 1}` }));
     try {
-      const r = await deskImage(who, { key: `d-${randomUUID().replace(/-/g, "")}`, kind: "image", prompt: `${p.picture}\n\n${NO_TEXT_RULE}`, aspect: p.aspect, resolution: IMAGE_TIER, quality: IMAGE_QUALITY, refs });
+      // «نسخة GPT Image»: the person's pick (GPT Image 2, or 2.6 Sunburst / Flare), so a «لامحدود» pass on it is used
+      const pick = await gptImagePickOf(userId).catch(() => "2" as const);
+      const r = await deskImage(who, { key: `d-${randomUUID().replace(/-/g, "")}`, kind: "image", generatorId: gptImageGenerator(pick), ...(pick !== "2" ? { variant: pick } : {}), prompt: `${p.picture}\n\n${NO_TEXT_RULE}`, aspect: p.aspect, resolution: IMAGE_TIER, quality: IMAGE_QUALITY, refs });
       const file = await addFileFromOutput({ userId, chatId, out: r.out, name: `picture-${p.id}`, meta: { prompt: p.picture, aspect: p.aspect, kind: p.kind, picture: true, desk: r.receipt } });
       art = file.id;
       await saveChat(userId, chatId, { messages: chat.messages, pending: { ...p, art } });

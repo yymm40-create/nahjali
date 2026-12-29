@@ -208,7 +208,7 @@
 .dz-msg.bot .dz-edit { color: var(--dz-muted); }
 .dz-editing { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 12px; background: #fffbeb; border: 1px solid #fcd34d; font-size: 13px; }
 .dz-compose-opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.dz-verbose.on { background: linear-gradient(135deg, var(--dz-blue), var(--dz-violet)); color: #fff; border-color: transparent; }
+.dz-verbose.on, .dz-verbose.on:hover:not(:disabled) { background: linear-gradient(135deg, var(--dz-blue), var(--dz-violet)); color: #fff; border-color: transparent; }
 .dz-pick { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .dz-pick-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .dz-pick-chips .dz-opt { padding: 4px 10px; font-size: 12px; }
