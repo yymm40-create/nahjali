@@ -849,7 +849,7 @@ export function soundSignature(tl: Timeline): string {
   const out: unknown[] = [];
   for (const t of tl.tracks) {
     if (t.kind === "text" || t.muted) continue;
-    for (const c of t.clips) if (c.assetId && c.volume > 0) out.push([t.id, t.duck ? 1 : 0, c.id, c.assetId, c.start, c.in, c.out, c.speed, c.volume, c.fadeIn, c.fadeOut, c.ramp ?? 0, c.sound ?? 0]);
+    for (const c of t.clips) if (c.assetId && c.volume > 0) out.push([t.id, t.duck ? 1 : t.bed ? 2 : 0, c.id, c.assetId, c.start, c.in, c.out, c.speed, c.volume, c.fadeIn, c.fadeOut, c.ramp ?? 0, c.sound ?? 0]);
   }
   return JSON.stringify(out);
 }

@@ -50,7 +50,8 @@ export async function filmLibrary(project: FilmProject): Promise<LibraryItem[]> 
       state: v.status === "approved" ? "approved" : v.status === "awaiting_approval" ? "current" : "older", at: v.created_at,
     });
   }
-  const A = ((assets ?? []) as FilmAsset[]).filter((a) => a.storage_path && a.status !== "generating" && a.status !== "queued");
+  // (a take's sound as the audio montage read it is its working file, not a work of the person's)
+  const A = ((assets ?? []) as FilmAsset[]).filter((a) => a.storage_path && a.status !== "generating" && a.status !== "queued" && !a.ref_key.startsWith("sound:"));
   const links = A.length ? ((await storage.from(FILM_BUCKET).createSignedUrls(A.map((a) => a.storage_path!), 3600)).data ?? []) : [];
   for (const [i, a] of A.entries()) {
     const url = links[i]?.signedUrl;

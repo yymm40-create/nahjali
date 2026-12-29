@@ -11,7 +11,7 @@ type Draft = { id: string; previews: { index: number; url: string | null }[] };
  * «✨ صوت جديد بالوصف» for one speaker of the film: the person describes the voice (or the AI writes it from the
  * character), three samples are designed, and the one chosen is kept in their voices and given to this speaker.
  */
-export default function VoiceDesigner({ projectId, speaker, onCast, disabled = false }: { projectId: string; speaker: string; onCast: (value: string) => Promise<void> | void; disabled?: boolean }) {
+export default function VoiceDesigner({ projectId, speaker, onCast, disabled = false, hint }: { projectId: string; speaker: string; onCast: (value: string) => Promise<void> | void; disabled?: boolean; /** what the empty box suggests, when the film's usual one does not fit */ hint?: string }) {
   const [open, setOpen] = useState(false);
   // the person's Claude model: the voice's description is written with it
   const [claude] = useClaudeModel();
@@ -66,7 +66,7 @@ export default function VoiceDesigner({ projectId, speaker, onCast, disabled = f
       <p className="font-extrabold">✨ صوت جديد لـ«{speaker}»</p>
       <textarea
         className="field min-h-20 w-full text-sm"
-        placeholder="اوصف الصوت (رجل في الأربعين، صوت عميق هادئ، لهجة خليجية…) أو خلّه فاضي واضغط «اكتبه لي»"
+        placeholder={hint ?? "اوصف الصوت (رجل في الأربعين، صوت عميق هادئ، لهجة خليجية…) أو خلّه فاضي واضغط «اكتبه لي»"}
         value={desc}
         maxLength={1000}
         onChange={(e) => setDesc(e.target.value)}
