@@ -10,6 +10,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import ClaudeModelPicker from "@/components/robots/ClaudeModelPicker";
+import GptImagePicker from "@/components/jawad/GptImagePicker";
 import MicButton from "@/components/robots/MicButton";
 import { useClaudeModel } from "@/components/robots/claude-model";
 import { useRouter } from "next/navigation";
@@ -211,6 +212,8 @@ export default function DesignerChat({ name, persona, loginHref, owner, photo, i
   const [majlis, setMajlis] = useState(false);
   /** «قوالب المصممين»: a designer uploads a template (the owner approves it here too) */
   const [maker, setMaker] = useState(false);
+  /** «نسخة GPT Image» open over the box (in a conversation; a new one shows it in the welcome) */
+  const [gptOpen, setGptOpen] = useState(false);
   /** «🎯 قلّد تصميم»: the panel that takes a design the person likes apart into layers is open */
   const [imitate, setImitate] = useState(false);
   /** one drawing loop per conversation (opening it again must not start a second, paid one) */
@@ -259,11 +262,11 @@ export default function DesignerChat({ name, persona, loginHref, owner, photo, i
     const step = (text: string) => (setCodeStep(text), setCodeLog((l) => [...l.slice(-8), text]));
     setCodeLog([]);
     setCodePreview(null);
-    step("أجهّز التصميم (وإذا يحتاج صورة مرسومة، جواد يرسمها بـ GPT Image 2 بدون كتابة)…");
+    step("أجهّز التصميم (وإذا يحتاج صورة مرسومة، جواد يرسمها بـ GPT Image بدون كتابة)…");
     try {
       const r = await postJson<{ design?: DesignView; code?: { prompt: string; aspect: string; refs: string[]; photos?: string[]; picture?: boolean; edit?: DrawEdit; style?: string; template?: DrawTemplate } }>("/api/designer/produce", { chatId: id, ...(retry ? { retry: true } : {}) });
       if (r.code) {
-        if (r.code.picture) step("🖼️ صورة التصميم جاهزة من GPT Image 2 (بدون كتابة) — حيدرا ماكس يحطها ويكتب الكلام فوقها.");
+        if (r.code.picture) step("🖼️ صورة التصميم جاهزة من GPT Image (بدون كتابة) — حيدرا ماكس يحطها ويكتب الكلام فوقها.");
         // «حيدرا ماكس»: the design is drawn here in code, looked at and rewritten, then kept as the design's artwork with
         // its program — a change to a design drawn before is a patch on that program (`edit`), not a new one
         const refs = (await Promise.all(r.code.refs.map(smallJpeg))).filter((x): x is string => !!x);
@@ -556,6 +559,7 @@ export default function DesignerChat({ name, persona, loginHref, owner, photo, i
                 <div className="dz-msg bot">
                   <h3>أهلًا، أنا {persona} 🎨</h3>
                   <p>قل لي وش تبي تصمّم: أسألك أقل ما يمكن، وتجاوب بضغطة أو بكلامك، وتقدر تغيّر أي قرار في أي لحظة. وبعد التصميم قل لي وش تبي يتغيّر (كلمة، لون، مكان) وأعدّله لك.</p>
+                  <GptImagePicker className="mt-3" />
                 </div>
               </>
             ) : (
@@ -637,11 +641,17 @@ export default function DesignerChat({ name, persona, loginHref, owner, photo, i
                   <button type="button" className="dz-mini" onClick={cancelEdit}>إلغاء</button>
                 </div>
               )}
+              {msgs.length > 0 && gptOpen && <GptImagePicker />}
               <div className="dz-compose-opts">
                 <ClaudeModelPicker className="dz-claude" disabled={!!busy} spent={spent} />
                 <button type="button" className={`dz-mini dz-verbose${verbose ? " on" : ""}`} aria-pressed={verbose} onClick={toggleVerbose} title="الافتراضي مختصر لتوفير رصيدك؛ المفصّلة فيها شرح وبدائل وأسئلة أعمق">
                   {verbose ? "📝 محادثة مفصّلة ✓" : "📝 خلّها مفصّلة"}
                 </button>
+                {msgs.length > 0 && (
+                  <button type="button" className={`dz-mini dz-verbose${gptOpen ? " on" : ""}`} aria-expanded={gptOpen} onClick={() => setGptOpen((v) => !v)} title="بأي نسخة من GPT Image تنرسم صورة التصميم">
+                    🖼️ نسخة الصور
+                  </button>
+                )}
               </div>
               <div className="dz-compose-row">
                 <input ref={picker} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={(e) => void attach(e.target.files)} />
