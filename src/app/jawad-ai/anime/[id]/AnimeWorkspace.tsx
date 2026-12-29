@@ -24,6 +24,7 @@ import {
   peopleOf,
   MAX_TAKES,
   modesFor,
+  onModel,
   PACES,
   PALETTES,
   parseKey,
@@ -717,11 +718,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, disabled }: 
         <p className="text-sm font-bold">🛠️ أداة الأنمي</p>
         <div className="grid gap-2 sm:grid-cols-3">
           <label className="text-xs font-bold">المولّد
-            <select className={input} value={d.model} onChange={(e) => {
-              const m = e.target.value as VideoModel;
-              const ms = modesFor(m);
-              set({ model: m, mode: ms.includes(d.mode) ? d.mode : ms[0], seconds: Math.min(d.seconds, VIDEO_MODELS[m].maxSeconds), sound: m === "kling-4.5" ? false : d.sound });
-            }}>{ANIME_MODELS.map((m) => <option key={m} value={m}>{VIDEO_MODELS[m].label}{paid(m !== ANIME_GIFT.model)}</option>)}</select>
+            <select className={input} value={d.model} onChange={(e) => set(onModel(d, e.target.value as VideoModel))}>{ANIME_MODELS.map((m) => <option key={m} value={m}>{VIDEO_MODELS[m].label}{paid(m !== ANIME_GIFT.model)}</option>)}</select>
           </label>
           <label className="text-xs font-bold">المدة (ثانية)<input type="number" min={3} max={VIDEO_MODELS[d.model].maxSeconds} className={input} value={d.seconds} onChange={(e) => set({ seconds: Number(e.target.value) || 3 })} /></label>
           <label className="text-xs font-bold">الستايل
