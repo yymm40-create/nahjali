@@ -81,6 +81,7 @@ import {
   type AnimeScene,
   type AnimeState,
   episodeTitle,
+  episodeCut,
   episodeGroups,
   groupScene,
   groupKey,
@@ -1447,50 +1448,32 @@ async function assemble(project: FilmProject, user: User, state: AnimeState, epi
   const ep = state.episodes.find((e) => e.id === episode);
   if (!ep) throw new UserError("الحلقة ما انلقت.", 404);
   const assets = await assetsOf(project.id);
-  // a one-generation take stands for all its scenes, unless one of them was made again on its own after it
   const scenes = state.scenes.filter((s) => s.episode === episode);
-  const groupTakes = assets.filter((a) => a.kind === "video" && GROUP_KEY.test(a.ref_key) && ["generated", "approved"].includes(a.status) && a.storage_path && Array.isArray((a.meta as { scenes?: unknown } | null)?.scenes));
-  const groupFor = (s: AnimeScene) => {
-    const own = takeOf(assets, s.id);
-    const g = groupTakes.filter((a) => ((a.meta as { scenes: string[] }).scenes).includes(s.id)).sort((x, y) => (x.status === "approved" ? -1 : 0) - (y.status === "approved" ? -1 : 0) || y.created_at.localeCompare(x.created_at))[0];
-    if (!g) return null;
-    const its = (g.meta as { scenes: string[] }).scenes;
-    const newer = its.some((id) => {
-      const t = takeOf(assets, id);
-      return t && t.created_at > g.created_at;
-    });
-    return newer && own ? null : g;
-  };
-  const cut: { s: AnimeScene; take: FilmAsset; seconds: number; name: string }[] = [];
-  const used = new Set<string>();
-  for (const s of scenes) {
-    const g = groupFor(s);
-    if (g) {
-      if (used.has(g.id)) continue;
-      used.add(g.id);
-      const its = scenes.filter((x) => (g.meta as { scenes: string[] }).scenes.includes(x.id));
-      cut.push({ s, take: g, seconds: its.reduce((n, x) => n + x.seconds, 0), name: `${ep.title} · ${its.map((x) => x.id).join("+")}` });
-      continue;
-    }
-    const take = takeOf(assets, s.id);
-    if (take) cut.push({ s, take, seconds: s.seconds, name: `${ep.title} · ${s.id} ${s.title}` });
-  }
+  const cut = episodeCut(scenes, assets.filter((a) => a.kind === "video"));
   if (!cut.length) throw new UserError("ما فيه مشاهد متولّدة في هذي الحلقة بعد.", 409);
   // the episode's name once: never «… الضربة الأخيرة · الضربة الأخيرة» when the project's title already says it
   const title = episodeTitle(project.title, ep.title);
   const id = await createEditorProject(project.user_id, { title, kind: "horizontal" });
   let p = await requireEditorProject(id, user.id);
-  await importAssets(p, { items: cut.map(({ take, seconds, name }) => ({ source: "film", id: take.id, durationMs: Number(take.meta?.durationSec ?? seconds) * 1000, name: name.slice(0, 120) })) });
+  // a take whose scenes play in two places (one between them was made again) comes in once
+  const items = [...new Set(cut.map((c) => c.take))].map((take) => {
+    const held = take.meta?.scenes as string[] | undefined;
+    const its = scenes.filter((x) => (held && GROUP_KEY.test(take.ref_key) ? held.includes(x.id) : x.id === take.ref_key));
+    const name = its.length > 1 ? its.map((x) => x.id).join("+") : `${its[0].id} ${its[0].title}`;
+    return { source: "film", id: take.id, durationMs: Number(take.meta?.durationSec ?? its.reduce((n, x) => n + x.seconds, 0)) * 1000, name: `${ep.title} · ${name}`.slice(0, 120) };
+  });
+  await importAssets(p, { items });
   p = await requireEditorProject(id, user.id);
   const tl = readTimeline(p.timeline);
   const views = await assetViews(p.id);
-  const shots = cut.flatMap(({ take, seconds }) => {
+  const sum = (xs: number[]) => xs.reduce((n, x) => n + x, 0);
+  const shots = cut.flatMap(({ take, from, secs }) => {
     const a = views.find((x) => x.sourceId === take.id);
-    const skipMs = Number(take.meta?.sheetMs ?? 0) || null;
+    // what is before it in the take is not in it: the reference sheet held at its opening, and the scenes that play elsewhere
+    const skipMs = Math.round(Number(take.meta?.sheetMs ?? 0) + from * 1000) || null;
     // one generation of several scenes is cut where each scene ends, so every scene is a piece of its own
-    const secs = Array.isArray(take.meta?.sceneSec) ? (take.meta.sceneSec as unknown[]).map(Number) : [];
-    const cutsMs = secs.slice(0, -1).map((_, i) => Math.round(secs.slice(0, i + 1).reduce((n, x) => n + x, 0) * 1000));
-    return a ? [{ assetId: a.id, plannedMs: seconds * 1000, skipMs, cutsMs }] : [];
+    const cutsMs = secs.slice(0, -1).map((_, i) => Math.round(sum(secs.slice(0, i + 1)) * 1000));
+    return a ? [{ assetId: a.id, plannedMs: Math.round(sum(secs) * 1000), skipMs, cutsMs }] : [];
   });
   const cmds = firstCut(tl, shots, new Map(views.map((a) => [a.id, assetInfo(a)])), { title, ratio: state.brief.ratio });
   if (cmds.length) await runCommands(p, cmds, "film");

@@ -331,6 +331,21 @@ export function planBlock(s: { model: VideoModel; mode: SceneMode }, seconds: nu
   return null;
 }
 export const isAnimeModel = (m: unknown): m is VideoModel => typeof m === "string" && (ANIME_MODELS as string[]).includes(m);
+/** Every generator here makes the scene's own sound but Kling 4.5. */
+export const makesSound = (m: VideoModel) => m !== "kling-4.5";
+/**
+ * What changes in a scene when its generator does. On Kling 4.5 «صوت مدمج» is off because it makes none, not because the
+ * person turned it off: leaving it for a generator that makes sound turns it on. Between those, the person's choice stays.
+ */
+export function onModel(s: Pick<AnimeScene, "model" | "mode" | "seconds" | "sound">, model: VideoModel): Pick<AnimeScene, "model" | "mode" | "seconds" | "sound"> {
+  const modes = modesFor(model);
+  return {
+    model,
+    mode: modes.includes(s.mode) ? s.mode : modes[0],
+    seconds: Math.min(s.seconds, VIDEO_MODELS[model].maxSeconds),
+    sound: makesSound(model) && (!makesSound(s.model) || s.sound),
+  };
+}
 
 // ───────────── element pictures ─────────────
 
@@ -765,6 +780,57 @@ export function episodeGroups(scenes: AnimeScene[]): AnimeScene[][] {
   }
   if (cur.length) out.push(cur);
   return out;
+}
+
+/** A video of the work as the episode's cut reads it (its film_assets row). */
+export interface SceneTake {
+  id: string;
+  ref_key: string;
+  status: string;
+  storage_path: string | null;
+  created_at: string;
+  meta: Record<string, unknown> | null;
+}
+/** A stretch of the episode that plays from one take: a scene's own, or scenes that follow each other in a generation of several. */
+export interface EpisodePiece<T extends SceneTake> {
+  take: T;
+  scenes: AnimeScene[];
+  /** seconds into the take's film where it begins */
+  from: number;
+  /** each of its scenes' length (in a generation of several: as it was made, whatever the scene says since) */
+  secs: number[];
+}
+/**
+ * «🎞️ ركّب الحلقة»: what the episode plays, scene by scene in its order. A scene of a one-generation take plays its own part
+ * of it, unless it was made again on its own since: then the new take has its place and the rest of the old one stays
+ * around it.
+ */
+export function episodeCut<T extends SceneTake>(scenes: AnimeScene[], takes: T[]): EpisodePiece<T>[] {
+  const made = takes.filter((t) => ["generated", "approved"].includes(t.status) && t.storage_path);
+  const held = (t: T) => (GROUP_KEY.test(t.ref_key) && Array.isArray(t.meta?.scenes) ? (t.meta.scenes as string[]) : []);
+  // the chosen one, else the newest
+  const best = (list: T[]) => [...list].sort((a, b) => Number(b.status === "approved") - Number(a.status === "approved") || b.created_at.localeCompare(a.created_at)).at(0);
+  // «اعتمد بـ1080p» finishes the same take later: it is as old as its draft
+  const born = (t: T) => takes.find((x) => x.id === t.meta?.finalOf)?.created_at ?? t.created_at;
+  const out: (EpisodePiece<T> & { next: number })[] = [];
+  for (const s of scenes) {
+    const own = best(made.filter((t) => t.ref_key === s.id));
+    const whole = best(made.filter((t) => held(t).includes(s.id)));
+    if (own && (!whole || own.status === "approved" || born(own) > born(whole))) out.push({ take: own, scenes: [s], from: 0, secs: [s.seconds], next: -1 });
+    else if (whole) {
+      const ids = held(whole);
+      const asMade = Array.isArray(whole.meta?.sceneSec) ? (whole.meta.sceneSec as unknown[]).map(Number) : [];
+      const secs = ids.map((id, i) => asMade[i] || (scenes.find((x) => x.id === id)?.seconds ?? 0));
+      const at = ids.indexOf(s.id);
+      const last = out.at(-1);
+      if (last?.take === whole && last.next === at) {
+        last.scenes.push(s);
+        last.secs.push(secs[at]);
+        last.next++;
+      } else out.push({ take: whole, scenes: [s], from: secs.slice(0, at).reduce((n, x) => n + x, 0), secs: [secs[at]], next: at + 1 });
+    }
+  }
+  return out.map(({ take, scenes: its, from, secs }) => ({ take, scenes: its, from, secs }));
 }
 
 /** The scene a group is made as: its scenes' lengths, elements and references together, the first scene's look and way in. */
