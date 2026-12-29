@@ -277,13 +277,16 @@ function SalePage({ id, page, codes, act }: { id: string; page: Page | null; cod
   const [risks, setRisks] = useState((page?.risks ?? []).join("\n"));
   const [later, setLater] = useState(page?.pairLater ? String(page.pairLater) : "");
   const [up, setUp] = useState("");
-  const save = (patch: Record<string, unknown>) => void act({ action: "page_save", id, ...patch }, "انحفظت الصفحة");
+  // one save at a time: two fields left quickly one after another were each built on the page as it was before the other, so the first was lost
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const queue = (body: Record<string, unknown>, ok: string) => (chain.current = chain.current.then(() => act({ ...body, id }, ok)));
+  const save = (patch: Record<string, unknown>) => void queue({ action: "page_save", ...patch }, "انحفظت الصفحة");
   async function cover(file: File) {
     setUp("أرفع الغلاف…");
     try {
       const signed = await postJson<{ path: string; signedUrl: string }>(URL, { action: "cover_sign", mime: file.type, bytes: file.size });
       await putWithProgress(signed.signedUrl, file, file.type, (p) => setUp(`أرفع الغلاف… ${Math.round(p * 100)}٪`));
-      await act({ action: "cover", id, path: signed.path }, "انرفع الغلاف");
+      await queue({ action: "cover", path: signed.path }, "انرفع الغلاف");
       setUp("");
     } catch (e) {
       setUp((e as Error).message);
@@ -300,12 +303,12 @@ function SalePage({ id, page, codes, act }: { id: string; page: Page | null; cod
             {page?.coverUrl ? "غيّر الغلاف" : "➕ ارفع غلاف"}
             <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void cover(f); e.target.value = ""; }} />
           </label>
-          {page?.coverUrl && <button type="button" className="chip" onClick={() => void act({ action: "cover", id, path: null }, "انشال الغلاف")}>🗑️ شيل الغلاف</button>}
+          {page?.coverUrl && <button type="button" className="chip" onClick={() => void queue({ action: "cover", path: null }, "انشال الغلاف")}>🗑️ شيل الغلاف</button>}
           {up && <span className="text-muted">{up}</span>}
         </div>
         <label className="grid gap-1">
           📅 متى تفتح الدروس؟ (يطلع في الصفحة لين ترفع أول فيديو، وبعدها يختفي لحاله)
-          <input className="field" value={opens} maxLength={80} placeholder="مثل: الخميس ٣١ ديسمبر ٢٠٢٦ إن شاء الله" onChange={(e) => setOpens(e.target.value)} onBlur={() => opens.trim() !== (page?.opens ?? "") && save({ opens })} />
+          <input className="field" value={opens} maxLength={80} placeholder="مثل: الخميس ٣١ ديسمبر إن شاء الله" onChange={(e) => setOpens(e.target.value)} onBlur={() => opens.trim() !== (page?.opens ?? "") && save({ opens })} />
         </label>
         <label className="grid gap-1">
           ✅ وش بيسوي الطالب في الدورة؟ (كل سطر نقطة)

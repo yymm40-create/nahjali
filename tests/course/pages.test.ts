@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +92,15 @@ describe("a course's own page, as the owner writes it", () => {
     expect(removed).toEqual([COVER, COVER2]);
     expect([...(await loadPages([A, B])).keys()]).toEqual([B]);
     await expect(savePage("x", {}, "owner")).rejects.toThrow(/اختر الدورة/);
+  });
+});
+
+describe("the owner's card", () => {
+  // the first page filled (30 December 2026): «متى تفتح الدروس» was left for «وش بيسوي الطالب» at once, and only the second was kept
+  it("saves the fields one after another, the picture too", () => {
+    const src = readFileSync("src/app/admin/learn/LearnAdmin.tsx", "utf8");
+    expect(src).toContain("chain.current = chain.current.then(() => act({ ...body, id }, ok))");
+    expect(src).not.toMatch(/void act\(\{ action: "(page_save|cover)"/);
   });
 });
 
