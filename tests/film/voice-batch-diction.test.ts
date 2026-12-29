@@ -124,7 +124,8 @@ describe("the film's voices page: speak all = prepare once, then each line", () 
     // the project's journey («اختر رحلتك») or, without one, the person's model: `mind` runs the work with it
     expect(route).toMatch(/const mind = [^\n]*withProjectClaude\(project, user\.email, b\.model, fn\)/);
     expect(route).toMatch(/b\.action === "prepare"[^\n]*mind\(\(\) => prepareLines\(project, user, b\.keys, b\.idempotencyKey, b\.diction\)\)/);
-    expect(route).toMatch(/b\.diction, b\.prepared\)/);
+    // (and the anime studio's quick pace after it, which changes nothing of how a prepared line is read)
+    expect(route).toMatch(/b\.diction, b\.prepared, b\.fast === true\)/);
     const lib = read("src/lib/film/voices.ts");
     // a prepared line is spoken without a check (or a hold) of its own
     expect(lib).toMatch(/prepared \?\? await prepareSpeech\(line\.line/);
