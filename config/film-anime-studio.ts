@@ -109,6 +109,10 @@ export interface EpisodeGroup {
   sig?: string;
   /** the plan the prompt was written on (as a scene's promptPlan) */
   plan?: string;
+  /** the voices the prompt was written on (as a scene's promptVoices) */
+  voiced?: string;
+  /** «أرسلها مع التوليد» turned off (as a scene's voices) */
+  voices?: false;
 }
 export interface AnimeEpisode {
   id: string;
@@ -164,6 +168,10 @@ export interface AnimeScene {
   promptModel?: VideoModel;
   /** the plan the prompt was written on (planSig): another plan since asks for a new prompt */
   promptPlan?: string;
+  /** the finished voices the director's prompt was written on (voicesSig); missing: the words are the person's own */
+  promptVoices?: string;
+  /** «أرسلها مع التوليد» turned off: the scene's finished voices do not go with its video (src/lib/film/voices-first.ts) */
+  voices?: false;
   /** waiting for the scenes in `after`; the director starts it when they are done */
   queued?: boolean;
 }
@@ -605,6 +613,8 @@ export function normalizeScene(v: unknown, builder: SceneBuilder): AnimeScene | 
     ...(typeof s.prompt === "string" && s.prompt.trim() ? { prompt: s.prompt.slice(0, 60000) } : {}),
     ...(isAnimeModel(s.promptModel) ? { promptModel: s.promptModel } : {}),
     ...(typeof s.promptPlan === "string" && s.promptPlan ? { promptPlan: s.promptPlan.slice(0, 80) } : {}),
+    ...(typeof s.promptVoices === "string" && s.promptVoices ? { promptVoices: s.promptVoices.slice(0, 80) } : {}),
+    ...(s.voices === false ? { voices: false as const } : {}),
     ...(s.queued === true ? { queued: true } : {}),
   };
 }
@@ -659,7 +669,7 @@ export function emptyAnimeState(idea = ""): AnimeState {
 function normalizeEpisode(e: AnimeEpisode): AnimeEpisode {
   const groups = (Array.isArray(e.groups) ? e.groups : []).flatMap((g) =>
     g && typeof g === "object" && typeof g.id === "string" && GROUP_KEY.test(g.id) && Array.isArray(g.scenes) && isAnimeModel(g.model)
-      ? [{ id: g.id, scenes: g.scenes.filter((x): x is string => typeof x === "string").slice(0, 60), model: g.model, ...(typeof g.prompt === "string" && g.prompt ? { prompt: g.prompt.slice(0, 60000) } : {}), ...(typeof g.sig === "string" ? { sig: g.sig.slice(0, 80) } : {}), ...(typeof g.plan === "string" && g.plan ? { plan: g.plan.slice(0, 80) } : {}) }]
+      ? [{ id: g.id, scenes: g.scenes.filter((x): x is string => typeof x === "string").slice(0, 60), model: g.model, ...(typeof g.prompt === "string" && g.prompt ? { prompt: g.prompt.slice(0, 60000) } : {}), ...(typeof g.sig === "string" ? { sig: g.sig.slice(0, 80) } : {}), ...(typeof g.plan === "string" && g.plan ? { plan: g.plan.slice(0, 80) } : {}), ...(typeof g.voiced === "string" && g.voiced ? { voiced: g.voiced.slice(0, 80) } : {}), ...(g.voices === false ? { voices: false as const } : {}) }]
       : [],
   );
   return { id: str(e.id, 20), title: str(e.title, 200), ...(e.by === "scenes" ? { by: "scenes" as const } : {}), ...(groups.length ? { groups } : {}) };
@@ -854,6 +864,9 @@ export function groupScene(id: string, run: AnimeScene[]): AnimeScene {
     sound: run.some((s) => s.sound),
     prompt: undefined,
     promptModel: undefined,
+    promptVoices: undefined,
+    // (a scene alone in its generation keeps its own switch; a group of several has one of its own)
+    ...(run.length > 1 ? { voices: undefined } : {}),
     queued: undefined,
   };
 }

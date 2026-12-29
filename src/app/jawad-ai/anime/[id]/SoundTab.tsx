@@ -13,6 +13,7 @@ import { putSigned } from "@/lib/r2-relay";
 import type { SoundLine, SoundTake, SoundView } from "@/lib/film/anime-sound";
 import type { MontagePlan } from "@/lib/film/sound-montage";
 import BringVoices from "./BringVoices";
+import { VOICED_MODELS } from "./SceneVoices";
 import TakeCard, { workOut, type Heard } from "./TakeCard";
 import { bring, soundOfVideo, toSend, videoOf, voiceOf, wavOf } from "./take-sound";
 
@@ -24,13 +25,27 @@ const ELEVEN = "https://elevenlabs.io/app/speech-synthesis/text-to-speech";
 const RING_MS = 600;
 
 /**
- * «🎚️ الصوت»: the episode's voices (made here, or in ElevenLabs and brought), then its audio montage — each take's waves
- * read, its dialogue taken off its ambience, each new voice laid on its mouth — heard here and put on «حيدرة كت».
+ * An episode's sound, in its two places on the way. `voices` — «🎙️ الأصوات», before the videos: each line's voice made
+ * here, or in ElevenLabs and brought; it goes with its scene's video (src/lib/film/voices-first.ts). `montage` — «🎚️ مونتاج
+ * الصوت», after them, for a take made without its voices or a voice changed since: its waves read, its dialogue taken off
+ * its ambience, each voice laid on its mouth, heard here and put on «حيدرة كت».
  */
-export default function SoundTab({ projectId, episodes, payOn, onAssembled, disabled }: { projectId: string; episodes: { id: string; title: string }[]; /** «هدية ستوديو الأنمي»: go on from the wallet */ payOn: () => Promise<boolean>; onAssembled: () => void; disabled: boolean }) {
+export default function SoundTab({ part, projectId, episodes, opens, go, payOn, onChange, disabled }: {
+  part: "voices" | "montage";
+  projectId: string;
+  episodes: { id: string; title: string }[];
+  /** the episode it opens on */
+  opens?: string;
+  go: (tab: "voices" | "builder" | "director" | "sound") => void;
+  /** «هدية ستوديو الأنمي»: go on from the wallet */
+  payOn: () => Promise<boolean>;
+  /** a voice, a line's words or the episode's edit changed: the rest of the page reads itself again */
+  onChange: () => void;
+  disabled: boolean;
+}) {
   const url = `/api/film/projects/${projectId}/sound`;
   const voicesUrl = `/api/film/projects/${projectId}/voices`;
-  const [ep, setEp] = useState(episodes[0]?.id ?? "EP1");
+  const [ep, setEp] = useState((episodes.find((e) => e.id === opens) ?? episodes[0])?.id ?? "EP1");
   const [view, setView] = useState<SoundView | null>(null);
   const [plans, setPlans] = useState<Record<string, MontagePlan>>({});
   const [heard, setHeard] = useState<Heard>({});
@@ -86,8 +101,8 @@ export default function SoundTab({ projectId, episodes, payOn, onAssembled, disa
     return () => clearInterval(t);
   }, [waiting, load]);
 
-  // each voice's phrases and loudness, read here once
-  const voices = useMemo(() => (view?.lines ?? []).flatMap((l) => (l.voice ? [l.voice] : [])), [view]);
+  // each voice's phrases and loudness, read here once for the montage
+  const voices = useMemo(() => (part === "montage" ? (view?.lines ?? []).flatMap((l) => (l.voice ? [l.voice] : [])) : []), [part, view]);
   useEffect(() => {
     let gone = false;
     const queue = voices.filter((v) => !heard[v.id]);
@@ -139,6 +154,7 @@ export default function SoundTab({ projectId, episodes, payOn, onAssembled, disa
       return false;
     } finally {
       setBusy("");
+      onChange();
     }
   };
   const cast = async (speaker: string, voice: string) => {
@@ -256,7 +272,6 @@ export default function SoundTab({ projectId, episodes, payOn, onAssembled, disa
         });
         setLaid(await post<{ editorId: string; voices: number; left: number }>({ action: "place", episode: ep, fresh, takes }));
         await load();
-        onAssembled();
       },
       () => void place(fresh),
     );
@@ -273,7 +288,8 @@ export default function SoundTab({ projectId, episodes, payOn, onAssembled, disa
   const scenes = [...new Set(view.lines.map((l) => l.scene))];
   const uncast = speakers.filter((s) => !view.cast[s]);
   const without = view.lines.filter((l) => !l.voice);
-  const readable = view.takes.filter((t) => !t.read && !t.reading && !work[t.id] && t.url);
+  // (a take made with its voices has them already: it is read only to change something in it)
+  const readable = view.takes.filter((t) => !t.voiced && !t.read && !t.reading && !work[t.id] && t.url);
   const readyTakes = view.takes.filter((t) => t.read);
   const reading = Object.keys(work).length > 0;
   const voicesIn = view.lines.length - without.length;
@@ -284,12 +300,12 @@ export default function SoundTab({ projectId, episodes, payOn, onAssembled, disa
           {episodes.map((e) => <button key={e.id} type="button" className={`btn ${ep === e.id ? "btn-primary" : ""}`} disabled={off || reading} onClick={() => { setEp(e.id); setView(null); setLaid(null); setError(""); }}>{e.title}</button>)}
         </div>
       )}
-      <p className="text-sm font-bold leading-7">اصنع أصوات الشخصيات هنا، أو في ElevenLabs وارفعها. والجواد يقرا أمواج كل مقطع، ويحط كل جملة على فم صاحبها، وتبقى أجواء المكان مثل ما هي.</p>
+      <p className="text-sm font-bold leading-7">{part === "voices" ? "الأفضل تجهّز أصوات الشخصيات قبل التوليد: تنرسل مع الفيديو، ويتكلم كل واحد بصوته وشفايفه عليه. ومب إجباري: ولّد بدونها إذا تبي، وركّبها بعدين من «🎚️ مونتاج الصوت»." : "للمقاطع اللي انولدت بدون أصواتك، أو إذا تبي تغيّر صوت بعد التوليد. الجواد يقرا أمواج المقطع، ويحط كل جملة على فم صاحبها، وتبقى أجواء المكان مثل ما هي."}</p>
       {busy && <p className="fs-glass rounded-xl p-3 text-sm font-bold" role="status">⏳ {busy}</p>}
       {error && <p ref={said} className="error-box" role="alert">{error}</p>}
       {payFor && <button type="button" className="btn" disabled={off} onClick={async () => { const again = payFor; if (await payOn()) { clear(); again(); } }}>كمّل من رصيدي</button>}
 
-      {!view.lines.length ? (
+      {part === "voices" && (!view.lines.length ? (
         <p className="fs-glass rounded-2xl p-4 text-sm font-bold leading-7">ما فيه حوار في مشاهد هالحلقة. اكتبه في «🎬 المشاهد» بخانة الحوار، كل جملة بسطر: «محمود: تعال هنا».</p>
       ) : (
         <>
@@ -318,7 +334,7 @@ export default function SoundTab({ projectId, episodes, payOn, onAssembled, disa
                 <div className="flex flex-wrap items-start gap-2">
                   <a className="btn btn-ghost min-h-10 px-4 text-sm" href={ELEVEN} target="_blank" rel="noopener noreferrer">افتح ElevenLabs ↗</a>
                   <button type="button" className="btn btn-ghost min-h-10 px-4 text-sm" onClick={() => void copy("all", view.lines.map((l) => `${l.speaker}: ${l.line}`).join("\n"))}>{copied === "all" ? "✅ انسخت" : "📋 انسخ الجمل كلها"}</button>
-                  <BringVoices lines={view.lines} post={post} send={send} canHear={view.can.hear} price={view.can.hear && pay(view.price.hear)} disabled={off} onStart={clear} onError={failed} onDone={load} />
+                  <BringVoices lines={view.lines} post={post} send={send} canHear={view.can.hear} price={view.can.hear && pay(view.price.hear)} disabled={off} onStart={clear} onError={failed} onDone={() => load().then(onChange)} />
                 </div>
               </div>
             </details>
@@ -358,12 +374,28 @@ export default function SoundTab({ projectId, episodes, payOn, onAssembled, disa
               </div>
             ))}
           </div>
-        </>
-      )}
 
-      <div className="fs-glass space-y-3 rounded-2xl p-4">
+          <div className="fs-glass space-y-2 rounded-2xl p-4">
+            <h3 className="text-base font-extrabold">٣ · ولّد عليها</h3>
+            <p className="text-sm font-bold leading-7">كل صوت جاهز ينرسل بروحه مع فيديو مشهده. تسمع اللي بينرسل قبل ما تضغط «ولّد»، وتقدر تطفيه. ياخذ الأصوات {VOICED_MODELS.join(" و")}.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-primary min-h-10 px-4 text-sm" onClick={() => go("director")}>🎥 المخرج الذكي</button>
+              <button type="button" className="btn btn-ghost min-h-10 px-4 text-sm" onClick={() => go("builder")}>🎬 المشاهد</button>
+              {view.takes.some((t) => !t.voiced) && <button type="button" className="btn btn-ghost min-h-10 px-4 text-sm" onClick={() => go("sound")}>🎚️ ركّبها على اللي انولد قبلها</button>}
+            </div>
+          </div>
+        </>
+      ))}
+
+      {part === "montage" && without.length > 0 && (
+        <div className="fs-glass flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3">
+          <p className="text-sm font-bold">باقي {jumal(without.length)} بدون صوت.</p>
+          <button type="button" className="btn btn-ghost min-h-10 px-4 text-sm" onClick={() => go("voices")}>🎙️ جهّز الأصوات</button>
+        </div>
+      )}
+      {part === "montage" && <div className="fs-glass space-y-3 rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-extrabold">٣ · مونتاج الصوت</h3>
+          <h3 className="text-base font-extrabold">١ · المقاطع وأمواجها</h3>
           {readable.length > 1 && <button type="button" className="btn btn-primary min-h-10 px-4 text-sm" disabled={off || reading || !view.can.read} onClick={() => void readAll(readable)}>🌊 اقرا أمواج المقاطع كلها ({readable.length}){pay(view.price.read)}</button>}
         </div>
         {!view.can.read && <p className="text-xs font-bold text-muted">فصل الحوار عن الأجواء غير متاح الحين.</p>}
@@ -374,13 +406,13 @@ export default function SoundTab({ projectId, episodes, payOn, onAssembled, disa
             ))}
           </div>
         ) : (
-          <p className="text-sm font-bold leading-7">ما فيه مقاطع متولّدة لهالحلقة بعد. ولّدها من «🎥 المخرج الذكي»، وارجع هنا تركّب صوتها.</p>
+          <p className="text-sm font-bold leading-7">ما فيه مقاطع متولّدة لهالحلقة بعد. ولّدها من «🎥 المخرج الذكي»، وارجع هنا إذا بقى صوت تركّبه.</p>
         )}
-      </div>
+      </div>}
 
-      {readyTakes.length > 0 && (
+      {part === "montage" && readyTakes.length > 0 && (
         <div className="fs-glass space-y-3 rounded-2xl p-4">
-          <h3 className="text-base font-extrabold">٤ · حطه في حيدرة كت</h3>
+          <h3 className="text-base font-extrabold">٢ · حطه في حيدرة كت</h3>
           <p className="text-sm font-bold leading-7">الأصوات تنزل على مسار «حوار ١» (و«حوار ٢» إذا تكلم اثنين مع بعض)، وصوت المكان على مسار «أجواء بدون كلام». لقطاتك تبقى مثل ما هي، والمؤثرات والموسيقى تضيفها هناك آخر شي.</p>
           {readyTakes.length < view.takes.length && <p className="text-xs font-bold text-muted">باقي {count(view.takes.length - readyTakes.length, "مقطع", "مقطعين", "مقاطع")} ما انقرت أمواجها: تنحط بصوتها الأصلي.</p>}
           {view.edit && view.edit.missing.length > 0 && <p className="text-xs font-bold text-red-700">فيه {count(view.edit.missing.length, "مقطع", "مقطعين", "مقاطع")} مو في مونتاجك الحالي (انولدت بعده). ركّب الحلقة من جديد عشان تدخل.</p>}

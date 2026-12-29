@@ -1669,7 +1669,7 @@ const happyWan: GeneratorDef = {
     { item: "الأوضاع", status: "verified", note: "نص · إطار أول (start_image_url) · أول وأخير (+ end_image_url) · مراجع (reference_image_urls ≤ 50 ونسمح بـ10، reference_video_urls ≤ 10 كل واحد 2–45 ث و24–60 فريم ومجموعها ≤ 45 ث ونسمح بـ5، reference_audio_urls ≤ 10 wav/mp3 كل واحد 2–45 ث ومجموعها ≤ 45 ث ونسمح بـ5)." },
     { item: "الدقة والمدة", status: "verified", note: "480p · 720p · 1080p؛ من 2 إلى 45 ثانية في مرة واحدة؛ audio يشغّل الصوت أو يطفيه." },
     { item: "النسب", status: "verified", note: "21:9 · 16:9 · 4:3 · 1:1 · 3:4 · 9:16 (و adaptive في الإطارات)." },
-    { item: "الصوت المرجعي", status: "unverified", note: "التوثيق يذكر الحقل وحدوده فقط، لا يقول هل يطابق الشفاه؛ يُجرَّب أولًا." },
+    { item: "الصوت المرجعي", status: "verified", note: "ملف لكل جملة، والبرومبت يناديه قبل الجملة في لقطتها: with the voice of Audio 1: «…». قسناه على مقطع 30 ثانية فيه صيحتين (29 ديسمبر 2026): كل صيحة طلعت بصوتها وفي وقتها، والفم يسكر على الميم والباء وينفتح على المد." },
     ...happyWanVerifyTail,
   ],
   notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],

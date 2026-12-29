@@ -68,6 +68,12 @@ export function padMp3(b: Uint8Array, minSec: number): Buffer {
   return Buffer.concat([clean, ...Array.from({ length: Math.ceil(((minSec - seconds) * fs[0].rate) / fs[0].samples) }, () => quiet)]);
 }
 
+/** What an MP3 must share with another to be joined to it: its rate, and whether it is mono (null: no MP3). */
+export function mp3Kind(b: Uint8Array): string | null {
+  const f = frames(b)[0];
+  return f ? `mp3 ${f.rate} ${b[f.at + 3] >> 6 === 3 ? "mono" : "stereo"}` : null;
+}
+
 /** The real check of an MP3: how many audio frames it has and how long it plays. */
 export function checkMp3(b: Uint8Array) {
   const fs = frames(b).filter((f, i) => !(i === 0 && isInfoFrame(b, f)));

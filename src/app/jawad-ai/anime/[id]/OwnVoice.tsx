@@ -7,10 +7,10 @@ import { postJson } from "@/lib/fetch";
 export interface VoiceTrackView { genId: string; url: string | null; name: string; seconds: number }
 
 /**
- * «🎙️ صوت الجملة» of a scene (or of a one-generation group): the person's own recording of its dialogue or of the shouted
- * line that switches a power on. It goes with the video as the reference sound (src/lib/film/voice-track.ts).
+ * «تسجيل واحد للحوار كله» of a scene (or of a one-generation group): the person's own recording of its dialogue or of the
+ * shouted line that switches a power on. It goes with the video as the reference sound (src/lib/film/voice-track.ts).
  */
-export default function OwnVoice({ endpoint, genId, track, blocked, pixverse, busy, onDone }: { endpoint: string; genId: string; track?: VoiceTrackView; /** why it cannot go with this video */ blocked?: string | null; pixverse?: boolean; busy: boolean; onDone: () => void }) {
+export default function OwnVoice({ endpoint, genId, track, blocked, busy, onDone }: { endpoint: string; genId: string; track?: VoiceTrackView; /** why it cannot go with this video */ blocked?: string | null; busy: boolean; onDone: () => void }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const run = async (work: () => Promise<unknown>) => {
@@ -27,13 +27,8 @@ export default function OwnVoice({ endpoint, genId, track, blocked, pixverse, bu
   };
   const off = busy || working;
   return (
-    <div className={`space-y-2 rounded-xl border p-2 ${track ? "border-teal bg-teal/5" : "border-line"}`}>
-      <p className="text-xs font-extrabold leading-5">
-        🎙️ صوت الجملة (اختياري)
-        <span className="block font-bold text-muted">تسجيل الحوار أو الصيحة اللي تشغّل الطاقة، بترتيب الجمل. ينرسل مع الفيديو والشفايف تتحرك عليه.</span>
-      </p>
-      {blocked && <p className="text-xs font-bold text-muted">{blocked}</p>}
-      {!blocked && pixverse && track && <p className="text-xs font-bold leading-6 text-red-700">⚠️ PixVerse أحيانًا ما ينطق الصيحة القصيرة. إذا طلعت بدون صوت ركّب التسجيل عليها في حيدرة كت، أو ولّدها على HappyWan.</p>}
+    <div className="space-y-2">
+      <p className="text-xs font-bold leading-5 text-muted">{blocked ?? "الحوار بترتيب جمله، أو الصيحة اللي تشغّل الطاقة. ينرسل مع الفيديو والشفايف تتحرك عليه."}</p>
       {track && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="w-full truncate font-bold sm:w-auto sm:flex-1" dir="ltr">{track.name}{track.seconds ? ` · ${track.seconds}s` : ""}</span>

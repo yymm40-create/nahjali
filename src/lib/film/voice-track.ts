@@ -3,30 +3,16 @@
 
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkMp3, joinMp3, padMp3 } from "@/lib/jawad/student/audio";
-import { VIDEO_MODELS, type VideoModel } from "@config/film";
+import { checkMp3, joinMp3, mp3Kind, padMp3 } from "@/lib/jawad/student/audio";
+import { joinWavs, parseWav } from "@/lib/editor/wav";
+import { VIDEO_MODELS, VOICE_TRACK_LIMIT, type VideoModel } from "@config/film";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
 import { voiceLines } from "./voices";
+import { packVoices, PAD_OVER, type VoicedLine, type VoicePack } from "./voices-first";
 
 import { storage } from "@/lib/storage";
+export { VOICE_TRACK_LIMIT };
 const db = () => createAdminClient();
-
-/** What Seedance accepts as reference audio (config/jawad/generators.ts, verified against ModelArk): 2–30 s on 2.5, 2–15 s on 2.0. */
-export const VOICE_TRACK_LIMIT: Record<VideoModel, { minSec: number; maxSec: number }> = {
-  "seedance-2.5": { minSec: 2, maxSec: 30 },
-  "seedance-2.0": { minSec: 2, maxSec: 15 },
-  // the real-face partner's 2.5: audio references up to 30 s in all
-  "seedance-real-face": { minSec: 2, maxSec: 30 },
-  // Wan 3.0's reference sounds: 15 s in all (fal's schema)
-  "wan-3.0": { minSec: 1, maxSec: 15 },
-  // HappyWan's reference sounds: each 2–45 s, 45 s in all (fal's schema)
-  "happy-wan": { minSec: 2, maxSec: 45 },
-  // PixVerse V7's reference sounds: each 3–30 s, 30 s in all (fal's schema)
-  "pixverse-v7": { minSec: 3, maxSec: 30 },
-  // Kling takes no reference sound: the voices are laid on the video in the edit
-  "kling-4": { minSec: 0, maxSec: 0 },
-  "kling-4.5": { minSec: 0, maxSec: 0 },
-};
 
 /** The spoken lines of a generation and whether each has its (current) audio; for the generation page. */
 export async function voiceReadiness(projectId: string) {
@@ -85,9 +71,6 @@ export const VOICE_TRACK_SHORT = "\n\n<<<audio_1>>> = the only spoken dialogue: 
 
 /** Seedance takes MP3 and WAV as reference audio, up to 15 MB. */
 export const OWN_TRACK = { mimes: { "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav" } as Record<string, string>, maxBytes: 15 * 1024 * 1024 };
-
-/** Silence goes a little over a generator's shortest sound (its own count may round down). */
-const PAD_OVER = 0.15;
 
 /** A plain PCM WAV made at least `minSec` long with silence after it; as it is when it is long enough or not plain PCM. */
 export function padWav(b: Uint8Array, minSec: number): Buffer {
@@ -207,4 +190,45 @@ async function paddedTrack(project: FilmProject, genId: string, from: string, mi
   const up = await storage.from(FILM_BUCKET).upload(path, mp3 ? padMp3(bytes, minSec) : padWav(bytes, minSec), { contentType: mp3 ? "audio/mpeg" : "audio/wav", upsert: false });
   if (up.error) throw new Error(`storage: ${up.error.message}`);
   return path;
+}
+
+// ───────────── «الأصوات قبل التوليد»: an anime scene's finished voices (src/lib/film/voices-first.ts) ─────────────
+
+/**
+ * The voices of a generation as the reference sounds its generator takes: a line's own file as it is, a copy with silence
+ * after it when it is shorter than the generator takes, or several joined in order. `pathOf`: where a line's voice is.
+ */
+export async function voiceFiles(project: FilmProject, genId: string, model: VideoModel, lines: VoicedLine[], pathOf: (key: string) => string): Promise<{ pack: VoicePack; paths: string[] }> {
+  const label = VIDEO_MODELS[model].label;
+  const least = VOICE_TRACK_LIMIT[model].minSec + PAD_OVER;
+  // each as it really is: its bytes, its length, and what it can be joined with (another rate or format would play wrong)
+  const sounds = new Map(
+    await Promise.all(
+      lines.map(async (l) => {
+        const f = await storage.from(FILM_BUCKET).download(pathOf(l.key));
+        const bytes = f.error || !f.data ? null : new Uint8Array(await f.data.arrayBuffer());
+        const wav = bytes && wavSeconds(bytes);
+        const seconds = bytes && (wav ?? checkMp3(bytes).seconds);
+        if (!bytes || !seconds) throw new UserError(`ما قدرنا نقرا صوت «${l.line.slice(0, 40)}»؛ اصنعه من جديد أو ارفعه.`, 409);
+        return [l.key, { bytes, seconds, wav: wav !== null, kind: wav === null ? (mp3Kind(bytes) ?? l.key) : "wav" }] as const;
+      }),
+    ),
+  );
+  const real = lines.map((l) => ({ ...l, ms: Math.round(sounds.get(l.key)!.seconds * 1000) }));
+  const pack = packVoices(model, real, (part) => new Set(part.map((l) => sounds.get(l.key)!.kind)).size === 1);
+  if (!pack) throw new UserError(packVoices(model, real) ? `أصوات هذا الحوار ملفاتها بصيغ مختلفة، و${label} ياخذها ملف واحد. اصنعها كلها هنا أو ارفعها كلها MP3، أو اختر HappyWan.` : `أصوات هذا الحوار أطول من اللي ياخذه ${label}.`, 409);
+  const stamp = Date.now();
+  const paths = await Promise.all(
+    pack.files.map(async (part, i) => {
+      const its = part.map((l) => sounds.get(l.key)!);
+      if (its.length === 1 && its[0].seconds >= least) return pathOf(part[0].key);
+      const wav = its[0].wav;
+      const whole = its.length === 1 ? its[0].bytes : wav ? joinWavs(its.map((x) => parseWav(Buffer.from(x.bytes)))) : joinMp3(its.map((x) => x.bytes));
+      const path = `${projectDir(project)}/voices/track-${genId}-${stamp}-${i + 1}.${wav ? "wav" : "mp3"}`;
+      const up = await storage.from(FILM_BUCKET).upload(path, wav ? padWav(whole, least) : padMp3(whole, least), { contentType: wav ? "audio/wav" : "audio/mpeg", upsert: false });
+      if (up.error) throw new Error(`storage: ${up.error.message}`);
+      return path;
+    }),
+  );
+  return { pack, paths };
 }

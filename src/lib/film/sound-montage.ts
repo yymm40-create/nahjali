@@ -1,4 +1,4 @@
-// «ستوديو الأنمي» · «🎚️ الصوت»: the audio montage of a take, worked out from its waves — where each line of the script is
+// «ستوديو الأنمي» · «🎚️ مونتاج الصوت»: the audio montage of a take, worked out from its waves — where each line of the script is
 // said in it, where the new voice goes in that line's place, and what stays of the take's own sound round it (the owner's
 // method for his anime series: read the waves, find each sentence's start and end, cut the voice at its pauses and put
 // each part on the mouth's own start, keep the place's sound). Pure: numbers in, numbers out; the page and the server
