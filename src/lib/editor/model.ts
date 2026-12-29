@@ -568,6 +568,11 @@ export interface Track {
   locked: boolean;
   /** sound track that gets quieter by itself while someone speaks (music under a voice: «خفض تلقائي») */
   duck: boolean;
+  /**
+   * sound track that holds the place's own sound with no speech in it («أجواء بدون كلام»): it plays all along, so music
+   * that steps down while someone speaks («خفض تلقائي») does not step down for it
+   */
+  bed?: boolean;
   /** the colour the person gave the track (its clips wear it); none = the usual colour of its kind */
   color?: string | null;
   /** «التعديل الذكي»: the red track of pieces to fix, or the green one of what was made */
@@ -874,11 +879,11 @@ export const DUCK = { level: 0.25, rampMs: 300 } as const;
 /** The 15 colours a track can wear (on the timeline only; nothing changes in the video). */
 export const TRACK_COLORS = ["#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e", "#10b981", "#14b8a6", "#06b6d4", "#3b82f6", "#6366f1", "#8b5cf6", "#d946ef", "#ec4899", "#78716c"];
 
-/** Where someone (or something) is heard on the tracks that don't duck: merged [start, end) spans. */
+/** Where someone (or something) is heard on the tracks that don't duck (a place's own sound aside): merged [start, end) spans. */
 export function voiceSpans(t: Timeline, hasSound: (c: Clip) => boolean) {
   const spans: [number, number][] = [];
   for (const track of t.tracks) {
-    if (track.muted || track.duck || track.kind === "text") continue;
+    if (track.muted || track.duck || track.bed || track.kind === "text") continue;
     for (const c of track.clips) if (c.volume > 0 && hasSound(c)) spans.push([c.start, clipEnd(c)]);
   }
   spans.sort((a, b) => a[0] - b[0]);
@@ -1256,7 +1261,7 @@ export function readTimeline(raw: unknown, assets: Set<string> | null = null, ne
       list.push(c);
       clips++;
     }
-    tracks.push({ id: tid, kind, name: str(t.name, 40, ""), muted: t.muted === true, hidden: t.hidden === true, locked: t.locked === true, duck: kind === "audio" && t.duck === true, color: TRACK_COLORS.includes(String(t.color)) ? String(t.color) : null, role: kind === "video" && (t.role === "fix" || t.role === "fixed" || t.role === "cont") ? t.role : null, ...(kind === "text" && t.motion === true ? { motion: true } : {}), ...(kind === "video" && t.angles === true ? { angles: true } : {}), ...(typeof t.folder === "string" && folders.some((x) => x.id === t.folder) ? { folder: t.folder } : {}), ...(t.solo === true && kind !== "text" ? { solo: true } : {}), ...(t.off === true ? { off: true } : {}), clips: settle(list) });
+    tracks.push({ id: tid, kind, name: str(t.name, 40, ""), muted: t.muted === true, hidden: t.hidden === true, locked: t.locked === true, duck: kind === "audio" && t.duck === true, color: TRACK_COLORS.includes(String(t.color)) ? String(t.color) : null, role: kind === "video" && (t.role === "fix" || t.role === "fixed" || t.role === "cont") ? t.role : null, ...(kind === "text" && t.motion === true ? { motion: true } : {}), ...(kind === "video" && t.angles === true ? { angles: true } : {}), ...(kind === "audio" && t.bed === true ? { bed: true } : {}), ...(typeof t.folder === "string" && folders.some((x) => x.id === t.folder) ? { folder: t.folder } : {}), ...(t.solo === true && kind !== "text" ? { solo: true } : {}), ...(t.off === true ? { off: true } : {}), clips: settle(list) });
   }
   if (!tracks.some((t) => t.kind === "video")) tracks.unshift({ id: "main", kind: "video", name: "الرئيسي", muted: false, hidden: false, locked: false, duck: false, clips: [] });
   const width = int(o.width, 144, 4096, 1080);

@@ -191,7 +191,8 @@ export async function uploadedVoiceTrack(project: FilmProject, genId: string, mo
   const seconds = Number(a.meta?.seconds) || 0;
   const lim = VOICE_TRACK_LIMIT[model];
   if (seconds > lim.maxSec) throw new UserError(`ملف الحوار ${Math.ceil(seconds)} ثانية، و${VIDEO_MODELS[model].label} يقبل حتى ${lim.maxSec} ثانية. قصّه أو قسّم المقطع.`, 409);
-  const lines = (await voiceLines(project.id)).filter((l) => l.genId === genId);
+  // (an anime scene's own recording may be a shout that is in no line of it: it goes with no names)
+  const lines = genId.startsWith("EP") ? [] : (await voiceLines(project.id)).filter((l) => l.genId === genId);
   const path = seconds && seconds < lim.minSec ? await paddedTrack(project, genId, a.storage_path, lim.minSec + PAD_OVER) : a.storage_path;
   return { path, seconds: seconds || lim.minSec, speakers: [...new Set(lines.map((l) => l.speaker))], lines: lines.map((l) => `${l.speaker}: ${l.line}`) };
 }

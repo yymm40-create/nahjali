@@ -110,7 +110,7 @@ export function animeState(project: FilmProject): AnimeState {
   return s;
 }
 
-async function saveState(project: FilmProject, state: AnimeState) {
+export async function saveState(project: FilmProject, state: AnimeState) {
   const { data } = await db().from("film_projects").select("intake").eq("id", project.id).single();
   const intake = { ...((data?.intake && typeof data.intake === "object" ? data.intake : {}) as Record<string, unknown>), anime: state };
   const { error } = await db().from("film_projects").update({ intake, updated_at: new Date().toISOString() }).eq("id", project.id);
@@ -181,7 +181,7 @@ export interface AnimeView {
   gift: GiftView | null;
 }
 
-async function assetsOf(projectId: string) {
+export async function assetsOf(projectId: string) {
   const { data } = await db().from("film_assets").select("*").eq("project_id", projectId).in("kind", ["image", "video"]).order("created_at", { ascending: false });
   return (data ?? []) as FilmAsset[];
 }
@@ -1444,7 +1444,7 @@ export async function startQueued(project: FilmProject, user: User, state = anim
 
 // ───────────── «التسليمات»: the episode assembled ─────────────
 
-async function assemble(project: FilmProject, user: User, state: AnimeState, episode: string) {
+export async function assemble(project: FilmProject, user: User, state: AnimeState, episode: string) {
   const ep = state.episodes.find((e) => e.id === episode);
   if (!ep) throw new UserError("الحلقة ما انلقت.", 404);
   const assets = await assetsOf(project.id);

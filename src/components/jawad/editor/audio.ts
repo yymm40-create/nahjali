@@ -44,15 +44,10 @@ export async function sliceMono(buf: AudioBuffer, from: number, to: number, rate
   return ctx.startRendering();
 }
 
-/** A WAV file (16-bit, the file's own channels up to two) of `[fromMs, toMs)` of a file's sound: «احفظ الصوت». */
-export async function soundFile(url: string, fromMs: number, toMs: number) {
-  const buf = await decodeWhole(url);
-  const rate = buf.sampleRate;
-  const a = Math.max(0, Math.floor((fromMs / 1000) * rate));
-  const b = Math.min(buf.length, Math.ceil((toMs / 1000) * rate));
-  const n = Math.max(0, b - a);
-  const chans = Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, i) => buf.getChannelData(i));
+/** Samples as a 16-bit WAV file. */
+export function wavBlob(chans: Float32Array[], rate: number) {
   const ch = chans.length;
+  const n = chans[0]?.length ?? 0;
   const v = new DataView(new ArrayBuffer(44 + n * ch * 2));
   const text = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
   text(0, "RIFF");
@@ -68,11 +63,23 @@ export async function soundFile(url: string, fromMs: number, toMs: number) {
   text(36, "data");
   v.setUint32(40, n * ch * 2, true);
   let o = 44;
-  for (let i = a; i < b; i++)
+  for (let i = 0; i < n; i++)
     for (const d of chans) {
       const x = Math.max(-1, Math.min(1, d[i]));
       v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true);
       o += 2;
     }
   return new Blob([v.buffer], { type: "audio/wav" });
+}
+
+/** A WAV file (16-bit, the file's own channels up to two) of `[fromMs, toMs)` of a file's sound: «احفظ الصوت». */
+export async function soundFile(url: string, fromMs: number, toMs: number) {
+  const buf = await decodeWhole(url);
+  const rate = buf.sampleRate;
+  const a = Math.max(0, Math.floor((fromMs / 1000) * rate));
+  const b = Math.max(a, Math.min(buf.length, Math.ceil((toMs / 1000) * rate)));
+  return wavBlob(
+    Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, i) => buf.getChannelData(i).subarray(a, b)),
+    rate,
+  );
 }

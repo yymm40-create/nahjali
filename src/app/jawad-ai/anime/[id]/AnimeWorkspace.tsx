@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, postJson } from "@/lib/fetch";
@@ -7,6 +8,7 @@ import StoryPdfUpload from "@/app/film/StoryPdfUpload";
 import VideoPlanCard, { type PlanAsset } from "@/app/film/[id]/director/VideoPlanCard";
 import StyleRefs, { type StyleRef } from "@/app/film/StyleRefs";
 import OwnVoice, { type VoiceTrackView } from "./OwnVoice";
+import Spinner from "@/components/Spinner";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
 import { ANIME_GIFT, type GiftView } from "@config/anime-gift";
 import { VIDEO_MODELS, type VideoModel } from "@config/film";
@@ -53,9 +55,13 @@ const TABS = [
   { id: "assets", label: "🎨 العناصر" },
   { id: "builder", label: "🎬 المشاهد" },
   { id: "director", label: "🎥 المخرج الذكي" },
+  { id: "sound", label: "🎚️ الصوت" },
   { id: "all", label: "🗂️ كل التوليدات" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
+
+// (the sound's tools come with their tab, not with the page)
+const SoundTab = dynamic(() => import("./SoundTab"), { ssr: false, loading: () => <Spinner /> });
 
 const KINDS: AnimeElementKind[] = ["character", "location", "prop"];
 const groupLabel = (n: number) => `${n.toLocaleString("ar-u-nu-arab")} ${n > 10 ? "شخص مختلف" : "أشخاص مختلفين"}`;
@@ -165,6 +171,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
       {tab === "assets" && <Assets view={view} act={act} disabled={!!busy} />}
       {tab === "builder" && <Builder projectId={projectId} view={view} styles={styles} act={act} reload={reload} disabled={!!busy} />}
       {tab === "director" && <Director projectId={projectId} view={view} act={act} reload={reload} disabled={!!busy} />}
+      {tab === "sound" && <SoundTab projectId={projectId} episodes={s.episodes} payOn={async () => !!(await act({ action: "gift_pay", on: true }))} onAssembled={reload} disabled={!!busy} />}
       {tab === "all" && <All view={view} />}
     </div>
   );

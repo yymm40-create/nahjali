@@ -52,7 +52,7 @@ export function readOffer(v: unknown): GiftOffer | null {
 export const offerOpen = (o: GiftOffer | null, now = Date.now()): o is GiftOffer => !!o && now >= Date.parse(o.start) && now < Date.parse(o.end);
 
 /** Why something is not part of the free film. */
-export type GiftWhy = "over" | "used" | "full" | "device" | "busy" | "model" | "resolution" | "seconds" | "characters" | "one" | "takes" | "scenes" | "plan" | "pictures" | "writing";
+export type GiftWhy = "over" | "used" | "full" | "device" | "busy" | "model" | "resolution" | "seconds" | "characters" | "one" | "takes" | "scenes" | "plan" | "pictures" | "writing" | "sound";
 
 const MODEL = VIDEO_MODELS[ANIME_GIFT.model].label;
 /** One clear line for each (what follows it on the page is the button that goes on from the wallet). */
@@ -72,6 +72,7 @@ export const GIFT_WHY: Record<GiftWhy, string> = {
   plan: "«التخطيط بالكود» مو من ضمن الفيلم المجاني.",
   pictures: `خلصت صور فيلمك المجاني (${ANIME_GIFT.pictures} صور).`,
   writing: "خلصت كتابة فيلمك المجاني.",
+  sound: "الأصوات الجديدة ومونتاج الصوت مو من ضمن الفيلم المجاني.",
 };
 
 /** One step of the film, as the server knows it. */

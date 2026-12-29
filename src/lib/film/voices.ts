@@ -19,6 +19,8 @@ import { directorVersions } from "./director";
 import { isAdmin } from "@config/site";
 import { failJob, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
+import { animeLines, characterNames, dialogueLines, LINE_KEY, withLine } from "./anime-lines";
+import { readAnimeState } from "@config/film-anime-studio";
 
 import { storage } from "@/lib/storage";
 import { FAULT_787, isPlatformFault, maskPlatformFault } from "@/lib/platform-fault";
@@ -65,14 +67,22 @@ export interface VoiceLine {
   index: number;
   speaker: string;
   line: string;
+  /** «ستوديو الأنمي»: how it is said, when the script notes it beside the name */
+  feeling?: string;
 }
 
 /** Whether the film maker can speak lines (the ElevenLabs key is on the server). */
 export const voicesReady = () => keyConfigured(generatorById("elevenlabs-eleven-v4")!);
 
-/** The spoken lines of the approved generations, in the generation map's order. */
+/** The spoken lines of the approved generations, in the generation map's order («ستوديو الأنمي»: its scenes' lines). */
 export async function voiceLines(projectId: string): Promise<VoiceLine[]> {
   const versions = await directorVersions(projectId);
+  if (!versions.length) {
+    // an anime work has no director's versions: its scenes are kept in the project itself
+    const { data } = await db().from("film_projects").select("intake").eq("id", projectId).maybeSingle();
+    const anime = readAnimeState(data?.intake);
+    if (anime) return animeLines(anime);
+  }
   const map = versions.filter((v) => v.kind === "dir_map" && v.status === "approved").at(-1)?.data.generation_map ?? [];
   const approved = versions.filter((v) => v.kind === "dir_generation" && v.status === "approved");
   const ids = [...new Set([...map.map((g) => g.id), ...approved.map((v) => v.ref_key)])].filter((g) => approved.some((v) => v.ref_key === g));
@@ -93,7 +103,7 @@ export async function voiceCast(projectId: string): Promise<Record<string, strin
 /** The latest spoken file of each line. */
 export async function lineAudios(projectId: string) {
   const { data } = await db().from("film_assets").select("*").eq("project_id", projectId).eq("kind", "audio").like("ref_key", "line:%").order("created_at", { ascending: true });
-  const rows = (data ?? []) as FilmAsset[];
+  const rows = ((data ?? []) as FilmAsset[]).filter((r) => r.status !== "rejected");
   const latest = new Map<string, FilmAsset>();
   for (const r of rows) latest.set(r.ref_key.slice(5), r);
   const list = [...latest.values()].filter((r) => r.storage_path);
@@ -137,6 +147,7 @@ export async function setCast(project: FilmProject, userId: string, speaker: unk
 export async function editLine(project: FilmProject, key: unknown, text: unknown) {
   const line = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
   if (line.length < 1) throw new UserError("اكتب الجملة.", 400);
+  if (LINE_KEY.test(String(key ?? ""))) return editAnimeLine(project, String(key), line);
   const m = /^(GEN-\d{2,3}):(\d{1,3})$/.exec(String(key ?? ""));
   if (!m) throw new UserError("طلب غير صحيح.", 400);
   const versions = await directorVersions(project.id);
@@ -151,6 +162,32 @@ export async function editLine(project: FilmProject, key: unknown, text: unknown
   const { error } = await db().from("film_versions").update({ data: { ...v.data, dialogue_ar: list, prompt: p ? p.prompt : v.data.prompt } }).eq("id", v.id);
   if (error) throw error;
   return { key: `${m[1]}:${i}`, line, inPrompt: Boolean(p?.found) };
+}
+
+/** The same in «ستوديو الأنمي»: the line changes in its scene's dialogue, and in the prompts that quote it. */
+async function editAnimeLine(project: FilmProject, key: string, line: string) {
+  const { animeState, saveState } = await import("./anime-studio");
+  const { data } = await db().from("film_projects").select("intake").eq("id", project.id).maybeSingle();
+  const state = animeState({ ...project, intake: data?.intake ?? project.intake });
+  const [, id, n] = LINE_KEY.exec(key)!;
+  const index = Number(n);
+  const names = characterNames(state);
+  const scene = state.scenes.find((s) => s.id === id);
+  const old = scene ? dialogueLines(scene.dialogue, names)[index]?.line : undefined;
+  const dialogue = scene && old ? withLine(scene.dialogue, index, line, names) : null;
+  if (!scene || !old || !dialogue) throw new UserError("ما لقينا هذه الجملة؛ ربما تغيّر المشهد.", 404);
+  let found = false;
+  const follow = (prompt: string, scenes: string[]) => {
+    const its = animeLines(state).filter((l) => scenes.includes(l.genId));
+    const r = replaceLineInPrompt(prompt, old, line, its.findIndex((l) => l.key === key), its.length);
+    found ||= r.found;
+    return r.prompt;
+  };
+  if (scene.prompt) scene.prompt = follow(scene.prompt, [id]);
+  for (const g of state.episodes.flatMap((e) => e.groups ?? [])) if (g.prompt && g.scenes.includes(id)) g.prompt = follow(g.prompt, g.scenes);
+  scene.dialogue = dialogue;
+  await saveState(project, state);
+  return { key, line, inPrompt: found };
 }
 
 const MARKS = "[\\u0640\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]*";
@@ -279,7 +316,14 @@ export async function prepareLines(project: FilmProject, user: { id: string; ema
   }
 }
 
-export async function speakLine(project: FilmProject, user: { id: string; email?: string | null }, key: unknown, idempotencyKey: unknown, emotionRaw?: unknown, dictionRaw?: unknown, preparedRaw?: unknown) {
+/**
+ * How a line is said when it goes on a mouth that already moves: ElevenLabs reads slower than the generator's characters
+ * speak, so it is told from the first take (the owner's way in his series).
+ */
+export const QUICK = "quick natural delivery";
+
+/** `fast`: said at a character's pace, for a voice laid on a video's mouth («ستوديو الأنمي» · «🎚️ الصوت»). */
+export async function speakLine(project: FilmProject, user: { id: string; email?: string | null }, key: unknown, idempotencyKey: unknown, emotionRaw?: unknown, dictionRaw?: unknown, preparedRaw?: unknown, fast = false) {
   const emotion = cleanEmotion(emotionRaw);
   const diction = cleanDiction(dictionRaw);
   if (!voicesReady()) throw new UserError("أصوات ElevenLabs غير متاحة حاليًا.", 503);
@@ -311,7 +355,8 @@ export async function speakLine(project: FilmProject, user: { id: string; email?
       return { text: line.line, languageCode: arabic ? "ar" : undefined, fixes: [], usd: 0 };
     });
     // the feeling goes first, between [ ], where Eleven v4 takes it as a direction (it is never read aloud)
-    const withFeeling = emotion && !spoken.text.trimStart().startsWith("[") ? `[${elevenFeeling(emotion)}] ${spoken.text}` : spoken.text;
+    const how = [elevenFeeling(emotion), fast ? QUICK : ""].filter(Boolean).join(", ");
+    const withFeeling = how && !spoken.text.trimStart().startsWith("[") ? `[${how}] ${spoken.text}` : spoken.text;
     const { audio, model } = await speak({ voiceId: resolved.voiceId, text: withFeeling, languageCode: spoken.languageCode });
     const mime = "audio/mpeg";
     const ext = "mp3";
@@ -327,7 +372,7 @@ export async function speakLine(project: FilmProject, user: { id: string; email?
       mime,
       bytes: audio.length,
       status: "generated",
-      meta: { speaker: line.speaker, text: line.line, voice, ...(emotion ? { emotion } : {}), ...(arabic ? { dictionMode: diction } : {}), durationMs: audioDurationMs(audio) ?? null, model, jobId: job.id, ...(spoken.fixes.length ? { spoken: spoken.text, diction: spoken.fixes.map((f) => ({ word: f.word, vocalized: f.vocalized })) } : {}) },
+      meta: { speaker: line.speaker, text: line.line, voice, ...(emotion ? { emotion } : {}), ...(fast ? { fast } : {}), ...(arabic ? { dictionMode: diction } : {}), durationMs: audioDurationMs(audio) ?? null, model, jobId: job.id, ...(spoken.fixes.length ? { spoken: spoken.text, diction: spoken.fixes.map((f) => ({ word: f.word, vocalized: f.vocalized })) } : {}) },
     });
     if (error) throw error;
     await succeedJob(job.id, { costUsd: (spoken.text.length / 1000) * ELEVEN_PRICE.v4PerKChars + spoken.usd, units: spoken.text.length });
@@ -362,12 +407,16 @@ export async function describeVoice(project: FilmProject, speaker: unknown, hint
   const rows = (vs ?? []) as { kind: string; status: string; body: string }[];
   const last = (k: string) => (rows.filter((r) => r.kind === k && r.status === "approved").at(-1) ?? rows.filter((r) => r.kind === k).at(-1))?.body ?? "";
   const wish = typeof hint === "string" ? hint.trim().slice(0, 600) : "";
+  // «ستوديو الأنمي»: its characters are its elements and its screenplay the script; they speak Modern Standard Arabic
+  const anime = readAnimeState(project.intake);
+  const who = anime ? anime.elements.filter((e) => e.kind === "character").map((e) => `${e.name}: ${[e.about, e.look].filter(Boolean).join(" ")}`).join("\n") : last("sheet_understanding");
+  const play = anime ? anime.script.text || anime.brief.idea : last("screenplay");
   const { callClaudeJson } = await import("./anthropic");
   const { forTask } = await import("./claude-model");
   const r = await forTask("voice.describe", () => callClaudeJson<{ description: string; sample: string }>({
     system:
-      "You write a voice for ElevenLabs voice design, for one character of an Arabic film. From what the film says about the character (age, gender, build, personality, role, mood) and how they speak in their lines, describe the voice in English in 120–600 characters: gender, age, accent (Gulf/Khaleeji Arabic unless the film says otherwise), pitch, texture, pace, energy and emotion, recording quality (clean, close, studio). Concrete, no names of real people. Follow the person's wish when given. Also give an Arabic sample text of 120–400 characters in the character's own voice (their lines joined if long enough, else in the same spirit).",
-    turns: [{ role: "user", content: `CHARACTER: ${s}\n\nTHEIR LINES:\n${lines.map((l) => `- ${l.line}`).join("\n")}\n\nTHE FILM'S CHARACTERS (sheets):\n${last("sheet_understanding").slice(0, 6000)}\n\nSCREENPLAY:\n${last("screenplay").slice(0, 8000)}${wish ? `\n\nTHE PERSON'S WISH FOR THIS VOICE:\n${wish}` : ""}` }],
+      `You write a voice for ElevenLabs voice design, for one character of an Arabic ${anime ? "anime" : "film"}. From what the film says about the character (age, gender, build, personality, role, mood) and how they speak in their lines, describe the voice in English in 120–600 characters: gender, age, accent (${anime ? "clear Modern Standard Arabic, the way anime dubbed into Arabic is spoken" : "Gulf/Khaleeji Arabic"} unless the film says otherwise), pitch, texture, pace, energy and emotion, recording quality (clean, close, studio). Concrete, no names of real people. Follow the person's wish when given. Also give an Arabic sample text of 120–400 characters in the character's own voice (their lines joined if long enough, else in the same spirit).`,
+    turns: [{ role: "user", content: `CHARACTER: ${s}\n\nTHEIR LINES:\n${lines.map((l) => `- ${l.line}`).join("\n")}\n\nTHE FILM'S CHARACTERS (sheets):\n${who.slice(0, 6000)}\n\nSCREENPLAY:\n${play.slice(0, 8000)}${wish ? `\n\nTHE PERSON'S WISH FOR THIS VOICE:\n${wish}` : ""}` }],
     schema: DESCRIBE_SCHEMA,
     maxTokens: 2000,
     effort: "low",
