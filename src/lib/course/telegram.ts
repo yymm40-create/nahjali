@@ -62,22 +62,24 @@ export function orderText(o: Order, state = ""): string {
 /**
  * What the owner sends the buyer after confirming: the welcome with what they bought. On the clock course the live ticket gets the
  * live day and the WhatsApp group (no «دوراتي»: the recording isn't theirs), the whole course gets both, the recorded one «دوراتي».
+ * `opens` is for a course with a page of its own (page-store.ts): when its lessons open while none is up, "" once they are there; such
+ * a course has no part in the other courses' group.
  */
-export function welcomeText(o: Order, s: CourseSettings): string {
+export function welcomeText(o: Order, s: CourseSettings, opens: string | null = null): string {
   const ladder = isLadder(s, o.courseId);
   const live = ladder && o.product !== "recorded";
   const rec = !ladder || o.product !== "live";
   const lines = [`هلا ${o.name} 🌸 تم تأكيد اشتراكك في ${o.courseTitle || COURSE.name}${ladder ? ` (${PRODUCT_LABEL[o.product]})` : ""} ✅`];
   if (live && s.liveWhen) lines.push(`🗓️ البث المباشر: ${s.liveWhen}`);
-  if ((ladder ? live : true) && s.groupLink) lines.push(`رابط المجموعة: ${s.groupLink}`);
-  if (rec) lines.push(`${ladder ? "والمسجلة تنزل لك" : "تلقاها الحين"} في حسابك في «دوراتي»: https://www.aljawadai.app${LEARN.base}`);
+  if ((ladder ? live : opens === null) && s.groupLink) lines.push(`رابط المجموعة: ${s.groupLink}`);
+  if (rec) lines.push(`${opens ? `الدروس تفتح ${opens}، وتلقاها` : ladder ? "والمسجلة تنزل لك" : "تلقاها الحين"} في حسابك في «دوراتي»: https://www.aljawadai.app${LEARN.base}`);
   if (o.bonus) lines.push(`وانضاف لرصيدك في الجواد ${o.bonus} زهرة هدية 🎁`);
   return lines.join("\n");
 }
 
-const rows = (o: Order, s: CourseSettings, done: boolean): unknown[][] => [
+const rows = (o: Order, s: CourseSettings, done: boolean, opens: string | null = null): unknown[][] => [
   ...(done ? [] : [[{ text: "✅ أكّد الدفع", callback_data: `ok:${o.id}` }, { text: "❌ ارفض", callback_data: `no:${o.id}` }]]),
-  ...(o.phone ? [[{ text: done ? "💬 أرسل له رسالة الترحيب" : "💬 واتساب", url: waLink(o.phone, done ? welcomeText(o, s) : `هلا ${o.name}، وصلنا تحويلك لـ${o.courseTitle || COURSE.name}.`) }]] : []),
+  ...(o.phone ? [[{ text: done ? "💬 أرسل له رسالة الترحيب" : "💬 واتساب", url: waLink(o.phone, done ? welcomeText(o, s, opens) : `هلا ${o.name}، وصلنا تحويلك لـ${o.courseTitle || COURSE.name}.`) }]] : []),
 ];
 export { rows as orderButtons };
 
@@ -89,8 +91,8 @@ export async function notifyTransfer(o: Order, s: CourseSettings): Promise<boole
 }
 
 /** Tells the owner a buyer PAID by card (it is confirmed already: the buyer is unlocked). The WhatsApp button carries the welcome. */
-export async function notifyPaid(o: Order, s: CourseSettings): Promise<boolean> {
+export async function notifyPaid(o: Order, s: CourseSettings, opens: string | null = null): Promise<boolean> {
   if (!telegramFull()) return false;
-  await tgSend(ownerChat(), orderText(o, "💳 <b>دفع بالبطاقة — تأكّد تلقائيًا ✅</b>"), rows(o, s, true));
+  await tgSend(ownerChat(), orderText(o, "💳 <b>دفع بالبطاقة — تأكّد تلقائيًا ✅</b>"), rows(o, s, true, opens));
   return true;
 }

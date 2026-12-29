@@ -15,7 +15,9 @@ import Coined from "@/components/Coined";
 import Riyal from "@/components/Riyal";
 import { COURSE, codedOffer, countdown, embedOf, hasLifetimeAccess, isLadder, offersAt, PRODUCT_ACCESS, PRODUCT_LABEL, type Offer, type Product } from "@config/course";
 import { LEARN } from "@config/learn";
+import type { PublicPage } from "@/lib/course/pages";
 import type { PublicCourse } from "@/lib/course/settings";
+import { thumbOf } from "@/lib/storage/public";
 
 export interface OrderView {
   id: string;
@@ -69,7 +71,7 @@ function Timer({ ms }: { ms: number }) {
   );
 }
 
-export default function CourseLanding({ s, courseId, title, price, was, serverNow, user, orders, unlocked, buy, loginHref, back }: { s: PublicCourse; courseId: string; title: string; price: number; was: number; serverNow: number; user: { email: string } | null; orders: OrderView[]; unlocked: Unlocked | null; buy: Product | null; loginHref: string; /** coming back from the payment page: paid (unlocked already), not paid yet, or the buyer cancelled */ back: "paid" | "unpaid" | "cancelled" | null }) {
+export default function CourseLanding({ s, own = null, courseId, title, price, was, serverNow, user, orders, unlocked, buy, loginHref, back }: { s: PublicCourse; /** the course's own page: its picture, when its lessons open, what the student does in it, the price for two */ own?: PublicPage | null; courseId: string; title: string; price: number; was: number; serverNow: number; user: { email: string } | null; orders: OrderView[]; unlocked: Unlocked | null; buy: Product | null; loginHref: string; /** coming back from the payment page: paid (unlocked already), not paid yet, or the buyer cancelled */ back: "paid" | "unpaid" | "cancelled" | null }) {
   const router = useRouter();
   const [skew] = useState(() => serverNow - Date.now());
   const [now, setNow] = useState(serverNow);
@@ -169,6 +171,17 @@ export default function CourseLanding({ s, courseId, title, price, was, serverNo
       {cur.next ? <> — <Coined text={cur.next} size={13} /></> : null}
     </p>
   );
+  // «تسجيل مبكر»: sold before its lessons are up, so the day they open is told beside every button that leads to paying
+  const opens = own?.opens ?? "";
+  const early = opens && (
+    <p className="cr-early">
+      <b>📅 الدروس تفتح {opens}</b>
+      <span>
+        هذا تسجيل مبكر، والدروس ما نزلت للحين. تشترك اليوم، وتلقاها في «دوراتي» يوم تنزل.
+        {sel && sel.was > sel.price && <> وبعد ما تنزل يصير السعر <Coined text={`¤${sel.was}`} size={13} />.</>}
+      </span>
+    </p>
+  );
   const cta = (extra = "") =>
     mine?.status === "confirmed" ? (
       <div className="cr-state ok">✅ اشتراكك مؤكد</div>
@@ -191,7 +204,7 @@ export default function CourseLanding({ s, courseId, title, price, was, serverNo
               {unlocked.confirmed ? `أهلًا فيك في «${title}».` : "وصلنا طلبك، ونتأكد من التحويل."}{" "}
               {ladder && !unlocked.products.some(hasLifetimeAccess) && unlocked.products.includes("live")
                 ? "رابط مجموعة البث المباشر تحت."
-                : unlocked.confirmed ? "دورتك جاهزة في «دوراتي»." : "بعد ما يتأكد المالك من التحويل تظهر دورتك في «دوراتي» مباشرة."}
+                : unlocked.confirmed ? (opens ? `الدروس تفتح ${opens}، وتلقاها في «دوراتي».` : "دورتك جاهزة في «دوراتي».") : "بعد ما يتأكد المالك من التحويل تظهر دورتك في «دوراتي» مباشرة."}
             </p>
             <div className="cr-actions">
               {unlocked.groupLink && <a className="cr-btn cr-primary" href={unlocked.groupLink} target="_blank" rel="noreferrer">{unlocked.confirmed ? "ادخل المجموعة" : "اطلب الانضمام للمجموعة"}</a>}
@@ -221,7 +234,11 @@ export default function CourseLanding({ s, courseId, title, price, was, serverNo
 
       <header className="cr-hero">
         <div className="cr-in">
-          <span className="cr-kicker cr-reveal">{ladder ? `${title} · مباشرة + مسجلة` : "الدورة · مسجلة"}</span>
+          {own?.coverUrl && (
+            // eslint-disable-next-line @next/next/no-img-element -- the course's picture, already made small by /files/thumb
+            <img className="cr-cover" src={thumbOf(own.coverUrl, 960) ?? own.coverUrl} alt={title} fetchPriority="high" />
+          )}
+          <span className="cr-kicker cr-reveal">{ladder ? `${title} · مباشرة + مسجلة` : opens ? "الدورة · مسجلة · تسجيل مبكر" : "الدورة · مسجلة"}</span>
           <h1 className="cr-reveal" style={{ ["--i" as string]: 1 }}>{s.headline}</h1>
           <p className="cr-sub cr-reveal" style={{ ["--i" as string]: 2 }}>{s.subhead}</p>
           {ladder && s.liveWhen && <p className="cr-sub cr-reveal" style={{ ["--i" as string]: 2 }}>🗓️ <b>البث المباشر:</b> {s.liveWhen}</p>}
@@ -235,7 +252,7 @@ export default function CourseLanding({ s, courseId, title, price, was, serverNo
             ) : (
               <>
                 <div className="cr-ribbon">
-                  <span>سعر الدورة</span>
+                  <span>{opens ? "سعر التسجيل المبكر" : "سعر الدورة"}</span>
                   {left !== null && <Timer ms={left} />}
                 </div>
                 <div className="cr-buy-body">
@@ -267,14 +284,25 @@ export default function CourseLanding({ s, courseId, title, price, was, serverNo
                     </div>
                   )}
                   {sel.bonus > 0 && <p className="cr-gift">🌸 {cur.offers.length > 1 ? "مع هذا الخيار هدية" : "هدية معك:"} {sel.bonus} زهرة (= <Coined text={`¤${sel.bonus}`} size={14} /> رصيد مجاني في الجواد)</p>}
+                  {early}
+                  {own?.needs && <p className="cr-needs">{own.needs}</p>}
                   {cta()}
+                  {own?.pair && (
+                    <div className="cr-pair">
+                      <p>
+                        👥 <b>اثنين مع بعض؟</b> <Coined text={`¤${own.pair.price}`} size={14} /> للواحد
+                        {own.pair.later > 0 && <>، وبعد ما تنزل <Coined text={`¤${own.pair.later}`} size={14} /> للواحد</>}
+                      </p>
+                      {own.pair.ask ? <a className="cr-btn" href={own.pair.ask} target="_blank" rel="noreferrer">💬 راسلونا واتساب ونعطيكم الكود</a> : <span className="cr-mute">تواصلوا معنا ونعطيكم الكود.</span>}
+                    </div>
+                  )}
                   {!s.payable && <p className="cr-urgent">الدفع يفتح بعد قليل.</p>}
                   {urgency}
                   <ul className="cr-trust">
                     <li>🔒 دفع آمن بالبطاقة · مدى · Apple Pay</li>
                     {hasLifetimeAccess(sel.product) && <li>♾️ تسجيل الدورة مدى الحياة</li>}
                     {sel.product !== "recorded" && <li>🎥 حضور مباشر{ladder && s.liveWhen ? ` · ${s.liveWhen}` : ""}</li>}
-                    {hasLifetimeAccess(sel.product) ? <li>📚 تظهر في «دوراتي» مباشرة بعد الدفع</li> : <li>💬 رابط مجموعة البث بعد الدفع</li>}
+                    {hasLifetimeAccess(sel.product) ? <li>📚 تظهر في «دوراتي» مباشرة بعد الدفع{opens && "، والدروس يوم تنزل"}</li> : <li>💬 رابط مجموعة البث بعد الدفع</li>}
                   </ul>
                 </div>
               </>
@@ -319,6 +347,22 @@ export default function CourseLanding({ s, courseId, title, price, was, serverNo
         </div>
       </section>}
 
+      {own && own.points.length > 0 && (
+        <section className="cr-band">
+          <div className="cr-in">
+            <h2 className="cr-h" data-k="المحتوى">وش بتسوي في الدورة؟</h2>
+            <ol className="cr-line cr-points">
+              {own.points.map((p, i) => (
+                <li key={i}>
+                  <span className="cr-num" aria-hidden>{NUM[i] ?? i + 1}</span>
+                  <h3>{p}</h3>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+      )}
+
       {s.risks.length > 0 && (
         <section className="cr-band">
           <div className="cr-in">
@@ -344,7 +388,7 @@ export default function CourseLanding({ s, courseId, title, price, was, serverNo
             <li><b>١</b>سجّل دخولك في الموقع (عشان نسجّل إيميلك).</li>
             <li><b>٢</b>اكتب اسمك ورقم جوالك، واضغط «اشترك الآن».</li>
             <li><b>٣</b>تفتح لك صفحة الدفع الآمنة: ادفع بالبطاقة أو مدى أو Apple Pay.</li>
-            <li><b>٤</b>أول ما يتم الدفع يتأكد اشتراكك تلقائيًا وتظهر لك الدورة مباشرة في «دوراتي».</li>
+            <li><b>٤</b>أول ما يتم الدفع يتأكد اشتراكك تلقائيًا وتظهر لك الدورة مباشرة في «دوراتي».{opens && ` والدروس تفتح فيها ${opens}.`}</li>
           </ol>
         </div>
       </section>
@@ -357,6 +401,7 @@ export default function CourseLanding({ s, courseId, title, price, was, serverNo
               <span className="cr-mute">{sel.label}</span>
               <Price o={sel} size={34} />
             </div>
+            {opens && <p className="cr-mute">📅 الدروس تفتح {opens}</p>}
             {cta()}
             {urgency}
           </div>
@@ -386,6 +431,7 @@ export default function CourseLanding({ s, courseId, title, price, was, serverNo
                     {offer.bonus > 0 && <p className="cr-gift">🌸 + هدية {offer.bonus} زهرة</p>}
                   </div>
                 )}
+                {opens && <p className="cr-early"><b>📅 الدروس تفتح {opens}</b></p>}
                 <div className="flex gap-2">
                   <input dir="ltr" value={codeText} onChange={(e) => { setCodeText(e.target.value); setCoded(null); }} placeholder="كود الخصم (إن وجد)" maxLength={40} />
                   <button type="button" className="cr-btn" disabled={!codeText.trim()} onClick={() => void applyCode()}>طبّق</button>

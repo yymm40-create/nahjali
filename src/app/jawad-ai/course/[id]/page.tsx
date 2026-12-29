@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CourseLanding, { type OrderView, type Unlocked } from "@/components/jawad/course/CourseLanding";
 import { myCourse } from "@/lib/course/orders";
+import { loadPages } from "@/lib/course/page-store";
+import { publicPage } from "@/lib/course/pages";
 import { loadSettings, publicView } from "@/lib/course/settings";
 import { jawadSession } from "@/lib/jawad/server/access";
-import { loadTree } from "@/lib/learn/server";
+import { loadTree, type CourseView } from "@/lib/learn/server";
 import { moyasarEnabled } from "@/lib/credits/moyasar";
 import { DEFAULT_SETTINGS, isLadder, isProduct, type Product } from "@config/course";
 import { JAWAD } from "@config/jawad/brand";
@@ -19,11 +21,16 @@ const forSale = async (id: string) => {
   const [c] = await loadTree({ courseId: id, onlyPublished: true }).catch(() => []);
   return c?.priceSar ? c : null;
 };
+/** its own page, if the owner wrote one (without it the page is as it always was) */
+const ownPage = async (c: CourseView) => publicPage(c, (await loadPages([c.id]).catch(() => null))?.get(c.id.toLowerCase())).catch(() => null);
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const c = await forSale((await params).id);
   if (!c) return { title: "الدورة" };
-  return { title: c.title, description: c.summary, openGraph: { title: c.title, description: c.summary, type: "website" } };
+  // the link shared in a message shows the course's picture, and the day its lessons open while they are not up yet
+  const page = await ownPage(c);
+  const description = [c.summary, page?.opens && `الدروس تفتح ${page.opens}.`].filter(Boolean).join(" ");
+  return { title: c.title, description, openGraph: { title: c.title, description, type: "website", ...(page?.coverUrl ? { images: [{ url: page.coverUrl }] } : {}) } };
 }
 
 /** One course's own sales page (/jawad-ai/course/<id>): its name, its price, its buyers. Another course has another page; an old one stays on sale while it is shown and priced. */
@@ -31,7 +38,7 @@ export default async function CourseSalePage({ params, searchParams }: { params:
   const [{ id }, { buy, paid: paidBack, unpaid, cancelled }] = await Promise.all([params, searchParams]);
   const course = await forSale(id);
   if (!course || !course.priceSar) notFound();
-  const [{ user }, s] = await Promise.all([jawadSession(), loadSettings()]);
+  const [{ user }, s, page] = await Promise.all([jawadSession(), loadSettings(), ownPage(course)]);
   const mine = user ? await myCourse(user.id).catch(() => null) : null;
   const own = (mine?.orders ?? []).filter((o) => o.courseId === course.id);
   const orders: OrderView[] = own.map((o) => ({ id: o.id, product: o.product, status: o.status, amount: o.amount, bonus: o.bonus, lockedUntil: o.lockedUntil, name: o.name, phone: o.phone }));
@@ -46,6 +53,6 @@ export default async function CourseSalePage({ params, searchParams }: { params:
   const pub = { ...publicView(s), payable: moyasarEnabled() };
   const view = ladder
     ? { ...pub, risks: s.ladderRisks.length ? s.ladderRisks : pub.risks }
-    : { ...pub, headline: course.title, subhead: course.summary || DEFAULT_SETTINGS.subhead, problem: "", days: [], terms: "" };
-  return <CourseLanding s={view} courseId={course.id} title={course.title} price={course.priceSar} was={course.wasSar ?? course.priceSar} serverNow={nowMs()} user={user?.email ? { email: user.email } : null} orders={orders} unlocked={unlocked} buy={isProduct(buy) ? buy : null} loginHref={`${JAWAD.base}/login`} back={paidBack ? "paid" : unpaid ? "unpaid" : cancelled ? "cancelled" : null} />;
+    : { ...pub, headline: course.title, subhead: course.summary || DEFAULT_SETTINGS.subhead, problem: "", days: [], terms: "", ...(page ? { risks: page.risks } : {}) };
+  return <CourseLanding s={view} own={page} courseId={course.id} title={course.title} price={course.priceSar} was={course.wasSar ?? course.priceSar} serverNow={nowMs()} user={user?.email ? { email: user.email } : null} orders={orders} unlocked={unlocked} buy={isProduct(buy) ? buy : null} loginHref={`${JAWAD.base}/login`} back={paidBack ? "paid" : unpaid ? "unpaid" : cancelled ? "cancelled" : null} />;
 }

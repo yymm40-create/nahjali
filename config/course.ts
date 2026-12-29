@@ -50,6 +50,27 @@ export interface Bank {
   bank: string;
 }
 
+/**
+ * One course's own page (/jawad-ai/course/<id>): its picture, when its lessons open, what the student does in it, what he needs and the
+ * price for two. The owner writes it in the course's card (/admin/learn); a course that has none shows its page as before.
+ */
+export interface CoursePage {
+  /** its picture (a file in the public bucket): on its page, on its card in «الدورات» and when the link is shared */
+  cover: string | null;
+  /** when the lessons open, in words («الخميس ٣١ ديسمبر ٢٠٢٦ إن شاء الله»): told while no lesson is up, so nobody pays without knowing */
+  opens: string;
+  /** what the student does in it, a line each */
+  points: string[];
+  /** what he needs («تحتاج حساب ورصيد في الجواد الذكي») */
+  needs: string;
+  /** «تشترك وأنت مطمّن» for this course alone (the list the courses share isn't shown on a page of its own) */
+  risks: string[];
+  /** the discount code that two people buying together are given: its PRICE is told on the page, the code never */
+  pairCode: string;
+  /** what each of the two pays once the lessons are out (0 = not told) */
+  pairLater: number;
+}
+
 export interface CourseSettings {
   /** when the reel came out: the clock of the three prices (ISO); null = not started (the page says «قريبًا») */
   launchAt: string | null;
@@ -226,6 +247,26 @@ export function readSettings(raw: unknown): CourseSettings {
     bank: { holder: text(bk.holder, 120), iban: text(bk.iban, 60).replace(/\s+/g, " "), account: text(bk.account, 60), swift: text(bk.swift, 30), bank: text(bk.bank, 120) },
   };
 }
+
+const lines = (v: unknown, max: number, n: number) => (Array.isArray(v) ? v : []).map((x) => text(x, max)).filter(Boolean).slice(0, n);
+
+/** One course's own page, from storage or from the dashboard, checked. */
+export function readCoursePage(raw: unknown): CoursePage {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const code = text(o.pairCode, 40).toUpperCase();
+  return {
+    cover: typeof o.cover === "string" && /^course\/[0-9a-f-]{36}\.(png|jpg|webp)$/.test(o.cover) ? o.cover : null,
+    opens: text(o.opens, 80),
+    points: lines(o.points, 160, 12),
+    needs: text(o.needs, 200),
+    risks: lines(o.risks, 200, 10),
+    pairCode: /^[A-Z0-9_-]{2,40}$/.test(code) ? code : "",
+    pairLater: num(o.pairLater, 0, 100000, 0),
+  };
+}
+
+/** «تسجيل مبكر»: when the lessons open, told only while none of them is up ("" = they are there, or the owner gave no day). */
+export const opensAt = (page: Pick<CoursePage, "opens"> | null | undefined, readyLessons: number): string => (page && readyLessons === 0 ? page.opens : "");
 
 // ───────────────────────────── the prices over time ─────────────────────────────
 

@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { handle, requireApiUser, UserError } from "@/lib/api";
+import { loadPages } from "@/lib/course/page-store";
+import { coverUrl, dropPage, saveCover, savePage } from "@/lib/course/pages";
+import { signPublicUpload } from "@/lib/jawad/server/admin";
 import * as L from "@/lib/learn/server";
 import { isAdmin } from "@config/site";
 import type { Manifest } from "@config/learn";
@@ -17,7 +20,9 @@ async function owner() {
 export const GET = handle(async () => {
   await owner();
   const [courses, extras] = await Promise.all([L.loadTree(), L.adminExtras()]);
-  return NextResponse.json({ courses, ...extras });
+  // each course's own page (its picture as a link the dashboard can show)
+  const pages = Object.fromEntries([...(await loadPages(courses.map((c) => c.id)))].map(([id, p]) => [id, { ...p, coverUrl: coverUrl(p) }]));
+  return NextResponse.json({ courses, ...extras, pages });
 });
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -25,6 +30,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 /**
  * course_save {id?, title, summary, unlock[], published, price} · day_save {id?, courseId, title} · lesson_create {dayId, title} → {id, key}
  * lesson_restart {id} → {key} · lesson_sign {id, ns[]} → {urls} · lesson_finish {id, manifest} · lesson_rename {id, title}
+ * page_save {id, opens?, points[]?, needs?, risks[]?, pairCode?, pairLater?} · cover_sign {mime, bytes} → {path, signedUrl} · cover {id, path | null}
  * delete {kind, id} · move {kind, id, dir} · grant {courseId, email} · ungrant {id} · kill {id}
  */
 export const POST = handle(async (req: Request) => {
@@ -33,6 +39,14 @@ export const POST = handle(async (req: Request) => {
   switch (b.action) {
     case "course_save":
       return NextResponse.json({ id: await L.saveCourse({ id: str(b.id) || undefined, title: b.title, summary: b.summary, unlock: b.unlock, published: b.published, price: b.price, was: b.was }) });
+    case "page_save": {
+      const fields = ["opens", "points", "needs", "risks", "pairCode", "pairLater"] as const;
+      return NextResponse.json({ page: await savePage(str(b.id), Object.fromEntries(fields.filter((k) => b[k] !== undefined).map((k) => [k, b[k]])), user.email ?? user.id) });
+    }
+    case "cover_sign":
+      return NextResponse.json(await signPublicUpload("course_poster", "course", str(b.mime), Number(b.bytes)));
+    case "cover":
+      return NextResponse.json({ page: await saveCover(str(b.id), str(b.path) || null, user.email ?? user.id) });
     case "day_save":
       return NextResponse.json({ id: await L.saveDay({ id: str(b.id) || undefined, courseId: str(b.courseId), title: b.title }) });
     case "lesson_create":
@@ -52,8 +66,10 @@ export const POST = handle(async (req: Request) => {
       return NextResponse.json({ ok: true });
     case "delete": {
       const id = str(b.id);
-      if (b.kind === "course") await L.deleteCourse(id);
-      else if (b.kind === "day") await L.deleteDay(id);
+      if (b.kind === "course") {
+        await L.deleteCourse(id);
+        await dropPage(id);
+      } else if (b.kind === "day") await L.deleteDay(id);
       else if (b.kind === "lesson") await L.deleteLesson(id);
       else throw new UserError("طلب غير صحيح.", 400);
       return NextResponse.json({ ok: true });
