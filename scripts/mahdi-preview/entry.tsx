@@ -23,11 +23,13 @@ import WeekReport from "@/app/mahdi/(app)/progress/week/WeekReport";
 import MonthReport from "@/app/mahdi/(app)/progress/month/MonthReport";
 import CalendarView from "@/app/mahdi/(app)/progress/calendar/CalendarView";
 import CompareView from "@/app/mahdi/(app)/progress/compare/CompareView";
+import DayPlanPage from "@/app/mahdi/(app)/day-plan/page";
 import { api, shrine, snapshot } from "./mock";
 import "@/app/mahdi/mahdi.css";
 
 const PAGES: Record<string, [string, ComponentType]> = {
   home: ["/mahdi", HomeSlider],
+  "day-plan": ["/mahdi/day-plan", DayPlanPage],
   habits: ["/mahdi/projects", ProjectsPage],
   reading: ["/mahdi/reading", ReadingPage],
   khatma: ["/mahdi/khatma", KhatmaPage],

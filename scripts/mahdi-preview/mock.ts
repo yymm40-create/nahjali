@@ -11,6 +11,38 @@ export const TODAY: ISODate = "2026-11-03";
 const FROM: ISODate = "2026-08-01";
 const d = (n: number) => addDays(TODAY, -n);
 
+/** «نظام اليوم»: a student's Tuesday, 17:40 (EMPTY_DAY=… in the address: a day with nothing in it). */
+const block = (id: string, title: string, from: string, to: string, level: 1 | 2 | 3, more: object = {}) => {
+  const m = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3));
+  return { id: `b-${id}`, title, from: m(from), to: m(to), level, days: [], cue: "", habitId: null, ...more };
+};
+const daily = { days: [0, 1, 2, 3, 4], since: FROM, until: null };
+const dayPlan = {
+  ready: true,
+  doc: {
+    hours: { 17: 1 },
+    blocks: [
+      block("math", "مذاكرة رياضيات", "15:30", "16:20", 1, { cue: "بعد الغدا" }),
+      block("rest", "راحة", "16:20", "16:35", 3),
+      block("science", "حل واجب العلوم", "17:15", "18:00", 1, { cue: "على مكتبي" }),
+      block("walk", "المشي", "19:00", "19:30", 2, { habitId: "h-walk" }),
+      block("play", "ألعاب مع أخوي", "20:15", "21:00", 3),
+    ],
+    marks: { "b-math": 1, "b-rest": 1, "b-school": 1, "b-quran": 1 },
+    off: [],
+    moved: [],
+  },
+  routine: {
+    hours: { 5: 1, 6: 2 },
+    blocks: [
+      block("sleep", "نوم", "21:30", "04:55", 2, { ...daily, days: [0, 1, 2, 3, 4, 5, 6] }),
+      block("quran", "قراءة القرآن", "05:10", "05:30", 1, { ...daily, habitId: "h-quran", cue: "بعد صلاة الفجر" }),
+      block("school", "المدرسة", "06:45", "13:15", 2, daily),
+      block("lunch", "الغدا", "13:45", "14:15", 3, daily),
+    ],
+  },
+};
+
 /** A fixed «random» so every run draws the same history. */
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -288,6 +320,8 @@ export function api(url: string, method: string): unknown {
       return { people: [] };
     case "/api/mahdi/leaderboard":
       return board;
+    case "/api/mahdi/day-plan":
+      return new URLSearchParams(location.search).get("empty") || u.searchParams.get("day") !== TODAY ? { ready: true, doc: null, routine: new URLSearchParams(location.search).get("empty") ? null : dayPlan.routine } : dayPlan;
     case "/api/mahdi/planner":
       return { items: [], ready: true };
     case "/api/mahdi/grow":

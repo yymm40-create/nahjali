@@ -109,6 +109,23 @@ const SHOTS = [
     await page.addStyleTag({ content: ".m-drawer .m-badge.static{position:static}" });
     await page.click("button.m-menu-btn[aria-haspopup=dialog]");
   }],
+  ["day-plan", "day-plan", "/mahdi/day-plan", true],
+  ["day-plan-empty", "day-plan", "/mahdi/day-plan?empty=1", true],
+  ["day-plan-hour", "day-plan", "/mahdi/day-plan", true, async (page) => {
+    await page.locator('.dp-hour[aria-label^="الساعة 4 م"]').click();
+  }],
+  ["day-plan-minutes", "day-plan", "/mahdi/day-plan", true, async (page) => {
+    // sliding over the ring from :35 to :55
+    await page.locator('.dp-hour[aria-label^="الساعة 4 م"]').click();
+    await page.waitForTimeout(500);
+    const b = await page.locator(".dp-dial-hour svg").boundingBox();
+    const at = (m) => [b.x + b.width * (0.5 + 0.35 * Math.sin((m * Math.PI) / 30)), b.y + b.height * (0.5 - 0.35 * Math.cos((m * Math.PI) / 30))];
+    await page.mouse.move(...at(35.4));
+    await page.mouse.down();
+    for (let m = 36; m <= 55; m++) await page.mouse.move(...at(m));
+    await page.mouse.up();
+    await page.getByPlaceholder("شنو بتسوي؟").fill("مراجعة سورة الكهف");
+  }],
   ["alert", "home", "/mahdi", false, async (page) => {
     // the bell of the task at 20:30 (on in gold), its sheet open
     const bell = page.locator('button[aria-pressed="true"][aria-label*="20:30"]').first();
@@ -126,7 +143,7 @@ for (const [name, key, path, full, act] of SHOTS) {
   const problems = [];
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { const t = m.text(); if (t.startsWith("[mock]") || m.type() === "error") problems.push(t); });
-  await page.goto(`${base}${path}?page=${key}${theme ? `&theme=${theme}` : ""}`, { waitUntil: "networkidle" });
+  await page.goto(`${base}${path}${path.includes("?") ? "&" : "?"}page=${key}${theme ? `&theme=${theme}` : ""}`, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1500);
   if (act) { await act(page); await page.waitForTimeout(1200); }
