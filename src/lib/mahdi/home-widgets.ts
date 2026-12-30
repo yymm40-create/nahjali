@@ -81,6 +81,22 @@ export function homeWidgets(saved: unknown): WidgetId[] {
   return ["growth", ...list];
 }
 
+/**
+ * What was put in the hours of «نظام اليوم» and shows in the tasks or the priorities too is seen on the home as long as the day has it,
+ * also when that card is not in the person's arrangement (the standard home has neither). The arrangement itself does not change.
+ */
+export function withTied(list: readonly WidgetId[], tied: { priority: boolean; task: boolean }): WidgetId[] {
+  const next = [...list];
+  const put = (id: WidgetId, after: WidgetId | null) => {
+    if (next.includes(id)) return;
+    const i = after && next.includes(after) ? next.indexOf(after) + 1 : next.indexOf("quick");
+    next.splice(i < 0 ? next.length : i, 0, id);
+  };
+  if (tied.priority) put("priorities", null);
+  if (tied.task) put("tasks", "priorities");
+  return next;
+}
+
 /** One card moved up (-1) or down (+1). */
 export function moveWidget(list: readonly WidgetId[], id: WidgetId, by: -1 | 1): WidgetId[] {
   const i = list.indexOf(id);

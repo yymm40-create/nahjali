@@ -38,6 +38,8 @@ interface Props {
   /** the lists fill by themselves (null: this day is over, no lists) */
   auto: boolean | null;
   isToday: boolean;
+  /** the habit it is named after, when it was written by hand */
+  named: string | null;
   /** the list its task is in now */
   listed: ListKind | null;
   onChange: (b: Draft) => void;
@@ -49,12 +51,13 @@ interface Props {
 const CUES = ["بعد صلاة الفجر", "بعد الغدا", "بعد صلاة المغرب", "قبل النوم"];
 const WORDS: Record<number, string> = { 0: "أحد", 1: "اثنين", 2: "ثلاثاء", 3: "أربعاء", 4: "خميس", 5: "جمعة", 6: "سبت" };
 
-export default function BlockEditor({ draft, saved, blocks, startMin, weekStart, habits, tasks, auto, isToday, listed, onChange, onSave, onDelete, onClose }: Props) {
+export default function BlockEditor({ draft, saved, blocks, startMin, weekStart, habits, tasks, auto, isToday, named, listed, onChange, onSave, onDelete, onClose }: Props) {
   const [cueOpen, setCueOpen] = useState(Boolean(draft.cue));
   const [asking, setAsking] = useState(false);
   const set = (p: Partial<Draft>) => onChange({ ...draft, ...p });
+  const habitId = draft.habitId ?? named;
   // left alone, a new thing goes where its colour says; one that is saved stays where it is
-  const list = draft.list !== undefined ? draft.list : saved ? null : listOf(draft, Boolean(auto));
+  const list = draft.list !== undefined ? draft.list : saved ? null : listOf({ ...draft, habitId }, Boolean(auto));
   const len = lengthOf(draft);
   const clash = clashWith(blocks, draft, saved?.id);
   const free = clash ? nearestFree(blocks, draft.from, len, startMin, saved?.id) : null;
@@ -202,7 +205,7 @@ export default function BlockEditor({ draft, saved, blocks, startMin, weekStart,
             ))}
           </div>
           {list && (draft.days.length > 0 || (list === "priority" && !isToday)) && <p className="m-hint">{list === "priority" ? "تطلع في أولوياتك" : "تطلع في مهامك"} يوم وقتها.</p>}
-          {!list && draft.habitId && <p className="m-hint">مربوط بعادتك: لما تقول «تم» هنا تنحسب العادة، ولما تسجلها هناك تصير «تم» هنا.</p>}
+          {!list && habitId && <p className="m-hint">مربوط بعادتك: لما تقول «تم» هنا تنحسب العادة، ولما تسجلها هناك تصير «تم» هنا.</p>}
         </div>
       )}
 
@@ -240,11 +243,11 @@ export default function BlockEditor({ draft, saved, blocks, startMin, weekStart,
         </div>
       ) : (
         <div className="m-btn-pair flex gap-2">
-          <button type="button" className="m-btn m-btn-primary flex-1" disabled={!ok} onClick={() => onSave({ ...draft, list })}>
+          <button type="button" className="m-btn m-btn-primary flex-1" disabled={!ok} onClick={() => onSave({ ...draft, habitId, list })}>
             {wasRepeating && draft.days.length ? "احفظ لكل الأيام" : "احفظ"}
           </button>
           {wasRepeating && draft.days.length > 0 && (
-            <button type="button" className="m-btn m-btn-ghost flex-1" disabled={!ok} onClick={() => onSave({ ...draft, list, days: [] })}>
+            <button type="button" className="m-btn m-btn-ghost flex-1" disabled={!ok} onClick={() => onSave({ ...draft, habitId, list, days: [] })}>
               هاليوم بس
             </button>
           )}

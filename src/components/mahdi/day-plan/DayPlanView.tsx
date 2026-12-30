@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  balance, blockAt, clashes, clockText, dropBlock, durationText, freeSlots, habitValue, hourGone, hourLevel, hourText, inHour, isPrayer, isRepeating, isSleep, lengthOf, LEVELS, nearestFree, nextAfter, nextFree, paintHour, PLAN_MAX, putBlock, review, runOn, shortDuration, templateBlocks,
+  balance, blockAt, clashes, clockText, dropBlock, durationText, freeSlots, habitNamed, habitValue, hourGone, hourLevel, hourText, inHour, isPrayer, isRepeating, isSleep, lengthOf, LEVELS, nearestFree, nextAfter, nextFree, paintHour, PLAN_MAX, putBlock, review, runOn, shortDuration, templateBlocks,
   TEMPLATES, tipsFor, undoTo, linkTo, fromHHMM, type Block, type DayDoc, type Level, type Plan, type Template,
 } from "@/lib/mahdi/day-plan";
 import { addDays, appDayMinute, dayGoals, diffDays, periodGoalsOn, versionAt, weekday, type Instance, type ISODate, type Version } from "@/lib/mahdi/engine";
@@ -22,7 +22,7 @@ import BlockEditor, { type Draft, type HabitPick, type TaskPick } from "./BlockE
 import DayDial from "./DayDial";
 import HourDial from "./HourDial";
 import { at, dayDeg } from "./geometry";
-import { habitDays, newBlockId, useDayMarks, useDayPlan } from "./useDayPlan";
+import { habitDays, newBlockId, useDayMarks, useLiveHabits, useDayPlan } from "./useDayPlan";
 import { useCarry, useKeepLinks, useTaskHours } from "./useTaskHours";
 import { useNowMinute } from "./useNowMinute";
 import "./day-plan.css";
@@ -36,6 +36,7 @@ export default function DayPlanView() {
   const { plan, blocks, startMin, pray, loaded, change } = api;
   // the hours, the habits, the tasks and the priorities say the same thing, whichever side it was done from
   useKeepLinks(day, api);
+  const live = useLiveHabits(day);
   const marks = useDayMarks(api, day);
   const doc = useMemo<DayDoc>(() => ({ ...plan.doc, marks }), [plan.doc, marks]);
   const { carry, tick } = useCarry(day);
@@ -195,7 +196,7 @@ export default function DayPlanView() {
 
   const card = draft && (
     <div ref={editor} className="dp-editor-in">
-      <BlockEditor draft={draft} saved={saved} blocks={blocks} startMin={startMin} weekStart={profile.weekStart} habits={habits} tasks={picks} auto={day >= today && tasksReady ? plan.routine.auto.out : null} isToday={isToday} listed={saved ? (plan.doc.links[saved.id]?.kind ?? null) : null} onChange={setDraft} onSave={save} onDelete={remove} onClose={closeEditor} />
+      <BlockEditor draft={draft} saved={saved} blocks={blocks} startMin={startMin} weekStart={profile.weekStart} habits={habits} tasks={picks} auto={day >= today && tasksReady ? plan.routine.auto.out : null} isToday={isToday} named={draft.habitId || draft.take ? null : habitNamed(draft.title, live)} listed={saved ? (plan.doc.links[saved.id]?.kind ?? null) : null} onChange={setDraft} onSave={save} onDelete={remove} onClose={closeEditor} />
     </div>
   );
 
@@ -398,7 +399,7 @@ export default function DayPlanView() {
                 if (over && !always) continue;
                 added++;
                 const id = newBlockId();
-                acc = putBlock(acc, { ...d, id, habitId: null, days: always ? tp.days : [] }, day, newBlockId);
+                acc = putBlock(acc, { ...d, id, habitId: null, list: null, days: always ? tp.days : [] }, day, newBlockId);
                 if (over) acc = dropBlock(acc, id, day, "day");
               }
               return acc;

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { blocksOn, marksWith, type Block, type HabitState, type Plan } from "@/lib/mahdi/day-plan";
 import { changeDay, dayState, NOTHING, openDay, subscribeDays } from "@/lib/mahdi/client/day-plan-store";
+import { habitStatus } from "@/lib/mahdi/client/derive";
 import { dayStartMinute, prayerMinutes, versionAt, type ISODate } from "@/lib/mahdi/engine";
 import type { Habit } from "@/lib/mahdi/types";
 import { useMahdi } from "../Provider";
@@ -25,6 +26,12 @@ export function habitDays(habit: Habit, day: ISODate): number[] {
   const v = versionAt({ ...habit, logs: {} }, day);
   if (!v || v.freq === "weekly" || v.freq === "monthly") return [];
   return v.freq === "days" && v.days.length ? [...v.days].sort((a, b) => a - b) : [0, 1, 2, 3, 4, 5, 6];
+}
+
+/** The habits a thing in the hours can be tied to on a day: the ones that are going on. */
+export function useLiveHabits(day: ISODate): Habit[] {
+  const { allHabits } = useMahdi();
+  return useMemo(() => allHabits.filter((h) => habitStatus(h, day) === "active"), [allHabits, day]);
 }
 
 /** A habit's block today, if it has one (light: every row of habits asks). */

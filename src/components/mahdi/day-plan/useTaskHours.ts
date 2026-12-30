@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo } from "react";
 import {
-  blocksOn, dropBlock, fromHHMM, lengthOf, linkOps, linkTo, nearestFree, PLAN_MAX, putBlock, spotFor, toHHMM, type Block, type ListKind, type TaskLink,
+  adopt, blocksOn, dropBlock, fromHHMM, lengthOf, linkOps, linkTo, nearestFree, PLAN_MAX, putBlock, spotFor, toHHMM, type Block, type ListKind, type TaskLink,
 } from "@/lib/mahdi/day-plan";
 import { changeDay, dayState, openDay } from "@/lib/mahdi/client/day-plan-store";
 import { ApiError, mahdiFetch } from "@/lib/mahdi/client/fetch";
@@ -14,7 +14,7 @@ import { addDays, dayStartMinute, type ISODate } from "@/lib/mahdi/engine";
 import { t } from "@/lib/mahdi/i18n";
 import type { DayTask } from "@/lib/mahdi/types";
 import { useMahdi } from "../Provider";
-import { newBlockId, useDayPlan, type DayPlanApi } from "./useDayPlan";
+import { newBlockId, useDayPlan, useLiveHabits, type DayPlanApi } from "./useDayPlan";
 import { useNowMinute } from "./useNowMinute";
 
 type Span = { from: number; to: number };
@@ -65,8 +65,15 @@ export function useKeepLinks(day: ISODate, { plan, fresh, startMin }: DayPlanApi
   const { tasksReady, profile } = state.snap;
   const { userId } = profile;
   const { call } = useTaskCalls();
+  const habits = useLiveHabits(day);
   useEffect(() => {
-    if (!fresh || !tasksReady || !linkOps(plan, day, today, startMin).length) return;
+    if (!fresh || !tasksReady) return;
+    // what was put in the hours before the tie: tied once, then kept like the rest
+    if (adopt(plan, day, today, habits) !== plan) {
+      changeDay(userId, day, (p) => adopt(p, day, today, habits));
+      return;
+    }
+    if (!linkOps(plan, day, today, startMin).length) return;
     const key = `${userId}:${day}`;
     const mine = (id: string | null) => (id && store.getState().snap.habits.some((h) => h.id === id) ? id : null);
 
@@ -115,7 +122,7 @@ export function useKeepLinks(day: ISODate, { plan, fresh, startMin }: DayPlanApi
         line = line.then(keep).catch(() => {});
       }, 900),
     );
-  }, [plan, fresh, tasksReady, day, today, startMin, userId, store, call]);
+  }, [plan, fresh, tasksReady, day, today, startMin, userId, store, call, habits]);
 }
 
 // ───────────────────────── the lists → the hours ─────────────────────────

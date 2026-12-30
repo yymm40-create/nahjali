@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  balance, blockAt, blocksOn, clashes, clashWith, cleanDay, cleanRoutine, clockText, dropBlock, durationText, EMPTY_DAY, EMPTY_ROUTINE, freeSlots, habitValue, hourGone, hourLevel, inHour, lengthOf, linkOps, linkTo, listOf, marksWith, nearestFree, nextAfter, nextFree, paintHour, putBlock, review, runOn, spotFor,
+  adopt, balance, blockAt, blocksOn, clashes, clashWith, cleanDay, cleanRoutine, clockText, dropBlock, durationText, EMPTY_DAY, EMPTY_ROUTINE, freeSlots, habitNamed, habitValue, hourGone, hourLevel, inHour, lengthOf, linkOps, linkTo, listOf, marksWith, nearestFree, nextAfter, nextFree, paintHour, putBlock, READY_TITLES, review, runOn, spotFor,
   templateBlocks, TEMPLATES, tipsFor, undoTo, type Block, type HabitState, type Plan, type TaskLink,
 } from "@/lib/mahdi/day-plan";
+import { withTied } from "@/lib/mahdi/home-widgets";
 import { sector } from "@/components/mahdi/day-plan/geometry";
 import { DOORS, parentOf, tabOf, titleOf } from "@/components/mahdi/nav";
 
@@ -294,6 +295,36 @@ describe("the hours, the tasks, the priorities and the habits", () => {
     // a habit by the week can't say: the mark stands
     expect(seen({ read: 1, call: -1 }, null)).toEqual({ read: 1, call: -1 });
     expect(seen({ call: -1 }, "none", true)).toEqual({ call: 1 });
+  });
+  it("things put in before the tie are tied: the habit by its name, the list by its colour", () => {
+    const habits = [{ id: "h-night", name: "صلاة الليل" }, { id: "h-walk", name: "المشي" }];
+    expect(habitNamed("صلاه  اللّيل", habits)).toBe("h-night");
+    expect(habitNamed("صلاة الليل والوتر", habits)).toBeNull();
+    expect(habitNamed("  ", habits)).toBeNull();
+    const old = plan([b("درس حوزة", 1080, 1140), b("مهم", 900, 930, { level: 1 }), b("ألعاب", 960, 990, { level: 3 }), b("صلاة الليل", 1230, 1240), b("المدرسة", 405, 795), b("chosen", 1000, 1010, { list: null })], {}, { blocks: [{ ...b("المشي", 1150, 1170, { days: [2] }), since: DAY, until: null }] });
+    const now = adopt(old, DAY, DAY, habits);
+    expect(now.doc.blocks.map((x) => [x.list, x.habitId])).toEqual([["task", null], ["priority", null], [null, null], [null, "h-night"], [null, null], [null, null]]);
+    expect(now.routine.blocks[0]).toMatchObject({ list: null, habitId: "h-walk" });
+    expect(linkOps(now, DAY, DAY, FAJR).map((o) => o.do === "add" && [o.block.title, o.kind])).toEqual([["درس حوزة", "task"], ["مهم", "priority"]].sort((x, y) => old.doc.blocks.find((q) => q.title === x[0])!.from - old.doc.blocks.find((q) => q.title === y[0])!.from));
+    // once, and never a day that passed
+    expect(adopt(now, DAY, DAY, habits)).toBe(now);
+    expect(adopt(old, DAY, "2026-11-04", habits)).toBe(old);
+    // the lists are off, or it is done already: it stays as it is
+    expect(adopt(plan([b("x", 900, 930)], {}, { auto: { out: false, in: true } }), DAY, DAY, habits).doc.blocks[0].list).toBeNull();
+    expect(adopt(plan([b("المشي", 900, 930)], { marks: { المشي: 1 } }), DAY, DAY, habits).doc.blocks[0].habitId).toBeNull();
+  });
+  it("every piece of a ready day is known, so none becomes a task", () => {
+    for (const pray of [{ fajr: 200, dhuhr: 700, maghrib: 1130 }, { fajr: 310, dhuhr: 710, maghrib: 1010 }, { fajr: 290, dhuhr: 710, maghrib: 1060 }]) {
+      for (const tp of TEMPLATES) for (const d of templateBlocks(tp.id, pray)) expect(READY_TITLES.has(d.title), d.title).toBe(true);
+    }
+  });
+  it("what is in the hours and in the lists brings its card to the home", () => {
+    const none = { priority: false, task: false };
+    expect(withTied(["growth", "habits", "reading", "quick"], none)).toEqual(["growth", "habits", "reading", "quick"]);
+    expect(withTied(["growth", "habits", "reading", "quick"], { priority: true, task: true })).toEqual(["growth", "habits", "reading", "priorities", "tasks", "quick"]);
+    expect(withTied(["growth", "priorities", "daily", "quick"], { priority: true, task: true })).toEqual(["growth", "priorities", "tasks", "daily", "quick"]);
+    expect(withTied(["week"], { priority: false, task: true })).toEqual(["week", "tasks"]);
+    expect(withTied(["tasks", "quick"], { priority: true, task: true })).toEqual(["tasks", "priorities", "quick"]);
   });
   it("«تم» gives a habit what was really done, and taking it back takes only that", () => {
     const say = (measure: "check" | "count" | "amount", unit: string, goal: number | null, had: number, done = true, gave?: number) => habitValue({ measure, unit, goal, had, minutes: 20, done, gave });

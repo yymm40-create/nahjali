@@ -123,9 +123,9 @@ function Form({ block, span, blocks, startMin, repeats, onSave, onRemove, onClos
 /** Under a task or a priority: its time in the hours, or the way to give it one. */
 export function HourTag({ block, onOpen }: { block: Block | null; onOpen: () => void }) {
   return (
-    <button type="button" className="dp-tag m-num" data-on={block ? "1" : undefined} onClick={onOpen}>
+    <button type="button" className="dp-tag m-num" data-on={block ? "1" : undefined} aria-label={block ? `في ساعاتك ${clockText(block.from)} – ${clockText(block.to)}` : undefined} onClick={onOpen}>
       <Icon name="clock" size={13} />
-      {block ? `${clockText(block.from)} – ${clockText(block.to)}` : "حطه في ساعاتك"}
+      {block ? `${clockText(block.from)} · ${shortDuration(lengthOf(block))}` : "حطه في ساعاتك"}
     </button>
   );
 }

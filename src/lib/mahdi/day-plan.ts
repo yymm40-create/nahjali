@@ -5,7 +5,7 @@
 // Times are minutes of the clock (0–1439). The clock is a circle, so a stretch may pass midnight (sleep from 22:00 to 4:45 is one
 // block). The person's day starts at their «بداية يومي» (Fajr by default): 01:00 belongs to the night after, as everywhere else.
 
-import { addDays, appDayMinute, weekday, type ISODate } from "./engine";
+import { addDays, appDayMinute, normalizeTitle, weekday, type ISODate } from "./engine";
 
 export const DAY = 1440;
 /** The three colours: 1 = red (الأهم), 2 = yellow (مهم), 3 = blue (خفيف وراحة). */
@@ -280,6 +280,42 @@ export function paintHour(plan: Plan, hour: number, level: Level | null, every: 
 export function listOf(b: Pick<Block, "title" | "level" | "habitId">, auto: boolean): ListKind | null {
   if (!auto || b.level === 3 || isSleep(b) || isPrayer(b)) return null;
   return b.level === 1 ? "priority" : b.habitId ? null : "task";
+}
+
+/** The habit a thing is named after, however it is written («صلاه الليل» is «صلاة الليل»), or null. */
+export function habitNamed(title: string, habits: readonly { id: string; name: string }[]): string | null {
+  const key = normalizeTitle(title);
+  return (key && habits.find((h) => normalizeTitle(h.name) === key)?.id) || null;
+}
+
+/** What a ready day puts in: the frame of a day, not things to do, so it stays in the hours only. */
+export const READY_TITLES: ReadonlySet<string> = new Set([
+  "صلاة الفجر", "صلاة الظهر والعصر", "صلاة المغرب والعشاء", "نوم", "قيلولة", "تجهيز وفطور", "المدرسة", "الدوام", "غدا وراحة", "مذاكرة",
+  "حركة أو رياضة", "وقت الأهل", "تجهيز بكرة", "أهم شي عندي", "مشروعي", "طلعة أو لعب",
+]);
+
+/**
+ * Things put in the hours before they were tied to the lists say nothing about where else they show: each one is given what a new one
+ * gets, its habit by its name and the list of its colour. The same plan back when there is nothing to give.
+ */
+export function adopt(plan: Plan, day: ISODate, today: ISODate, habits: readonly { id: string; name: string }[]): Plan {
+  if (day < today) return plan;
+  const give = <B extends Block>(list: B[]): B[] => {
+    if (list.every((b) => b.list !== undefined)) return list;
+    return list.map((b) => {
+      if (b.list !== undefined) return b;
+      // one that is done already keeps standing on its own: its habit may not have been logged
+      const habitId = b.habitId ?? (plan.doc.marks[b.id] === 1 ? null : habitNamed(b.title, habits));
+      return { ...b, habitId, list: READY_TITLES.has(b.title) ? null : listOf({ ...b, habitId }, plan.routine.auto.out) };
+    });
+  };
+  const blocks = give(plan.doc.blocks);
+  const always = give(plan.routine.blocks);
+  if (blocks === plan.doc.blocks && always === plan.routine.blocks) return plan;
+  return {
+    doc: blocks === plan.doc.blocks ? plan.doc : { ...plan.doc, blocks },
+    routine: always === plan.routine.blocks ? plan.routine : { ...plan.routine, blocks: always },
+  };
 }
 
 /** How a habit stands on the day: nothing logged, some, all of it, or null (gone, or its goal is not a daily one). */

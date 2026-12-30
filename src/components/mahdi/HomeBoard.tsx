@@ -12,7 +12,7 @@ import { fmtDateLong, fmtHijri, fmtNum, fmtPct, t } from "@/lib/mahdi/i18n";
 import { bySort, CHALLENGE_GROUP, groupProjects, pickPhrase, projectHref } from "@/lib/mahdi/client/derive";
 import { mahdiFetch } from "@/lib/mahdi/client/fetch";
 import { CONSISTENCY_THRESHOLD } from "@config/mahdi";
-import { WIDGETS, arrangedWidgets, homeWidgets, moveWidget, widgetDef, type WidgetId } from "@/lib/mahdi/home-widgets";
+import { WIDGETS, arrangedWidgets, homeWidgets, moveWidget, widgetDef, withTied, type WidgetId } from "@/lib/mahdi/home-widgets";
 import type { Profile, Project } from "@/lib/mahdi/types";
 import BookletCard from "./BookletCard";
 import DailyCard from "./DailyCard";
@@ -26,6 +26,7 @@ import HabitRow from "./HabitRow";
 import HealthCard from "./health/HealthCard";
 import KhatmaCard from "./khatma/KhatmaCard";
 import DayPlanStrip from "./day-plan/DayPlanStrip";
+import { useDayPlan } from "./day-plan/useDayPlan";
 import MonthsHomeStrip from "./months/MonthsHomeStrip";
 import FirstSteps from "./FirstSteps";
 import GrowthCard from "./GrowthCard";
@@ -79,6 +80,12 @@ export default function HomeBoard() {
     }, 0);
     return () => clearTimeout(t);
   }, [local, profile.homeWidgets]);
+  // «نظام اليوم»: what is in the hours and in the tasks or priorities too brings their card with it
+  const { plan } = useDayPlan(state.today);
+  const shown = useMemo(() => {
+    const kinds = Object.values(plan.doc.links).map((l) => l.kind);
+    return withTied(list, { priority: kinds.includes("priority"), task: kinds.includes("task") });
+  }, [list, plan.doc.links]);
   const [arranging, setArranging] = useState(false);
   const [newProject, setNewProject] = useState(false);
   const hasProjects = state.snap.projects.some((p) => !p.archivedAt);
@@ -148,11 +155,11 @@ export default function HomeBoard() {
       ) : null}
 
       <div className="m-board">
-        {list.map((id) => (
-          <Widget key={id} id={id} list={list} />
+        {shown.map((id) => (
+          <Widget key={id} id={id} list={shown} />
         ))}
       </div>
-      {list.length === 0 && (
+      {shown.length === 0 && (
         <button type="button" className="m-card w-full p-6 text-center m-muted" onClick={() => setArranging(true)}>
           رئيسيتك فاضية. اضغط هنا وأضف اللي تبيه.
         </button>

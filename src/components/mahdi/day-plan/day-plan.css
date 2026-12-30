@@ -94,7 +94,7 @@
 .dp-chip:disabled { opacity: 0.6; }
 .dp-chip-wrap { max-width: 100%; text-align: start; padding-block: 6px; }
 /* under a task: its time in the hours, or the way to give it one */
-.dp-tag { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-size: 0.8rem; font-weight: 600; color: var(--m-muted); }
+.dp-tag { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-size: 0.8rem; font-weight: 600; color: var(--m-muted); white-space: nowrap; }
 .dp-tag[data-on] { color: var(--m-accent-text); }
 .dp-link { min-height: 32px; font-size: 0.9rem; font-weight: 600; color: var(--m-accent-text); text-align: start; }
 
