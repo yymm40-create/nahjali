@@ -143,7 +143,7 @@ export default function DayPriorities() {
                   {done && <Icon name="check" size={16} />}
                 </button>
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate ${done ? "line-through m-muted" : "font-semibold"}`}>{x.title}</span>
+                  <span className={`line-clamp-2 break-words ${done ? "line-through m-muted" : "font-semibold"}`}>{x.title}</span>
                   {(x.at || h) && (
                     <span className="m-num block text-xs m-muted">
                       {x.at && <><Icon name="bell" size={13} className="m-ico" />{x.at}</>}

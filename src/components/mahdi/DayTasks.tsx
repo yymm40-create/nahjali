@@ -234,7 +234,7 @@ export default function DayTasks() {
                   {task.doneAt && <Icon name="check" size={16} />}
                 </button>
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate ${task.doneAt ? "line-through m-muted" : "font-semibold"}`}>{task.title}</span>
+                  <span className={`line-clamp-2 break-words ${task.doneAt ? "line-through m-muted" : "font-semibold"}`}>{task.title}</span>
                   {(task.at || habit) && (
                     <span className="m-num block text-xs m-muted">
                       {task.at && (
