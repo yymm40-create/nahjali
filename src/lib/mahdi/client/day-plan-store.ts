@@ -48,6 +48,10 @@ export const subscribeDays = (l: () => void) => {
 };
 export const dayState = (userId: string, day: ISODate): DayState => views.get(keyOf(userId, day)) ?? NOTHING;
 
+/** A day as this device knows it, opened or not (a day never seen here has only what repeats). */
+export const knownDay = (userId: string, day: ISODate): Plan =>
+  views.get(keyOf(userId, day))?.plan ?? { doc: readDay(userId, day)?.value ?? EMPTY_DAY, routine: (routines.get(userId) ?? readRoutine(userId))?.value ?? EMPTY_ROUTINE };
+
 function setDoc(userId: string, day: ISODate, value: DayDoc, dirty: boolean) {
   docs.set(keyOf(userId, day), { value, dirty });
   writeDay(userId, day, value, dirty);

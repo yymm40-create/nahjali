@@ -9,9 +9,13 @@ import { addDays, buildTimeline, dayGoals, dayStreak, daysSinceLastActivity, due
 import { profilesWithClock } from "./clock";
 import { toItems } from "../client/derive";
 import { COMEBACK_AFTER_DAYS, COMEBACK_EVERY_DAYS, ENGAGE, ENGAGE_DAILY_MAX, STREAK_MIN_DAYS, engageDay, engageOn, engageText, parseEngage, weekStartOf, type EngageKind } from "../engage";
+import { MONTHS_PUSH_KIND } from "../months/alerts";
 import { chunks, loadHabitData } from "./bulk";
 import { pushToUser, type SubRow } from "./notify";
 import { selectAll } from "./snapshot";
+
+/** What counts in «at most two a day»: the reminders of «نظام اليوم» share the log (server/day-hours.ts) and are the person's own times. */
+const COUNTED: string[] = [...ENGAGE.map((e) => e.id), MONTHS_PUSH_KIND];
 
 export interface EngageResult {
   checked: number;
@@ -74,7 +78,7 @@ export async function dispatchEngagement(db: SupabaseClient, now: Date = new Dat
   const sentLog = new Map<string, { kind: string; day: string }[]>();
   const since = addDays(todayIn("Etc/GMT+12", now), -COMEBACK_EVERY_DAYS);
   for (const ids of chunks(dueUsers)) {
-    const { data, error } = await db.from("mahdi_push_log").select("user_id, kind, day").in("user_id", ids).gte("day", since);
+    const { data, error } = await db.from("mahdi_push_log").select("user_id, kind, day").in("user_id", ids).in("kind", COUNTED).gte("day", since);
     if (error) return result; // migration 0102 has not run: nothing here is sent
     for (const r of data ?? []) (sentLog.get(r.user_id) ?? sentLog.set(r.user_id, []).get(r.user_id)!).push({ kind: r.kind, day: r.day });
   }

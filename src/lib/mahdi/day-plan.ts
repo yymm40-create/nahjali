@@ -31,6 +31,8 @@ export interface Block {
   habitId: string | null;
   /** the list of the home it shows in too («أولويات اليوم», «مهام اليوم»); none = in the hours only */
   list?: ListKind | null;
+  /** no reminder at its start */
+  mute?: boolean;
 }
 export type ListKind = "priority" | "task";
 
@@ -71,10 +73,12 @@ export interface Routine {
   blocks: RoutineBlock[];
   /** filled by itself: from the hours to the lists (`out`), and from the lists to the hours (`in`) */
   auto: { out: boolean; in: boolean };
+  /** a reminder on the phone when each thing starts */
+  ring: boolean;
 }
 
 export const EMPTY_DAY: DayDoc = { hours: {}, blocks: [], marks: {}, off: [], moved: [], links: {}, gave: {} };
-export const EMPTY_ROUTINE: Routine = { hours: {}, blocks: [], auto: { out: true, in: true } };
+export const EMPTY_ROUTINE: Routine = { hours: {}, blocks: [], auto: { out: true, in: true }, ring: true };
 export const PLAN_MAX = { title: 60, cue: 60, blocks: 80, routine: 200, ahead: 30, back: 30 } as const;
 export const MIN_BLOCK = 1;
 
@@ -386,6 +390,24 @@ export function linkOps(plan: Plan, day: ISODate, today: ISODate, startMin: numb
   return ops.sort((a, b) => Number(b.do === "drop") - Number(a.do === "drop"));
 }
 
+// ───────────────────────── the reminder at its time ─────────────────────────
+
+/**
+ * What gets a reminder when it starts on a day: all that is still open (`marks`: how each one went), except what the person silenced
+ * and what already has a bell of its own at that very minute (`belled`: a task with a time, a habit with an alert), which is sent by
+ * itself. The server (web push) and the phone app both ask here, so the two say the same.
+ */
+export function ringsOn(plan: Plan, day: ISODate, startMin: number, marks: Record<string, 1 | -1>, belled: (b: Block, link: TaskLink | null) => boolean): Block[] {
+  if (!plan.routine.ring) return [];
+  return blocksOn(plan.routine, plan.doc, day, startMin).filter((b) => !b.mute && !marks[b.id] && !plan.doc.moved.includes(b.id) && !belled(b, plan.doc.links[b.id] ?? null));
+}
+
+/** It started at this minute, or up to `late` minutes ago (a run of the scheduler that was missed), within this same day. */
+export function startsNow(b: Pick<Block, "from">, minute: number, startMin: number, late: number): boolean {
+  const ago = appDayMinute(minute, startMin) - appDayMinute(b.from, startMin);
+  return ago >= 0 && ago <= late;
+}
+
 // ───────────────────────── how the day is spent ─────────────────────────
 
 const SLEEP = /نوم|أنام|انام|قيلولة/;
@@ -609,7 +631,7 @@ export function cleanBlock(raw: unknown): Block | null {
   const to = minute(o.to);
   if (typeof o.id !== "string" || !ID.test(o.id) || !title || from === null || to === null || from === to) return null;
   const days = Array.isArray(o.days) ? [...new Set(o.days.filter((d): d is number => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6))].sort((a, b) => a - b) : [];
-  return { id: o.id, title, from, to, level: level(o.level) ?? 2, days, cue: text(o.cue, PLAN_MAX.cue), habitId: typeof o.habitId === "string" && HABIT.test(o.habitId) ? o.habitId : null, ...(isList(o.list) ? { list: o.list } : {}) };
+  return { id: o.id, title, from, to, level: level(o.level) ?? 2, days, cue: text(o.cue, PLAN_MAX.cue), habitId: typeof o.habitId === "string" && HABIT.test(o.habitId) ? o.habitId : null, ...(isList(o.list) ? { list: o.list } : {}), ...(o.mute === true ? { mute: true } : {}) };
 }
 const hoursOf = <T extends number>(raw: unknown, ok: (v: unknown) => v is T): Record<string, T> =>
   Object.fromEntries(Object.entries(obj(raw)).filter((e): e is [string, T] => /^(\d|1\d|2[0-3])$/.test(e[0]) && ok(e[1])));
@@ -649,5 +671,5 @@ export function cleanRoutine(raw: unknown): Routine {
     })
     .filter((b): b is RoutineBlock => b !== null);
   const auto = obj(o.auto);
-  return { hours: hoursOf(o.hours, (v): v is Level => level(v) !== null), blocks: blocks.slice(-PLAN_MAX.routine), auto: { out: auto.out !== false, in: auto.in !== false } };
+  return { hours: hoursOf(o.hours, (v): v is Level => level(v) !== null), blocks: blocks.slice(-PLAN_MAX.routine), auto: { out: auto.out !== false, in: auto.in !== false }, ring: o.ring !== false };
 }

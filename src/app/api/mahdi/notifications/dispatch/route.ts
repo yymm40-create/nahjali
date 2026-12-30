@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { dispatchContests } from "@/lib/mahdi/server/contests";
+import { dispatchDayHours } from "@/lib/mahdi/server/day-hours";
 import { dispatchEngagement } from "@/lib/mahdi/server/engage";
 import { dispatchMonths } from "@/lib/mahdi/server/months";
 import { dispatchHabitAlerts, dispatchPlanAlerts, dispatchReminders, dispatchTaskReminders, pushConfigured } from "@/lib/mahdi/server/notify";
@@ -26,9 +27,11 @@ export async function POST(req: Request) {
       const plan = await dispatchPlanAlerts(db).catch((e) => (console.error("[mahdi minute plan]", e), null));
       const habitAlerts = await dispatchHabitAlerts(db, new Date(), { needSentColumn: true }).catch((e) => (console.error("[mahdi minute habit alerts]", e), null));
       const habits = await dispatchReminders(db).catch((e) => (console.error("[mahdi minute habits]", e), null));
+      // «نظام اليوم»: each thing in the hours when it starts (claimed once in mahdi_push_log)
+      const hours = await dispatchDayHours(db).catch((e) => (console.error("[mahdi minute hours]", e), null));
       // «الأشهر الثلاثة»: the occasion night's push at the person's Maghrib (claimed once in mahdi_push_log)
       const months = await dispatchMonths(db).catch((e) => (console.error("[mahdi minute months]", e), null));
-      return NextResponse.json({ tasks, plan, habitAlerts, habits, months });
+      return NextResponse.json({ tasks, plan, habitAlerts, habits, hours, months });
     }
     // once SQL 0127 is in, everything at a chosen time goes every minute (above): not here too (both start on :00, :15…)
     const minuteJob = !(await db.rpc("mahdi_cron_ok", { p_token: "" })).error;

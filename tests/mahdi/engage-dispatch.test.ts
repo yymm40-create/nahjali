@@ -122,6 +122,13 @@ describe("dispatchEngagement", () => {
     expect((await dispatchEngagement(makeDb(full), at("18:05"))).sent).toBe(0);
   });
 
+  it("the reminders of «نظام اليوم» in the same log do not count in the two a day", async () => {
+    const { dispatchEngagement } = await import("@/lib/mahdi/server/engage");
+    const tables = base();
+    for (const k of ["day:a", "day:b", "day:c"]) tables.mahdi_push_log.push({ user_id: U, kind: k, day: "2026-10-28" });
+    expect((await dispatchEngagement(makeDb(tables), at("18:05"))).sent).toBe(1);
+  });
+
   it("«اشتقنالك» after three days with nothing logged, and not again within the week", async () => {
     const { dispatchEngagement } = await import("@/lib/mahdi/server/engage");
     // the last log was on the 22nd: six days away
@@ -141,7 +148,7 @@ describe("dispatchEngagement", () => {
     expect((await dispatchEngagement(makeDb(none), at("18:05"))).sent).toBe(0);
     const db = makeDb(base());
     const real = db.from.bind(db);
-    (db as unknown as { from: (t: string) => unknown }).from = (t: string) => (t === "mahdi_push_log" ? { select: () => ({ in: () => ({ gte: async () => ({ data: null, error: { code: "42P01" } }) }) }) } : real(t));
+    (db as unknown as { from: (t: string) => unknown }).from = (t: string) => (t === "mahdi_push_log" ? { select: () => ({ in: () => ({ in: () => ({ gte: async () => ({ data: null, error: { code: "42P01" } }) }) }) }) } : real(t));
     expect((await dispatchEngagement(db, at("18:05"))).sent).toBe(0);
   });
 });

@@ -54,7 +54,11 @@ export async function bookAlerts(alerts: NativeAlert[]): Promise<void> {
   const mine = pending.notifications.filter((n) => n.id >= FIRST_ID);
   if (mine.length) await p.cancel({ notifications: mine.map((n) => ({ id: n.id })) });
   if (!alerts.length || (await p.checkPermissions()).display !== "granted") return;
-  const ahead = alerts.filter((a) => a.schedule.at.getTime() > Date.now() + 5_000).slice(0, 60);
+  // a phone holds about 60: the nearest ones
+  const ahead = alerts
+    .filter((a) => a.schedule.at.getTime() > Date.now() + 5_000)
+    .sort((a, b) => a.schedule.at.getTime() - b.schedule.at.getTime())
+    .slice(0, 60);
   if (ahead.length) await p.schedule({ notifications: ahead });
 }
 
