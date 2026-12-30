@@ -235,6 +235,9 @@ export function balance(blocks: readonly Block[]) {
   return { ...by, used, free: Math.max(0, DAY - used) };
 }
 
+/** An hour of the clock is over, `into` minutes into the day. The hour the day starts in (Fajr at 5:13) goes with the morning. */
+export const hourGone = (hour: number, into: number, startMin: number) => appDayMinute(hour * 60 + 59, startMin) < into;
+
 /** «محاسبة اليوم»: the part of the planned time that was done, of what has come so far (`now`: minutes into the day; null = all). */
 export function review(blocks: readonly Block[], doc: Pick<DayDoc, "marks" | "moved">, startMin: number, now: number | null) {
   const { marks } = doc;

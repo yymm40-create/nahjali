@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  balance, blockAt, clashes, clockText, dropBlock, durationText, freeSlots, hourLevel, hourText, inHour, isPrayer, isRepeating, isSleep, lengthOf, LEVELS, nearestFree, nextAfter, paintHour, PLAN_MAX, putBlock, review, runOn, shortDuration, templateBlocks,
+  balance, blockAt, clashes, clockText, dropBlock, durationText, freeSlots, hourGone, hourLevel, hourText, inHour, isPrayer, isRepeating, isSleep, lengthOf, LEVELS, nearestFree, nextAfter, paintHour, PLAN_MAX, putBlock, review, runOn, shortDuration, templateBlocks,
   TEMPLATES, tipsFor, type Block, type DayDoc, type Level, type Plan, type Template,
 } from "@/lib/mahdi/day-plan";
 import { addDays, appDayMinute, dayGoals, diffDays, versionAt, weekday, type ISODate } from "@/lib/mahdi/engine";
@@ -131,7 +131,7 @@ export default function DayPlanView() {
   };
 
   const levelOf = (h: number) => hourLevel(plan.routine, plan.doc, h);
-  const gone = (h: number) => into !== null && isToday && appDayMinute(h * 60, startMin) + 60 <= into;
+  const gone = (h: number) => into !== null && isToday && hourGone(h, into, startMin);
   const addNext = () => {
     const from = isToday ? Math.ceil((minute + 1) / 5) * 5 : 960;
     const spot = nearestFree(blocks, from % 1440, 30, startMin) ?? { from: from % 1440, to: (from + 30) % 1440 };
