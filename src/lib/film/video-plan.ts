@@ -8,7 +8,7 @@ import { callClaudeJson, claudeCost, claudeWhy, totalTokens } from "./anthropic"
 import { forTask, withClaude } from "./claude-model";
 import { failJob, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
-import { cleanPlan, openingAsk, planKey, planLegendNote, PLAN_EDIT_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
+import { cleanPlan, openingAsk, planKey, planLegendNote, PLAN_EDIT_SYSTEM, PLAN_NEW_LOOK, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
 import { buildTemplate, planCast, templateBlock, templateOf } from "@config/film-plan-templates";
 import { cleanModels, MODEL_MAKER_SYSTEM, MODELS_SCHEMA, modelsAsk, type PlanModel } from "@config/film-models";
 import type { ClaudePart } from "./anthropic";
@@ -175,8 +175,8 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
     const used = new Set([...(r.data.features ?? []).filter((f) => f.kind === "model").map((f) => f.model), ...(r.data.props ?? []).map((p) => p.model), ...(r.data.actors ?? []).map((a) => a.carry)].map((x) => String(x ?? "").trim().toUpperCase()));
     const models = all.filter((m) => used.has(m.id));
     const made = await buildModels(models.filter((m) => !m.parts.length), sheets, urls, placeName);
-    // a new plan is drawn in the general look; a corrected one keeps the look and pace it has
-    const kept = edit ? { look: old!.look, tempo: old!.tempo } : { look: "general" as const, tempo: opening ? ("opening" as const) : undefined };
+    // a new plan is drawn in 3D (jointed figures at their real speed); a corrected one keeps the look and pace it has
+    const kept = edit ? { look: old!.look, tempo: old!.tempo } : { look: PLAN_NEW_LOOK, tempo: opening ? ("opening" as const) : undefined };
     const plan = cleanPlan({ ...r.data, ...kept, models: models.map((m) => (m.parts.length ? m : { ...m, parts: made.parts.get(m.id) ?? [] })) }, duration);
     if (!plan.actors.length && !plan.props.length) throw new UserError("ما طلعت خطة فيها شخصيات أو حركة. جرّب مرة ثانية أو اكتب وش تبي.", 409);
     await putPlan(project.id, v, plan, note.trim() ? { note: note.trim().slice(0, 1500) } : {});

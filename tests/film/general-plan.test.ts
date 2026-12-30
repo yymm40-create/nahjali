@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cutsTooFast, inFrame, openingAsk, openingCuts, planCutList, PLAN_GENERAL_NOTE_SHORT, PLAN_VIDEO_NOTE, planGeneralNote, planWhoNote, shotCast, shotFraming, withPlanNote, type VideoPlan } from "@config/film-plan";
+import { cutsTooFast, inFrame, openingAsk, openingCuts, planCutList, planDigest, PLAN_GENERAL_NOTE_SHORT, PLAN_VIDEO_NOTE, planGeneralNote, planMotionNote, PLAN_NEW_LOOK, planWhoNote, shotCast, shotFraming, withPlanNote, type VideoPlan } from "@config/film-plan";
+import { buildTemplate, PLAN_TEMPLATES, planCast, templateBlock } from "@config/film-plan-templates";
 import { pickStyleRefs, shiftImages, styleRefsLine, withStyleRefs } from "@config/film-style-refs";
 import { ANIME_PROMPT_RULES, OPENING_PACE, promptSize } from "@config/film-anime-studio";
 import { checkMp3, padMp3 } from "@/lib/jawad/student/audio";
@@ -65,9 +66,38 @@ describe("what the generator is told about the grey plan", () => {
     expect(withPlanNote("x".repeat(300), { ...o, room: 310 }).over).toBeGreaterThan(0);
   });
 
-  it("a plan saved with mannequins keeps its own rule, and the person's own recording gets the general one", () => {
-    expect(withPlanNote("p", { plan: plan({ look: "mannequin" }), size: chars, room: 4000 }).prompt).toContain(PLAN_VIDEO_NOTE.trim());
+  it("a 3D plan gives the actions and their real speed, never its look; the person's own recording gets the general rule", () => {
+    const real = plan({ look: "mannequin", tempo: "opening", actors: plan().actors.map((a) => ({ ...a, plain: false })) } as Partial<VideoPlan>);
+    const o = { plan: real, size: chars, drawn: true, label: (a: { id: string }) => (a.id === "CHR-01" ? "<<<image_3>>>" : undefined) };
+    const all = withPlanNote("A match.", { ...o, room: 4000 });
+    expect(all.over).toBe(0);
+    expect(all.prompt).toContain(planMotionNote(true).trim());
+    // who each coloured figure is, with his picture; the others are people too
+    expect(all.prompt).toContain("red mannequin = سالم (<<<image_3>>>)");
+    expect(all.prompt).toContain("grey mannequins = the other people");
+    expect(all.prompt).toContain("CUT LIST");
+    expect(withPlanNote("A match.", { ...o, room: 4000, written: true }).prompt).not.toContain("CUT LIST");
+    // little room: the short rule, nothing past the limit, and what is too long is said
+    const tight = withPlanNote("A match.", { ...o, room: 260 });
+    expect(tight.prompt).toContain(PLAN_VIDEO_NOTE.trim());
+    expect(tight.prompt.length).toBeLessThanOrEqual(260);
+    expect(withPlanNote("x".repeat(200), { ...o, room: 210 }).over).toBeGreaterThan(0);
+    for (const note of [planMotionNote(), planMotionNote(true), PLAN_VIDEO_NOTE]) {
+      expect(note).toContain("<<<video_1>>>");
+      expect(note).toMatch(/real (running )?speed/i);
+      expect(note).toMatch(/no mannequins/);
+    }
     expect(withPlanNote("p", { plan: null, size: chars, room: 4000 }).prompt).toContain("ROUGH GREY PLAN");
+  });
+
+  it("a new plan and a ready template are drawn in 3D", () => {
+    expect(PLAN_NEW_LOOK).toBe("mannequin");
+    const cast = planCast([{ id: "CHR-01", name: "سالم" }, { id: "CHR-02", name: "ناصر" }]);
+    const t = PLAN_TEMPLATES.find((x) => !templateBlock(x, cast))!;
+    expect(buildTemplate(t, { cast, duration: 8, ratio: "16:9" }).look).toBe("mannequin");
+    // a plan's text says how fast whoever runs goes
+    const run = plan({ actors: [{ ...plan().actors[0], keys: [{ t: 0, x: 0, y: 0, z: 0, face: 0, pose: "run" }, { t: 2, x: 0, y: 0, z: 16, face: 0, pose: "run" }] }] } as Partial<VideoPlan>);
+    expect(planDigest(run)).toContain("run at 8 m/s");
   });
 
   it("cuts like an anime opening only as fast as the generator keeps clear", () => {
