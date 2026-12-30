@@ -1,8 +1,9 @@
-// «📐 تخطيط الفيديو»: the plain grey 3D stage that draws a generation's plan (config/film-plan.ts) at any moment, in the
+// «📐 تخطيط الفيديو»: the plain 3D stage that draws a generation's plan (config/film-plan.ts) at any moment, in the
 // browser. Deterministic — `seek(t)` always draws the same frame for the same t — so the page can play it and record it
-// frame by frame. Its look is deliberately plain: the generator takes only the camera, the cuts and the blocking from it.
-// The GENERAL look (every new plan since 28 December 2026) goes further, so nothing of it can be copied: light grey, each
-// person one smooth piece on the mannequin's hidden bones, no shadows, trees or effects, and a slight blur.
+// frame by frame. Its look is deliberately plain: the generator takes the camera, the cuts, the places and what the jointed
+// figures do and how fast (every new plan since 30 December 2026), never the look itself. The GENERAL look, a choice on the
+// plan, gives it nothing but the paths: light grey, each person one smooth piece on the mannequin's hidden bones, no
+// shadows, trees or effects, and a slight blur.
 
 import * as THREE from "three";
 import { actorPath, cameraAt, isGeneralPlan, isNamedActor, isPlainActor, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
@@ -359,7 +360,7 @@ function buildActor(scene: THREE.Scene, a: PlanActor, duration: number, model: M
   // the general look: the same bones, but only one smooth piece on them (and what he holds)
   const peg = general ? buildPeg(scene, p, a.mounted) : null;
   if (peg) holdOnly(p);
-  else dressPuppet(p, named ? a.color : "#a9adb5", named ? 0.18 : 0);
+  else dressPuppet(p, named ? a.color : "#8b919d", named ? 0.18 : 0);
   part(p.root, "held");
   const held = model(a.carry);
   if (held) {
@@ -410,8 +411,9 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
     ...plan.shots.flatMap((s) => s.keys.filter((k) => k.y < 3).map((k) => ({ x: k.x, z: k.z, r: 1.4 }))),
   ];
   const model = modelMaker(plan);
-  // (a plant or a fire drawn from balls and cones comes out of the generator as balls and cones: the general look has none)
-  for (const f of plan.features ?? []) if (!general || !["tree", "palm", "fire"].includes(f.kind)) buildFeature(scene, f, model, keepClear);
+  // (a plant or a fire drawn from balls and cones comes out of the generator as balls and cones: only a plan saved before
+  // the looks still has them)
+  for (const f of plan.features ?? []) if (!plan.look || !["tree", "palm", "fire"].includes(f.kind)) buildFeature(scene, f, model, keepClear);
   const actors = plan.actors.map((a) => buildActor(scene, a, plan.duration, model, general));
   const props = plan.props.map((p) => {
     const own = model(p.model);

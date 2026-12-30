@@ -1,8 +1,8 @@
 "use client";
 
-// «📐 تخطيط الفيديو» of one generation on the director's page: ask the director for the plan, watch it on the grey 3D stage,
-// correct it in words, and approve it — the page records it (MP4) and it goes with this generation's video as the camera
-// and blocking reference only (config/film-plan.ts).
+// «📐 تخطيط الفيديو» of one generation on the director's page: ask the director for the plan, watch it on the 3D stage,
+// correct it in words, and approve it — the page records it (MP4) and it goes with this generation's video as the
+// reference for the camera, the places, the actions and their real speed (config/film-plan.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Spinner from "@/components/Spinner";
@@ -253,7 +253,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
     <div className={`space-y-2 rounded-xl border p-2 ${approved ? "border-teal bg-teal/5" : plan ? "border-[var(--film-blue)] bg-[var(--film-blue)]/5" : "border-line"}`}>
       <p className="text-xs font-extrabold leading-5">
         📐 تخطيط الفيديو {auto ? "(المخرج يسويه بروحه، وتقدر تشوفه وتعدّله)" : "(اختياري)"}
-        <span className="block font-bold text-muted">المخرج يبني عناصر المكان مجسمات ثري دي من شيتاتك، والشخصيات أشكال رمادية عامة: الكاميرا والقطعات ووين يوقف كل واحد ويروح. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد. المولّد ياخذ منها المسار بس، ويرسم التمثيل والشكل من جديد. ثواني التسجيل تنحسب مع سعر الفيديو.</span>
+        <span className="block font-bold text-muted">المخرج يبني المشهد ثري دي من شيتاتك: المكان مجسمات، والشخصيات تمشي وتركض وتضرب بمفاصلها وبسرعتها الحقيقية، والكاميرا والقطعات بثوانيها. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد. المولّد ياخذ منها المكان والحركة والسرعة والكاميرا، ويرسم الوجوه والملابس والستايل من صورك. ثواني التسجيل تنحسب مع سعر الفيديو.</span>
       </p>
       {working === "plan" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> المخرج يخطط اللقطة ويبني مجسمات المكان… (دقيقة إلى ثلاث)</div>}
       {blocked && (plan || own) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {blocked}</p>}
@@ -284,8 +284,9 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
           {!!plan.models?.length && <p className="text-xs font-bold leading-6 text-muted">🧱 مجسمات المشهد ({plan.models.length}): {plan.models.map((m) => m.name).join("، ")}{plan.models.some((m) => !m.parts.length) ? ` · ${plan.models.filter((m) => !m.parts.length).length} طلع بشكل بسيط، اكتب تعديل وينبني من جديد` : ""}</p>}
           <PlanPlayer plan={plan} ratio={ratio} onShot={setShotIdx} />
           {cutsTooFast(plan, model) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {plan.shots.length} {plan.shots.length > 10 ? "لقطة" : "لقطات"} في {plan.duration} ثانية سريعة على {VIDEO_MODELS[model!].label}: يدمج اللقطات مع بعض. HappyWan أضبط للتقطيع السريع.</p>}
-          {!isGeneralPlan(plan) && !working && (
-            <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "general" })}>🩶 حوّله للشكل الرمادي العام (مجانًا): المولّد ما ينسخ منه حركة المفاصل</button>
+          {!working && (isGeneralPlan(plan)
+            ? <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "mannequin" })}>🕺 حوّله ثري دي (مجانًا): المولّد ياخذ منه الحركة وسرعتها الحقيقية</button>
+            : <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "general" })}>🩶 حوّله للشكل الرمادي العام (مجانًا): المولّد ياخذ منه المسار والكاميرا بس</button>
           )}
           {!working && (
             <div className="space-y-1 rounded-lg bg-surface-2 p-2">

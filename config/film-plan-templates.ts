@@ -3,7 +3,7 @@
 // aspect, place and maybe one object — to a complete plan in the same format, passed through the same cleaner; it is then
 // watched, nudged, corrected, approved and recorded exactly like a director's plan. Pure (server, page and tests alike).
 
-import { actorPath, cleanPlan, isPlainActor, PLAN_COLORS, type PlanActor, type PlanActorKey, type PlanCamKey, type PlanFeature, type PlanPlace, type PlanPose, type PlanProp, type PlanShot, type VideoPlan } from "./film-plan";
+import { actorPath, cleanPlan, isPlainActor, PLAN_COLORS, PLAN_NEW_LOOK, type PlanActor, type PlanActorKey, type PlanCamKey, type PlanFeature, type PlanPlace, type PlanPose, type PlanProp, type PlanShot, type VideoPlan } from "./film-plan";
 
 /** A generation's character as its plan names him: the mark, sheet id, name and colour the director's plans use too. */
 export interface PlanCast { mark: string; id: string; name: string; color: string }
@@ -387,5 +387,5 @@ export function buildTemplate(t: PlanTemplate, shot: TemplateShot): VideoPlan {
   const d = t.build(s), { place, features } = placeOf(kind, d);
   const D = s.D;
   const shots: PlanShot[] = d.shots.map(([from, to, name, keys], i) => ({ from: r3(from), to: i === d.shots.length - 1 ? D : r3(to), name: `${AR[i] ?? i + 1}) ${name}`.slice(0, 60), keys }));
-  return cleanPlan({ look: "general", summary: `«${t.name}»: ${d.summary}`, duration: D, place, features: [...(d.features ?? []), ...features], actors: d.actors, props: d.props ?? [], shots }, D);
+  return cleanPlan({ look: PLAN_NEW_LOOK, summary: `«${t.name}»: ${d.summary}`, duration: D, place, features: [...(d.features ?? []), ...features], actors: d.actors, props: d.props ?? [], shots }, D);
 }

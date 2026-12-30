@@ -253,52 +253,107 @@ export const isAction = (p: PlanPose) => p in CLIPS;
 
 // ─────────────── walking and running, from the distance covered ───────────────
 
-const running = (v: number) => step(v, 2.1, 3.4);
+const running = (v: number) => step(v, 2.1, 3.4), sprinting = (v: number) => step(v, 3.6, 6.2);
 /** Metres covered by two steps at a speed (m/s). */
 const strideOf = (v: number) => mix(0.7 + 0.45 * v, 1.15 + 0.36 * Math.min(v, 9), running(v));
+/** The part of a cycle a foot is on the ground, and the part of that at which it is right under the hip. */
+const stanceOf = (v: number) => {
+  const L = strideOf(v), r = running(v), q = sprinting(v);
+  return { st: mix(mix(0.61, clamp(0.88 / L, 0.2, 0.42), r), clamp(0.86 / L, 0.17, 0.3), q), mid: mix(mix(0.45, 0.36, r), 0.34, q) };
+};
+/** A leg never snaps straight: the last centimetres of its reach are eased (or the knee would jerk). */
+const bent = (d: number) => { const most = (THIGH + SHIN) * 0.995, soft = 0.035, from = most - soft; return d <= from ? d : most - soft * Math.exp(-(d - from) / soft); };
 /** The hip and knee that put the ankle at (z forward, y down) from the hip. */
 function reach(z: number, down: number) {
-  const d = Math.min(Math.hypot(z, down), (THIGH + SHIN) * 0.998);
+  const d = bent(Math.hypot(z, down));
   const knee = 180 - Math.acos(clamp((THIGH ** 2 + SHIN ** 2 - d * d) / (2 * THIGH * SHIN), -1, 1)) / D;
   return { hip: (Math.atan2(z, down) + Math.acos(clamp((THIGH ** 2 + d * d - SHIN ** 2) / (2 * THIGH * d), -1, 1))) / D, knee };
 }
-/** The gait at a phase (one unit = two steps) and speed: the pose and the pelvis height it is built on. */
-function gait(phase: number, v: number): { pose: number[]; pelvis: number } {
-  const r = running(v), L = strideOf(v), st = mix(0.62, clamp(0.92 / L, 0.2, 0.42), r), sweep = L * st;
-  const pelvis = mix(0.935, 0.9, r) + mix(0.014, 0.034, r) * Math.cos((phase * 2 - st) * 2 * Math.PI + (r > 0.5 ? Math.PI : 0)) - 0.012 * Math.min(2, v) * (1 - r);
-  const leg = (ph: number) => {
+/** The foot rolling over its ball, heel up by `lift` degrees: how far the ankle came forward from where it stood, and its height. */
+const BALL_UP = 0.034, BALL_FWD = 0.125;
+const roll = (lift: number) => { const s = Math.sin(lift * D), c = Math.cos(lift * D), h = ANKLE - BALL_UP; return { z: BALL_FWD + h * s - BALL_FWD * c, y: BALL_UP + h * c + BALL_FWD * s }; };
+/** How the sole is tilted at a part of the time on the ground (heel first when walking, off the ball of the foot at the end). */
+const tiltOf = (u: number, v: number) => {
+  const r = running(v), q = sprinting(v);
+  return step(u, mix(0.6, 0.45, q), 1) * mix(38, 54, q) - (1 - step(u, 0, 0.22)) * mix(16, 2, r) * (1 - q);
+};
+const onGround = (u: number, v: number, sweep: number, mid: number) => {
+  const tilt = tiltOf(u, v), k = tilt > 0 ? roll(tilt) : { z: 0, y: ANKLE };
+  return { z: sweep * (mid - u) + k.z, y: k.y, tilt };
+};
+const leg = (z: number, y: number, tilt: number, pelvis: number) => {
+  const k = reach(z, pelvis - HIP_DROP - y);
+  return [k.hip, k.knee, clamp(tilt + k.hip - k.knee, -28, 55)];
+};
+/** A fast runner's leg in the air [part of it, hip, knee, foot]: the heel folds up behind, the knee drives high, the leg opens for the ground. */
+const SWING: [number, number, number, number][] = [[0.13, -25, 46, 42], [0.3, -4, 108, 28], [0.45, 32, 128, 10], [0.6, 66, 112, 2], [0.73, 76, 80, -4], [0.86, 60, 40, -8]];
+/** Running flat out: leaning forward, a full push, the knees high and the arms driving against the legs. */
+function sprint(phase: number, v: number, short: number): { pose: number[]; pelvis: number } {
+  const { st, mid } = stanceOf(v), sweep = strideOf(v) * st * short, lean = 14, drive = clamp((v - 5) / 4, 0.5, 1.1);
+  const pelvis = 0.898 - 0.02 * Math.cos((phase * 2 - st) * 2 * Math.PI);
+  const ground = (u: number) => { const g = onGround(u, v, sweep, mid); return leg(g.z, g.y, g.tilt, pelvis); };
+  const limb = (ph: number) => {
     const p = ((ph % 1) + 1) % 1;
-    let z: number, y: number, toes: number;
-    if (p < st) {
-      // on the ground: the foot stays where it is while the body passes over it
-      const u = p / st;
-      z = sweep * (0.46 - u);
-      const off = step(u, 0.62, 1);
-      y = ANKLE + off * mix(0.075, 0.09, r);
-      toes = off * 38 - (1 - step(u, 0, 0.22)) * mix(16, 2, r);
-    } else {
-      const u = (p - st) / (1 - st), e = ease(u);
-      z = mix(-0.54, 0.46, e) * sweep;
-      y = ANKLE + mix(mix(0.075, 0.09, r), 0, ease(u)) + Math.sin(Math.PI * Math.pow(u, 0.8)) * mix(0.07, 0.36, r);
-      toes = mix(42, mix(-16, -2, r), ease(u * 1.15));
+    let w: number[];
+    if (p < st) w = ground(p / st);
+    else {
+      // smooth through the table, from leaving the ground to meeting it again (moving back already, as the ground does)
+      const K = [[0, ...ground(1)], ...SWING.map(([t, h, k, f]) => [t, h > 40 ? h * (0.82 + 0.18 * drive) : h, k, f]), [1, ...ground(0)]], u = (p - st) / (1 - st);
+      let i = 0;
+      while (i < K.length - 2 && u > K[i + 1][0]) i++;
+      const push = (a: number, b: number) => { const g = ground(a), h = ground(b); return [0, 1, 2].map((c) => ((h[c] - g[c]) / (b - a)) * ((1 - st) / st) * 0.8); };
+      const first = push(0.94, 1), last = push(0, 0.06);
+      const slope = (j: number, c: number) => (j <= 0 ? first[c - 1] : j >= K.length - 1 ? last[c - 1] : (K[j + 1][c] - K[j - 1][c]) / (K[j + 1][0] - K[j - 1][0]));
+      const d = K[i + 1][0] - K[i][0], x = (u - K[i][0]) / d, x2 = x * x, x3 = x2 * x;
+      w = [1, 2, 3].map((c) => (2 * x3 - 3 * x2 + 1) * K[i][c] + (x3 - 2 * x2 + x) * d * slope(i, c) + (3 * x2 - 2 * x3) * K[i + 1][c] + (x3 - x2) * d * slope(i + 1, c));
     }
-    const k = reach(z, pelvis - HIP_DROP - y);
-    return { z, leg: [k.hip, 3, k.knee, clamp(toes + k.hip - k.knee, -28, 55), 0] };
+    return { fwd: Math.cos((p - 0.76) * 2 * Math.PI), leg: [w[0] + lean, 2, Math.max(4, w[1]), w[2], 0] };
   };
-  const l = leg(phase), rr = leg(phase + 0.5);
+  const l = limb(phase), r = limb(phase + 0.5), tw = (l.fwd - r.fwd) / 2;
+  const arm = (c: number) => [c > 0 ? 46 * c : 58 * c, 13 + 7 * Math.max(0, -c), 26 * Math.max(0, c), 98 + 16 * c];
+  return { pose: flat({ body: [lean, -tw * 9, tw * 2.5], spine: [12, tw * 22, -tw * 2.5], neck: [-20, -tw * 12, 0], armL: arm(r.fwd), armR: arm(l.fwd), legL: l.leg, legR: r.leg }), pelvis };
+}
+/** The gait at a phase (one unit = two steps) and speed: the pose and the pelvis height it is built on. */
+function gait(phase: number, v: number, short = 1): { pose: number[]; pelvis: number } {
+  const q = sprinting(v);
+  if (q >= 1) return sprint(phase, v, short);
+  const r = running(v), { st, mid } = stanceOf(v), sweep = strideOf(v) * st * short;
+  // a walker is highest over his standing leg, a runner lowest
+  const pelvis = mix(0.925 - 0.014 * Math.min(2.2, v), 0.898, r) + mix(0.018, -0.022, r) * Math.cos((phase * 2 - st) * 2 * Math.PI);
+  const off = onGround(1, v, sweep, mid);
+  const limb = (ph: number) => {
+    const p = ((ph % 1) + 1) % 1;
+    let { z, y, tilt } = off;
+    if (p < st) ({ z, y, tilt } = onGround(p / st, v, sweep, mid)); // on the ground: it stays where it is while the body passes over it
+    else {
+      const u = (p - st) / (1 - st), e = ease(u), u2 = u * u, u3 = u2 * u, back = -(sweep / st) * (1 - st);
+      // it leaves the ground and meets it moving back with it, not dragged over it
+      z = mix(off.z, sweep * mid, e) + (u3 - 2 * u2 + u) * back * mix(0.35, 0.55, r) + (u3 - u2) * back * mix(0.6, 0.75, r);
+      y = mix(off.y, ANKLE, e) + Math.sin(Math.PI * Math.pow(u, 0.8)) * mix(0.07, 0.34, r) + Math.sin(Math.PI * u) ** 2 * 0.02;
+      tilt = mix(off.tilt, tiltOf(0, v), ease(u * 1.15));
+    }
+    const k = leg(z, y, tilt, pelvis);
+    return { z, leg: [k[0], 3, k[1], k[2], 0] };
+  };
+  const l = limb(phase), rr = limb(phase + 0.5);
   const A = mix(Math.min(26, 8 + 13 * v), 50, r), s = Math.max(0.2, sweep / 2);
   const arm = (z: number) => [mix(2, 4, r) + (A * clamp(z / s, -1.15, 1.15)), mix(7, 13, r), mix(8, 20, r), mix(16, 88, r) + clamp(z / s, -1, 1) * mix(8, 14, r)];
   const tw = clamp((l.z - rr.z) / (2 * s), -1, 1) * mix(6, 13, r);
-  return { pose: flat({ body: [0, -tw * 0.5, 0], spine: [mix(3, 13, r), tw * 1.5, 0], neck: [mix(0, -9, r), -tw, 0], armL: arm(rr.z), armR: arm(l.z), legL: l.leg, legR: rr.leg }), pelvis };
+  const jog = { pose: flat({ body: [0, -tw * 0.5, 0], spine: [mix(3, 13, r), tw * 1.5, 0], neck: [mix(0, -9, r), -tw, 0], armL: arm(rr.z), armR: arm(l.z), legL: l.leg, legR: rr.leg }), pelvis };
+  if (q <= 0) return jog;
+  const f = sprint(phase, v, short);
+  return { pose: jog.pose.map((x, i) => mix(x, f.pose[i], q)), pelvis: mix(pelvis, f.pelvis, q) };
 }
 
 // ─────────────── the plan's keys, second by second ───────────────
 
-interface Track { x: number[]; z: number[]; y: number[]; face: number[]; phase: number[]; speed: number[]; /** the seconds he is moved elsewhere at a cut (two keys at one second) */ jumps: number[] }
+/** One time a foot stands on the ground: from frame `a` to `b`, its ankle's place, and the way it points (degrees). */
+interface Plant { a: number; b: number; x: number; z: number; way: number; /** the step it is, counted in cycles: its part of the ground time comes from the phase */ n: number; /** how far off the leg's own swing was when it came down and when it left */ off?: [THREE.Vector3, THREE.Vector3] }
+interface Track { x: number[]; z: number[]; y: number[]; face: number[]; phase: number[]; speed: number[]; /** his step's length beside a forward one (side steps are short), and how much of it goes forward */ short: number[]; along: number[]; /** leaning into a sprint, a stop and a turn (degrees: forward, to his left) */ lean: number[]; bank: number[]; plants: Record<"L" | "R", Plant[]>; /** the seconds he is moved elsewhere at a cut (two keys at one second) */ jumps: number[] }
 const HZ = 60;
 /** The way he goes, its speed and the steps it takes, sampled once for the whole plan. */
 function trackOf(a: PlanActor, duration: number, scale: number): Track {
-  const n = Math.ceil(duration * HZ) + 2, T: Track = { x: [], z: [], y: [], face: [], phase: [0], speed: [], jumps: a.keys.filter((k, i) => i > 0 && a.keys[i - 1].t === k.t).map((k) => k.t) };
+  const n = Math.ceil(duration * HZ) + 2, T: Track = { x: [], z: [], y: [], face: [], phase: [0], speed: [], short: [], along: [], lean: [], bank: [], plants: { L: [], R: [] }, jumps: a.keys.filter((k, i) => i > 0 && a.keys[i - 1].t === k.t).map((k) => k.t) };
   for (let i = 0; i < n; i++) {
     const k = actorPath(a, i / HZ);
     T.x.push(k.x); T.y.push(k.y); T.z.push(k.z); T.face.push(k.face);
@@ -312,13 +367,50 @@ function trackOf(a: PlanActor, duration: number, scale: number): Track {
     // walking backwards turns the steps round
     signed.push(((vx * Math.sin(f) + vz * Math.cos(f) < -0.1 ? -1 : 1) * Math.hypot(vx, vz)) / scale);
   }
+  // the way he moves (not always the way he faces)
+  const cut = (i: number, j: number) => T.jumps.some((c) => c > i / HZ && c <= j / HZ), W = 7;
+  const way: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = Math.max(0, i - 2), q = Math.min(n - 1, i + 2), vx = T.x[q] - T.x[p], vz = T.z[q] - T.z[p];
+    way.push(cut(p, q) || Math.hypot(vx, vz) * HZ < 0.15 * (q - p) ? way[i - 1] ?? T.face[i] : Math.atan2(vx, vz) / D);
+  }
   for (let i = 0; i < n; i++) {
     T.speed.push(Math.abs(signed[i]));
-    if (i) T.phase.push(T.phase[i - 1] + signed[i] / HZ / strideOf(Math.abs(signed[i])));
+    T.short.push(1 - 0.45 * Math.sin((way[i] - T.face[i]) * D) ** 2);
+    T.along.push(Math.abs(Math.cos((way[i] - T.face[i]) * D)));
+    if (i) T.phase.push(T.phase[i - 1] + signed[i] / HZ / (strideOf(Math.abs(signed[i])) * T.short[i]));
+  }
+  // what a body does with a change of its way or speed: it leans into it
+  const raw = way.map((_, i) => {
+    const p = Math.max(0, i - W), q = Math.min(n - 1, i + W), sec = (q - p) / HZ;
+    if (cut(p, q)) return [0, 0];
+    const turn = (((way[q] - way[p]) % 360) + 540) % 360 - 180, back = signed[i] < 0 ? -1 : 1;
+    return [(clamp(((T.speed[q] - T.speed[p]) / sec) * 2.4, -13, 15) * back), Math.abs(turn) > 110 ? 0 : clamp(Math.atan((T.speed[i] * (turn / sec) * D) / 9.81) / D, -26, 26) * 0.8];
+  });
+  const soft = (k: 0 | 1) => raw.map((_, i) => { let v = 0, c = 0; for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) { v += raw[j][k]; c++; } return v / c; });
+  T.lean = soft(0);
+  T.bank = soft(1);
+  for (const [k] of SIDES) {
+    const at01 = (i: number) => { const p = T.phase[i] + (k === "L" ? 0 : 0.5); return p - Math.floor(p); };
+    const part = (i: number) => at01(i) / stanceOf(Math.max(0.35, T.speed[i])).st;
+    for (let i = 0; i < n; i++) {
+      if (T.speed[i] < 0.12 || part(i) >= 1) continue;
+      const a = i;
+      let best = i, gap = 9;
+      const far = (j: number) => Math.abs(part(j) - stanceOf(Math.max(0.35, T.speed[j])).mid);
+      while (i < n && T.speed[i] >= 0.12 && part(i) < 1 && !(i > a && (T.jumps.some((c) => c > (i - 1) / HZ && c <= i / HZ) || Math.abs(part(i) - part(i - 1)) > 0.5))) { if (far(i) < gap) { gap = far(i); best = i; } i++; }
+      const v = Math.max(0.35, T.speed[best]), { st, mid } = stanceOf(v), f = way[best] * D, back = signed[best] < 0 ? -1 : 1;
+      // right under his hip at mid-stance, on the line he moves on; on the outside of a turn he leans into
+      const on = strideOf(v) * T.short[best] * st * (mid - part(best)) * back * scale, side = ((k === "L" ? 1 : -1) * mix(0.095, 0.055, running(v)) - 0.86 * Math.tan(T.bank[best] * D)) * scale;
+      const g = T.face[best] * D;
+      T.plants[k].push({ a, b: i - 1, x: T.x[best] + Math.sin(f) * on + Math.cos(g) * side, z: T.z[best] + Math.cos(f) * on - Math.sin(g) * side, way: T.face[best], n: Math.floor(T.phase[best] + (k === "L" ? 0 : 0.5)) });
+      i--;
+    }
   }
   return T;
 }
 
+const UP = new THREE.Vector3(0, 1, 0);
 /** The contact points a body rests on: [bone, offset from its joint, radius]. */
 const CONTACTS: [string, V3, number][] = [
   ["pelvis", [0, -0.02, -0.07], 0.09], ["chest", [0, 0.12, -0.035], 0.1], ["chest", [0, 0.12, 0.03], 0.1], ["head", [0, 0.1, 0.0], 0.098],
@@ -373,18 +465,26 @@ export class Puppet {
   }
 
   /** The joint angles wanted at a second, before limits, and how much of him is stepping. */
-  private want(t: number): { v: number[]; loco: number; flight: number } {
+  private want(t: number): { v: number[]; loco: number; flight: number; move: number; pelvis: number } {
     const speed = this.sample(this.track.speed, t), move = step(speed, 0.12, 0.7);
     const still = flat({});
     // a standing person breathes and shifts his weight a little
     still[at("spine", 0)] += Math.sin(t * 1.7) * 0.8;
     still[at("armL", 0)] += Math.sin(t * 1.1) * 1.2;
     still[at("armR", 0)] -= Math.sin(t * 1.1 + 0.6) * 1.2;
-    let v = still, flight = 0;
+    let v = still, flight = 0, pelvis = 0;
     if (move > 0) {
-      const g = gait(this.sample(this.track.phase, t), Math.max(0.35, speed));
+      const g = gait(this.sample(this.track.phase, t), Math.max(0.35, speed), this.sample(this.track.short, t) * this.sample(this.track.along, t));
       this.set(g.pose);
       flight = Math.max(0, g.pelvis - this.ground()) * move;
+      pelvis = g.pelvis;
+      // leaning from the hips: the legs keep their own way under him
+      const lean = this.sample(this.track.lean, t);
+      g.pose[0] += lean;
+      g.pose[LEGS] += lean;
+      g.pose[LEGS + 5] += lean;
+      g.pose[2] -= this.sample(this.track.bank, t);
+      g.pose[8] += this.sample(this.track.bank, t) * 0.5; // the head stays level
       v = blend(still, g.pose, move);
     }
     let loco = 1;
@@ -424,7 +524,7 @@ export class Puppet {
       const s = t - c - clip.t[clip.t.length - 1];
       if (clip.after && s >= 0 && s < 0.7 && (!next || t < next.t - 0.7 || u === 0)) put(clip.v[clip.v.length - 1], 1 - ease(s / 0.7), 0);
     }
-    return { v, loco, flight };
+    return { v, loco, flight, move, pelvis };
   }
 
   /** Turns the bones to these angles, each held inside what a human joint can do. */
@@ -475,7 +575,8 @@ export class Puppet {
 
   /** Draws him at second `t`, looking at `look` (the ball) when his action leaves his head free. */
   pose(t: number, look?: THREE.Vector3 | null) {
-    const T = this.track, { v, loco, flight } = this.want(t);
+    const T = this.track, w = this.want(t), { loco, flight } = w;
+    let v = w.v;
     this.root.position.set(this.sample(T.x, t), this.sample(T.y, t), this.sample(T.z, t));
     this.root.rotation.set(0, this.sample(T.face, t) * D, 0);
     let pelvis: number;
@@ -495,10 +596,87 @@ export class Puppet {
     } else {
       this.set(v);
       pelvis = this.ground() + flight * loco;
+      const hold = loco * w.move;
+      if (hold > 0.02) {
+        // his feet stay where they stepped: the legs bend to reach them
+        pelvis = mix(pelvis, w.pelvis, hold);
+        v = this.stepping(t, v, pelvis, hold);
+      }
     }
     this.bones.pelvis.position.y = pelvis;
     this.root.updateMatrixWorld(true);
     if (look) this.lookAt(v, look);
+  }
+
+  /** The legs with each foot held on the spot it stands on, and swinging from one spot to the next. */
+  private stepping(t: number, v: number[], pelvis: number, hold: number): number[] {
+    const out = v.slice(), f = clamp(t * HZ, 0, this.track.x.length - 1);
+    this.set(v);
+    this.bones.pelvis.position.y = pelvis;
+    this.root.updateMatrixWorld(true);
+    SIDES.forEach(([k, s], i) => {
+      const list = this.track.plants[k];
+      let n = 0;
+      while (n < list.length && list[n].b < f) n++;
+      const now = list[n], ankle = new THREE.Vector3().setFromMatrixPosition(this.bones[`foot${k}`].matrixWorld);
+      let off: THREE.Vector3, sole: number | null = null;
+      if (now && f >= now.a) {
+        const q = this.stood(now, k, f);
+        off = q.at.sub(ankle);
+        sole = q.tilt;
+      } else {
+        // in the air: what was off when it left, turning into what is off when it comes down (as he sees it himself)
+        const prev = list[n - 1], u = ease((f - (prev?.b ?? f - 1)) / Math.max(1, (now?.a ?? f + 1) - (prev?.b ?? f - 1)));
+        const e0 = prev ? this.offs(prev, k)[1] : null, e1 = now ? this.offs(now, k)[0] : null;
+        off = new THREE.Vector3().lerpVectors(e0 ?? e1 ?? this.v.set(0, 0, 0), e1 ?? e0 ?? this.v.set(0, 0, 0), u).applyAxisAngle(UP, this.sample(this.track.face, t) * D);
+        if (!prev || !now) off.multiplyScalar(prev ? 1 - ease((f - prev.b) / 14) : now ? 1 - ease((now.a - f) / 14) : 0);
+      }
+      const o = LEGS + i * 5, was = v.slice(o, o + 5), to = this.legTo(k, s, ankle.add(off));
+      if (!to) return;
+      // the sole lies on the ground as it should there; in the air it keeps its own tilt
+      const foot = sole === null ? was[3] + (to[0] - was[0]) - (to[2] - was[2]) : sole + to[0] - v[0] - to[2];
+      [to[0], to[1], to[2], foot, 0].forEach((x, j) => { out[o + j] = mix(was[j], x, hold); });
+    });
+    this.set(out);
+    return out;
+  }
+  /** Where the ankle of a standing foot is at frame `f` (over the foot, then rolling over its ball), and how its sole is tilted. */
+  private stood(p: Plant, k: "L" | "R", f: number): { at: THREE.Vector3; tilt: number } {
+    const t = f / HZ, sp = Math.max(0.35, this.sample(this.track.speed, t));
+    const u = clamp((this.sample(this.track.phase, t) + (k === "L" ? 0 : 0.5) - p.n) / stanceOf(sp).st, 0, 1);
+    const tilt = tiltOf(u, sp), up = tilt > 0 ? roll(tilt) : { z: 0, y: ANKLE };
+    return { at: new THREE.Vector3(p.x + Math.sin(p.way * D) * up.z * this.scale, this.sample(this.track.y, t) + up.y * this.scale, p.z + Math.cos(p.way * D) * up.z * this.scale), tilt };
+  }
+  /** How far the leg's own swing is from the spot, at the moments it comes down on it and leaves it (in the figure's own directions). */
+  private offs(p: Plant, k: "L" | "R"): [THREE.Vector3, THREE.Vector3] {
+    if (p.off) return p.off;
+    const keep = [this.root.position.clone(), this.root.rotation.y, this.bones.pelvis.position.y] as const, angles = this.angles;
+    p.off = [p.a, p.b].map((f) => {
+      const t = f / HZ, w = this.want(t);
+      this.root.position.set(this.sample(this.track.x, t), this.sample(this.track.y, t), this.sample(this.track.z, t));
+      this.root.rotation.y = this.sample(this.track.face, t) * D;
+      this.set(w.v);
+      this.bones.pelvis.position.y = mix(this.ground() + w.flight * w.loco, w.pelvis, w.loco * w.move);
+      this.root.updateMatrixWorld(true);
+      return this.stood(p, k, f).at.sub(new THREE.Vector3().setFromMatrixPosition(this.bones[`foot${k}`].matrixWorld)).applyAxisAngle(UP, -this.root.rotation.y);
+    }) as [THREE.Vector3, THREE.Vector3];
+    this.root.position.copy(keep[0]);
+    this.root.rotation.y = keep[1];
+    this.set(angles);
+    this.bones.pelvis.position.y = keep[2];
+    this.root.updateMatrixWorld(true);
+    return p.off;
+  }
+
+  /** The hip and knee [forward, out, knee] that put the ankle at a point of the world. */
+  private legTo(k: "L" | "R", s: number, target: THREE.Vector3): [number, number, number] | null {
+    const d = this.bones.pelvis.worldToLocal(target.clone()).sub(this.bones[`thigh${k}`].position), far = d.length();
+    if (far < 1e-4) return null;
+    const c = Math.max(0.25, bent(far)), knee = Math.PI - Math.acos(clamp((THIGH ** 2 + SHIN ** 2 - c * c) / (2 * THIGH * SHIN), -1, 1));
+    const a = THIGH + SHIN * Math.cos(knee), b = SHIN * Math.sin(knee), out = Math.asin(clamp(((d.x / far) * c) / a, -1, 1));
+    let hip = (Math.atan2(-b, -a * Math.cos(out)) - Math.atan2(d.z, d.y)) / D;
+    hip = ((((hip + 180) % 360) + 360) % 360) - 180;
+    return [hip, (out / D) * s, knee / D];
   }
 
   private lookAt(v: number[], target: THREE.Vector3) {
