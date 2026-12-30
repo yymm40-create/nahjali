@@ -2515,6 +2515,8 @@ export const VOICE_CLONE_KEY = "voice:clone";
 export const ELEVEN_VOICE = /^(p:[A-Za-z0-9]{16,32}|v:[0-9a-f-]{36})$/;
 /** Any voice the film maker's cast may take: one of ElevenLabs' ready voices or one of the person's library. */
 export const ANY_VOICE = /^(p:[A-Za-z0-9]{16,32}|v:[0-9a-f-]{36})$/;
+/** «c:<id>»: a voice kept in the site's own ElevenLabs account (made or saved at elevenlabs.io). Offered to the owner only. */
+export const ACCOUNT_VOICE = /^c:[A-Za-z0-9]{16,32}$/;
 export const ELEVEN_DEFAULT_VOICE = "p:JBFqnCBsd6RMkjVDRZzb";
 const AUDIO_REF = { mimes: ["audio/mpeg", "audio/wav"], maxBytes: 15 * MB };
 const elSources = (extra: { label: string; url: string }[]) => [

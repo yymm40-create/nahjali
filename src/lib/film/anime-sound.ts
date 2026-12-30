@@ -116,7 +116,7 @@ export async function soundView(project: FilmProject, user: User, episode: unkno
   const all = animeLines(state);
   const colors = speakerColors(all);
   const lines = all.filter((l) => state.scenes.find((s) => s.id === l.genId)?.episode === ep.id);
-  const [assets, spoken, heard, cast, choices, who] = await Promise.all([assetsOf(project.id), audioRows(project.id, "line:"), audioRows(project.id, "sound:"), voiceCast(project.id), voicesReady() ? castChoices(user.id) : [], whoPays(project, user)]);
+  const [assets, spoken, heard, cast, choices, who] = await Promise.all([assetsOf(project.id), audioRows(project.id, "line:"), audioRows(project.id, "sound:"), voiceCast(project.id), voicesReady() ? castChoices(user) : [], whoPays(project, user)]);
   const takes = takesOf(state, ep.id, assets.filter((a) => a.kind === "video"));
   const voices = voicesOf(lines, spoken as (FilmAsset & VoiceRow)[]);
   const reads = readsOf(heard);

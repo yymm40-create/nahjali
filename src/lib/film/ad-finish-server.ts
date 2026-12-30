@@ -96,7 +96,7 @@ export async function finishState(project: FilmProject, user: User) {
     links,
     sfx: Object.fromEntries(Object.keys(FINISH_SFX).map((k, i) => [k, sfx[i]?.signedUrl ?? ""])) as Record<keyof typeof FINISH_SFX, string>,
     voicesOn: voicesReady(),
-    voices: voicesReady() ? await castChoices(user.id).catch(() => []) : [],
+    voices: voicesReady() ? await castChoices(user).catch(() => []) : [],
     // the voice-over's first draft: what the plan says (the person edits it; nothing is spoken until they press)
     draft: [plan.hook, plan.message, plan.offer, plan.cta].map((s) => String(s ?? "").trim()).filter(Boolean).slice(0, 4),
     language: plan.language,

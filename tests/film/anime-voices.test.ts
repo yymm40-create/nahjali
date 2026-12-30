@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyAnimeState, normalizeScene } from "@config/film-anime-studio";
+import { ADMIN_EMAILS } from "@config/site";
 import type { FilmProject } from "@/lib/film/types";
 
 // «ستوديو الأنمي» · «🎚️ الصوت»: its scenes' lines are spoken and corrected with the film maker's own voices code. The real
@@ -14,7 +15,7 @@ vi.mock("@/lib/feature-use", () => ({ countUse: async () => {} }));
 vi.mock("@/lib/storage", () => ({ storage: { from: () => ({ upload: async (path: string) => ({ data: { path } }), createSignedUrls: async (p: string[]) => ({ data: p.map((path) => ({ path, signedUrl: `https://files/${path}` })) }) }) } }));
 vi.mock("@/lib/jawad/server/runtime", async (real) => ({ ...(await real<object>()), keyConfigured: () => true }));
 vi.mock("@/lib/jawad/server/voices", () => ({ audioDurationMs: () => 1200, resolveVoice: async (_u: string, v: string) => ({ ok: true, provider: "elevenlabs", voiceId: v }) }));
-vi.mock("@/lib/jawad/server/providers/elevenlabs", async (real) => ({ ...(await real<object>()), elevenPremadeVoices: async () => [], elevenSpeech: async (o: Row) => (h.spoken.push(o), Buffer.from("mp3")) }));
+vi.mock("@/lib/jawad/server/providers/elevenlabs", async (real) => ({ ...(await real<object>()), elevenPremadeVoices: async () => [{ voiceId: "ReadyReadyReady1", name: "George", labels: { gender: "male" } }], elevenAccountVoices: async () => [{ voiceId: "KeeperKeeper0001", name: "ناصر الحارس" }, { voiceId: "SheikhSheikh0001", name: "الشيخ" }], elevenSpeech: async (o: Row) => (h.spoken.push(o), Buffer.from("mp3")) }));
 vi.mock("@/lib/jawad/server/diction", async (real) => ({ ...(await real<object>()), prepareSpeech: async (text: string) => ({ text, languageCode: "ar", fixes: [], usd: 0 }) }));
 vi.mock("@/lib/film/usage", async (real) => ({ ...(await real<object>()), startJob: async () => ({ job: { id: "j1", status: "running" }, created: true }), succeedJob: async () => {}, failJob: async () => {} }));
 vi.mock("@/lib/film/access", () => ({ requireFilmApiUser: async () => ({ id: "u1", email: "u1@x.com" }), getOwnedProject: async () => structuredClone(h.tables.film_projects[0]) }));
@@ -77,6 +78,19 @@ describe("an anime scene's lines and the voices", () => {
     expect(kept().scenes[1].dialogue).toBe("سعد: حاضر يا قائد\nمحمود: أسرع يا سعد");
     await expect(voices.editLine(project(), "EP1-SC09:0", "شيء")).rejects.toThrow("ما لقينا هذه الجملة");
     await expect(voices.editLine(project(), "EP1-SC01:0", "   ")).rejects.toThrow("اكتب الجملة");
+  });
+
+  it("the voices kept in the site's ElevenLabs account are the owner's to see and to pick; nobody else's", async () => {
+    const owner = { id: "u1", email: ADMIN_EMAILS[0] };
+    h.tables.jawad_voices = [{ id: "7d0f4b1e-0000-4000-8000-000000000001", user_id: "u1", name: "الشيخ", origin: "design", provider: "elevenlabs", provider_voice_id: "SheikhSheikh0001", created_at: "2026-12-01" }];
+    // (one of them is already in the owner's library: shown once)
+    expect((await voices.castChoices(owner)).map((v) => [v.group, v.name, v.value.slice(0, 2)])).toEqual([["mine", "الشيخ", "v:"], ["mine", "ناصر الحارس", "c:"], ["ready", "George · رجل", "p:"]]);
+    expect((await voices.castChoices(user)).map((v) => v.value.slice(0, 2))).toEqual(["v:", "p:"]);
+
+    await expect(voices.setCast(project(), user, "سعد", "c:KeeperKeeper0001")).rejects.toThrow("اختر صوتًا");
+    await voices.setCast(project(), owner, "سعد", "c:KeeperKeeper0001");
+    await voices.speakLine(project(), owner, "EP1-SC02:0", "key-12345678", "", "off", undefined, true);
+    expect(h.spoken.map((s) => [s.voiceId, s.text])).toEqual([["c:KeeperKeeper0001", "[quick natural delivery] حاضر يا قائد"]]);
   });
 
   it("the free film has no voices in it: said with its reason, and nothing is spoken; casting and correcting stay open", async () => {

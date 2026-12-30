@@ -6,11 +6,11 @@
 
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ANY_VOICE, DICTION_USD_PER_K, ELEVEN_PRICE } from "@config/jawad/generators";
+import { ACCOUNT_VOICE, ANY_VOICE, DICTION_USD_PER_K, ELEVEN_PRICE } from "@config/jawad/generators";
 import { DICTION_VALUES, mostlyArabic, type Diction } from "@config/jawad/diction";
 import { keyConfigured } from "@/lib/jawad/server/runtime";
 import { generatorById } from "@config/jawad/generators";
-import { elevenPremadeVoices, elevenSpeech } from "@/lib/jawad/server/providers/elevenlabs";
+import { elevenAccountVoices, elevenPremadeVoices, elevenSpeech } from "@/lib/jawad/server/providers/elevenlabs";
 import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { audioDurationMs, resolveVoice } from "@/lib/jawad/server/voices";
 import { prepareSpeech, prepareSpeechBatch, type PreparedSpeech } from "@/lib/jawad/server/diction";
@@ -111,28 +111,44 @@ export async function lineAudios(projectId: string) {
   return list.map((r, i) => ({ key: r.ref_key.slice(5), url: links[i]?.signedUrl ?? "", text: String(r.meta?.text ?? ""), voice: String(r.meta?.voice ?? ""), durationMs: Number(r.meta?.durationMs ?? 0) || null, createdAt: r.created_at }));
 }
 
-/** The voices to choose from: the person's ElevenLabs voices in the library, then ElevenLabs' ready voices (ElevenLabs only). */
-export async function castChoices(userId: string) {
-  const { data } = await db().from("jawad_voices").select("id, name, origin, provider").eq("user_id", userId).order("created_at", { ascending: false });
+type Chooser = { id: string; email?: string | null };
+
+/**
+ * The voices to choose from: the person's ElevenLabs voices in the library, then ElevenLabs' ready voices (ElevenLabs
+ * only). The site's owner also sees the voices kept in the site's ElevenLabs account (their series' characters, made at
+ * elevenlabs.io): they are theirs, and nobody else's to use.
+ */
+export async function castChoices(user: Chooser) {
+  const [{ data }, account] = await Promise.all([
+    db().from("jawad_voices").select("id, name, origin, provider, provider_voice_id").eq("user_id", user.id).order("created_at", { ascending: false }),
+    isAdmin(user.email) ? elevenAccountVoices().catch(() => []) : [],
+  ]);
   const mine = (data ?? [])
     .filter((r) => {
       const raw = (r as { provider?: string }).provider;
       return raw !== "minimax" && raw !== "jawad";
     })
     .map((r) => ({ value: `v:${r.id}`, name: r.name as string, group: "mine" as const, provider: "elevenlabs" as const }));
+  const inLibrary = new Set((data ?? []).map((r) => String((r as { provider_voice_id?: string }).provider_voice_id ?? "")));
+  const kept = account
+    .filter((v) => !inLibrary.has(v.voiceId))
+    .map((v) => ({ value: `c:${v.voiceId}`, name: v.name, group: "mine" as const, provider: "elevenlabs" as const }));
   const ready = await elevenPremadeVoices()
     .then((l) => l.map((v) => ({ value: `p:${v.voiceId}`, name: `${v.name}${v.labels.gender ? ` · ${v.labels.gender === "male" ? "رجل" : v.labels.gender === "female" ? "امرأة" : v.labels.gender}` : ""}`, group: "ready" as const, provider: "elevenlabs" as const })))
     .catch(() => []);
-  return [...mine, ...ready];
+  return [...mine, ...kept, ...ready];
 }
 
-export async function setCast(project: FilmProject, userId: string, speaker: unknown, voice: unknown) {
+/** A voice this person may pick: a ready one or their library's; one of the account's («c:») is the owner's only. */
+const mayPick = (user: Chooser, voice: string) => ANY_VOICE.test(voice) || (ACCOUNT_VOICE.test(voice) && isAdmin(user.email));
+
+export async function setCast(project: FilmProject, user: Chooser, speaker: unknown, voice: unknown) {
   const s = typeof speaker === "string" ? speaker.trim() : "";
   const v = typeof voice === "string" ? voice : "";
-  if (!ANY_VOICE.test(v)) throw new UserError("اختر صوتًا.", 400);
+  if (!mayPick(user, v)) throw new UserError("اختر صوتًا.", 400);
   const lines = await voiceLines(project.id);
   if (!lines.some((l) => l.speaker === s)) throw new UserError("هذه الشخصية ليست في جمل الفيلم.", 400);
-  const ok = await resolveVoice(userId, v);
+  const ok = await resolveVoice(user.id, v);
   if (!ok.ok) throw new UserError(ok.reason, 400);
   if (ok.provider !== "elevenlabs") throw new UserError(ONLY_ELEVEN, 400);
   const { error } = await db().from("film_voice_cast").upsert({ project_id: project.id, speaker: s, voice: v, updated_at: new Date().toISOString() });
@@ -441,7 +457,7 @@ export async function speakAdLine(project: FilmProject, user: { id: string; emai
   const text = String(o.say ?? "").replace(/\s+/g, " ").trim().slice(0, 600);
   if (!text) throw new UserError("اكتب الجملة.", 400);
   const voice = String(o.voice ?? "");
-  if (!ANY_VOICE.test(voice)) throw new UserError("اختر صوتًا.", 400);
+  if (!mayPick(user, voice)) throw new UserError("اختر صوتًا.", 400);
   const resolved = await resolveVoice(user.id, voice);
   if (!resolved.ok) throw new UserError(resolved.reason, 400);
   if (resolved.provider !== "elevenlabs") throw new UserError(ONLY_ELEVEN, 400);
