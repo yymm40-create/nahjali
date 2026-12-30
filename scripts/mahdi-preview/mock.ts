@@ -265,14 +265,34 @@ const notes: Record<string, string> = {
   week: "أسبوع طيب: صلاة الليل صارت أثبت، والماء يبيله اهتمام أكثر.",
 };
 
+// the tasks and the plan of the day answer as the real ones do, so the two can be tried together
+let tasks = snapshot.tasks;
+let taskNo = 100;
+const saved: { docs: Record<string, unknown>; routine?: unknown } = { docs: {} };
+function writeTask(method: string, body: Record<string, unknown>) {
+  if (method === "POST") tasks = [...tasks, { id: `t${++taskNo}-new`, date: String(body.date ?? TODAY), title: String(body.title), at: body.priority ? null : ((body.at as string) ?? null), habitId: (body.habitId as string) ?? null, sortOrder: tasks.length, doneAt: null, ...(body.priority ? { priority: true } : {}) }];
+  else if (method === "DELETE") tasks = tasks.filter((x) => x.id !== body.id);
+  else {
+    const { id, done, ...rest } = body;
+    tasks = tasks.map((x) => (x.id === id ? { ...x, ...rest, ...(typeof done === "boolean" ? { doneAt: done ? `${TODAY}T14:00:00Z` : null } : {}) } : x));
+  }
+  return { tasks: tasks.filter((x) => x.date === TODAY), upcoming: tasks.filter((x) => x.date > TODAY) };
+}
+
 /** null = not mocked (logged by the entry, answered with {}). */
-export function api(url: string, method: string): unknown {
+export function api(url: string, method: string, body: Record<string, unknown> = {}): unknown {
   const u = new URL(url, "http://x");
   const p = u.pathname;
   if (method !== "GET") {
     if (p === "/api/mahdi/rewards") return { fresh: [], rewards: [] };
     if (p === "/api/mahdi/profile") return { profile: snapshot.profile };
-    if (p === "/api/mahdi/logs") return { results: [] };
+    if (p === "/api/mahdi/logs") return { results: ((body.ops as { habitId: string; date: string; value: number }[]) ?? []).map(({ habitId, date, value }) => ({ habitId, date, value })) };
+    if (p === "/api/mahdi/tasks") return writeTask(method, body);
+    if (p === "/api/mahdi/day-plan") {
+      if (body.doc) saved.docs[String(body.day)] = body.doc;
+      if (body.routine) saved.routine = body.routine;
+      return { ready: true };
+    }
     return { ok: true };
   }
   switch (p) {
@@ -283,7 +303,8 @@ export function api(url: string, method: string): unknown {
     case "/api/mahdi/tasks":
       // past «أولويات اليوم»: 2–3 a day, most done (one tied to «دعاء العهد»)
       if (u.searchParams.get("priorities") === "1") return { ready: true, priorities: pastPriorities(u.searchParams.get("from")!, u.searchParams.get("to")!) };
-      return { tasks: snapshot.tasks };
+      if (u.searchParams.get("upcoming") === "1") return { upcoming: tasks.filter((x) => x.date > TODAY) };
+      return { tasks: tasks.filter((x) => x.date === TODAY) };
     case "/api/mahdi/notes":
       return { note: notes[u.searchParams.get("kind") ?? ""] ?? "", ready: true };
     case "/api/mahdi/sync":

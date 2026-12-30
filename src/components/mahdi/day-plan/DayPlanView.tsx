@@ -6,20 +6,24 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  balance, blockAt, clashes, clockText, dropBlock, durationText, freeSlots, hourGone, hourLevel, hourText, inHour, isPrayer, isRepeating, isSleep, lengthOf, LEVELS, nearestFree, nextAfter, paintHour, PLAN_MAX, putBlock, review, runOn, shortDuration, templateBlocks,
-  TEMPLATES, tipsFor, type Block, type DayDoc, type Level, type Plan, type Template,
+  balance, blockAt, clashes, clockText, dropBlock, durationText, freeSlots, habitValue, hourGone, hourLevel, hourText, inHour, isPrayer, isRepeating, isSleep, lengthOf, LEVELS, nearestFree, nextAfter, nextFree, paintHour, PLAN_MAX, putBlock, review, runOn, shortDuration, templateBlocks,
+  TEMPLATES, tipsFor, undoTo, linkTo, fromHHMM, type Block, type DayDoc, type Level, type Plan, type Template,
 } from "@/lib/mahdi/day-plan";
-import { addDays, appDayMinute, dayGoals, diffDays, versionAt, weekday, type ISODate } from "@/lib/mahdi/engine";
-import { fmtDate, fmtPct, fmtRelativeDay } from "@/lib/mahdi/i18n";
+import { addDays, appDayMinute, dayGoals, diffDays, periodGoalsOn, versionAt, weekday, type Instance, type ISODate, type Version } from "@/lib/mahdi/engine";
+import type { Habit } from "@/lib/mahdi/types";
+import { fmtDate, fmtNum, fmtPct, fmtRelativeDay } from "@/lib/mahdi/i18n";
 import Icon from "../Icon";
+import LogSheet from "../LogSheet";
 import { useMahdi } from "../Provider";
 import Sheet from "../Sheet";
 import { useBackClose } from "../useBackClose";
-import BlockEditor, { type HabitPick } from "./BlockEditor";
+import { usePriorityDone } from "../usePriorityDone";
+import BlockEditor, { type Draft, type HabitPick, type TaskPick } from "./BlockEditor";
 import DayDial from "./DayDial";
 import HourDial from "./HourDial";
 import { at, dayDeg } from "./geometry";
-import { newBlockId, useDayPlan } from "./useDayPlan";
+import { habitDays, newBlockId, useDayMarks, useDayPlan } from "./useDayPlan";
+import { useCarry, useKeepLinks, useTaskHours } from "./useTaskHours";
 import { useNowMinute } from "./useNowMinute";
 import "./day-plan.css";
 
@@ -28,11 +32,22 @@ export default function DayPlanView() {
   const { today } = state;
   const { profile } = state.snap;
   const [day, setDay] = useState<ISODate>(today);
-  const { plan, blocks, startMin, pray, loaded, change, carry } = useDayPlan(day);
+  const api = useDayPlan(day);
+  const { plan, blocks, startMin, pray, loaded, change } = api;
+  // the hours, the habits, the tasks and the priorities say the same thing, whichever side it was done from
+  useKeepLinks(day, api);
+  const marks = useDayMarks(api, day);
+  const doc = useMemo<DayDoc>(() => ({ ...plan.doc, marks }), [plan.doc, marks]);
+  const { carry, tick } = useCarry(day);
+  const hours = useTaskHours();
+  const { isDone, want } = usePriorityDone();
   const [hour, setHour] = useState<number | null>(null);
-  const [draft, setDraft] = useState<Block | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState<Block | null>(null);
   const [ready, setReady] = useState(false);
+  const [linking, setLinking] = useState(false);
+  /** a habit whose goal is by the week or the month: how much was done is asked */
+  const [asked, setAsked] = useState<{ habit: Habit; version: Version; inst: Instance; block: string; had: number } | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const minute = useNowMinute(profile.timeZone);
   const isToday = day === today;
@@ -55,10 +70,15 @@ export default function DayPlanView() {
   const habits = useMemo<HabitPick[]>(() => {
     const due = day <= today ? new Set(dayGoals(timeline, day).filter((i) => i.progress < 1).map((i) => i.itemId)) : null;
     const placed = new Set(blocks.map((b) => b.habitId));
-    return allHabits.filter((h) => !placed.has(h.id) && (due ? due.has(h.id) : true)).slice(0, 12).map((h) => ({ id: h.id, name: h.name }));
+    return allHabits.filter((h) => !placed.has(h.id) && (due ? due.has(h.id) : true)).slice(0, 12).map((h) => ({ id: h.id, name: h.name, days: habitDays(h, day) }));
   }, [allHabits, timeline, day, today, blocks]);
 
-  const start = (span: { from: number; to: number }, level: Level | null = null, more: Partial<Block> = {}) => {
+  // «ما لها وقت»: today's tasks and priorities that are not in the hours
+  const { tasks: listed, tasksReady } = state.snap;
+  const loose = isToday && loaded ? listed.filter((x) => !isDone(x) && !hours.seatOf(x)) : [];
+  const picks: TaskPick[] = loose.map((x) => ({ id: x.id, title: x.title, kind: x.priority ? "priority" : "task", habitId: x.habitId, at: x.at && !x.priority ? fromHHMM(x.at) : null }));
+
+  const start = (span: { from: number; to: number }, level: Level | null = null, more: Partial<Draft> = {}) => {
     setSaved(null);
     setDraft((d) => ({ id: newBlockId(), title: "", level: level ?? 2, days: [], cue: "", habitId: null, ...(d && !saved ? d : {}), ...span, ...more }));
   };
@@ -71,76 +91,111 @@ export default function DayPlanView() {
     if (drafting && hour === null) editor.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [drafting, hour]);
 
-  const undo = (before: Plan) => ({ label: "تراجع", run: () => void change(() => before) });
-  const save = (b: Block) => {
-    const clean = { ...b, title: b.title.trim(), cue: b.cue.trim() };
-    change((p) => putBlock(p, clean, day, newBlockId));
-    toast(saved ? `انحفظ «${clean.title}»` : `«${clean.title}» صار في يومك`);
+  /** one «تراجع» at a time: it brings the whole plan back, so an older one must not stay on the screen */
+  const say = (message: string, action?: Parameters<typeof toast>[1]) => toast(message, action, "day-plan");
+  const undo = (before: Plan) => ({ label: "تراجع", run: () => void change((p) => undoTo(p, before)) });
+  const save = ({ take, ...b }: Draft) => {
+    const clean: Block = { ...b, title: b.title.trim(), cue: b.cue.trim() };
+    const task = take ? picks.find((x) => x.id === take) : null;
+    change((p) => {
+      const next = putBlock(p, clean, day, newBlockId);
+      return task ? linkTo(next, clean.id, { id: task.id, kind: task.kind, title: clean.title, from: task.at }) : next;
+    });
+    say(saved ? `انحفظ «${clean.title}»` : `«${clean.title}» صار في يومك`);
     closeEditor();
   };
-  const remove = (scope: "day" | "always") => {
+  const remove = (scope: "day" | "always", keepTask = false) => {
     if (!saved) return;
-    const before = change((p) => dropBlock(p, saved.id, day, scope));
-    toast(`انشال «${saved.title}»`, undo(before));
+    const before = change((p) => dropBlock(keepTask ? linkTo(p, saved.id, null) : p, saved.id, day, scope));
+    say(`انشال «${saved.title}»`, undo(before));
     closeEditor();
   };
 
-  /** Done / not / back to nothing; done ticks its habit too (a yes-no habit, or minutes added to a habit counted in minutes). */
+  /** What a block's «تم» (or taking it back) makes of its habit on this day; null: nothing to say. */
+  const habitAfter = (b: Block, done: boolean) => {
+    const habit = b.habitId && day <= today ? allHabits.find((x) => x.id === b.habitId) : null;
+    const version = habit ? versionAt({ ...habit, logs: {} }, day) : null;
+    if (!habit || !version) return null;
+    const had = store.getState().logs[habit.id]?.[day] ?? 0;
+    const goal = want(habit, day);
+    const next = habitValue({ measure: version.measure, unit: version.unit, goal, had, minutes: lengthOf(b), done, gave: plan.doc.gave[b.id] });
+    return { habit, version, goal, had, next };
+  };
+  /** The block's mark and what it gave its habit, on the plan. */
+  const setMark = (p: Plan, id: string, v: 1 | -1 | null, added: number): Plan => {
+    const { [id]: _mark, ...rest } = p.doc.marks;
+    const { [id]: _gave, ...gave } = p.doc.gave;
+    void _mark;
+    void _gave;
+    return { ...p, doc: { ...p.doc, marks: v ? { ...rest, [id]: v } : rest, gave: added > 0 ? { ...gave, [id]: added } : gave } };
+  };
+  /** Done / not / back to nothing, told to its habit and its task too. */
   const mark = (b: Block, v: 1 | -1 | null) => {
-    const before = change((p) => {
-      const { [b.id]: _was, ...marks } = p.doc.marks;
-      void _was;
-      return { ...p, doc: { ...p.doc, marks: v ? { ...marks, [b.id]: v } : marks } };
-    });
-    const h = v === 1 && b.habitId && day <= today ? allHabits.find((x) => x.id === b.habitId) : null;
-    const ver = h ? versionAt({ ...h, logs: {} }, day) : null;
-    let back: (() => void) | null = null;
-    if (h && ver) {
-      const had = state.logs[h.id]?.[day] ?? 0;
-      const next = ver.measure === "check" ? 1 : /دقيق|دقاي/.test(ver.unit) ? had + lengthOf(b) : null;
-      if (next !== null && next !== had) {
-        const prev = store.setLog(h.id, day, next);
-        back = () => store.setLog(h.id, day, prev);
-      }
-    }
-    if (v === null) return;
+    const done = v === 1;
+    const turned = (marks[b.id] === 1) !== done;
+    const link = turned ? (plan.doc.links[b.id] ?? null) : null;
+    const h = turned ? habitAfter(b, done) : null;
+    const told = h && h.next !== null && h.next !== h.had ? { ...h, next: h.next } : null;
+    const before = change((p) => setMark(p, b.id, v, done && told ? told.next - told.had : 0));
+    if (told) store.setLog(told.habit.id, day, told.next);
+    if (link) void tick(link.id, done);
+    // a goal by the week or the month in pages: how much is asked
+    const inst = h && h.next === null ? periodGoalsOn(timeline, day).find((i) => i.itemId === h.habit.id) : null;
+    if (h && inst) setAsked({ habit: h.habit, version: h.version, inst, block: b.id, had: h.had });
+    if (v === null && !told && !link) return;
     try {
-      navigator.vibrate?.(v === 1 ? [10, 30, 10] : 6);
+      navigator.vibrate?.(done ? [10, 30, 10] : 6);
     } catch {}
-    toast(v === 1 ? (back ? `تم «${b.title}»، وانحسبت عادتك` : `تم «${b.title}»`) : `ما صار «${b.title}». كمّل باقي يومك`, {
+    const count = told && done && told.version.measure !== "check" && told.goal ? ` (${fmtNum(told.next)} من ${fmtNum(told.goal)})` : "";
+    const places = [told && `عاداتك${count}`, link && (link.kind === "priority" ? "أولوياتك" : "مهامك")].filter(Boolean).join(" و");
+    const words = done ? `تم «${b.title}»${places ? `، وانحسب في ${places}` : ""}` : v === -1 ? `ما صار «${b.title}». كمّل باقي يومك` : `رجع «${b.title}» مب مخلص${places ? `، وفي ${places} بعد` : ""}`;
+    say(words, {
       label: "تراجع",
       run: () => {
-        change(() => before);
-        back?.();
+        change((p) => setMark(p, b.id, before.doc.marks[b.id] ?? null, before.doc.gave[b.id] ?? 0));
+        if (told) store.setLog(told.habit.id, day, told.had);
+        if (link) void tick(link.id, !done);
       },
     });
   };
+  /** A thing with no time yet, opened at the next free place of the day (ready to save, or to change first). */
+  const place = (x: { title: string; habitId: string | null; at: string | null }, level: Level, more: Partial<Draft>) => {
+    const spot = isToday ? hours.suggest(x) : (nextFree(blocks, 960, 30, startMin) ?? nextFree(blocks, startMin, 30, startMin));
+    if (!spot) return say("ما بقى وقت فاضي في يومك");
+    start(spot, level, { title: x.title.slice(0, PLAN_MAX.title), habitId: x.habitId, ...more });
+  };
+  /** Every loose task in the next free places of the day. */
+  const placeAll = async () => {
+    let n = 0;
+    for (const x of loose) if (await hours.place(x)) n++;
+    say(n === loose.length ? "انحطوا كلهم في ساعاتك. اضغط على أي واحد وغيّر وقته" : n ? `انحط ${n} من ${loose.length}، وما بقى مكان للباقي` : "ما بقى وقت فاضي في يومك");
+  };
   const more = (b: Block) => {
     const moved = runOn(blocks, b.id, 10, startMin);
-    if (!moved) return toast("ما فيه وقت زيادة: اللي بعده لازم يبقى مكانه");
+    if (!moved) return say("ما فيه وقت زيادة: اللي بعده لازم يبقى مكانه");
     // only this day changes: a repeating block that moved becomes this day's own
     const before = change((p) => moved.filter((m) => {
       const was = blocks.find((x) => x.id === m.id)!;
       return was.from !== m.from || was.to !== m.to;
     }).reduce((acc, m) => putBlock(acc, { ...m, days: [] }, day, newBlockId), p));
-    toast("زدنا 10 دقايق، ورتّبنا اللي بعده", undo(before));
+    say("زدنا 10 دقايق، ورتّبنا اللي بعده", undo(before));
   };
   const onward = async (b: Block) => {
     const spot = await carry(b);
-    toast(spot ? `«${b.title}» انتقل ${isToday ? "لبكرة" : "لليوم"} ${clockText(spot.from)}` : "ما قدرنا ننقله الحين. جرّب مرة ثانية");
+    say(spot ? `«${b.title}» انتقل ${isToday ? "لبكرة" : "لليوم"} ${clockText(spot.from)}` : "ما قدرنا ننقله الحين. جرّب مرة ثانية");
   };
 
   const levelOf = (h: number) => hourLevel(plan.routine, plan.doc, h);
   const gone = (h: number) => into !== null && isToday && hourGone(h, into, startMin);
   const addNext = () => {
     const from = isToday ? Math.ceil((minute + 1) / 5) * 5 : 960;
-    const spot = nearestFree(blocks, from % 1440, 30, startMin) ?? { from: from % 1440, to: (from + 30) % 1440 };
+    const spot = (isToday ? nextFree(blocks, from % 1440, 30, startMin) : null) ?? nearestFree(blocks, from % 1440, 30, startMin) ?? { from: from % 1440, to: (from + 30) % 1440 };
     start(spot);
   };
 
   const card = draft && (
     <div ref={editor} className="dp-editor-in">
-      <BlockEditor draft={draft} saved={saved} blocks={blocks} startMin={startMin} weekStart={profile.weekStart} habits={habits} onChange={setDraft} onSave={save} onDelete={remove} onClose={closeEditor} />
+      <BlockEditor draft={draft} saved={saved} blocks={blocks} startMin={startMin} weekStart={profile.weekStart} habits={habits} tasks={picks} auto={day >= today && tasksReady ? plan.routine.auto.out : null} isToday={isToday} listed={saved ? (plan.doc.links[saved.id]?.kind ?? null) : null} onChange={setDraft} onSave={save} onDelete={remove} onClose={closeEditor} />
     </div>
   );
 
@@ -151,7 +206,7 @@ export default function DayPlanView() {
         level={levelOf(hour)}
         everyDay={Boolean(plan.routine.hours[hour]) && plan.doc.hours[hour] === undefined}
         blocks={blocks}
-        marks={plan.doc.marks}
+        marks={marks}
         draft={draft}
         now={now !== null && Math.floor(now / 60) === hour ? now % 60 : null}
         onHour={(h) => {
@@ -201,7 +256,7 @@ export default function DayPlanView() {
 
       <DayDial
         blocks={blocks}
-        doc={plan.doc}
+        doc={doc}
         routine={plan.routine}
         now={now}
         gone={gone}
@@ -250,20 +305,84 @@ export default function DayPlanView() {
               </button>
             </div>
           )}
-          {isToday && <Now current={current && !plan.doc.marks[current.id] && !isSleep(current) ? current : null} next={next} now={minute} startMin={startMin} blocks={blocks} habits={habits}
+          {isToday && <Now current={current && !marks[current.id] && !isSleep(current) ? current : null} next={next} now={minute} startMin={startMin} blocks={blocks} habits={habits}
             onMark={mark} onMore={more}
             onStart={(h, len) => {
               const b: Block = { id: newBlockId(), title: h.name.slice(0, PLAN_MAX.title), from: minute, to: (minute + len) % 1440, level: 2, days: [], cue: "", habitId: h.id };
               const before = change((p) => putBlock(p, b, day, newBlockId));
-              toast(`بدأت «${h.name}»`, undo(before));
+              say(`بدأت «${h.name}»`, undo(before));
             }} />}
+          {day >= today && habits.length + picks.length > 0 && (
+            <section className="m-card space-y-3 p-4" aria-label="ما لها وقت">
+              <div>
+                <p className="font-semibold">ما لها وقت في يومك</p>
+                <p className="m-hint">اضغط على أي وحدة وحطها في ساعاتك.</p>
+              </div>
+              {habits.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold">عاداتك</p>
+                  <div className="flex flex-wrap gap-2">
+                    {habits.map((h) => (
+                      <button key={h.id} type="button" className="dp-chip dp-chip-wrap" onClick={() => place({ title: h.name, habitId: h.id, at: null }, 2, { days: h.days, take: undefined, list: undefined })}>
+                        <Icon name="repeat" size={14} />
+                        {h.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {picks.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">أولوياتك ومهامك</p>
+                    {loose.length > 1 && (
+                      <button type="button" className="dp-link shrink-0" onClick={() => void placeAll()}>
+                        رتّبها كلها
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {picks.map((x, i) => (
+                      <button key={x.id} type="button" className="dp-chip dp-chip-wrap" onClick={() => place(loose[i], x.kind === "priority" ? 1 : 2, { days: [], take: x.id, list: x.kind })}>
+                        <Icon name={x.kind === "priority" ? "sparkle" : "check"} size={14} />
+                        {x.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
           {blocks.length > 0 && <Balance sum={sum} />}
           <Tips key={day} tips={blocks.length ? tipsFor(blocks, levelOf) : []} />
-          {blocks.length > 0 && <List blocks={blocks} marks={plan.doc.marks} startMin={startMin} into={into} canMark={day <= today} onEdit={edit} onMark={mark} onGap={(from, to) => start({ from: from % 1440, to: to % 1440 })} />}
-          {blocks.length > 0 && into !== null && <Review blocks={blocks} doc={plan.doc} startMin={startMin} into={into} past={!isToday} onCarry={off >= -1 ? onward : null} />}
+          {blocks.length > 0 && <List blocks={blocks} marks={marks} startMin={startMin} into={into} canMark={day <= today} onEdit={edit} onMark={mark} onGap={(from, to) => start({ from: from % 1440, to: to % 1440 })} />}
+          {blocks.length > 0 && into !== null && <Review blocks={blocks} doc={doc} startMin={startMin} into={into} past={!isToday} onCarry={off >= -1 ? onward : null} />}
+          {tasksReady && (
+            <button type="button" className="m-btn m-btn-quiet w-full" onClick={() => setLinking(true)}>
+              <Icon name="link" size={18} /> الربط بالمهام والأولويات والعادات
+            </button>
+          )}
         </>
       )}
 
+      {asked && (
+        <LogSheet
+          open
+          onClose={() => setAsked(null)}
+          habit={asked.habit}
+          version={asked.version}
+          inst={asked.inst}
+          date={day}
+          dayValue={state.logs[asked.habit.id]?.[day] ?? 0}
+          commit={(value) => {
+            store.setLog(asked.habit.id, day, value);
+            change((p) => setMark(p, asked.block, 1, value - asked.had));
+          }}
+        />
+      )}
+      <Sheet open={linking} onClose={() => setLinking(false)} title="الربط">
+        <Links auto={plan.routine.auto} onToggle={(k) => void change((p) => ({ ...p, routine: { ...p.routine, auto: { ...p.routine.auto, [k]: !p.routine.auto[k] } } }))} />
+      </Sheet>
       <Sheet open={ready} onClose={() => setReady(false)} title="يوم جاهز">
         <Ready
           day={day}
@@ -285,7 +404,7 @@ export default function DayPlanView() {
               return acc;
             });
             setReady(false);
-            toast(added ? "انحط اليوم الجاهز. اضغط على أي شي وغيّره" : "ما بقى مكان فاضي له في يومك", added ? undo(before) : undefined);
+            say(added ? "انحط اليوم الجاهز. اضغط على أي شي وغيّره" : "ما بقى مكان فاضي له في يومك", added ? undo(before) : undefined);
           }}
         />
       </Sheet>
@@ -546,10 +665,10 @@ function List({ blocks, marks, startMin, into, canMark, onEdit, onMark, onGap }:
                 <span className="dp-line" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
                   <span className="dp-title">{b.title}</span>
-                  {(b.cue || isRepeating(b)) && (
+                  {(b.cue || b.list || b.habitId || isRepeating(b)) && (
                     <span className="m-hint block truncate">
                       {isRepeating(b) && <Icon name="repeat" size={13} className="m-ico" />}
-                      {b.cue}
+                      {[b.list === "priority" ? "أولوية" : b.list === "task" ? "مهمة" : null, b.habitId ? "عادة" : null, b.cue].filter(Boolean).join(" · ")}
                     </span>
                   )}
                 </span>
@@ -606,6 +725,29 @@ function Review({ blocks, doc, startMin, into, past, onCarry }: { blocks: Block[
         </ul>
       )}
     </section>
+  );
+}
+
+// ───────────────────────────── «الربط» ─────────────────────────────
+
+function Links({ auto, onToggle }: { auto: Plan["routine"]["auto"]; onToggle: (k: "out" | "in") => void }) {
+  const rows = [
+    { k: "out" as const, name: "من الساعات للقوائم", hint: "الأحمر يطلع في أولوياتك، والأصفر في مهامك. وتقدر تغيّرها لكل شي وأنت تكتبه." },
+    { k: "in" as const, name: "من القوائم للساعات", hint: "المهمة أو الأولوية الجديدة تنحط في وقتها، أو في أقرب وقت فاضي." },
+  ];
+  return (
+    <div className="space-y-4">
+      {rows.map((r) => (
+        <div key={r.k} className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="font-semibold">{r.name}</p>
+            <p className="m-hint">{r.hint}</p>
+          </div>
+          <button type="button" role="switch" aria-checked={auto[r.k]} aria-label={r.name} className="m-switch" onClick={() => onToggle(r.k)} />
+        </div>
+      ))}
+      <p className="m-soft p-3 text-sm">«تم» مشتركة دايمًا: تقولها في الساعات أو في المهام أو في العادة، وتنحسب في الباقي.</p>
+    </div>
   );
 }
 

@@ -87,6 +87,15 @@
 .dp-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .dp-days button { min-height: 40px; border-radius: 10px; font-size: 0.72rem; font-weight: 600; background: var(--m-surface-2); color: var(--m-muted); }
 .dp-days button[aria-pressed="true"] { background: var(--m-ink); color: var(--m-surface-solid); }
+.dp-seg2 { grid-template-columns: repeat(2, 1fr); }
+.dp-lengths { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dp-lengths button { min-height: 44px; border-radius: 12px; font-size: 0.9rem; font-weight: 600; background: var(--m-surface-2); border: 1px solid var(--m-line); }
+.dp-lengths button[aria-checked="true"] { background: var(--m-ink); border-color: var(--m-ink); color: var(--m-surface-solid); }
+.dp-chip:disabled { opacity: 0.6; }
+.dp-chip-wrap { max-width: 100%; text-align: start; padding-block: 6px; }
+/* under a task: its time in the hours, or the way to give it one */
+.dp-tag { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-size: 0.8rem; font-weight: 600; color: var(--m-muted); }
+.dp-tag[data-on] { color: var(--m-accent-text); }
 .dp-link { min-height: 32px; font-size: 0.9rem; font-weight: 600; color: var(--m-accent-text); text-align: start; }
 
 /* ── under the clock ── */

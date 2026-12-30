@@ -8,12 +8,16 @@ import Icon from "../Icon";
 import { useMahdi } from "../Provider";
 import { dayDeg, sector } from "./geometry";
 import { useDayPlan } from "./useDayPlan";
+import { useKeepLinks } from "./useTaskHours";
 import { useNowMinute } from "./useNowMinute";
 import "./day-plan.css";
 
 export default function DayPlanStrip() {
   const { state } = useMahdi();
-  const { blocks, startMin } = useDayPlan(state.today);
+  const day = useDayPlan(state.today);
+  const { blocks, startMin } = day;
+  // what the hours put in the lists today (a repeating thing comes into them on its day)
+  useKeepLinks(state.today, day);
   const now = useNowMinute(state.snap.profile.timeZone);
   const current = blockAt(blocks, now);
   const next = nextAfter(blocks, now, startMin);

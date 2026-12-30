@@ -15,7 +15,10 @@ import { deviceState, enablePush, type Device } from "@/lib/mahdi/client/push";
 import { habitStatus } from "@/lib/mahdi/client/derive";
 import { editTouchesUpcoming, lastTaskDay, taskEditBody, type TaskDraft } from "@/lib/mahdi/tasks";
 import type { DayTask } from "@/lib/mahdi/types";
+import { clockText, type Block } from "@/lib/mahdi/day-plan";
 import AlertBell from "./AlertBell";
+import HourSheet, { HourChoice, HourTag } from "./day-plan/HourSheet";
+import { useTaskHours } from "./day-plan/useTaskHours";
 import Icon from "./Icon";
 import { useMahdi } from "./Provider";
 import Sheet from "./Sheet";
@@ -45,6 +48,10 @@ export default function DayTasks() {
   const [upcoming, setUpcoming] = useState<DayTask[]>([]);
   // the task being edited (today's or an upcoming one)
   const [editing, setEditing] = useState<DayTask | null>(null);
+  // «نظام اليوم»: each task has its place in the hours, and the two stay the same
+  const hours = useTaskHours();
+  const [intoHours, setIntoHours] = useState<boolean | null>(null);
+  const [placing, setPlacing] = useState<DayTask | null>(null);
   useEffect(() => {
     let live = true;
     mahdiFetch<{ upcoming: DayTask[] }>("/api/mahdi/tasks?upcoming=1")
@@ -76,6 +83,10 @@ export default function DayTasks() {
     save(r.tasks);
   };
   const fail = (e: unknown) => toast(e instanceof Error ? e.message : t.common.syncFailed);
+  const auto = intoHours ?? hours.plan.routine.auto.in;
+  const timeNow = timed && at ? at : null;
+  const isLater = later && Boolean(day) && day > today;
+  const placed = (x: DayTask, b: Block) => toast(`«${x.title}» في ساعاتك ${clockText(b.from)}`, { label: "غيّر الوقت", run: () => setPlacing(x) });
 
   const add = async () => {
     if (!title.trim() || busy) return;
@@ -97,6 +108,13 @@ export default function DayTasks() {
       setAt("");
       setLater(false);
       setHabitId("");
+      setIntoHours(null);
+      if (auto) {
+        const known = new Set([...snap.tasks, ...upcoming].map((x) => x.id));
+        const x = (date ? (r.upcoming ?? []).filter((y) => y.date === date) : r.tasks).find((y) => !known.has(y.id) && !y.priority);
+        const b = x && (await hours.place(x));
+        if (x && b && !date) placed(x, b);
+      }
     } catch (e) {
       fail(e);
     } finally {
@@ -111,6 +129,7 @@ export default function DayTasks() {
     try {
       navigator.vibrate?.(8);
     } catch {}
+    hours.ticked(task, done);
     const h = task.habitId ? snap.habits.find((x) => x.id === task.habitId) : null;
     if (h && done) {
       const v = versionAt({ ...h, logs: {} }, today);
@@ -126,14 +145,17 @@ export default function DayTasks() {
       await call("PATCH", { id: task.id, done });
     } catch (e) {
       save(snap.tasks);
+      hours.ticked(task, !done);
       fail(e);
     }
   };
 
+  const outOfHours = (task: DayTask, keep: (() => void) | null) => keep && toast(`انشال «${task.title}» من ساعاتك بعد`, { label: "خله في الساعات", run: keep });
   const remove = async (task: DayTask) => {
     save(snap.tasks.filter((x) => x.id !== task.id));
     try {
       await call("DELETE", { id: task.id });
+      outOfHours(task, await hours.removed(task));
     } catch (e) {
       save(snap.tasks);
       fail(e);
@@ -145,6 +167,7 @@ export default function DayTasks() {
     setUpcoming(before.filter((x) => x.id !== task.id));
     try {
       await mahdiFetch("/api/mahdi/tasks", { method: "DELETE", json: { id: task.id } });
+      outOfHours(task, await hours.removed(task));
     } catch (e) {
       setUpcoming(before);
       fail(e);
@@ -165,6 +188,7 @@ export default function DayTasks() {
       void mahdiFetch<{ upcoming: DayTask[] }>("/api/mahdi/tasks?upcoming=1")
         .then((u) => setUpcoming(u.upcoming ?? []))
         .catch(() => {});
+    void hours.edited(task, body);
     const date = typeof body.date === "string" ? body.date : null;
     if (date && date > today) toast(t.tasks.savedFor(`${weekdayName(date)} ${fmtDate(date)}`));
     else if (date) toast(t.tasks.movedToday);
@@ -224,8 +248,12 @@ export default function DayTasks() {
                       {habit && <><Icon name="repeat" size={13} className="m-ico" />{habit.name}</>}
                     </span>
                   )}
+                  {(hours.blockOf(task.id) || !task.doneAt) && <HourTag block={hours.blockOf(task.id)} onOpen={() => setPlacing(task)} />}
                 </span>
-                {!task.doneAt && <AlertBell name={task.title} time={task.at} hint={t.alert.taskHint} onSave={(at) => call("PATCH", { id: task.id, at })} />}
+                {!task.doneAt && <AlertBell name={task.title} time={task.at} hint={t.alert.taskHint} onSave={async (at) => {
+                  await call("PATCH", { id: task.id, at });
+                  void hours.edited(task, { at });
+                }} />}
                 <button type="button" className="m-icon-btn m-btn-ghost" aria-label={`${t.tasks.editTask}: ${task.title}`} onClick={() => setEditing(task)}>
                   <Icon name="edit" size={16} />
                 </button>
@@ -303,6 +331,16 @@ export default function DayTasks() {
             )}
           </div>
         )}
+        {title.trim() && hours.ready && (!isLater || timeNow) && (
+          isLater ? (
+            <button type="button" className="dp-chip" aria-pressed={auto} onClick={() => setIntoHours(!auto)}>
+              <Icon name={auto ? "check" : "clock"} size={14} />
+              في ساعات ذاك اليوم بعد
+            </button>
+          ) : (
+            <HourChoice span={hours.suggest({ title, habitId: habitId || null, at: timeNow })} on={auto} onChange={setIntoHours} />
+          )
+        )}
         {title.trim() && (timed || habitId) && <p className="m-hint">{[timed ? t.tasks.remindHint : "", habitId ? t.tasks.habitHint : ""].filter(Boolean).join(" ")}</p>}
       </form>
 
@@ -351,6 +389,20 @@ export default function DayTasks() {
             </div>
           ))}
         </div>
+      )}
+
+      {placing && (
+        <HourSheet
+          open
+          name={placing.title}
+          block={hours.seatOf(placing)}
+          span={hours.suggest({ title: placing.title, habitId: placing.habitId, at: placing.at })}
+          blocks={hours.blocks}
+          startMin={hours.startMin}
+          onSave={(span) => void hours.place(placing, span)}
+          onRemove={() => hours.unplace(placing)}
+          onClose={() => setPlacing(null)}
+        />
       )}
 
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title={t.tasks.editTask}>

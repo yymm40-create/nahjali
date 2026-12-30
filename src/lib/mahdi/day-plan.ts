@@ -29,6 +29,18 @@ export interface Block {
   cue: string;
   /** the habit ticked when it is done */
   habitId: string | null;
+  /** the list of the home it shows in too («أولويات اليوم», «مهام اليوم»); none = in the hours only */
+  list?: ListKind | null;
+}
+export type ListKind = "priority" | "task";
+
+/** The task or priority a block is tied to on one day, and what the two had in common when they were last made the same. */
+export interface TaskLink {
+  id: string;
+  kind: ListKind;
+  title: string;
+  /** the start both share (a task with a time); null = the task has no time of its own to keep up */
+  from: number | null;
 }
 
 /** A repeating block, with the days it was in force: an edit from today on never rewrites the days that passed. */
@@ -48,15 +60,21 @@ export interface DayDoc {
   off: string[];
   /** blocks that did not happen and were copied to the next day */
   moved: string[];
+  /** the task or priority of each block, by the block's id */
+  links: Record<string, TaskLink>;
+  /** what «تم» on a block added to its habit, so taking it back takes only that */
+  gave: Record<string, number>;
 }
-/** What repeats. */
+/** What repeats, and the person's own choices. */
 export interface Routine {
   hours: Record<string, Level>;
   blocks: RoutineBlock[];
+  /** filled by itself: from the hours to the lists (`out`), and from the lists to the hours (`in`) */
+  auto: { out: boolean; in: boolean };
 }
 
-export const EMPTY_DAY: DayDoc = { hours: {}, blocks: [], marks: {}, off: [], moved: [] };
-export const EMPTY_ROUTINE: Routine = { hours: {}, blocks: [] };
+export const EMPTY_DAY: DayDoc = { hours: {}, blocks: [], marks: {}, off: [], moved: [], links: {}, gave: {} };
+export const EMPTY_ROUTINE: Routine = { hours: {}, blocks: [], auto: { out: true, in: true } };
 export const PLAN_MAX = { title: 60, cue: 60, blocks: 80, routine: 200, ahead: 30, back: 30 } as const;
 export const MIN_BLOCK = 1;
 
@@ -125,6 +143,26 @@ export function nearestFree(blocks: readonly Block[], from: number, len: number,
   return best === null ? null : { from: mod(best), to: mod(best + len) };
 }
 
+/** The first free place for `len` minutes from a time on (null when nothing is left before the day ends). */
+export function nextFree(blocks: readonly Block[], from: number, len: number, startMin: number): { from: number; to: number } | null {
+  const want = appDayMinute(from, startMin);
+  for (const [s, e] of freeSlots(blocks, startMin)) {
+    const at = Math.max(want, s);
+    if (e - at >= len) return { from: mod(at), to: mod(at + len) };
+  }
+  return null;
+}
+
+/** Where a task goes: at its time or the free place nearest to it, never in what already passed of today (`soon`, null on another
+ *  day). With no time of its own: the first free place from now on, and nowhere on a day to come. */
+export function spotFor(blocks: readonly Block[], at: number | null, len: number, soon: number | null, startMin: number): { from: number; to: number } | null {
+  if (at === null) return soon === null ? null : nextFree(blocks, soon, len, startMin);
+  const passed = (m: number) => soon !== null && appDayMinute(m, startMin) < appDayMinute(soon, startMin);
+  if (passed(at)) return nextFree(blocks, soon!, len, startMin);
+  const near = nearestFree(blocks, at, len, startMin);
+  return near && passed(near.from) ? nextFree(blocks, at, len, startMin) : near;
+}
+
 /** The part of a block inside an hour, as minutes of that hour ([a, b), or null). */
 export function inHour(b: Pick<Block, "from" | "to">, hour: number): [number, number] | null {
   const h0 = hour * 60;
@@ -177,26 +215,28 @@ export interface Plan {
   routine: Routine;
 }
 
+/** How a block went and the task it is tied to follow it to its new id. */
+function follow(was: DayDoc, now: DayDoc, oldId: string, id: string): DayDoc {
+  const mark = was.marks[oldId];
+  const { [oldId]: link, ...links } = now.links;
+  const { [oldId]: added, ...gave } = now.gave;
+  return { ...now, marks: mark ? { ...now.marks, [id]: mark } : now.marks, links: link ? { ...links, [id]: link } : links, gave: added ? { ...gave, [id]: added } : gave };
+}
+
 /** Saves a block: this day only, or on its weekdays from this day on (the days before keep what they had). */
 export function putBlock(plan: Plan, b: Block, day: ISODate, newId: () => string): Plan {
   const cleared = dropBlock(plan, b.id, day, isRepeating(b) ? "always" : "day");
   if (!isRepeating(b)) {
     // a repeating block changed for one day becomes that day's own block, with its own id
     const id = plan.routine.blocks.some((x) => x.id === b.id) ? newId() : b.id;
-    const mark = plan.doc.marks[b.id];
-    return { ...cleared, doc: { ...cleared.doc, blocks: [...cleared.doc.blocks, { ...b, id }], marks: mark ? { ...cleared.doc.marks, [id]: mark } : cleared.doc.marks } };
+    return { ...cleared, doc: follow(plan.doc, { ...cleared.doc, blocks: [...cleared.doc.blocks, { ...b, id }] }, b.id, id) };
   }
   const old = plan.routine.blocks.find((x) => x.id === b.id);
-  const keepId = !old || old.since === day;
-  const id = keepId ? b.id : newId();
-  const mark = plan.doc.marks[b.id];
-  return {
-    doc: mark ? { ...cleared.doc, marks: { ...cleared.doc.marks, [id]: mark } } : cleared.doc,
-    routine: { ...cleared.routine, blocks: [...cleared.routine.blocks, { ...b, id, since: day, until: null }] },
-  };
+  const id = !old || old.since === day ? b.id : newId();
+  return { doc: follow(plan.doc, cleared.doc, b.id, id), routine: { ...cleared.routine, blocks: [...cleared.routine.blocks, { ...b, id, since: day, until: null }] } };
 }
 
-/** Takes a block off: from this day only, or (a repeating one) from this day on. */
+/** Takes a block off: from this day only, or (a repeating one) from this day on. Its link stays, so its task goes too (`linkTo` null first keeps it). */
 export function dropBlock(plan: Plan, id: string, day: ISODate, scope: "day" | "always"): Plan {
   const { [id]: _gone, ...marks } = plan.doc.marks;
   void _gone;
@@ -206,6 +246,19 @@ export function dropBlock(plan: Plan, id: string, day: ISODate, scope: "day" | "
   if (scope === "day") return { ...plan, doc: { ...doc, off: [...new Set([...doc.off, id])] } };
   const blocks = r.since >= day ? plan.routine.blocks.filter((b) => b.id !== id) : plan.routine.blocks.map((b) => (b.id === id ? { ...b, until: addDays(day, -1) } : b));
   return { doc, routine: { ...plan.routine, blocks } };
+}
+
+/** Ties a block to a task or a priority, or (null) lets it go. */
+export function linkTo(plan: Plan, blockId: string, link: TaskLink | null): Plan {
+  const { [blockId]: _old, ...links } = plan.doc.links;
+  void _old;
+  return { ...plan, doc: { ...plan.doc, links: link ? { ...links, [blockId]: link } : links } };
+}
+
+/** «تراجع»: the plan as it was, with the tasks as they are now (one made or removed since is not forgotten: the next `linkOps` puts it right). */
+export function undoTo(now: Plan, before: Plan): Plan {
+  const seat = new Map(Object.entries(before.doc.links).map(([blockId, l]) => [l.id, blockId]));
+  return { ...before, doc: { ...before.doc, links: Object.fromEntries(Object.entries(now.doc.links).map(([blockId, l]) => [seat.get(l.id) ?? blockId, l])) } };
 }
 
 /** The colour of an hour: this day only, or every day. Null takes it off. */
@@ -218,6 +271,83 @@ export function paintHour(plan: Plan, hour: number, level: Level | null, every: 
   const under = plan.routine.hours[hour] ?? null;
   if (level === under) return { ...plan, doc: { ...plan.doc, hours } };
   return { ...plan, doc: { ...plan.doc, hours: { ...hours, [hour]: level ?? 0 } } };
+}
+
+// ───────────────────────── the hours, the habits and the lists of the home ─────────────────────────
+
+/** Where a new block shows by itself: what is «الأهم» in the priorities, what is «مهم» in the tasks. A habit has its own place
+ *  already, and a prayer, sleep and rest are no tasks. */
+export function listOf(b: Pick<Block, "title" | "level" | "habitId">, auto: boolean): ListKind | null {
+  if (!auto || b.level === 3 || isSleep(b) || isPrayer(b)) return null;
+  return b.level === 1 ? "priority" : b.habitId ? null : "task";
+}
+
+/** How a habit stands on the day: nothing logged, some, all of it, or null (gone, or its goal is not a daily one). */
+export type HabitState = "none" | "some" | "full" | null;
+
+/** How each block went, seen from both sides: marked here, ticked in the lists, or its habit filled from the habits. */
+export function marksWith(blocks: readonly Block[], doc: Pick<DayDoc, "marks" | "links">, habit: (id: string) => HabitState, ticked: (taskId: string) => boolean): Record<string, 1 | -1> {
+  const out: Record<string, 1 | -1> = {};
+  // a habit with two times in the day, one of them marked here: the other one waits for its own time
+  const byHand = new Set(blocks.filter((b) => b.habitId && doc.marks[b.id] === 1).map((b) => b.habitId));
+  for (const b of blocks) {
+    const own = doc.marks[b.id];
+    const link = doc.links[b.id];
+    const h = b.habitId ? habit(b.habitId) : null;
+    // marked here, then emptied in the habits: it is open again
+    if (own === 1 ? h !== "none" : (link && ticked(link.id)) || (h === "full" && !byHand.has(b.habitId))) out[b.id] = 1;
+    else if (own === -1) out[b.id] = -1;
+  }
+  return out;
+}
+
+/** A habit counted in «مرات» up to this goal is told one time at a time (five prayers, eight cups); a bigger one (a hundred times) is one sitting. */
+const ONE_BY_ONE = 10;
+
+/**
+ * What a habit's day becomes when its block is done (`done`), or no longer done: a yes-no habit is ticked, minutes grow by the block's
+ * length, a small count by one, and pages or a big count fill up to the day's goal. Taking it back takes what it gave (`gave`).
+ * Null: a goal by the week or the month in pages, where only the person knows how much.
+ */
+export function habitValue(x: { measure: "check" | "count" | "amount"; unit: string; goal: number | null; had: number; minutes: number; done: boolean; gave?: number }): number | null {
+  const step = x.measure === "amount" && /دقيق|دقاي/.test(x.unit) ? x.minutes : x.measure === "count" && (x.goal === null || x.goal <= ONE_BY_ONE) ? 1 : null;
+  if (!x.done) return x.measure === "check" ? 0 : Math.max(0, x.had - (x.gave ?? step ?? x.had));
+  if (x.measure === "check") return 1;
+  if (step !== null) return x.had + step;
+  return x.goal === null ? null : Math.max(x.had, x.goal);
+}
+
+export type LinkOp =
+  | { do: "add"; block: Block; kind: ListKind }
+  | { do: "edit"; block: Block; link: TaskLink; title?: string; at?: number }
+  | { do: "drop"; blockId: string; link: TaskLink };
+
+/**
+ * What the lists need to be like the hours: a block that asks for a list and is not in it, one renamed or moved since, and tasks
+ * whose block left the day (or the list). A repeating block and a priority come into the lists on their day, not before.
+ */
+export function linkOps(plan: Plan, day: ISODate, today: ISODate, startMin: number): LinkOp[] {
+  if (day < today) return [];
+  const { doc } = plan;
+  const ops: LinkOp[] = [];
+  const left = new Map(Object.entries(doc.links));
+  for (const b of blocksOn(plan.routine, doc, day, startMin)) {
+    const link = left.get(b.id);
+    left.delete(b.id);
+    const kind = b.list ?? null;
+    if (link && link.kind === kind) {
+      const title = b.title !== link.title ? b.title : undefined;
+      const at = link.from !== null && link.from !== b.from ? b.from : undefined;
+      if (title !== undefined || at !== undefined) ops.push({ do: "edit", block: b, link, ...(title !== undefined ? { title } : {}), ...(at !== undefined ? { at } : {}) });
+      continue;
+    }
+    if (link) ops.push({ do: "drop", blockId: b.id, link });
+    const itsDay = day === today || (kind === "task" && !isRepeating(b));
+    if (kind && itsDay && doc.marks[b.id] !== 1 && !doc.moved.includes(b.id)) ops.push({ do: "add", block: b, kind });
+  }
+  for (const [blockId, link] of left) ops.push({ do: "drop", blockId, link });
+  // what goes, goes first: a block that changed its list is out of the old one before it is in the new
+  return ops.sort((a, b) => Number(b.do === "drop") - Number(a.do === "drop"));
 }
 
 // ───────────────────────── how the day is spent ─────────────────────────
@@ -422,9 +552,19 @@ export function fromHHMM(v: string): number | null {
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const ID = /^[\w-]{4,40}$/;
+/** a habit of the person's own, or of a challenge («c:») or a group («g:») */
+const HABIT = /^([cg]:)?[\w-]{4,40}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const minute = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < DAY ? v : null);
 const level = (v: unknown): Level | null => (v === 1 || v === 2 || v === 3 ? v : null);
+
+const isList = (v: unknown): v is ListKind => v === "priority" || v === "task";
+
+function cleanLink(raw: unknown): TaskLink | null {
+  const o = obj(raw);
+  const title = text(o.title, PLAN_MAX.title);
+  return typeof o.id === "string" && ID.test(o.id) && isList(o.kind) && title ? { id: o.id, kind: o.kind, title, from: minute(o.from) } : null;
+}
 
 export function cleanBlock(raw: unknown): Block | null {
   const o = obj(raw);
@@ -433,7 +573,7 @@ export function cleanBlock(raw: unknown): Block | null {
   const to = minute(o.to);
   if (typeof o.id !== "string" || !ID.test(o.id) || !title || from === null || to === null || from === to) return null;
   const days = Array.isArray(o.days) ? [...new Set(o.days.filter((d): d is number => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6))].sort((a, b) => a - b) : [];
-  return { id: o.id, title, from, to, level: level(o.level) ?? 2, days, cue: text(o.cue, PLAN_MAX.cue), habitId: typeof o.habitId === "string" && ID.test(o.habitId) ? o.habitId : null };
+  return { id: o.id, title, from, to, level: level(o.level) ?? 2, days, cue: text(o.cue, PLAN_MAX.cue), habitId: typeof o.habitId === "string" && HABIT.test(o.habitId) ? o.habitId : null, ...(isList(o.list) ? { list: o.list } : {}) };
 }
 const hoursOf = <T extends number>(raw: unknown, ok: (v: unknown) => v is T): Record<string, T> =>
   Object.fromEntries(Object.entries(obj(raw)).filter((e): e is [string, T] => /^(\d|1\d|2[0-3])$/.test(e[0]) && ok(e[1])));
@@ -449,6 +589,17 @@ export function cleanDay(raw: unknown): DayDoc {
     marks: Object.fromEntries(Object.entries(obj(o.marks)).filter((e): e is [string, 1 | -1] => ID.test(e[0]) && (e[1] === 1 || e[1] === -1)).slice(0, 300)),
     off: ids(o.off),
     moved: ids(o.moved),
+    links: Object.fromEntries(
+      Object.entries(obj(o.links))
+        .map(([k, v]) => [k, cleanLink(v)] as const)
+        .filter((e): e is [string, TaskLink] => ID.test(e[0]) && e[1] !== null)
+        .slice(0, 300),
+    ),
+    gave: Object.fromEntries(
+      Object.entries(obj(o.gave))
+        .filter((e): e is [string, number] => ID.test(e[0]) && typeof e[1] === "number" && e[1] > 0 && e[1] < 1e7)
+        .slice(0, 300),
+    ),
   };
 }
 export function cleanRoutine(raw: unknown): Routine {
@@ -461,5 +612,6 @@ export function cleanRoutine(raw: unknown): Routine {
       return { ...b, since, until: typeof until === "string" && ISO.test(until) ? until : null };
     })
     .filter((b): b is RoutineBlock => b !== null);
-  return { hours: hoursOf(o.hours, (v): v is Level => level(v) !== null), blocks: blocks.slice(-PLAN_MAX.routine) };
+  const auto = obj(o.auto);
+  return { hours: hoursOf(o.hours, (v): v is Level => level(v) !== null), blocks: blocks.slice(-PLAN_MAX.routine), auto: { out: auto.out !== false, in: auto.in !== false } };
 }

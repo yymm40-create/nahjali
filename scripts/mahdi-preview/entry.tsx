@@ -54,7 +54,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return realFetch(input, init);
   const method = (init?.method ?? "GET").toUpperCase();
-  let body = api(url, method);
+  let body = api(url, method, typeof init?.body === "string" ? JSON.parse(init.body) : {});
   if (body === null) {
     console.log(`[mock] unhandled ${method} ${url}`);
     body = {};

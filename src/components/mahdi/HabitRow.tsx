@@ -7,7 +7,9 @@ import { fmtNum, t } from "@/lib/mahdi/i18n";
 import { habitColorHex } from "@config/mahdi";
 import { describeGoal, habitTint, quantity } from "@/lib/mahdi/client/derive";
 import type { Habit, Project } from "@/lib/mahdi/types";
+import { clockText } from "@/lib/mahdi/day-plan";
 import AlertBell from "./AlertBell";
+import { useHabitBlock } from "./day-plan/useDayPlan";
 import Icon from "./Icon";
 import LogSheet from "./LogSheet";
 import ProgressRing from "./ProgressRing";
@@ -28,6 +30,8 @@ export default function HabitRow({ habit, inst, date, project }: { habit: Habit;
   const [bump, setBump] = useState(0);
   // «الرابط»: a habit made from a deed of Rajab opens that deed
   const months = useMonthsLink(habit.id);
+  // «نظام اليوم»: its time in today's hours
+  const placed = useHabitBlock(habit.id);
   const v = versionAt({ ...habit, logs: {} }, date);
   const own = state.snap.habits.some((h) => h.id === habit.id);
   if (!v) return null;
@@ -97,6 +101,13 @@ export default function HabitRow({ habit, inst, date, project }: { habit: Habit;
         </span>
         <span key={bump} className={`m-num block truncate text-sm m-muted ${bump ? "m-bump" : ""}`}>
           {progressText}
+          {placed && date === state.today && (
+            <>
+              {" · "}
+              <Icon name="clock" size={13} className="m-ico" />
+              {clockText(placed.from)}
+            </>
+          )}
         </span>
         {inst.emergency && (
           <span className="m-emergency-chip mt-1">
