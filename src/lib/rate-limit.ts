@@ -21,7 +21,7 @@ export function rulesFor(path: string, method: string): Rule[] {
   // the secret codes: a few tries, then a pause (guessing a code takes millions)
   if (path === "/api/access/code" && method === "POST") out.push({ key: "code", max: 8, windowMs: 10 * 60_000 });
   // the course's payment: a person starts an order and presses «تم التحويل» a few times, never dozens (each press can buzz the owner's phone)
-  if ((path === "/api/course/order" || path === "/api/course/moyasar" || path === "/api/course/code" || path === "/api/course/transferred" || path === "/api/credits/order" || path === "/api/credits/transferred") && method === "POST") out.push({ key: "course", max: 20, windowMs: 10 * 60_000 });
+  if ((path === "/api/course/order" || path === "/api/course/moyasar" || path === "/api/course/code" || path === "/api/course/friend" || path === "/api/course/transferred" || path === "/api/credits/order" || path === "/api/credits/transferred") && method === "POST") out.push({ key: "course", max: 20, windowMs: 10 * 60_000 });
   // «ادفع بالمبلغ اللي تبيه» (/api/pay) is open without sign-in: each press makes a Moyasar invoice, so a few, never a flood
   if (path === "/api/pay" && method === "POST") out.push({ key: "pay", max: 15, windowMs: 10 * 60_000 });
   // «صفحة الدفع»: each return or webhook reads one payment from Moyasar — a buyer comes back once or twice, Moyasar retries a few times

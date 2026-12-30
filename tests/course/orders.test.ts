@@ -312,6 +312,20 @@ describe("«ادفع بالبطاقة» (Moyasar)", () => {
     expect(tables.course_orders[0].status).toBe("started");
   });
 
+  it("«ادفع عن الاثنين»: one payment page for both, and it says so", async () => {
+    const { startCardOrder, settleCardOrder } = await import("@/lib/course/orders");
+    tables.learn_codes = [{ course_id: A, code: "FOR-TWO", price_sar: 35 }];
+    tables.jawad_settings = [{ key: `course-page:${A}`, value: { pairCode: "FOR-TWO" } }];
+    const one = await startCardOrder(U, { courseId: A, ...who }, ORIGIN);
+    const two = await startCardOrder(U, { courseId: A, pair: true, ...who }, ORIGIN);
+    expect(made.map((m) => [m.amount, m.description])).toEqual([[60, "دورة الجواد الأولى — الدورة المسجلة"], [70, "دورة الجواد الأولى — الدورة المسجلة · لشخصين"]]);
+    invoices["inv-2"].status = "paid";
+    expect((await settleCardOrder(one.order.id))?.paid).toBe(false);
+    expect((await settleCardOrder(two.order.id))?.paid).toBe(true);
+    expect(tables.learn_grants.map((g) => g.email)).toEqual(["buyer@example.com"]);
+    tables.jawad_settings = [];
+  });
+
   it("unlocks only after Moyasar says it is paid, then opens the course once and tells the owner once", async () => {
     const { startCardOrder, settleCardOrder } = await import("@/lib/course/orders");
     const { order } = await startCardOrder(U, { courseId: A, ...who }, ORIGIN);

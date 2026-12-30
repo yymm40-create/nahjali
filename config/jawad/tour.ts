@@ -115,3 +115,11 @@ export function readAnswers(raw: unknown, wordsRaw: unknown): { answers: TourAns
   }
   return { answers, words: String(wordsRaw ?? "").replace(/\s+/g, " ").trim().slice(0, 120) };
 }
+
+/**
+ * Where the tour never opens by itself: in the middle of what the person came for. The reels' links to «الطالب الذكي» and «ستوديو
+ * الأنمي»; a course's page, the link of a place somebody paid for, the payment page and «دوراتي» (a new account lands there from the
+ * sign-in it was asked for, and the tour covered the button). Nor on the way back to them (the sign-up pages carry them in `next`):
+ * it waits for another page.
+ */
+export const tourWaitsAt = (href: string): boolean => /jawad-ai(?:\/|%2F|%252F)(?:student|anime|course|checkout|learn)/i.test(href);

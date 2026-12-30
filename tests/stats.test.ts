@@ -7,6 +7,8 @@ describe("the owner's statistics", () => {
     expect(visitPath("/jawad-ai/course?x=1")).toBe("/jawad-ai/course");
     expect(visitPath("/jawad-ai/")).toBe("/jawad-ai");
     expect(visitPath("/play/11111111-1111-1111-1111-111111111111")).toBe("/play");
+    // a link that opens a course for whoever has it is never kept in the statistics
+    expect(visitPath(`/jawad-ai/course/friend/${"0a".repeat(28)}`)).toBe("/jawad-ai/course/friend");
     expect(visitPath("/jawad-ai/editor/22222222-2222-2222-2222-222222222222")).toBe("/jawad-ai/editor/:id");
     expect(visitPath("/admin/stats")).toBeNull();
     expect(visitPath("/jawad-ai/admin/ads")).toBeNull();

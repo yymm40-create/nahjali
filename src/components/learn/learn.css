@@ -39,3 +39,5 @@ a.ln-card:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(20, 16
 .ln-less:hover { background: #f6f5f1; }
 .ln-less[aria-current="true"] { border-color: #141414; background: #fdeee7; }
 .ln-dim { color: #6d6a64; font-size: .85rem; }
+/* paid for two: the second person's link, until somebody takes it */
+.ln-friend { display: grid; gap: .6rem; }

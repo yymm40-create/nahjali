@@ -6,6 +6,7 @@
 import { createHash } from "crypto";
 import { COURSE, isLadder, PRODUCT_LABEL, waLink, type CourseSettings } from "@config/course";
 import { LEARN } from "@config/learn";
+import { friendUrl } from "./friend-link";
 import type { Order } from "./orders";
 
 const token = () => process.env.TELEGRAM_BOT_TOKEN ?? "";
@@ -53,7 +54,8 @@ export function orderText(o: Order, state = ""): string {
     `📱 <code>${esc(o.phone)}</code>`,
     `✉️ ${esc(o.email)}`,
     `📦 ${esc(o.courseTitle ? `${o.courseTitle} · ${PRODUCT_LABEL[o.product]}` : PRODUCT_LABEL[o.product])} — <b>${o.amount} ريال</b>${o.was > o.amount ? ` (قيمتها ${o.was})` : ""}${o.bonus ? ` + ${o.bonus} زهرة هدية` : ""}`,
-    ...(o.code ? [`🏷️ كود الخصم: <code>${esc(o.code)}</code>`] : []),
+    // «ادفع عن الاثنين»: the price is the code's, but nobody typed it
+    ...(o.seats === 2 ? ["👥 <b>عن شخصين</b>: عنده رابط يرسله للثاني، وتنفتح له الدورة على حسابه."] : o.code ? [`🏷️ كود الخصم: <code>${esc(o.code)}</code>`] : []),
     `🕒 ${when(o.transferredAt ?? o.createdAt)}`,
     ...(state ? [] : ["✅ بعد ما تضغط «أكّد الدفع» تظهر الدورة في «دوراتي» عنده مباشرة."]),
   ].join("\n");
@@ -74,6 +76,7 @@ export function welcomeText(o: Order, s: CourseSettings, opens: string | null = 
   if ((ladder ? live : opens === null) && s.groupLink) lines.push(`رابط المجموعة: ${s.groupLink}`);
   if (rec) lines.push(`${opens ? `الدروس تفتح ${opens}، وتلقاها` : ladder ? "والمسجلة تنزل لك" : "تلقاها الحين"} في حسابك في «دوراتي»: https://www.aljawadai.app${LEARN.base}`);
   if (o.bonus) lines.push(`وانضاف لرصيدك في الجواد ${o.bonus} زهرة هدية 🎁`);
+  if (o.seats === 2) lines.push(`👥 وهذا رابط الشخص الثاني، أرسله له: يسجّل دخوله وتنفتح له الدورة على حسابه: ${friendUrl(o.id)}`);
   return lines.join("\n");
 }
 

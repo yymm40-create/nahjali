@@ -13,8 +13,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import AgreeTerms from "@/components/jawad/AgreeTerms";
 import Coined from "@/components/Coined";
 import Riyal from "@/components/Riyal";
-import { COURSE, codedOffer, countdown, embedOf, hasLifetimeAccess, isLadder, offersAt, PRODUCT_ACCESS, PRODUCT_LABEL, type Offer, type Product } from "@config/course";
+import FriendShare from "@/components/jawad/course/FriendShare";
+import { COURSE, codedOffer, countdown, embedOf, hasLifetimeAccess, isLadder, offersAt, pairOffer, PRODUCT_ACCESS, PRODUCT_LABEL, type Offer, type Product, type Seats } from "@config/course";
 import { LEARN } from "@config/learn";
+import type { FriendLink } from "@/lib/course/friend";
 import type { PublicPage } from "@/lib/course/pages";
 import type { PublicCourse } from "@/lib/course/settings";
 import { thumbOf } from "@/lib/storage/public";
@@ -22,6 +24,8 @@ import { thumbOf } from "@/lib/storage/public";
 export interface OrderView {
   id: string;
   product: Product;
+  /** 2 = one payment for two people */
+  seats: Seats;
   status: "started" | "transferred" | "confirmed" | "rejected";
   amount: number;
   bonus: number;
@@ -35,6 +39,8 @@ export interface Unlocked {
   products: Product[];
   groupLink: string;
   recordedLink: string;
+  /** paid for two: the link the second person takes their place from */
+  friend?: FriendLink | null;
 }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
@@ -71,7 +77,7 @@ function Timer({ ms }: { ms: number }) {
   );
 }
 
-export default function CourseLanding({ s, own = null, courseId, title, price, was, serverNow, user, orders, unlocked, buy, loginHref, back }: { s: PublicCourse; /** the course's own page: its picture, when its lessons open, what the student does in it, the price for two */ own?: PublicPage | null; courseId: string; title: string; price: number; was: number; serverNow: number; user: { email: string } | null; orders: OrderView[]; unlocked: Unlocked | null; buy: Product | null; loginHref: string; /** coming back from the payment page: paid (unlocked already), not paid yet, or the buyer cancelled */ back: "paid" | "unpaid" | "cancelled" | null }) {
+export default function CourseLanding({ s, own = null, courseId, title, price, was, serverNow, user, orders, unlocked, buy, two = false, loginHref, back }: { s: PublicCourse; /** the course's own page: its picture, when its lessons open, what the student does in it, the price for two */ own?: PublicPage | null; courseId: string; title: string; price: number; was: number; serverNow: number; user: { email: string } | null; orders: OrderView[]; unlocked: Unlocked | null; buy: Product | null; /** back from signing in to pay for two */ two?: boolean; loginHref: string; /** coming back from the payment page: paid (unlocked already), not paid yet, or the buyer cancelled */ back: "paid" | "unpaid" | "cancelled" | null }) {
   const router = useRouter();
   const [skew] = useState(() => serverNow - Date.now());
   const [now, setNow] = useState(serverNow);
@@ -83,8 +89,12 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
   const cur = useMemo(() => offersAt(s, now, price, was, courseId), [s, now, price, was, courseId]);
   const video = useMemo(() => (s.videoFileUrl ? null : embedOf(s.videoUrl)), [s.videoFileUrl, s.videoUrl]);
 
-  // coming back from signing in (?buy=…): the payment sheet is already open
-  const [sheet, setSheet] = useState<{ product: Product } | null>(() => (buy && user && offersAt(s, serverNow, price, was, courseId).offers.some((o) => o.product === buy) ? { product: buy } : null));
+  // in the course already (bought, the second of two, or added by the owner); the clock course sells more than one thing
+  const inside = !ladder && !!unlocked?.confirmed;
+  // «اثنين مع بعض» in one payment (the clock course's live group is a place each, so there each buys their own)
+  const pair = own?.pair && !ladder ? own.pair : null;
+  // coming back from signing in (?buy=…&two=1): the payment sheet is already open
+  const [sheet, setSheet] = useState<{ product: Product; two: boolean } | null>(() => (buy && user && !inside && offersAt(s, serverNow, price, was, courseId).offers.some((o) => o.product === buy) ? { product: buy, two: two && !!pair } : null));
   const last = orders[0];
   const [name, setName] = useState(last?.name ?? "");
   const [phone, setPhone] = useState(last?.phone ?? "");
@@ -106,20 +116,21 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
     }
   }
 
-  function pay(product: Product) {
+  function pay(product: Product, forTwo = false) {
     setError("");
     if (!user) {
-      router.push(`${loginHref}?next=${encodeURIComponent(`${COURSE.base}/${courseId}?buy=${product}`)}`);
+      router.push(`${loginHref}?next=${encodeURIComponent(`${COURSE.base}/${courseId}?buy=${product}${forTwo ? "&two=1" : ""}`)}`);
       return;
     }
-    setSheet({ product });
+    setSheet({ product, two: forTwo });
   }
   async function start() {
     if (!sheet) return;
     setBusy(true);
     setError("");
     try {
-      const r = await post<{ url: string }>("/api/course/moyasar", { courseId, name, phone, code: coded?.code, product: coded && ladder ? "combo" : sheet.product });
+      const what = sheet.two ? { pair: true } : { code: coded?.code, product: coded && ladder ? "combo" : sheet.product };
+      const r = await post<{ url: string }>("/api/course/moyasar", { courseId, name, phone, ...what });
       // Moyasar's own page: the button stays busy while the browser leaves
       window.location.href = r.url;
     } catch (e) {
@@ -128,18 +139,19 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
     }
   }
 
-  const statusOf = (p: Product) => orders.find((o) => o.product === p || (o.product === "combo" && o.status === "confirmed"));
+  // (a payment for two that was only started says nothing about buying for one)
+  const statusOf = (p: Product) => orders.find((o) => (o.product === p && (o.seats === 1 || o.status !== "started")) || (o.product === "combo" && o.status === "confirmed"));
   const left = cur.endsAt ? cur.endsAt - now : null;
   // on the clock course a code buys the whole course (live + recorded) at its price, whatever was picked
   const sheetProduct: Product | null = sheet ? (coded && ladder ? "combo" : sheet.product) : null;
   const offerBase = sheet ? cur.offers.find((o) => o.product === sheet.product) : null;
-  const offer = coded && ladder ? codedOffer(s, now, coded.price, price, was, courseId) : offerBase && coded ? { ...offerBase, price: coded.price, was: Math.max(offerBase.was, offerBase.price) } : offerBase;
+  const offer = sheet?.two && offerBase && pair ? pairOffer(offerBase, pair.price, price) : coded && ladder ? codedOffer(s, now, coded.price, price, was, courseId) : offerBase && coded ? { ...offerBase, price: coded.price, was: Math.max(offerBase.was, offerBase.price) } : offerBase;
 
   // the offer being bought: the one chosen, else the one with a gift, else the first
   const [picked, setPicked] = useState<Product | null>(null);
   const sel = cur.offers.find((o) => o.product === picked) ?? cur.offers.find((o) => o.bonus > 0) ?? cur.offers[0] ?? null;
   const mine = sel ? statusOf(sel.product) : null;
-  const canBuy = !!sel && s.payable && mine?.status !== "confirmed" && mine?.status !== "transferred";
+  const canBuy = !!sel && s.payable && !inside && mine?.status !== "confirmed" && mine?.status !== "transferred";
   const go = () => sel && pay(sel.product);
 
   // the bottom bar of a phone gives way while the big panel (or the last call) is on the screen
@@ -183,7 +195,7 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
     </p>
   );
   const cta = (extra = "") =>
-    mine?.status === "confirmed" ? (
+    inside || mine?.status === "confirmed" ? (
       <div className="cr-state ok">✅ اشتراكك مؤكد</div>
     ) : mine?.status === "transferred" ? (
       <div className="cr-state">⏳ تحويلك قيد التأكيد</div>
@@ -211,6 +223,18 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
               {unlocked.recordedLink && unlocked.products.includes("recorded") && <a className="cr-btn" href={unlocked.recordedLink} target="_blank" rel="noreferrer">افتح الدورة المسجلة</a>}
               {unlocked.confirmed && (!ladder || unlocked.products.some(hasLifetimeAccess)) && <Link className="cr-btn cr-primary" href={LEARN.base}>📚 افتح دوراتي</Link>}
             </div>
+            {unlocked.friend && (
+              <div className="cr-friend">
+                {unlocked.friend.taken ? (
+                  <p><b>👥 الشخص الثاني دخل الدورة ✅</b></p>
+                ) : (
+                  <>
+                    <p><b>👥 بقى الشخص الثاني</b><br />أرسل له هذا الرابط: يفتحه ويسجّل دخوله، وتنفتح له الدورة على حسابه.</p>
+                    <FriendShare url={unlocked.friend.url} title={title} />
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -287,13 +311,23 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
                   {early}
                   {own?.needs && <p className="cr-needs">{own.needs}</p>}
                   {cta()}
-                  {own?.pair && (
+                  {own?.pair && !inside && (
                     <div className="cr-pair">
                       <p>
                         👥 <b>اثنين مع بعض؟</b> <Coined text={`¤${own.pair.price}`} size={14} /> للواحد
                         {own.pair.later > 0 && <>، وبعد ما تنزل <Coined text={`¤${own.pair.later}`} size={14} /> للواحد</>}
                       </p>
-                      {own.pair.ask ? <a className="cr-btn" href={own.pair.ask} target="_blank" rel="noreferrer">💬 اطلبوا الكود بالواتساب</a> : <span className="cr-mute">تواصلوا معنا ونعطيكم الكود.</span>}
+                      {pair && (
+                        <>
+                          <button type="button" className="cr-btn cr-both" disabled={!canBuy} onClick={() => pay(sel.product, true)}>ادفع <Coined text={`¤${pair.price * 2}`} size={16} /> عن الاثنين</button>
+                          <p className="cr-mute">واحد منكم يدفع، ويطلع له رابط يرسله للثاني، وتنفتح له الدورة على حسابه.</p>
+                        </>
+                      )}
+                      {own.pair.ask ? (
+                        <a className={pair ? "cr-mute cr-ask" : "cr-btn"} href={own.pair.ask} target="_blank" rel="noreferrer">{pair ? "كل واحد يدفع عن نفسه؟ اطلبوا الكود بالواتساب" : "💬 اطلبوا الكود بالواتساب"}</a>
+                      ) : (
+                        !pair && <span className="cr-mute">تواصلوا معنا ونعطيكم الكود.</span>
+                      )}
                     </div>
                   )}
                   {!s.payable && <p className="cr-urgent">الدفع يفتح بعد قليل.</p>}
@@ -424,7 +458,7 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
             <button type="button" className="cr-x" aria-label="إغلاق" onClick={() => setSheet(null)}>✕</button>
             {(
               <>
-                <h3>{PRODUCT_LABEL[sheetProduct ?? sheet.product]}</h3>
+                <h3>{PRODUCT_LABEL[sheetProduct ?? sheet.product]}{sheet.two && " · لشخصين"}</h3>
                 {offer && (
                   <div className="cr-sheet-price">
                     <Price o={offer} size={30} />
@@ -432,11 +466,12 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
                   </div>
                 )}
                 {opens && <p className="cr-early"><b>📅 الدروس تفتح {opens}</b></p>}
-                <div className="flex gap-2">
+                {sheet.two && <p className="cr-gift">👥 تدفع الحين عنك وعن الشخص الثاني. أول ما يتم الدفع يطلع لك رابط ترسله له، ويفتح الدورة على حسابه.</p>}
+                {!sheet.two && <div className="flex gap-2">
                   <input dir="ltr" value={codeText} onChange={(e) => { setCodeText(e.target.value); setCoded(null); }} placeholder="كود الخصم (إن وجد)" maxLength={40} />
                   <button type="button" className="cr-btn" disabled={!codeText.trim()} onClick={() => void applyCode()}>طبّق</button>
-                </div>
-                {coded && <p className="cr-gift">✅ انطبق الكود{ladder ? " على الدورة كاملة (مباشرة + مسجلة)" : ""}، سعرك <Coined text={`¤${coded.price}`} size={14} /></p>}
+                </div>}
+                {!sheet.two && coded && <p className="cr-gift">✅ انطبق الكود{ladder ? " على الدورة كاملة (مباشرة + مسجلة)" : ""}، سعرك <Coined text={`¤${coded.price}`} size={14} /></p>}
                 <label>الاسم الثلاثي<input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسمك الكامل" autoComplete="name" maxLength={80} /></label>
                 <label>رقم الجوال (واتساب)<input dir="ltr" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="05xxxxxxxx" autoComplete="tel" /></label>
                 <label>الإيميل<input dir="ltr" value={user?.email ?? ""} readOnly /></label>

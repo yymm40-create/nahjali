@@ -13,6 +13,7 @@ describe("حدّ الطلبات", () => {
   it("keeps the course's payment steps to a few presses (each one can buzz the owner's phone)", () => {
     expect(rulesFor("/api/course/order", "POST").map((r) => r.key)).toEqual(["course", "api"]);
     expect(rulesFor("/api/course/transferred", "POST").map((r) => r.key)).toEqual(["course", "api"]);
+    expect(rulesFor("/api/course/friend", "POST").map((r) => r.key)).toEqual(["course", "api"]);
     const rules = rulesFor("/api/course/transferred", "POST");
     for (let i = 0; i < 20; i++) expect(take("9.9.9.9", rules, 0)).toBe(0);
     expect(take("9.9.9.9", rules, 1000)).toBeGreaterThan(0);

@@ -10,6 +10,8 @@
 
 export const COURSE = {
   base: "/jawad-ai/course",
+  /** where the second of two people takes the place that was paid for them (/<token>, see src/lib/course/friend.ts) */
+  friend: "/jawad-ai/course/friend",
   name: "دورة الجواد الذكاء الاصطناعي المسجلة",
   /** the one price on sale: the recorded course, in riyals */
   price: 60,
@@ -65,7 +67,7 @@ export interface CoursePage {
   needs: string;
   /** «تشترك وأنت مطمّن» for this course alone (the list the courses share isn't shown on a page of its own) */
   risks: string[];
-  /** the discount code that two people buying together are given: its PRICE is told on the page, the code never */
+  /** the discount code of two people buying together (each one's price): one of them pays for both on the page, or each types it; the page tells its PRICE, never the code */
   pairCode: string;
   /** what each of the two pays once the lessons are out (0 = not told) */
   pairLater: number;
@@ -263,6 +265,28 @@ export function readCoursePage(raw: unknown): CoursePage {
     pairCode: /^[A-Z0-9_-]{2,40}$/.test(code) ? code : "",
     pairLater: num(o.pairLater, 0, 100000, 0),
   };
+}
+
+/**
+ * «اثنين مع بعض»: one person may pay for both in one order (twice the price of the code for two), and the second takes the place from a
+ * link. How many people an order is for is kept with the code it used («DUO1234+2»): a real code holds only letters, digits, - and _,
+ * so the mark can never be one, and the orders need no new column.
+ */
+const PAIR_MARK = "+2";
+export type Seats = 1 | 2;
+export const pairMark = (code: string) => `${code}${PAIR_MARK}`;
+export const readOrderCode = (raw: string): { code: string; seats: Seats } => (raw.endsWith(PAIR_MARK) ? { code: raw.slice(0, -PAIR_MARK.length), seats: 2 } : { code: raw, seats: 1 });
+
+/** The offer for two in one order: what each of them pays, twice, beside what two would pay today one by one. */
+export const pairOffer = (one: Offer, each: number, single: number): Offer => ({ ...one, price: each * 2, was: Math.max(single, each) * 2 });
+
+const TITLES = new Set(["ابو", "أبو", "بو", "ام", "أم", "عبد", "ابن", "بن", "آل", "السيد", "سيد", "السيدة", "سيدة", "الشيخ", "شيخ", "الشيخة", "الحاج", "حاج", "الحاجة", "الأستاذ", "الاستاذ", "الدكتور"]);
+/** What to call a person from the full name they wrote: «محمد علي حسن» is «محمد», «السيد أبو علي الموسوي» is «السيد أبو علي». */
+export function firstName(full: string): string {
+  const words = full.trim().split(/\s+/);
+  let n = 1;
+  while (n < words.length && TITLES.has(words[n - 1])) n++;
+  return words.slice(0, n).join(" ").slice(0, 40);
 }
 
 /** «تسجيل مبكر»: when the lessons open, told only while none of them is up ("" = they are there, or the owner gave no day). */

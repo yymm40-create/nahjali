@@ -11,7 +11,7 @@ vi.mock("@/lib/course/orders", () => ({ confirmOrder: (...a: unknown[]) => confi
 const settings = readSettings({ ...DEFAULT_SETTINGS, groupLink: "https://chat.whatsapp.com/abc" });
 vi.mock("@/lib/course/settings", () => ({ loadSettings: async () => settings }));
 
-const order = (o: Partial<Order> = {}): Order => ({ id: "11111111-1111-4111-8111-111111111111", userId: "u", email: "a@b.com", name: "محمد <b>علي</b>", phone: "+966501234567", product: "recorded", courseId: null, courseTitle: "", code: "", phase: "B", amount: 80, was: 150, bonus: 30, status: "transferred", lockedUntil: "2026-10-10T12:00:00Z", transferredAt: "2026-10-10T10:00:00Z", confirmedAt: null, bonusGrantedAt: null, note: "", createdAt: "2026-10-10T09:00:00Z", ...o });
+const order = (o: Partial<Order> = {}): Order => ({ id: "11111111-1111-4111-8111-111111111111", userId: "u", email: "a@b.com", name: "محمد <b>علي</b>", phone: "+966501234567", product: "recorded", courseId: null, courseTitle: "", code: "", seats: 1, phase: "B", amount: 80, was: 150, bonus: 30, status: "transferred", lockedUntil: "2026-10-10T12:00:00Z", transferredAt: "2026-10-10T10:00:00Z", confirmedAt: null, bonusGrantedAt: null, note: "", createdAt: "2026-10-10T09:00:00Z", ...o });
 
 const calls: { method: string; body: Record<string, unknown> }[] = [];
 const OWNER = "777";
@@ -51,6 +51,19 @@ describe("the message about a transfer", () => {
     expect(t).toContain("<b>80 ريال</b>");
     expect(t).toContain("قيمتها 150");
     expect(t).toContain("30 زهرة");
+  });
+
+  it("an order for two says so instead of a discount code, and the buyer's welcome carries the second person's link", async () => {
+    const { orderText, welcomeText } = await import("@/lib/course/telegram");
+    const { friendUrl } = await import("@/lib/course/friend-link");
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
+    const two = order({ seats: 2, code: "DUO1234", amount: 70, was: 100 });
+    expect(orderText(two)).toContain("👥 <b>عن شخصين</b>");
+    expect(orderText(two)).not.toMatch(/كود الخصم|DUO1234/);
+    expect(welcomeText(two, settings)).toContain(friendUrl(two.id));
+    expect(orderText(order({ code: "DUO1234" }))).toContain("كود الخصم: <code>DUO1234</code>");
+    expect(orderText(order())).not.toContain("شخصين");
+    expect(welcomeText(order(), settings)).not.toContain("/friend/");
   });
 
   it("has confirm / reject / WhatsApp buttons while waiting, and only WhatsApp (with the group link in it) once done", async () => {

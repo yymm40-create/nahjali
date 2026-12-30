@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { TOUR_PATHS, TOUR_TRY, tourProgress } from "@config/jawad/tour";
+import { TOUR_PATHS, TOUR_TRY, tourProgress, tourWaitsAt } from "@config/jawad/tour";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
@@ -23,5 +23,21 @@ describe("«الجولة التعريفية»", () => {
     expect(route).toContain('resolution: "std"');
     expect(route).toContain(".delete()");
     expect(read("src/components/jawad/JawadHeader.tsx")).toContain("<Tour userId={user.id} />");
+  });
+});
+
+describe("where the tour opens by itself", () => {
+  const at = (path: string) => tourWaitsAt(`https://www.aljawadai.app${path}`);
+  it("never covers what a new account came to do, nor on its way back to it from the sign-up pages", () => {
+    const link = `/jawad-ai/course/friend/${"0a".repeat(28)}`;
+    for (const p of ["/jawad-ai/student", "/jawad-ai/anime", "/jawad-ai/course", "/jawad-ai/course/a2355069-939d-49d7-b7d3-b465bc801337?buy=recorded&two=1", link, "/jawad-ai/checkout?t=x.y", "/jawad-ai/learn"]) {
+      expect(at(p), p).toBe(true);
+      const account = `/jawad-ai/account?first=1&next=${encodeURIComponent(p)}`;
+      expect(at(account), account).toBe(true);
+      expect(at(`/jawad-ai/username?next=${encodeURIComponent(account)}`), "username → account → the page").toBe(true);
+    }
+  });
+  it("opens on the other pages as before", () => {
+    for (const p of ["/jawad-ai", "/jawad-ai/studio", "/jawad-ai/film", "/jawad-ai/content", "/jawad-ai/account?first=1&next=%2Fjawad-ai"]) expect(at(p), p).toBe(false);
   });
 });

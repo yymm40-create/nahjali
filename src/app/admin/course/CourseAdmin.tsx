@@ -12,6 +12,7 @@ interface Order {
   phone: string;
   product: "combo" | "live" | "recorded";
   courseTitle: string;
+  seats: 1 | 2;
   amount: number;
   was: number;
   bonus: number;
@@ -25,6 +26,8 @@ interface Data {
   now: number;
   phase: "soon" | "A" | "B" | "C";
   orders: Order[];
+  /** the paid orders for two: the second person's link, and the e-mail that took it ("" = nobody yet) */
+  friends: Record<string, { url: string; email: string }>;
   telegram: { token: boolean; chat: boolean; ready: boolean };
 }
 const URL = "/api/course/admin";
@@ -264,11 +267,12 @@ export default function CourseAdmin() {
               </div>
               <p dir="ltr" className="text-start text-muted">{o.phone} · {o.email}</p>
               <p>{PRODUCT_LABEL[o.product]} — <b>{o.amount} ريال</b>{o.was > o.amount ? ` (قيمتها ${o.was})` : ""}{o.bonus ? ` + ${o.bonus} زهرة${o.bonusGrantedAt ? " (انضافت)" : ""}` : ""}</p>
+              {o.seats === 2 && <p>👥 عن شخصين{o.status === "confirmed" && <> · {d.friends[o.id]?.email ? <>الثاني دخل ✅ <span dir="ltr">{d.friends[o.id].email}</span></> : "الثاني ما دخل للحين"}</>}</p>}
               <p className="text-xs text-muted">{new Date(o.transferredAt ?? o.createdAt).toLocaleString("ar-SA-u-ca-gregory-nu-latn", { dateStyle: "short", timeStyle: "short" })}</p>
               <div className="flex flex-wrap gap-2 pt-1">
                 {o.status !== "confirmed" && <button type="button" className="btn btn-primary min-h-9 px-3 text-xs" onClick={() => window.confirm(`تأكيد دفع ${o.name} (${o.amount} ريال)؟`) && void act({ action: "confirm", id: o.id }, "تم التأكيد ✅")}>✅ أكّد</button>}
                 {(o.status === "started" || o.status === "transferred") && <button type="button" className="btn btn-ghost min-h-9 px-3 text-xs" onClick={() => window.confirm("نرفض هذا الطلب؟") && void act({ action: "reject", id: o.id }, "تم الرفض")}>❌ ارفض</button>}
-                {o.phone && <a className="btn btn-ghost min-h-9 px-3 text-xs" target="_blank" rel="noreferrer" href={waLink(o.phone, o.status === "confirmed" ? `هلا ${o.name} 🌸 تم تأكيد اشتراكك في ${o.courseTitle || COURSE.name} ✅${s.groupLink && o.product !== "recorded" ? `\nرابط المجموعة: ${s.groupLink}` : ""}` : `هلا ${o.name}، وصلنا طلبك لـ${o.courseTitle || COURSE.name}.`)}>💬 واتساب</a>}
+                {o.phone && <a className="btn btn-ghost min-h-9 px-3 text-xs" target="_blank" rel="noreferrer" href={waLink(o.phone, o.status === "confirmed" ? `هلا ${o.name} 🌸 تم تأكيد اشتراكك في ${o.courseTitle || COURSE.name} ✅${s.groupLink && o.product !== "recorded" ? `\nرابط المجموعة: ${s.groupLink}` : ""}${d.friends[o.id] && !d.friends[o.id].email ? `\n👥 وهذا رابط الشخص الثاني، يسجّل دخوله وتنفتح له الدورة: ${d.friends[o.id].url}` : ""}` : `هلا ${o.name}، وصلنا طلبك لـ${o.courseTitle || COURSE.name}.`)}>💬 واتساب</a>}
               </div>
             </li>
           ))}
