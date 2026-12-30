@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  balance, blockAt, blocksOn, clashes, clashWith, cleanDay, cleanRoutine, clockText, dropBlock, durationText, EMPTY_DAY, EMPTY_ROUTINE, freeSlots, hourLevel, inHour, lengthOf, nearestFree, nextAfter, paintHour, putBlock, review, runOn,
+  balance, blockAt, blocksOn, clashes, clashWith, cleanDay, cleanRoutine, clockText, dropBlock, durationText, EMPTY_DAY, EMPTY_ROUTINE, freeSlots, hourGone, hourLevel, inHour, lengthOf, nearestFree, nextAfter, paintHour, putBlock, review, runOn,
   templateBlocks, TEMPLATES, tipsFor, type Block, type Plan,
 } from "@/lib/mahdi/day-plan";
 import { sector } from "@/components/mahdi/day-plan/geometry";
@@ -49,6 +49,15 @@ describe("the clock's arithmetic", () => {
     expect(nearestFree(list, 610, 30, FAJR)).toEqual({ from: 570, to: 600 });
     expect(nearestFree(list, 650, 30, FAJR)).toEqual({ from: 660, to: 690 });
     expect(nearestFree([b("all", 300, 299)], 600, 30, FAJR)).toBeNull();
+  });
+  it("the hour Fajr falls in is over with the morning, and the night before Fajr is still to come", () => {
+    const start = 313; // 5:13
+    const at = (h: number, m: number) => h * 60 + m;
+    expect([4, 5, 8, 9, 10].map((h) => hourGone(h, at(9, 48), start))).toEqual([false, true, true, false, false]);
+    expect(hourGone(9, at(10, 0), start)).toBe(true);
+    expect(hourGone(5, at(5, 40), start)).toBe(false);
+    // 1:30 at night: midnight's hour is over, 1 is now, 4 is to come
+    expect([23, 0, 1, 4].map((h) => hourGone(h, at(25, 30), start))).toEqual([true, true, false, false]);
   });
   it("one in the morning is the night after: it comes last in the day", () => {
     const plan: Plan = { ...empty, doc: { ...EMPTY_DAY, blocks: [b("late", 60, 90), b("noon", 720, 750)] } };
