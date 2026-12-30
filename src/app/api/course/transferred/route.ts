@@ -19,5 +19,6 @@ export const POST = handle(async (req: Request) => {
   // only the clock course has a live group now: its live and whole-course buyers get the link; nobody else does
   const s = await loadSettings();
   const live = isLadder(s, order.courseId) && (order.product === "live" || order.product === "combo");
-  return NextResponse.json({ order, groupLink: live ? s.groupLink : "" });
+  // (without its code: an order for two carries the owner's code for two, which nobody sees)
+  return NextResponse.json({ order: { ...order, code: "" }, groupLink: live ? s.groupLink : "" });
 });

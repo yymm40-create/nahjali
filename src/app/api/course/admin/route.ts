@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { handle, requireApiUser, UserError } from "@/lib/api";
 import { checkPublicFile, signPublicUpload, type Purpose } from "@/lib/jawad/server/admin";
+import { friendsOf } from "@/lib/course/friend";
 import { confirmOrder, listOrders, rejectOrder, type Status } from "@/lib/course/orders";
 import { loadSettings, saveSettings } from "@/lib/course/settings";
 import { ownerChat, setupWebhook, telegramFull, telegramReady, tgSend } from "@/lib/course/telegram";
@@ -31,6 +32,8 @@ export const GET = handle(async (req: Request) => {
     // the clock's phase is the clock course's (with none chosen, every course has its one price)
     phase: settings.ladderCourseId ? offersAt(settings, Date.now(), undefined, undefined, settings.ladderCourseId).phase : "C",
     orders,
+    // paid for two: each one's link for the second person, and who took it
+    friends: await friendsOf(orders).catch(() => ({})),
     telegram: { token: telegramReady(), chat: !!ownerChat(), ready: telegramFull() },
   });
 });

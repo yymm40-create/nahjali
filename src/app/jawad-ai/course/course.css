@@ -94,6 +94,22 @@
 .cr-needs { text-align: center; font-size: 14px; font-weight: 700; color: var(--cr-ink-2); }
 .cr-pair { display: grid; gap: 8px; justify-items: center; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--cr-line); text-align: center; font-size: 15px; }
 .cr-pair .cr-btn { white-space: nowrap; }
+.cr-pair .cr-both { width: 100%; max-width: 340px; min-height: 52px; border: 2px solid var(--cr-dark); font-size: 17px; font-weight: 800; gap: 5px; }
+.cr-pair .cr-both:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.cr-ask { text-decoration: underline; text-underline-offset: 4px; }
+
+/* paid for two: the second person's link, in the green band of whoever paid */
+.cr-friend { display: grid; gap: 12px; margin-top: 14px; padding: 14px 16px; border-radius: 18px; background: var(--cr-card); border: 1px solid rgba(22, 163, 74, 0.35); }
+.cr-friend p { margin: 0; }
+
+/* the page that link opens (/jawad-ai/course/friend/…) */
+.cr .cr-gate { max-width: 520px; }
+.cr-gate h1 { font-size: clamp(26px, 6.6vw, 38px); }
+.cr-gate .cr-early { width: 100%; }
+.cr-account { display: grid; gap: 0; font-size: 15px; line-height: 1.7; max-width: 100%; }
+.cr-account span { color: var(--cr-mute); font-size: 14px; }
+.cr-account b { overflow-wrap: anywhere; }
+.cr-link { padding: 8px 12px; border: 0; background: none; color: var(--cr-mute); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .cr .cr-points { margin-top: 14px; }
 .cr-points h3 { margin-bottom: 0; }
 
@@ -116,6 +132,7 @@
 .cr-cta { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 60px; padding: 12px 22px; border: 0; border-radius: 999px; background: var(--cr-cta); color: #fff; font: inherit; font-size: 19px; font-weight: 800; cursor: pointer; text-decoration: none; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12) inset, 0 16px 30px -14px rgba(20, 16, 10, 0.55); overflow: hidden; transition: transform 0.12s, box-shadow 0.12s, background 0.15s; -webkit-tap-highlight-color: transparent; }
 .cr-cta::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, 0.18) 50%, transparent 62%); transform: translateX(120%); animation: cr-shine 3.6s ease-in-out infinite; pointer-events: none; }
 @keyframes cr-shine { 0%, 55% { transform: translateX(120%); } 100% { transform: translateX(-120%); } }
+.cr a.cr-cta { color: #fff; }
 .cr-cta:hover { background: #000; transform: translateY(-1px); }
 .cr-cta:active { transform: translateY(1px) scale(0.99); box-shadow: 0 6px 14px -8px rgba(20, 16, 10, 0.5); }
 .cr-cta:disabled { background: #bdb8af; cursor: not-allowed; box-shadow: none; }

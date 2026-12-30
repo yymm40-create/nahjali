@@ -324,7 +324,7 @@ function SalePage({ id, page, codes, act }: { id: string; page: Page | null; cod
         </label>
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1">
-            👥 كود الشخصين (يطلع سعره في الصفحة، والكود نفسه ما يطلع)
+            👥 كود الشخصين (يطلع سعره في الصفحة، والكود نفسه ما يطلع. وفيها زر: واحد يدفع عن الاثنين بضعف سعره)
             <select className="field" value={page?.pairCode ?? ""} onChange={(e) => save({ pairCode: e.target.value })}>
               <option value="">بدون</option>
               {page?.pairCode && !codes.some((x) => x.code === page.pairCode) && <option value={page.pairCode}>{page.pairCode} (محذوف)</option>}

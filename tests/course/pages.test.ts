@@ -149,6 +149,61 @@ describe("what a visitor sees", () => {
     expect(bought).not.toContain("دورتك جاهزة");
   });
 
+  it("one of the two can pay for both: the button says what they pay, and the sheet asks for it with no code", async () => {
+    const { publicPage } = await import("@/lib/course/pages");
+    const own = await publicPage(course(), readCoursePage(WROTE));
+    const text = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    const h = await html(own);
+    const box = text(h.slice(h.indexOf('class="cr-pair"')));
+    expect(box).toMatch(/اثنين مع بعض؟ 35 للواحد/);
+    expect(box).toMatch(/ادفع 70 عن الاثنين/);
+    expect(box).toContain("ويطلع له رابط يرسله للثاني");
+    expect(box).toContain("كل واحد يدفع عن نفسه؟ اطلبوا الكود بالواتساب");
+    // back from signing in to pay for two: the sheet is open, 70 beside the 100 two would pay, and nowhere to type a code
+    const h2 = await html(own, { buy: "recorded", two: true });
+    const sheet = h2.slice(h2.indexOf('role="dialog"'));
+    expect(text(sheet)).toMatch(/لشخصين/);
+    expect(text(sheet)).toMatch(/100/);
+    expect(text(sheet)).toMatch(/70/);
+    expect(sheet).not.toContain("كود الخصم");
+    const one = await html(own, { buy: "recorded" });
+    expect(text(one.slice(one.indexOf('role="dialog"')))).not.toMatch(/لشخصين|70/);
+    expect(one.slice(one.indexOf('role="dialog"'))).toContain("كود الخصم");
+    expect(h2 + h).not.toMatch(/for-two/i);
+    // the clock course keeps its WhatsApp button and no payment for two, whatever its address says
+    const clock = await html(own, { buy: "combo", two: true, s: { ...DEFAULT_SETTINGS, ladderCourseId: A, launchAt: new Date(1_798_580_000_000 - 60 * 3_600_000).toISOString(), videoFileUrl: null, posterUrl: null, payable: true } });
+    expect(clock).toContain("cr-pair");
+    expect(clock).not.toMatch(/عن الاثنين|لشخصين/);
+  });
+
+  it("a payment for two that was only started leaves «اشترك الآن» for one, and each keeps its own words", async () => {
+    const { publicPage } = await import("@/lib/course/pages");
+    const own = await publicPage(course(), readCoursePage(WROTE));
+    const order = (seats: 1 | 2) => ({ id: `o${seats}`, product: "recorded", seats, status: "started", amount: 50, bonus: 0, lockedUntil: "", name: "محمد", phone: "0501234567" });
+    expect(await html(own, { orders: [order(2)] })).not.toContain("كمّل الدفع");
+    expect(await html(own, { orders: [order(2), order(1)] })).toContain("كمّل الدفع");
+  });
+
+  it("whoever paid for two gets the link to send until it is taken; whoever is in the course is sold nothing", async () => {
+    const { publicPage } = await import("@/lib/course/pages");
+    const own = await publicPage(course(), readCoursePage(WROTE));
+    const url = "https://www.aljawadai.app/jawad-ai/course/friend/0a0a";
+    const inIt = { confirmed: true, products: ["recorded"], groupLink: "", recordedLink: "" };
+    const h = await html(own, { unlocked: { ...inIt, friend: { url, taken: false } }, orders: [{ id: "o", product: "recorded", seats: 2, status: "confirmed", amount: 70, bonus: 0, lockedUntil: "", name: "محمد", phone: "0501234567" }] });
+    expect(h).toContain("بقى الشخص الثاني");
+    expect(h).toContain(`value="${url}"`);
+    const wa = decodeURIComponent(/https:\/\/wa\.me\/\?text=([^"]+)/.exec(h)![1]);
+    expect(wa).toMatch(/^السلام عليكم، دفعت عنك في «دورة أفلام الأنمي»/);
+    expect(wa.endsWith(url)).toBe(true);
+    const done = await html(own, { unlocked: { ...inIt, friend: { url, taken: true } } });
+    expect(done).toContain("الشخص الثاني دخل الدورة ✅");
+    expect(done).not.toContain(url);
+    // the second person, or somebody the owner added: no order of theirs, and nothing for sale
+    const given = await html(own, { unlocked: { ...inIt, friend: null }, buy: "recorded", two: true });
+    expect(given).toContain("✅ اشتراكك مؤكد");
+    expect(given).not.toMatch(/اشترك الآن<\/span>|عن الاثنين|role="dialog"|cr-friend|cr-sticky/);
+  });
+
   it("once they are up nothing says early, and a course with no page of its own is as it always was", async () => {
     const { publicPage } = await import("@/lib/course/pages");
     const up = await html(await publicPage(course([lesson("ready")]), readCoursePage(WROTE)));

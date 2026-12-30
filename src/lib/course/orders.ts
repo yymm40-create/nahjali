@@ -5,11 +5,12 @@
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { grantCoins } from "@/lib/coins";
-import { COURSE, PRODUCT_LABEL, cleanPhone, codedOffer, isLadder, isProduct, offerFor, offersAt, type Bank, type Product, type CourseSettings } from "@config/course";
+import { COURSE, PRODUCT_LABEL, cleanPhone, codedOffer, isLadder, isProduct, offerFor, offersAt, pairMark, pairOffer, readOrderCode, type Bank, type Product, type CourseSettings, type Seats } from "@config/course";
+import { isAdmin } from "@config/site";
 import { loadSettings } from "./settings";
 import * as moyasar from "@/lib/credits/moyasar";
 import { checkoutUrl, formEnabled, formPaymentPaid } from "@/lib/credits/checkout";
-import { opensOf } from "./page-store";
+import { loadPages, opensOf } from "./page-store";
 import { notifyPaid, notifyTransfer } from "./telegram";
 
 const db = () => createAdminClient();
@@ -28,6 +29,8 @@ export interface Order {
   courseTitle: string;
   /** the discount code used, if any */
   code: string;
+  /** how many people it is for: 2 = «ادفع عن الاثنين» (the second one's place is taken from a link, see friend.ts) */
+  seats: Seats;
   phase: "A" | "B" | "C";
   amount: number;
   was: number;
@@ -50,7 +53,7 @@ const view = (r: Record<string, unknown>): Order => ({
   product: r.product as Product,
   courseId: (r.course_id as string | null) ?? null,
   courseTitle: "",
-  code: String(r.code ?? ""),
+  ...readOrderCode(String(r.code ?? "")),
   phase: r.phase as Order["phase"],
   amount: Number(r.amount_sar ?? 0),
   was: Number(r.was_sar ?? 0),
@@ -78,6 +81,21 @@ export async function codePrice(courseId: string, raw: unknown): Promise<{ code:
   return price > 0 ? { code, price } : null;
 }
 
+/** The code of «اثنين مع بعض» on this course's page, with what each of the two pays (null: the owner gave none, or it was deleted). */
+async function pairPrice(courseId: string): Promise<{ code: string; price: number } | null> {
+  const code = (await loadPages([courseId])).get(courseId.toLowerCase())?.pairCode;
+  return code ? codePrice(courseId, code) : null;
+}
+
+/** Is this e-mail in the course already (a buyer, the second of two, or someone the owner added)? */
+export async function inCourse(courseId: string, email: string | null | undefined): Promise<boolean> {
+  const e = (email ?? "").trim().toLowerCase();
+  if (!e || !/^[0-9a-f-]{36}$/i.test(courseId)) return false;
+  const { data, error } = await db().from("learn_grants").select("course_id").eq("course_id", courseId).eq("email", e).limit(1);
+  if (error) throw error;
+  return !!data?.length;
+}
+
 /** The order with its course's name (for the owner's message). */
 async function titled(o: Order): Promise<Order> {
   if (!o.courseId) return o;
@@ -90,23 +108,39 @@ export interface Started {
   bank: Bank;
 }
 
+export interface OrderInput {
+  courseId: unknown;
+  name: unknown;
+  phone: unknown;
+  code?: unknown;
+  product?: unknown;
+  /** true: «ادفع عن الاثنين», the price of the code for two, twice, in this one order */
+  pair?: unknown;
+}
+
 /** «ادفع الآن»: the order for ONE course at its own price (kept for a few hours), and the bank data to transfer to. */
-export async function startOrder(user: { id: string; email?: string | null }, b: { courseId: unknown; name: unknown; phone: unknown; code?: unknown; product?: unknown }, now = Date.now(), needBank = true): Promise<Started> {
+export async function startOrder(user: { id: string; email?: string | null }, b: OrderInput, now = Date.now(), needBank = true): Promise<Started> {
   const s = await loadSettings();
   const courseId = typeof b.courseId === "string" ? b.courseId : "";
   const { data: course } = /^[0-9a-f-]{36}$/i.test(courseId) ? await db().from("learn_courses").select("*").eq("id", courseId).maybeSingle() : { data: null };
   let price = Number(course?.price_sar) || 0;
   const was = Number(course?.was_sar) || 0;
-  // a discount code of THIS course gives its own price
-  const hasCode = typeof b.code === "string" && b.code.trim() !== "";
-  const coded = hasCode && course?.published && price > 0 ? await codePrice(courseId, b.code) : null;
-  if (hasCode && course?.published && price > 0 && !coded) throw new UserError("كود الخصم غير صحيح لهذه الدورة.", 400);
-  // the clock course sells the product the person chose at today's price (a code buys the whole course at its own price); the others their recorded course
+  const single = price;
   const ladder = isLadder(s, courseId);
+  // two people in one order: the page's own code for two (it never leaves the server); not on the clock course, whose live group is a place each
+  const pair = b.pair === true;
+  if (pair && ladder) throw new UserError("الدفع عن اثنين غير متاح لهذه الدورة.", 409);
+  // a discount code of THIS course gives its own price
+  const hasCode = !pair && typeof b.code === "string" && b.code.trim() !== "";
+  const coded = !(course?.published && price > 0) ? null : pair ? await pairPrice(courseId) : hasCode ? await codePrice(courseId, b.code) : null;
+  if (hasCode && course?.published && price > 0 && !coded) throw new UserError("كود الخصم غير صحيح لهذه الدورة.", 400);
+  if (pair && course?.published && price > 0 && !coded) throw new UserError("سعر الاثنين ما عاد معروض؛ حدّث الصفحة.", 409);
+  // the clock course sells the product the person chose at today's price (a code buys the whole course at its own price); the others their recorded course
   const product: Product = ladder ? (coded ? "combo" : isProduct(b.product) ? b.product : "combo") : "recorded";
   if (coded && !ladder) price = coded.price;
   // a course is on sale while it is shown to students and has a price
-  const offer = course?.published && price > 0 ? (coded && ladder ? codedOffer(s, now, coded.price, price, was, courseId) : offerFor(s, product, now, price, was, courseId)) : null;
+  const one = course?.published && price > 0 ? (coded && ladder ? codedOffer(s, now, coded.price, price, was, courseId) : offerFor(s, product, now, price, was, courseId)) : null;
+  const offer = one && pair ? pairOffer(one, one.price, single) : one;
   if (!offer) throw new UserError(ladder && offersAt(s, now, price, was, courseId).offers.length ? "هذا الخيار ما عاد معروض بهذا السعر؛ حدّث الصفحة وشوف أسعار اليوم." : "هذه الدورة غير معروضة للبيع الحين.", 409);
   const name = typeof b.name === "string" ? b.name.trim().replace(/\s+/g, " ") : "";
   if (name.length < 2 || name.length > 80) throw new UserError("اكتب اسمك الثلاثي (يساعدنا نطابق التحويل).", 400);
@@ -118,9 +152,13 @@ export async function startOrder(user: { id: string; email?: string | null }, b:
   wrap(error);
   const mine = (rows ?? []).map(view);
   if (mine.some((o) => o.status === "confirmed" && o.courseId === courseId)) throw new UserError("اشتراكك مؤكد من قبل ✅", 409);
+  // in it without an order of his own (the second of two, or added by the owner): nothing to pay again (the clock course sells more than its recording)
+  if (!ladder && !isAdmin(user.email) && (await inCourse(courseId, user.email))) throw new UserError("الدورة مفتوحة لك من قبل ✅ تلقاها في «دوراتي».", 409);
   const lock = new Date(now + COURSE.lockMinutes * 60_000).toISOString();
-  const open = mine.find((o) => o.courseId === courseId && o.status === "started");
-  const base = { ...(coded ? { code: coded.code } : {}), product, email: user.email ?? "", name, phone, phase: "A" as const, amount_sar: offer.price, was_sar: offer.was, bonus_sar: offer.bonus, locked_until: lock, updated_at: new Date(now).toISOString() };
+  // an order for one and an order for two are apart, so a payment page left open for the other keeps its own price
+  const seats: Seats = pair ? 2 : 1;
+  const open = mine.find((o) => o.courseId === courseId && o.status === "started" && o.seats === seats);
+  const base = { ...(coded ? { code: pair ? pairMark(coded.code) : coded.code } : {}), product, email: user.email ?? "", name, phone, phase: "A" as const, amount_sar: offer.price, was_sar: offer.was, bonus_sar: offer.bonus, locked_until: lock, updated_at: new Date(now).toISOString() };
   const at = offersAt(s, now, price, was, courseId).phase;
   const phase = at === "soon" ? "C" : at;
   if (open) {
@@ -145,11 +183,11 @@ export const addCardInvoice = (note: string, id: string): string => `moyasar:${[
  * «ادفع بالبطاقة» (Moyasar): the same order as the transfer one (the price kept for a few hours), plus an invoice on Moyasar's hosted
  * page (card, mada, Apple Pay). The buyer is sent to `url`; coming back (or Moyasar's callback) settles it, see settleCardOrder.
  */
-export async function startCardOrder(user: { id: string; email?: string | null }, b: { courseId: unknown; name: unknown; phone: unknown; code?: unknown; product?: unknown }, origin: string, debug = false): Promise<{ order: Order; url: string }> {
+export async function startCardOrder(user: { id: string; email?: string | null }, b: OrderInput, origin: string, debug = false): Promise<{ order: Order; url: string }> {
   if (!moyasar.moyasarEnabled()) throw new UserError("الدفع بالبطاقة غير متاح الحين؛ تواصل معنا.", 503);
   const { order } = await startOrder(user, b, Date.now(), false);
   const named = await titled(order);
-  const description = `${named.courseTitle || COURSE.name} — ${PRODUCT_LABEL[order.product]}`;
+  const description = `${named.courseTitle || COURSE.name} — ${PRODUCT_LABEL[order.product]}${order.seats === 2 ? " · لشخصين" : ""}`;
   // our own page with Moyasar's form (the Payments API), settled by settleCourseFormPayment; the invoice page only without its key
   if (formEnabled()) return { order, url: checkoutUrl(origin, { k: "course", ref: order.id, a: moyasar.halalas(order.amount), d: description, back: `${COURSE.base}/${order.courseId}?cancelled=1` }) };
   try {

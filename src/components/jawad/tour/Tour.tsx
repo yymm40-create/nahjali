@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import "./tour.css";
-import { TOUR_ASK, TOUR_DONE, TOUR_PATHS, TOUR_TRY, TOUR_TRY_MAX, TOUR_WELCOME, tourProgress, type TourAnswers, type TourPath } from "@config/jawad/tour";
+import { TOUR_ASK, TOUR_DONE, TOUR_PATHS, TOUR_TRY, TOUR_TRY_MAX, TOUR_WELCOME, tourProgress, tourWaitsAt, type TourAnswers, type TourPath } from "@config/jawad/tour";
 
 type Page = "welcome" | "ask" | "try" | "paths" | TourPath["id"] | "done";
 interface Saved {
@@ -77,10 +77,8 @@ export default function Tour({ userId }: { userId: string }) {
       }
       setS(got);
       setImage(got.image ?? null);
-      // the first visit after signing in: the tour opens by itself — but never over «الطالب الذكي»'s conversation or
-      // «ستوديو الأنمي» (the reels' links land there, in the middle of what the person came to make),
-      // nor on the way back to them (the username page's `next`): it waits for another page
-      if (!got.seen && !/jawad-ai(?:\/|%2F|%252F)(?:student|anime)/i.test(window.location.href)) setOpen(true);
+      // the first visit after signing in: the tour opens by itself, but not over what the person came to do (tourWaitsAt)
+      if (!got.seen && !tourWaitsAt(window.location.href)) setOpen(true);
     });
   }, [userId]);
   const save = (next: Saved) => {
