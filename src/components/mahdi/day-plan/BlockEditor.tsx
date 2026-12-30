@@ -4,36 +4,57 @@
 // repeats, and what it comes after. If the time is taken, it says by what and offers the nearest free place.
 
 import { useState } from "react";
-import { clashWith, clockText, durationText, fromHHMM, isRepeating, lengthOf, LEVELS, nearestFree, PLAN_MAX, toHHMM, type Block, type Level } from "@/lib/mahdi/day-plan";
+import { clashWith, clockText, durationText, fromHHMM, isRepeating, lengthOf, LEVELS, listOf, nearestFree, PLAN_MAX, toHHMM, type Block, type Level, type ListKind } from "@/lib/mahdi/day-plan";
 import { orderedWeekdays, t } from "@/lib/mahdi/i18n";
 import Icon from "../Icon";
 
 export interface HabitPick {
   id: string;
   name: string;
+  /** the weekdays it comes back on (none: this day only) */
+  days: number[];
 }
+/** A task or a priority of the day with no time yet. */
+export interface TaskPick {
+  id: string;
+  title: string;
+  kind: ListKind;
+  habitId: string | null;
+  /** its own time, in minutes of the clock */
+  at: number | null;
+}
+/** What is being written. `list` left out follows its colour; `take`: the task that is being given a time. */
+export type Draft = Block & { take?: string };
 
 interface Props {
-  draft: Block;
+  draft: Draft;
   /** already in the plan (null: new) */
   saved: Block | null;
   blocks: Block[];
   startMin: number;
   weekStart: number;
   habits: HabitPick[];
-  onChange: (b: Block) => void;
-  onSave: (b: Block, scope: "day" | "always") => void;
-  onDelete: (scope: "day" | "always") => void;
+  tasks: TaskPick[];
+  /** the lists fill by themselves (null: this day is over, no lists) */
+  auto: boolean | null;
+  isToday: boolean;
+  /** the list its task is in now */
+  listed: ListKind | null;
+  onChange: (b: Draft) => void;
+  onSave: (b: Draft) => void;
+  onDelete: (scope: "day" | "always", keepTask?: boolean) => void;
   onClose: () => void;
 }
 
 const CUES = ["بعد صلاة الفجر", "بعد الغدا", "بعد صلاة المغرب", "قبل النوم"];
 const WORDS: Record<number, string> = { 0: "أحد", 1: "اثنين", 2: "ثلاثاء", 3: "أربعاء", 4: "خميس", 5: "جمعة", 6: "سبت" };
 
-export default function BlockEditor({ draft, saved, blocks, startMin, weekStart, habits, onChange, onSave, onDelete, onClose }: Props) {
+export default function BlockEditor({ draft, saved, blocks, startMin, weekStart, habits, tasks, auto, isToday, listed, onChange, onSave, onDelete, onClose }: Props) {
   const [cueOpen, setCueOpen] = useState(Boolean(draft.cue));
   const [asking, setAsking] = useState(false);
-  const set = (p: Partial<Block>) => onChange({ ...draft, ...p });
+  const set = (p: Partial<Draft>) => onChange({ ...draft, ...p });
+  // left alone, a new thing goes where its colour says; one that is saved stays where it is
+  const list = draft.list !== undefined ? draft.list : saved ? null : listOf(draft, Boolean(auto));
   const len = lengthOf(draft);
   const clash = clashWith(blocks, draft, saved?.id);
   const free = clash ? nearestFree(blocks, draft.from, len, startMin, saved?.id) : null;
@@ -55,18 +76,35 @@ export default function BlockEditor({ draft, saved, blocks, startMin, weekStart,
           placeholder="شنو بتسوي؟"
           aria-label="شنو بتسوي؟"
           enterKeyHint="done"
-          onChange={(e) => set({ title: e.target.value, habitId: draft.habitId && habits.find((h) => h.id === draft.habitId)?.name === e.target.value ? draft.habitId : null })}
+          onChange={(e) => {
+            const title = e.target.value;
+            // written over what was picked: it is something else now
+            const picked = !saved && [...habits.map((h) => h.name), ...tasks.map((x) => x.title)].some((x) => x.slice(0, PLAN_MAX.title) === draft.title);
+            set({ title, ...(picked ? { habitId: null, take: undefined } : {}) });
+          }}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
         <button type="button" className="m-icon-btn" onClick={onClose} aria-label={t.common.close}>
           <Icon name="close" />
         </button>
       </div>
-      {!saved && habits.length > 0 && (
-        <div className="m-scroll-x dp-chips" role="group" aria-label="من عاداتك">
+      {!saved && habits.length + tasks.length > 0 && (
+        <div className="m-scroll-x dp-chips" role="group" aria-label="من مهامك وعاداتك">
+          {tasks.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              className="dp-chip"
+              aria-pressed={draft.take === x.id}
+              onClick={() => set({ title: x.title.slice(0, PLAN_MAX.title), habitId: x.habitId, take: x.id, list: x.kind, level: x.kind === "priority" ? 1 : draft.level === 3 ? 2 : draft.level })}
+            >
+              <Icon name={x.kind === "priority" ? "sparkle" : "check"} size={14} />
+              {x.title}
+            </button>
+          ))}
           {habits.map((h) => (
-            <button key={h.id} type="button" className="dp-chip" aria-pressed={draft.habitId === h.id} onClick={() => set({ title: h.name.slice(0, PLAN_MAX.title), habitId: h.id })}>
-              <Icon name="check" size={14} />
+            <button key={h.id} type="button" className="dp-chip" aria-pressed={!draft.take && draft.habitId === h.id} onClick={() => set({ title: h.name.slice(0, PLAN_MAX.title), habitId: h.id, days: h.days, take: undefined, list: undefined })}>
+              <Icon name="repeat" size={14} />
               {h.name}
             </button>
           ))}
@@ -153,6 +191,21 @@ export default function BlockEditor({ draft, saved, blocks, startMin, weekStart,
         )}
       </div>
 
+      {auto !== null && (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">يطلع بعد في</p>
+          <div className="dp-seg3" role="radiogroup" aria-label="يطلع بعد في">
+            {([["priority", "الأولويات"], ["task", "المهام"], [null, "الساعات بس"]] as const).map(([k, name]) => (
+              <button key={name} type="button" role="radio" aria-checked={list === k} onClick={() => set({ list: k })}>
+                {name}
+              </button>
+            ))}
+          </div>
+          {list && (draft.days.length > 0 || (list === "priority" && !isToday)) && <p className="m-hint">{list === "priority" ? "تطلع في أولوياتك" : "تطلع في مهامك"} يوم وقتها.</p>}
+          {!list && draft.habitId && <p className="m-hint">مربوط بعادتك: لما تقول «تم» هنا تنحسب العادة، ولما تسجلها هناك تصير «تم» هنا.</p>}
+        </div>
+      )}
+
       {cueOpen ? (
         <div className="space-y-2">
           <input className="m-field" value={draft.cue} maxLength={PLAN_MAX.cue} placeholder="بعد شنو؟ مثل: بعد صلاة المغرب على طول" aria-label="بعد شنو؟" onChange={(e) => set({ cue: e.target.value })} />
@@ -173,28 +226,30 @@ export default function BlockEditor({ draft, saved, blocks, startMin, weekStart,
 
       {asking ? (
         <div className="space-y-2">
-          <p className="text-center text-sm font-semibold">«{saved?.title}» يتكرر. تشيله من وين؟</p>
+          <p className="text-center text-sm font-semibold">
+            «{saved?.title}» {wasRepeating ? "يتكرر" : listed === "priority" ? "في أولوياتك بعد" : "في مهامك بعد"}. تشيله من وين؟
+          </p>
           <div className="m-btn-pair flex gap-2">
-            <button type="button" className="m-btn m-btn-ghost flex-1" onClick={() => onDelete("day")}>
-              هاليوم بس
+            <button type="button" className="m-btn m-btn-ghost flex-1" onClick={() => onDelete("day", !wasRepeating)}>
+              {wasRepeating ? "هاليوم بس" : "من الساعات بس"}
             </button>
-            <button type="button" className="m-btn m-btn-danger flex-1" onClick={() => onDelete("always")}>
-              من كل الأيام
+            <button type="button" className="m-btn m-btn-danger flex-1" onClick={() => onDelete(wasRepeating ? "always" : "day")}>
+              {wasRepeating ? "من كل الأيام" : "من الثنتين"}
             </button>
           </div>
         </div>
       ) : (
         <div className="m-btn-pair flex gap-2">
-          <button type="button" className="m-btn m-btn-primary flex-1" disabled={!ok} onClick={() => onSave(draft, "always")}>
+          <button type="button" className="m-btn m-btn-primary flex-1" disabled={!ok} onClick={() => onSave({ ...draft, list })}>
             {wasRepeating && draft.days.length ? "احفظ لكل الأيام" : "احفظ"}
           </button>
           {wasRepeating && draft.days.length > 0 && (
-            <button type="button" className="m-btn m-btn-ghost flex-1" disabled={!ok} onClick={() => onSave({ ...draft, days: [] }, "day")}>
+            <button type="button" className="m-btn m-btn-ghost flex-1" disabled={!ok} onClick={() => onSave({ ...draft, list, days: [] })}>
               هاليوم بس
             </button>
           )}
           {saved && (
-            <button type="button" className="m-icon-btn" aria-label={`شيل «${saved.title}»`} onClick={() => (wasRepeating ? setAsking(true) : onDelete("day"))}>
+            <button type="button" className="m-icon-btn" aria-label={`شيل «${saved.title}»`} onClick={() => (wasRepeating || listed ? setAsking(true) : onDelete("day"))}>
               <Icon name="trash" />
             </button>
           )}

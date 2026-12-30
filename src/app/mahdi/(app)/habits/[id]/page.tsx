@@ -7,6 +7,7 @@ import { addDays, buildTimeline, itemStreak, periodGoalsOn, startOfWeek, summari
 import { fmtDate, fmtNum, fmtPct, t, weekdayName } from "@/lib/mahdi/i18n";
 import { currentVersion, describeGoal, habitStatus, habitTint } from "@/lib/mahdi/client/derive";
 import ConfirmSheet from "@/components/mahdi/ConfirmSheet";
+import { HabitHours } from "@/components/mahdi/day-plan/HabitHours";
 import EmergencySetup from "@/components/mahdi/EmergencySetup";
 import HabitForm from "@/components/mahdi/HabitForm";
 import Icon from "@/components/mahdi/Icon";
@@ -125,6 +126,8 @@ export default function HabitPage() {
             {v.measure === "check" ? (doneToday ? "تراجع عن اليوم" : "سجّلها اليوم") : v.measure === "count" ? `سجّل مرة (${fmtNum(dayValue)} اليوم)` : `سجّل اليوم (${fmtNum(dayValue)} ${v.unit})`}
           </button>
         )}
+        {/* «نظام اليوم»: its time in today's hours */}
+        {status === "active" && !projectArchived && <HabitHours habit={habit} />}
         {status === "paused" && !projectArchived && (
           <button type="button" className="m-btn m-btn-primary w-full" disabled={busy} onClick={() => setState("active")}>
             <Icon name="play" /> {t.habit.actions.resume}

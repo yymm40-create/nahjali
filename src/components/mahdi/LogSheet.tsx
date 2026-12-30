@@ -6,6 +6,7 @@ import type { ISODate, Instance, Version } from "@/lib/mahdi/engine";
 import { fmtNum, fmtRelativeDay, t } from "@/lib/mahdi/i18n";
 import { describeGoal, itemHref, parseNumberInput, quantity } from "@/lib/mahdi/client/derive";
 import type { Habit } from "@/lib/mahdi/types";
+import { HabitHoursButton, HabitHoursSheet } from "./day-plan/HabitHours";
 import EmergencyDay from "./EmergencyDay";
 import Icon from "./Icon";
 import { useMahdi } from "./Provider";
@@ -36,6 +37,8 @@ export default function LogSheet({
   const [amount, setAmount] = useState("");
   const [total, setTotal] = useState<string | null>(null);
   const isPast = date < today;
+  // «نظام اليوم»: its time in today's hours
+  const [placing, setPlacing] = useState(false);
 
   const add = (n: number) => {
     if (!(n > 0)) return;
@@ -47,6 +50,7 @@ export default function LogSheet({
   const quick = v.measure === "amount" ? [...new Set([v.target / 4, v.target / 2, v.target].map((x) => Math.max(1, Math.round(x))))] : [];
 
   return (
+    <>
     <Sheet open={open} onClose={onClose} title={habit.name}>
       <div className="space-y-5">
         <p className="m-muted text-sm">
@@ -135,6 +139,8 @@ export default function LogSheet({
           {inst.partial && <p className="m-muted">{inst.kind === "week" ? t.habit.partialWeek : t.habit.partialMonth}</p>}
         </div>
 
+        {date === today && <HabitHoursButton habit={habit} onOpen={() => (onClose(), setPlacing(true))} />}
+
         <EmergencyDay habit={habit} version={v} inst={inst} date={date} />
 
         <Link href={itemHref(habit.id)} className="m-btn m-btn-quiet w-full" onClick={onClose}>
@@ -142,5 +148,7 @@ export default function LogSheet({
         </Link>
       </div>
     </Sheet>
+    {placing && <HabitHoursSheet habit={habit} onClose={() => setPlacing(false)} />}
+    </>
   );
 }

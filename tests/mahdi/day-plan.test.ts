@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  balance, blockAt, blocksOn, clashes, clashWith, cleanDay, cleanRoutine, clockText, dropBlock, durationText, EMPTY_DAY, EMPTY_ROUTINE, freeSlots, hourGone, hourLevel, inHour, lengthOf, nearestFree, nextAfter, paintHour, putBlock, review, runOn,
-  templateBlocks, TEMPLATES, tipsFor, type Block, type Plan,
+  balance, blockAt, blocksOn, clashes, clashWith, cleanDay, cleanRoutine, clockText, dropBlock, durationText, EMPTY_DAY, EMPTY_ROUTINE, freeSlots, habitValue, hourGone, hourLevel, inHour, lengthOf, linkOps, linkTo, listOf, marksWith, nearestFree, nextAfter, nextFree, paintHour, putBlock, review, runOn, spotFor,
+  templateBlocks, TEMPLATES, tipsFor, undoTo, type Block, type HabitState, type Plan, type TaskLink,
 } from "@/lib/mahdi/day-plan";
 import { sector } from "@/components/mahdi/day-plan/geometry";
 import { DOORS, parentOf, tabOf, titleOf } from "@/components/mahdi/nav";
@@ -213,6 +213,139 @@ describe("what is sent is checked", () => {
     const sql = readFileSync("supabase/migrations/0147_mahdi_day_plan.sql", "utf8");
     expect(sql.match(/enable row level security/g)).toHaveLength(2);
     expect(sql.match(/with check \(user_id = \(select auth\.uid\(\)\)\)/g)).toHaveLength(2);
+  });
+});
+
+// «يصير بينهم ترابط: اللي يحطه في المهام ينحط في الساعات، واللي يحطه في الساعات ينحط في المهام» (the owner, 30 December 2026)
+describe("the hours, the tasks, the priorities and the habits", () => {
+  const link = (id: string, title: string, more: Partial<TaskLink> = {}): TaskLink => ({ id, kind: "task", title, from: null, ...more });
+  const plan = (blocks: Block[], doc: Partial<Plan["doc"]> = {}, routine: Partial<Plan["routine"]> = {}): Plan => ({ doc: { ...EMPTY_DAY, blocks, ...doc }, routine: { ...EMPTY_ROUTINE, ...routine } });
+  const ops = (p: Plan, day = DAY) => linkOps(p, day, DAY, FAJR).map((o) => (o.do === "add" ? `add ${o.kind} ${o.block.id}` : o.do === "edit" ? `edit ${o.link.id} ${o.title ?? "-"} ${o.at ?? "-"}` : `drop ${o.link.id}`));
+
+  it("a new thing goes to the list its colour says, and prayer, sleep, rest and habits stay in the hours", () => {
+    expect(listOf(b("مراجعة", 1, 2, { level: 1 }), true)).toBe("priority");
+    expect(listOf(b("اتصال", 1, 2), true)).toBe("task");
+    expect(listOf(b("راحة", 1, 2, { level: 3 }), true)).toBeNull();
+    expect(listOf(b("نوم", 1, 2, { level: 1 }), true)).toBeNull();
+    expect(listOf(b("صلاة الظهر", 1, 2, { level: 1 }), true)).toBeNull();
+    expect(listOf(b("قرآن", 1, 2, { habitId: "h-quran" }), true)).toBeNull();
+    expect(listOf(b("قرآن", 1, 2, { habitId: "h-quran", level: 1 }), true)).toBe("priority");
+    expect(listOf(b("مراجعة", 1, 2, { level: 1 }), false)).toBeNull();
+  });
+  it("brings the lists to what the hours are: once, and again only for what changed", () => {
+    const one = b("call", 600, 630, { list: "task" });
+    expect(ops(plan([one, b("rest", 700, 730)]))).toEqual(["add task call"]);
+    const tied = linkTo(plan([one]), "call", link("T1", "call"));
+    expect(ops(tied)).toEqual([]);
+    expect(ops(putBlock(tied, { ...one, title: "نادي" }, DAY, id))).toEqual(["edit T1 نادي -"]);
+    // a task with no time of its own is not given one (a time there is a bell on the phone)
+    expect(ops(putBlock(tied, { ...one, from: 660, to: 690 }, DAY, id))).toEqual([]);
+    expect(ops(putBlock(linkTo(tied, "call", link("T1", "call", { from: 600 })), { ...one, from: 660, to: 690 }, DAY, id))).toEqual(["edit T1 - 660"]);
+    expect(ops(dropBlock(tied, "call", DAY, "day"))).toEqual(["drop T1"]);
+    expect(ops(putBlock(tied, { ...one, list: "priority" }, DAY, id))).toEqual(["drop T1", "add priority call"]);
+    expect(ops(putBlock(tied, { ...one, list: null }, DAY, id))).toEqual(["drop T1"]);
+  });
+  it("what is done, moved on, past, or not of its day yet makes no task", () => {
+    const one = b("call", 600, 630, { list: "task" });
+    expect(ops(plan([one], { marks: { call: 1 } }))).toEqual([]);
+    expect(ops(plan([one], { moved: ["call"] }))).toEqual([]);
+    expect(ops(plan([one]), "2026-11-02")).toEqual([]);
+    expect(ops(plan([one]), "2026-11-04")).toEqual(["add task call"]);
+    expect(ops(plan([{ ...one, list: "priority" }]), "2026-11-04")).toEqual([]);
+    const daily = { ...one, days: [0, 1, 2, 3, 4, 5, 6], since: "2026-11-01" as const, until: null };
+    expect(ops(plan([], {}, { blocks: [daily] }))).toEqual(["add task call"]);
+    expect(ops(plan([], {}, { blocks: [daily] }), "2026-11-04")).toEqual([]);
+  });
+  it("the task follows its block when the block gets a new id", () => {
+    const daily = { ...b("call", 600, 630, { list: "task", days: [0, 1, 2, 3, 4, 5, 6] }), since: "2026-11-01" as const, until: null };
+    const p = linkTo(plan([], { marks: { call: 1 }, gave: { call: 3 } }, { blocks: [daily] }), "call", link("T1", "call"));
+    const today = putBlock(p, { ...daily, days: [], from: 640, to: 670 }, DAY, () => "todays");
+    expect(today.doc.links).toEqual({ todays: link("T1", "call") });
+    expect(today.doc.marks).toEqual({ todays: 1 });
+    expect(today.doc.gave).toEqual({ todays: 3 });
+    expect(ops(today)).toEqual([]);
+  });
+  it("«تراجع» brings the hours back without losing or doubling a task", () => {
+    const one = b("call", 600, 630, { list: "task" });
+    // a block added, its task made, then undone: the task goes
+    const added = linkTo(plan([one]), "call", link("T1", "call"));
+    expect(ops(undoTo(added, plan([])))).toEqual(["drop T1"]);
+    // removed, its task removed too, then undone: the task comes back
+    const gone = linkTo(dropBlock(added, "call", DAY, "day"), "call", null);
+    expect(ops(undoTo(gone, added))).toEqual(["add task call"]);
+    // undone before its task was touched: nothing to do
+    expect(ops(undoTo(dropBlock(added, "call", DAY, "day"), added))).toEqual([]);
+    // it had another id meanwhile
+    expect(undoTo(plan([], { links: { other: link("T1", "call") } }), added).doc.links).toEqual({ call: link("T1", "call") });
+  });
+  it("«تم» is one, whichever side it was said from", () => {
+    const read = b("read", 600, 630, { habitId: "h" });
+    const again = b("again", 900, 930, { habitId: "h" });
+    const call = b("call", 700, 730);
+    const seen = (marks: Record<string, 1 | -1>, h: HabitState, ticked = false) =>
+      marksWith([read, again, call], { marks, links: { call: link("T1", "call") } }, () => h, (id) => ticked && id === "T1");
+    expect(seen({}, "none")).toEqual({});
+    expect(seen({}, "full", true)).toEqual({ read: 1, again: 1, call: 1 });
+    // one of its two times marked here: the other waits for its own
+    expect(seen({ read: 1 }, "full")).toEqual({ read: 1 });
+    expect(seen({ read: 1 }, "some")).toEqual({ read: 1 });
+    // emptied in the habits: open again
+    expect(seen({ read: 1 }, "none")).toEqual({});
+    // a habit by the week can't say: the mark stands
+    expect(seen({ read: 1, call: -1 }, null)).toEqual({ read: 1, call: -1 });
+    expect(seen({ call: -1 }, "none", true)).toEqual({ call: 1 });
+  });
+  it("«تم» gives a habit what was really done, and taking it back takes only that", () => {
+    const say = (measure: "check" | "count" | "amount", unit: string, goal: number | null, had: number, done = true, gave?: number) => habitValue({ measure, unit, goal, had, minutes: 20, done, gave });
+    expect(say("check", "", 1, 0)).toBe(1);
+    expect(say("check", "", 1, 1, false)).toBe(0);
+    // minutes: as long as it took
+    expect(say("amount", "دقيقة", 30, 5)).toBe(25);
+    expect(say("amount", "دقايق", 30, 25, false, 20)).toBe(5);
+    // five prayers, eight cups: one at a time, by the week too
+    expect(say("count", "", 5, 3)).toBe(4);
+    expect(say("count", "", null, 3)).toBe(4);
+    expect(say("count", "", 5, 4, false, 1)).toBe(3);
+    // pages, and a hundred times: the whole goal, never less than what is there
+    expect(say("amount", "صفحة", 10, 4)).toBe(10);
+    expect(say("amount", "صفحة", 10, 12)).toBe(12);
+    expect(say("count", "", 100, 0)).toBe(100);
+    // the four pages read before stay
+    expect(say("amount", "صفحة", 10, 10, false, 6)).toBe(4);
+    // filled from the habits and taken back here
+    expect(say("amount", "صفحة", 10, 10, false)).toBe(0);
+    expect(say("count", "", 5, 5, false)).toBe(4);
+    // pages by the week: only the person knows
+    expect(say("amount", "صفحة", null, 0)).toBeNull();
+  });
+  it("finds the next free place after a time", () => {
+    const day = [b("x", 600, 660), b("y", 670, 700)];
+    expect(nextFree(day, 610, 30, FAJR)).toEqual({ from: 700, to: 730 });
+    expect(nextFree(day, 660, 10, FAJR)).toEqual({ from: 660, to: 670 });
+    expect(nextFree(day, 100, 60, FAJR)).toEqual({ from: 100, to: 160 });
+    expect(nextFree([b("sleep", 0, FAJR)], 1430, 30, FAJR)).toBeNull();
+  });
+  it("gives a task its time, or the nearest free one, never one that passed", () => {
+    // 17:15–19:00 is taken and it is 17:45: a task of 18:00 does not go back to 16:45
+    const day = [b("x", 1035, 1140), b("play", 1215, 1260)];
+    expect(spotFor(day, 1080, 30, 1065, FAJR)).toEqual({ from: 1140, to: 1170 });
+    expect(spotFor(day, 1230, 30, 1065, FAJR)).toEqual({ from: 1260, to: 1290 });
+    expect(spotFor(day, 1170, 30, 1065, FAJR)).toEqual({ from: 1170, to: 1200 });
+    // its time is over, or it has none: from now on
+    expect(spotFor(day, 600, 30, 1065, FAJR)).toEqual({ from: 1140, to: 1170 });
+    expect(spotFor(day, null, 30, 1065, FAJR)).toEqual({ from: 1140, to: 1170 });
+    // another day: at its time, and with no time nowhere yet
+    expect(spotFor([], 600, 30, null, FAJR)).toEqual({ from: 600, to: 630 });
+    expect(spotFor([], null, 30, null, FAJR)).toBeNull();
+  });
+  it("keeps the ties and the habits of a challenge or a group when a day is saved", () => {
+    const uuid = "3f0c1b8e-6f0a-4a57-9f0e-0d9a3f1c2b4d";
+    const d = cleanDay({ blocks: [b("good", 1, 2, { habitId: `c:${uuid}`, list: "task" }), b("odd1", 3, 4, { habitId: "x:bad", list: "zzz" as never })], links: { good: link(uuid, "good", { from: 1 }), bad1: { id: uuid }, "no!": link(uuid, "x") }, gave: { good: 6, bad1: -2, bad2: "7" } });
+    expect(d.blocks).toEqual([b("good", 1, 2, { habitId: `c:${uuid}`, list: "task" }), b("odd1", 3, 4)]);
+    expect(d.links).toEqual({ good: link(uuid, "good", { from: 1 }) });
+    expect(d.gave).toEqual({ good: 6 });
+    expect(cleanRoutine({}).auto).toEqual({ out: true, in: true });
+    expect(cleanRoutine({ auto: { out: false } }).auto).toEqual({ out: false, in: true });
   });
 });
 
