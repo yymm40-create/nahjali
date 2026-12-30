@@ -25,6 +25,7 @@ import DayTasks from "./DayTasks";
 import HabitRow from "./HabitRow";
 import HealthCard from "./health/HealthCard";
 import KhatmaCard from "./khatma/KhatmaCard";
+import DayPlanStrip from "./day-plan/DayPlanStrip";
 import MonthsHomeStrip from "./months/MonthsHomeStrip";
 import FirstSteps from "./FirstSteps";
 import GrowthCard from "./GrowthCard";
@@ -127,6 +128,8 @@ export default function HomeBoard() {
           </button>
         </div>
       </header>
+      {/* «نظام اليوم»: one line, what is on now in the 24 hours */}
+      <DayPlanStrip />
       {/* «أعمال الأشهر الثلاثة»: its own section, always there; its live line goes straight to the current month */}
       <MonthsHomeStrip />
       <FirstSteps />

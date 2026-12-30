@@ -49,6 +49,8 @@ export const isTabRoot = (path: string) => TABS.some((x) => x.href === path);
 /** Inner screens: their title in the top bar (the longest matching start wins). */
 const TITLES: [string, string][] = [
   ["/mahdi/day", "يومك"],
+  // «نظام اليوم» (the owner, 30 December 2026): the 24 hours as a clock, a part of «اليوم»
+  ["/mahdi/day-plan", "نظام اليوم"],
   ["/mahdi/progress", "تقدّمي"],
   ["/mahdi/projects", "المشروع"],
   ["/mahdi/habits", "العادة"],
@@ -142,6 +144,7 @@ export interface Door {
 export const DOORS = {
   habits: [
     { href: "/mahdi/months", label: "أعمال الأشهر الثلاثة", icon: "moon" },
+    { href: "/mahdi/day-plan", label: "نظام اليوم", icon: "clock" },
     { href: "/mahdi/progress", label: "تقدّمي", icon: "progress" },
     { href: "/mahdi/grow", label: "أهدافي", icon: "target" },
     { href: "/mahdi/health", label: "الصحة العلوية", icon: "streak" },
