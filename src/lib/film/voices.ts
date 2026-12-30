@@ -95,9 +95,19 @@ export async function voiceLines(projectId: string): Promise<VoiceLine[]> {
   });
 }
 
+/**
+ * How a chosen voice is written in the cast table: its check (ملف 0025) takes «p:» and «v:» only, so one of the site's
+ * ElevenLabs account («c:<20 letters>») is written as a «p:» no ready voice can have — the word «account» before its
+ * letters — and read back as «c:». Without it the owner's own series voices were refused by the table and never saved.
+ */
+export const castRow = {
+  write: (voice: string) => (ACCOUNT_VOICE.test(voice) ? `p:account${voice.slice(2)}` : voice),
+  read: (voice: string) => voice.replace(/^p:account(?=[A-Za-z0-9]{16,25}$)/, "c:"),
+};
+
 export async function voiceCast(projectId: string): Promise<Record<string, string>> {
   const { data } = await db().from("film_voice_cast").select("speaker, voice").eq("project_id", projectId);
-  return Object.fromEntries((data ?? []).map((r) => [r.speaker as string, r.voice as string]));
+  return Object.fromEntries((data ?? []).map((r) => [r.speaker as string, castRow.read(r.voice as string)]));
 }
 
 /** The latest spoken file of each line. */
@@ -151,7 +161,7 @@ export async function setCast(project: FilmProject, user: Chooser, speaker: unkn
   const ok = await resolveVoice(user.id, v);
   if (!ok.ok) throw new UserError(ok.reason, 400);
   if (ok.provider !== "elevenlabs") throw new UserError(ONLY_ELEVEN, 400);
-  const { error } = await db().from("film_voice_cast").upsert({ project_id: project.id, speaker: s, voice: v, updated_at: new Date().toISOString() });
+  const { error } = await db().from("film_voice_cast").upsert({ project_id: project.id, speaker: s, voice: castRow.write(v), updated_at: new Date().toISOString() });
   if (error) throw error;
 }
 

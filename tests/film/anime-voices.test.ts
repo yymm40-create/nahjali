@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyAnimeState, normalizeScene } from "@config/film-anime-studio";
 import { ADMIN_EMAILS } from "@config/site";
@@ -91,6 +92,20 @@ describe("an anime scene's lines and the voices", () => {
     await voices.setCast(project(), owner, "سعد", "c:KeeperKeeper0001");
     await voices.speakLine(project(), owner, "EP1-SC02:0", "key-12345678", "", "off", undefined, true);
     expect(h.spoken.map((s) => [s.voiceId, s.text])).toEqual([["c:KeeperKeeper0001", "[quick natural delivery] حاضر يا قائد"]]);
+  });
+
+  it("whatever voice is chosen, the cast table's own check takes its row, and it is read back as chosen", async () => {
+    // the check itself, from the file that made the table: an account voice («c:») was refused by it on the live site
+    const sql = readFileSync("supabase/migrations/0025_jawad_library.sql", "utf8");
+    const check = new RegExp(/film_voice_cast \([\s\S]*?voice ~ '([^']+)'/.exec(sql)![1]);
+    const owner = { id: "u1", email: ADMIN_EMAILS[0] };
+    h.tables.jawad_voices = [];
+    for (const v of ["c:KeeperKeeper0001", "c:BrKeRgI6Ivb2zWjD6qte", "p:ReadyReadyReady1", "v:7d0f4b1e-0000-4000-8000-000000000001"]) {
+      await voices.setCast(project(), owner, "سعد", v);
+      const row = h.tables.film_voice_cast.find((r) => r.speaker === "سعد")!;
+      expect(check.test(String(row.voice)), `${v} → ${row.voice}`).toBe(true);
+      expect((await voices.voiceCast("p1"))["سعد"]).toBe(v);
+    }
   });
 
   it("the free film has no voices in it: said with its reason, and nothing is spoken; casting and correcting stay open", async () => {
