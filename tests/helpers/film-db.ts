@@ -23,6 +23,8 @@ export function filmDb(h: { tables: Record<string, Row[]>; n: number }) {
       select: () => q, limit: () => q,
       order: (_k: string, o?: { ascending?: boolean }) => ((back = o?.ascending === false), q),
       insert: (v: Row) => ((op = "insert"), (payload = v), q),
+      // (kept as one more row: the readers take the last one)
+      upsert: (v: Row) => ((op = "insert"), (payload = v), q),
       update: (v: Row) => ((op = "update"), (payload = v), q),
       delete: () => ((op = "delete"), q),
       eq: (k: string, v: unknown) => (tests.push((r) => r[k] === v), q),

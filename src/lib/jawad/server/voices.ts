@@ -18,7 +18,7 @@ import { probe, sniff } from "../media";
 import { JAWAD_BUCKET, loadRuntime } from "./runtime";
 import { isUuid, refsFor } from "./uploads";
 import { ProviderError } from "./providers/common";
-import { elevenCloneVoice, elevenDeleteVoice, elevenDesignVoice, elevenOwnVoices, elevenPremadeVoices, elevenSaveDesigned, elevenTranscribe } from "./providers/elevenlabs";
+import { elevenCloneVoice, elevenDeleteVoice, elevenDesignVoice, elevenAccountVoices, elevenPremadeVoices, elevenSaveDesigned, elevenTranscribe } from "./providers/elevenlabs";
 
 import { libraryAccess, libraryOpenFor, requireLibrary } from "./library-access";
 import { storage } from "@/lib/storage";
@@ -143,8 +143,8 @@ export async function resolveVoice(userId: string, value: string): Promise<{ ok:
     // on ElevenLabs' own account, just not a row here — sent as is, the same leniency as "p:" above
     const id = value.slice(2);
     if (!/^[A-Za-z0-9]{16,32}$/.test(id)) return { ok: false, reason: "الصوت غير صحيح." };
-    const own = await elevenOwnVoices().catch(() => null);
-    if (own && own.length && !own.some((v) => v.voiceId === id)) return { ok: false, reason: "هذا الصوت ما عاد موجودًا في حساب إيليفن لابز." };
+    const kept = await elevenAccountVoices().catch(() => null);
+    if (kept && kept.length && !kept.some((v) => v.voiceId === id)) return { ok: false, reason: "هذا الصوت ما عاد موجودًا في حساب إيليفن لابز." };
     return { ok: true, voiceId: id, provider: "elevenlabs" };
   }
   return { ok: false, reason: "اختر صوتًا." };

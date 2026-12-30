@@ -13,7 +13,7 @@ export const maxDuration = 300;
 export const GET = handle(async (_req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const user = await requireFilmApiUser();
   const project = await getOwnedProject((await params).id, user.id);
-  const [lines, cast, audios, voices, tracks] = await Promise.all([voiceLines(project.id), voiceCast(project.id), lineAudios(project.id), voicesReady() ? castChoices(user.id) : [], ownTracks(project.id)]);
+  const [lines, cast, audios, voices, tracks] = await Promise.all([voiceLines(project.id), voiceCast(project.id), lineAudios(project.id), voicesReady() ? castChoices(user) : [], ownTracks(project.id)]);
   // tracks: «الحوار من جهازي», the person's own recording per shot
   return NextResponse.json({ ready: voicesReady(), lines, cast, audios, voices, tracks }, { headers: { "Cache-Control": "no-store" } });
 });
@@ -29,7 +29,7 @@ export const POST = handle(async (req: Request, { params }: { params: Promise<{ 
   const project = await getOwnedProject((await params).id, user.id, "director");
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   if (b.action === "cast") {
-    await setCast(project, user.id, b.speaker, b.voice);
+    await setCast(project, user, b.speaker, b.voice);
     return NextResponse.json({ ok: true });
   }
   // «ستوديو الأنمي»'s free film has no voices in it

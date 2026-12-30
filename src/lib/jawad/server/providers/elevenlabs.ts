@@ -166,12 +166,24 @@ export async function elevenSlots(): Promise<{ used: number; limit: number; tier
   return { used: Number(b.voice_slots_used ?? 0), limit: Number(b.voice_limit ?? 0), tier: String(b.tier ?? "") };
 }
 
+export interface AccountVoice {
+  voiceId: string;
+  name: string;
+  category: string;
+  createdAt: string | null;
+}
+
 /** The account's own voices (designed, cloned…: each takes a slot), newest first. */
-export async function elevenOwnVoices(): Promise<{ voiceId: string; name: string; category: string; createdAt: string | null }[]> {
-  const out: { voiceId: string; name: string; category: string; createdAt: string | null }[] = [];
+export const elevenOwnVoices = () => voicesOfType("personal");
+
+/** Every voice kept in the account: its own, and those saved in it from ElevenLabs' shared library (all but the ready ones). */
+export const elevenAccountVoices = () => voicesOfType("non-default");
+
+async function voicesOfType(type: "personal" | "non-default"): Promise<AccountVoice[]> {
+  const out: AccountVoice[] = [];
   let token = "";
   for (let i = 0; i < 10; i++) {
-    const res = await call(`/v2/voices?page_size=100&voice_type=personal${token ? `&next_page_token=${encodeURIComponent(token)}` : ""}`, { method: "GET", timeoutMs: 20_000 }, "voices");
+    const res = await call(`/v2/voices?page_size=100&voice_type=${type}${token ? `&next_page_token=${encodeURIComponent(token)}` : ""}`, { method: "GET", timeoutMs: 20_000 }, "voices");
     const b = (await res.json()) as { voices?: { voice_id: string; name: string; category?: string; created_at_unix?: number }[]; has_more?: boolean; next_page_token?: string };
     for (const v of b.voices ?? []) out.push({ voiceId: v.voice_id, name: v.name, category: v.category ?? "", createdAt: v.created_at_unix ? new Date(v.created_at_unix * 1000).toISOString() : null });
     if (!b.has_more || !b.next_page_token) break;
