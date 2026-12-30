@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@config/site";
 import { mahdiRoute, requireProfile } from "@/lib/mahdi/server/api";
+import { HOURS_KIND } from "@/lib/mahdi/server/day-hours";
 import { pushConfigured } from "@/lib/mahdi/server/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -23,7 +24,7 @@ export const GET = mahdiRoute(async (req: Request) => {
     const [runs, people, log] = await Promise.all([
       db.from("mahdi_dispatch_runs").select("ran_at, checked, sent, engage_sent").order("ran_at", { ascending: false }).limit(8),
       db.from("mahdi_push_subscriptions").select("user_id", { count: "exact", head: true }),
-      db.from("mahdi_push_log").select("user_id", { count: "exact", head: true }).gte("day", new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)),
+      db.from("mahdi_push_log").select("user_id", { count: "exact", head: true }).not("kind", "like", `${HOURS_KIND}%`).gte("day", new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)),
     ]);
     Object.assign(out, {
       admin: true,

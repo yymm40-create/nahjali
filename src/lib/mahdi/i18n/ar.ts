@@ -635,6 +635,8 @@ export const ar = {
     planHint: "يجيك في يوم الحدث وفي هالوقت (يصير هو وقت الحدث).",
     planBody: (names: string[]) => (names.length === 1 ? `حان وقت «${names[0]}».` : `حان وقت: ${names.slice(0, 3).map((n) => `«${n}»`).join("، ")}.`),
     planOff: "التنبيه على المخطط يشتغل بعد تحديث القاعدة.",
+    hours: "نظام اليوم",
+    hoursBody: (name: string, end: string) => `حان وقت «${name}»، لين ${end}.`,
   },
   notes: {
     day: "ملاحظاتي على يومي",

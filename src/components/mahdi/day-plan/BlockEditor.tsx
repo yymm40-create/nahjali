@@ -38,6 +38,8 @@ interface Props {
   /** the lists fill by themselves (null: this day is over, no lists) */
   auto: boolean | null;
   isToday: boolean;
+  /** reminders at the start of each thing: null when they are off or the day is over; `quiet`: the quiet hours, in words, when it starts in them */
+  ring: { quiet: string | null } | null;
   /** the habit it is named after, when it was written by hand */
   named: string | null;
   /** the list its task is in now */
@@ -51,7 +53,7 @@ interface Props {
 const CUES = ["بعد صلاة الفجر", "بعد الغدا", "بعد صلاة المغرب", "قبل النوم"];
 const WORDS: Record<number, string> = { 0: "أحد", 1: "اثنين", 2: "ثلاثاء", 3: "أربعاء", 4: "خميس", 5: "جمعة", 6: "سبت" };
 
-export default function BlockEditor({ draft, saved, blocks, startMin, weekStart, habits, tasks, auto, isToday, named, listed, onChange, onSave, onDelete, onClose }: Props) {
+export default function BlockEditor({ draft, saved, blocks, startMin, weekStart, habits, tasks, auto, isToday, ring, named, listed, onChange, onSave, onDelete, onClose }: Props) {
   const [cueOpen, setCueOpen] = useState(Boolean(draft.cue));
   const [asking, setAsking] = useState(false);
   const set = (p: Partial<Draft>) => onChange({ ...draft, ...p });
@@ -206,6 +208,16 @@ export default function BlockEditor({ draft, saved, blocks, startMin, weekStart,
           </div>
           {list && (draft.days.length > 0 || (list === "priority" && !isToday)) && <p className="m-hint">{list === "priority" ? "تطلع في أولوياتك" : "تطلع في مهامك"} يوم وقتها.</p>}
           {!list && habitId && <p className="m-hint">مربوط بعادتك: لما تقول «تم» هنا تنحسب العادة، ولما تسجلها هناك تصير «تم» هنا.</p>}
+        </div>
+      )}
+
+      {ring && (
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">نبّهني بوقته</p>
+            {ring.quiet && !draft.mute && <p className="m-hint m-num">وقته في هدوئك ({ring.quiet})، فما يجيك تنبيه.</p>}
+          </div>
+          <button type="button" role="switch" aria-checked={!draft.mute} aria-label="نبّهني بوقته" className="m-switch shrink-0" onClick={() => set({ mute: !draft.mute })} />
         </div>
       )}
 

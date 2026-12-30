@@ -9,7 +9,7 @@ import {
   balance, blockAt, clashes, clockText, dropBlock, durationText, freeSlots, habitNamed, habitValue, hourGone, hourLevel, hourText, inHour, isPrayer, isRepeating, isSleep, lengthOf, LEVELS, nearestFree, nextAfter, nextFree, paintHour, PLAN_MAX, putBlock, review, runOn, shortDuration, templateBlocks,
   TEMPLATES, tipsFor, undoTo, linkTo, fromHHMM, type Block, type DayDoc, type Level, type Plan, type Template,
 } from "@/lib/mahdi/day-plan";
-import { addDays, appDayMinute, dayGoals, diffDays, periodGoalsOn, versionAt, weekday, type Instance, type ISODate, type Version } from "@/lib/mahdi/engine";
+import { addDays, appDayMinute, dayGoals, diffDays, inQuietHours, periodGoalsOn, versionAt, weekday, type Instance, type ISODate, type Version } from "@/lib/mahdi/engine";
 import type { Habit } from "@/lib/mahdi/types";
 import { fmtDate, fmtNum, fmtPct, fmtRelativeDay } from "@/lib/mahdi/i18n";
 import Icon from "../Icon";
@@ -22,6 +22,7 @@ import BlockEditor, { type Draft, type HabitPick, type TaskPick } from "./BlockE
 import DayDial from "./DayDial";
 import HourDial from "./HourDial";
 import { at, dayDeg } from "./geometry";
+import RingButton from "./RingButton";
 import { habitDays, newBlockId, useDayMarks, useLiveHabits, useDayPlan } from "./useDayPlan";
 import { useCarry, useKeepLinks, useTaskHours } from "./useTaskHours";
 import { useNowMinute } from "./useNowMinute";
@@ -55,6 +56,12 @@ export default function DayPlanView() {
   const now = isToday ? minute : null;
   /** minutes into this day (null: a day to come; the whole day for one that passed) */
   const into = isToday ? appDayMinute(minute, startMin) : day < today ? startMin + 1440 : null;
+
+  // the reminders of the hours keep to the same quiet hours as every other one («التذكير»)
+  const { quietStart, quietEnd } = state.snap.notifications;
+  const [q0, q1] = [fromHHMM(quietStart), fromHHMM(quietEnd)];
+  const quietText = q0 === null || q1 === null || q0 === q1 ? null : `من ${clockText(q0)} لين ${clockText(q1)}`;
+  const quietAt = (from: number) => (inQuietHours(from, quietStart, quietEnd) ? quietText : null);
 
   const closeEditor = () => {
     setDraft(null);
@@ -196,7 +203,7 @@ export default function DayPlanView() {
 
   const card = draft && (
     <div ref={editor} className="dp-editor-in">
-      <BlockEditor draft={draft} saved={saved} blocks={blocks} startMin={startMin} weekStart={profile.weekStart} habits={habits} tasks={picks} auto={day >= today && tasksReady ? plan.routine.auto.out : null} isToday={isToday} named={draft.habitId || draft.take ? null : habitNamed(draft.title, live)} listed={saved ? (plan.doc.links[saved.id]?.kind ?? null) : null} onChange={setDraft} onSave={save} onDelete={remove} onClose={closeEditor} />
+      <BlockEditor draft={draft} saved={saved} blocks={blocks} startMin={startMin} weekStart={profile.weekStart} habits={habits} tasks={picks} auto={day >= today && tasksReady ? plan.routine.auto.out : null} isToday={isToday} ring={day >= today && plan.routine.ring ? { quiet: quietAt(draft.from) } : null} named={draft.habitId || draft.take ? null : habitNamed(draft.title, live)} listed={saved ? (plan.doc.links[saved.id]?.kind ?? null) : null} onChange={setDraft} onSave={save} onDelete={remove} onClose={closeEditor} />
     </div>
   );
 
@@ -358,6 +365,7 @@ export default function DayPlanView() {
           <Tips key={day} tips={blocks.length ? tipsFor(blocks, levelOf) : []} />
           {blocks.length > 0 && <List blocks={blocks} marks={marks} startMin={startMin} into={into} canMark={day <= today} onEdit={edit} onMark={mark} onGap={(from, to) => start({ from: from % 1440, to: to % 1440 })} />}
           {blocks.length > 0 && into !== null && <Review blocks={blocks} doc={doc} startMin={startMin} into={into} past={!isToday} onCarry={off >= -1 ? onward : null} />}
+          <RingButton on={plan.routine.ring} quiet={quietText} onToggle={() => void change((p) => ({ ...p, routine: { ...p.routine, ring: !p.routine.ring } }))} />
           {tasksReady && (
             <button type="button" className="m-btn m-btn-quiet w-full" onClick={() => setLinking(true)}>
               <Icon name="link" size={18} /> الربط بالمهام والأولويات والعادات
