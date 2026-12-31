@@ -7,7 +7,8 @@ import "./anime.css";
 import { createClient } from "@/lib/supabase/server";
 import { canUseFilm } from "@/lib/film/access";
 import { DRAFT_COOKIE, readDraft } from "@/lib/film/anime-draft";
-import { giftDoor } from "@/lib/film/anime-gift";
+import { giftDoor, trialDoor } from "@/lib/film/anime-gift";
+import { courseTrialView } from "@/lib/film/course-trial";
 import { ANIME_GIFT } from "@config/anime-gift";
 import { jawadLogin } from "@/lib/jawad/server/access";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
@@ -19,6 +20,7 @@ import { stylePicturesSafe } from "@/lib/film/style-pictures";
 import { FilmBaseProvider } from "@/app/film/FilmBase";
 import FilmDecor from "@/app/film/FilmDecor";
 import NewAnime from "./NewAnime";
+import DoorTrial from "./DoorTrial";
 import { readAnimeState } from "@config/film-anime-studio";
 import { passCoversList } from "@/lib/jawad/server/unlimited";
 import { generatorOfFilmModel } from "@/lib/film/studio-models";
@@ -55,13 +57,16 @@ export default async function AnimeStudio() {
     );
   }
   const jar = await cookies();
-  const [{ data }, pictures, covered, gift, draft] = await Promise.all([
+  const [{ data }, pictures, covered, gift, draft, trialOn, trial] = await Promise.all([
     user ? supabase.from("film_projects").select("*").order("updated_at", { ascending: false }) : Promise.resolve({ data: [] as FilmProject[] }),
     stylePicturesSafe(),
     user ? passCoversList(user.id, generatorOfFilmModel("kling-4.5"), LENGTHS.map((d) => ({ resolution: "480p", duration: d }))).catch(() => [] as boolean[]) : Promise.resolve([] as boolean[]),
     giftDoor(user?.id ?? null, jar.get(ANIME_GIFT.cookie)?.value ?? null),
     // what they wrote in Instagram's own browser, opened here in the phone's
     readDraft(jar.get(DRAFT_COOKIE)?.value),
+    // «تجربة الدورة»: the student's running 24 hours, or where to write the course's code
+    user ? trialDoor(user.id) : null,
+    courseTrialView(user?.id),
   ]);
   const freeLengths: number[] = LENGTHS.filter((_, i) => covered[i]);
   const free = freeLengths;
@@ -88,6 +93,7 @@ export default async function AnimeStudio() {
               <img className="an-logo" src="/jawad-ai/anime/logo.webp" alt="ستوديو الأنمي" width={589} height={720} />
               <h1 className="sr-only">ستوديو الأنمي</h1>
             </div>
+            <DoorTrial gift={trialOn} trial={trial} login={user ? null : jawadLogin(ANIME_PATH)} />
             <NewAnime login={user ? null : jawadLogin(ANIME_PATH)} styles={styles.map((st) => ({ id: st.id, name: st.name, picture: pictures[st.id] ?? null }))} free={free} gift={gift} draft={draft} />
 
             {user && (<section className="space-y-3" aria-labelledby="an-mine">

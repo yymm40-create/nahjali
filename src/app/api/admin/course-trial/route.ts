@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { handle, requireApiUser, UserError } from "@/lib/api";
-import { courseOfferAdmin, setCourseOffer } from "@/lib/film/course-offer";
+import { courseOfferAdmin, setCourseOffer } from "@/lib/film/course-trial";
 import { isAdmin } from "@config/site";
 
 export const dynamic = "force-dynamic";
 
-/** «🎬 ثواني الدورة المجانية»: { on, word, course } → the offer as it stands, with how many used it. */
+/** «🎬 تجربة الدورة المجانية»: { on, word, course } → the code as it stands, with how many used it. */
 export const POST = handle(async (req: Request) => {
   const user = await requireApiUser();
   if (!isAdmin(user.email)) throw new UserError("غير مسموح.", 404);

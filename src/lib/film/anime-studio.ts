@@ -104,10 +104,9 @@ import { firstCut } from "@/lib/editor/first-cut";
 import { readTimeline } from "@/lib/editor/model";
 import { countUse } from "@/lib/feature-use";
 import { ANIME_GIFT, characterCount, fitGiftScenes, giftReadingNote, type GiftAsk, type GiftView } from "@config/anime-gift";
-import { claimGift, giftCovers, giftError, giftHeld, giftView, setGiftPay } from "./anime-gift";
-import { billedSeconds, type CourseSecondsView } from "@config/course-seconds";
-import { courseSecondsFor, courseSecondsView, courseShown } from "./course-offer";
-import type { CourseShare } from "./course-seconds";
+import { trialReadingNote, type CourseTrialView } from "@config/course-trial";
+import { claimGift, giftCovers, giftError, giftFits, giftHeld, giftView, setGiftPay, trialShown } from "./anime-gift";
+import { courseTrialView } from "./course-trial";
 
 type User = { id: string; email?: string | null };
 const db = () => createAdminClient();
@@ -198,8 +197,8 @@ export interface AnimeView {
   planning: Record<string, PlanJob>;
   /** «هدية ستوديو الأنمي»: this work is the person's free film */
   gift: GiftView | null;
-  /** «ثواني الدورة»: the person's free HappyWan seconds, or where to write the course's code */
-  course: CourseSecondsView | null;
+  /** «تجربة الدورة»: where to write the course's code, or that the trial ended (while it runs it is `gift`) */
+  trial: CourseTrialView | null;
 }
 
 export async function assetsOf(projectId: string) {
@@ -215,7 +214,7 @@ const takeOf = (assets: FilmAsset[], sceneId: string) =>
   assets.find((a) => a.kind === "video" && a.ref_key === sceneId && a.status === "approved" && a.storage_path) ?? assets.find((a) => a.kind === "video" && a.ref_key === sceneId && a.status === "generated" && a.storage_path);
 
 const FOLLOW_MS = 5 * 60_000;
-export async function animeView(project: FilmProject, user?: User): Promise<AnimeView> {
+export async function animeView(project: FilmProject): Promise<AnimeView> {
   const state = animeState(project);
   const assets = await assetsOf(project.id);
   const mine = assets.filter((a) => (a.kind === "image" ? ANIME_KEY.test(a.ref_key) || FACE_KEY.test(a.ref_key) : state.scenes.some((s) => s.id === a.ref_key) || GROUP_KEY.test(a.ref_key)) && a.status !== "rejected");
@@ -260,7 +259,8 @@ export async function animeView(project: FilmProject, user?: User): Promise<Anim
   const plans: AnimeView["plans"] = {};
   for (const [id, a] of planned) plans[id] = { id: a.id, status: a.status, meta: a.meta ?? {}, url: url(a.storage_path) ?? "" };
   const voices = Object.fromEntries(Object.entries(spoken).map(([key, v]) => [key, { url: url(v.path), ms: v.ms, changed: v.changed }]));
-  return { state, real: isRealStyle(state.builder.style), pictures, videos, plans, runs, styleRefs, tracks, voices, photos, clips, faces, running, planning, gift: await giftView(project), course: await courseSecondsView(project, user) };
+  const gift = await giftView(project);
+  return { state, real: isRealStyle(state.builder.style), pictures, videos, plans, runs, styleRefs, tracks, voices, photos, clips, faces, running, planning, gift, trial: gift?.kind === "trial" || project.series_id ? null : await courseTrialView(project.user_id) };
 }
 
 // ───────────── «الأصوات قبل التوليد» ─────────────
@@ -318,7 +318,7 @@ export type AnimeAction =
   | { action: "scene_add"; episode: string; title?: string }
   | { action: "scene_remove"; id: string }
   | { action: "scene_write"; id: string }
-  | { action: "scene_generate"; id: string; resolution?: string; takes?: number; /** «ثواني الدورة»: the free seconds the button showed */ courseSec?: number }
+  | { action: "scene_generate"; id: string; resolution?: string; takes?: number }
   | { action: "plan"; genId: string; on: boolean; note?: string; /** a line under each shot */ notes?: { shot: number; text: string }[]; /** the shot being watched (from 1) */ shot?: number; /** «تقطيع أوبننق أنمي» (missing: the scene's own pace) */ fast?: boolean }
   | ({ action: "plan_template"; genId: string } & TemplateChoice)
   | { action: "plan_save"; genId: string; plan: VideoPlan }
@@ -332,15 +332,18 @@ export type AnimeAction =
   | { action: "voices_send"; genId: string; on: boolean }
   | { action: "video_final"; assetId: string }
   | { action: "video_pick"; assetId: string }
-  | { action: "director_run"; episode: string; by?: EpisodeBy; /** the one-generation way's quality (missing: 480p) */ resolution?: string; /** «ثواني الدورة»: the free seconds the button showed */ courseSec?: number }
+  | { action: "director_run"; episode: string; by?: EpisodeBy; /** the one-generation way's quality (missing: 480p) */ resolution?: string }
   | { action: "episode_by"; episode: string; by: EpisodeBy }
   | { action: "episode_model"; episode: string; model: string }
   | { action: "director_stop"; episode: string }
   | { action: "assemble"; episode: string }
   | { action: "gift_pay"; on: boolean };
+/** What is paid when it is not free: a page that still says «مجاني» from an ended trial is told before any of it. */
+const PAID_ACTIONS: ReadonlySet<AnimeAction["action"]> = new Set(["script_write", "extract", "element_draw", "element_version", "element_photo", "element_face", "element_research", "scene_write", "scene_generate", "director_run"]);
 
 export async function animeAction(project: FilmProject, user: User, input: AnimeAction): Promise<{ ok: true; warning?: string; editorId?: string; upload?: { path: string; token: string }; plan?: VideoPlan }> {
   const state = animeState(project);
+  if (PAID_ACTIONS.has(input.action)) await trialShown(project, (input as { /** «تجربة الدورة» runs on the page */ trial?: unknown }).trial);
   switch (input.action) {
     case "brief": {
       if (typeof input.idea === "string") state.brief.idea = input.idea.slice(0, 6000);
@@ -387,7 +390,7 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
     }
     case "element_add": {
       const kind: AnimeElementKind = input.kind === "location" || input.kind === "prop" ? input.kind : "character";
-      if (kind === "character" && characterCount(state) >= ANIME_GIFT.characters && (await giftHeld(project))) throw giftError("characters");
+      if (kind === "character" && characterCount(state) >= ANIME_GIFT.characters && (await giftHeld(project)) === "film") throw giftError("characters");
       if (!String(input.name ?? "").trim()) throw new UserError("اكتب اسم العنصر.", 400);
       const e: AnimeElement = { id: nextElementId(state.elements, kind), kind, name: String(input.name).trim().slice(0, 80), about: String(input.about ?? "").slice(0, 600), look: String(input.look ?? "").slice(0, 3000), versions: [{ v: 1, note: "" }], ...(kind === "character" ? { controls: {}, ...(cleanPeople(input.people) ? { people: cleanPeople(input.people) } : {}) } : {}) };
       state.elements.push(e);
@@ -527,16 +530,16 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       const s = state.scenes.find((x) => x.id === input.id);
       if (!s) throw new UserError("المشهد ما انلقى.", 404);
       // the free film is one generation: spent on one scene of several, the rest would have none
-      if (state.scenes.length > 1 && (await giftHeld(project))) throw giftError("scenes");
+      const held = await giftHeld(project);
+      if (state.scenes.length > 1 && held === "film") throw giftError("scenes");
       const resolution = openResolution(input.resolution);
-      await courseShown(project, user, input.courseSec);
       // (said before the director writes anything for it)
       await giftCovers(project, videoAsk(state, s, resolution, Number(input.takes) || 1, !!(await planVideoOf(project.id, s.id))));
       // «📐 تخطيط الفيديو» comes before every generation (the owner, 25 December 2026), one way in «المشاهد» and in «المخرج
       // الذكي» (the owner, 28 December 2026: «ارسى على بر»): the director plans by himself when there is no plan, and the
       // person may watch, change and approve one first. A plan made since the prompt was written asks for a new prompt.
       // (a prompt that was there with no plan stays: it may be the person's own words)
-      const kept = (await giftHeld(project)) ? null : await planOf(project.id, s.id);
+      const kept = held ? null : await planOf(project.id, s.id);
       if (kept?.meta?.plan && kept.status !== "approved" && s.promptPlan !== planSig(kept)) delete s.prompt;
       // «الأصوات قبل التوليد»: a voice made since that its shot cannot hold: the director times the scene on it
       const spoken = await checkVoices(project, state, s, undefined, await lineVoices(project.id, state));
@@ -557,7 +560,8 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
         await dropPlan(project.id, s.id);
         return { ok: true };
       }
-      if (await giftHeld(project)) throw giftError("plan");
+      const held = await giftHeld(project);
+      if (held) throw giftError("plan", held);
       // (in the background: what follows reads the work again, for the person may have changed it meanwhile)
       const then = async () => {
         const { data } = await db().from("film_projects").select("*").eq("id", project.id).single();
@@ -571,7 +575,8 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
     case "plan_template": {
       const { s, replan } = await planTarget(project, state, input.genId);
       // the free film's one generation takes no plan video, whoever drew it
-      if (await giftHeld(project)) throw giftError("plan");
+      const held = await giftHeld(project);
+      if (held) throw giftError("plan", held);
       const { people, place, called } = sceneCast(state, s);
       const plan = await templatePlan(project.id, { ref_key: s.id, id: null, body: "", data: { duration_sec: s.seconds, ratio: state.brief.ratio } }, people, place, called.find((e) => e.kind === "prop")?.name ?? "", input);
       await replan();
@@ -606,10 +611,12 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       await saveState(project, state);
       return { ok: true };
     }
-    case "video_final":
-      if (await giftHeld(project)) throw giftError("model");
+    case "video_final": {
+      const held = await giftHeld(project);
+      if (held) throw giftError("model", held);
       await finalizeKlingDraft(project, user, input.assetId);
       return { ok: true };
+    }
     case "video_pick": {
       const { data: a } = await db().from("film_assets").select("*").eq("id", input.assetId).eq("project_id", project.id).maybeSingle();
       if (!a || a.kind !== "video" || !(state.scenes.some((s) => s.id === a.ref_key) || GROUP_KEY.test(a.ref_key)) || !a.storage_path) throw new UserError("الفيديو ما انلقى.", 404);
@@ -634,7 +641,6 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       return { ok: true };
     }
     case "director_run": {
-      await courseShown(project, user, input.courseSec);
       const ep = state.episodes.find((e) => e.id === input.episode);
       if (ep && input.by) {
         if (input.by === "scenes") ep.by = "scenes";
@@ -702,7 +708,7 @@ The spoken dialogue is Modern Standard Arabic (فصحى) only. Return JSON: {"sc
 async function startWriting(project: FilmProject, user: User, what: string, estimateUsd: number) {
   const ask = { kind: "writing" as const, usd: estimateUsd };
   const free = await giftCovers(project, ask);
-  return startJob({ projectId: project.id, user, service: "anthropic", operation: OP, idempotencyKey: `${what}:${crypto.randomUUID()}`, estimateUsd, units: 0, unit: "tokens", ...(free ? { gift: ask } : {}) });
+  return startJob({ projectId: project.id, user, service: "anthropic", operation: OP, idempotencyKey: `${what}:${crypto.randomUUID()}`, estimateUsd, units: 0, unit: "tokens", ...(free ? { gift: free } : {}) });
 }
 
 async function writeScript(project: FilmProject, user: User, state: AnimeState, given?: string) {
@@ -739,7 +745,7 @@ async function extract(project: FilmProject, user: User, state: AnimeState) {
   if (state.script.pdf && !pdf) throw new UserError("ملف السكربت ما انلقى (ربما انحذف). ارفعه من جديد.", 400);
   if (!text && !pdf && !state.brief.idea.trim()) throw new UserError("اكتب السكربت أو ارفعه أول.", 400);
   const style = findStyle(state.builder.style);
-  const gift = await giftHeld(project);
+  const gift = await giftFits(project, state.extracted);
   const content: ClaudePart[] = [
     {
       type: "text",
@@ -749,7 +755,7 @@ async function extract(project: FilmProject, user: User, state: AnimeState) {
         `النوع: ${pick(GENRES, state.brief.genre).label} · الشكل: ${state.brief.ratio}`,
         ...(state.brief.seconds ? [`المدة الكلية اللي اختارها: ${state.brief.seconds} ثانية — خل مجموع ثواني المشاهد بقدرها.`] : []),
         `الستايل: ${style?.name ?? state.builder.style} — ${style?.text ?? ""}`,
-        ...(gift ? [giftReadingNote(Math.min(state.brief.seconds ?? ANIME_GIFT.seconds, ANIME_GIFT.seconds))] : []),
+        ...(gift ? [(gift === "trial" ? trialReadingNote : giftReadingNote)(Math.min(state.brief.seconds ?? ANIME_GIFT.seconds, ANIME_GIFT.seconds))] : []),
         text ? `## السكربت\n${text}` : pdf ? "## السكربت ملف PDF مرفق بعد هذا النص: اقرأه كله." : "## ما فيه سكربت: ابنِ الحلقات والمشاهد من الفكرة نفسها بأمانة، بلا إضافة أحداث كبيرة من عندك.",
       ].join("\n\n"),
     },
@@ -893,7 +899,7 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
   const siteRefs = [...(board ? [board] : []), ...(e.kind === "character" && e.faceLight ? [MASOOM_LIGHT_REF] : [])];
   const ask = { kind: "picture" as const, characters: e.kind === "character" ? characterCount(state) : 0 };
   const free = await giftCovers(project, ask);
-  await startImage(project, user, { sheetId: key, prompt, refs, siteRefs, kind: "sheet", versionId: null, meta: { anime: true }, ...(free ? { gift: ask } : {}) });
+  await startImage(project, user, { sheetId: key, prompt, refs, siteRefs, kind: "sheet", versionId: null, meta: { anime: true }, ...(free ? { gift: free } : {}) });
 }
 
 // ───────────── the person's own pictures of an element: kept features, or inspiration ─────────────
@@ -941,7 +947,7 @@ async function castVideos(project: FilmProject, state: AnimeState, s: AnimeScene
   const rows = new Map((await uploadsOf(project.id)).filter(isClip).map((a) => [a.ref_key, a]));
   if (!rows.size) return { go: [], seconds: 0, paths: [] };
   const clips = Object.fromEntries([...rows].map(([id, a]) => [id, clipOf(a)]));
-  const { go, seconds } = personVideosFor(state, s, clips, { plan, drawn: (key) => !!pictureOf(assets, key), free: await giftHeld(project) });
+  const { go, seconds } = personVideosFor(state, s, clips, { plan, drawn: (key) => !!pictureOf(assets, key), free: !!(await giftHeld(project)) });
   return { go, seconds, paths: go.map((g) => rows.get(g.e.id)!.storage_path!) };
 }
 /** The seconds of the plan video that goes with a generation (0: none does). */
@@ -1055,7 +1061,7 @@ async function drawFace(project: FilmProject, user: User, state: AnimeState, e: 
     if (!now || !st || el?.seen?.sig !== sig || el.photoLook === "same" || el.faceLight || peopleOf(el) || !faceOf(await assetsOf(project.id), el)?.storage_path) return;
     await drawElement(now, user, st, e.id);
   };
-  await startImage(project, user, { sheetId: faceKey(e.id), prompt: facePrompt(e.seen, style?.text ?? "Japanese 2D anime", own.keep.length, e.controls, !!board), refs: own.keep, ...(board ? { siteRefs: [board] } : {}), kind: "portrait", versionId: null, meta: { anime: true, sig, ...(sheet ? { then: "sheet" } : {}) }, ...(sheet ? { then } : {}), ...(free ? { gift: ask } : {}) });
+  await startImage(project, user, { sheetId: faceKey(e.id), prompt: facePrompt(e.seen, style?.text ?? "Japanese 2D anime", own.keep.length, e.controls, !!board), refs: own.keep, ...(board ? { siteRefs: [board] } : {}), kind: "portrait", versionId: null, meta: { anime: true, sig, ...(sheet ? { then: "sheet" } : {}) }, ...(sheet ? { then } : {}), ...(free ? { gift: free } : {}) });
 }
 
 /** «🔎 ابحث»: the robot searches the topic the person set and writes the element's look from what it found. */
@@ -1453,23 +1459,16 @@ async function startSceneVideo(project: FilmProject, user: User, state: AnimeSta
     const fit = await passFit(passPayer.id, generatorOfFilmModel(s.model), { resolution, duration: durationSec }, undefined, "film").catch(() => null);
     if (fit?.resolution) resolution = fit.resolution as VideoResolution;
   }
-  // «ثواني الدورة»: the seconds the provider bills (a reference video's too) come off the free ones first, the rest is paid
-  let left = free ? 0 : await courseSecondsFor(project, user, { model: s.model, resolution, seconds: durationSec, withVideo: withRefVideo });
-  const of = billedSeconds({ model: s.model, seconds: durationSec, plan: plan?.seconds, person: cast.seconds });
   const { count } = await db().from("film_jobs").select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("operation", VIDEO_OP).eq("status", "running");
   if ((count ?? 0) + n > MAX_VIDEOS_AT_ONCE) throw new UserError(`فيه ${count ?? 0} فيديوهات تتولد الحين (الحد ${MAX_VIDEOS_AT_ONCE})، انتظر شوي.`, 409);
   if (sheet) refs = [await panelSheet(project, s.id, state.brief.ratio, refs)];
   const frames = s.mode === "frames" || sheet;
   const meta = { model: s.model, durationSec, resolution, ratio: state.brief.ratio, generateAudio: s.sound && s.model !== "kling-4.5", anime: true, ...(frames ? { frames: true } : {}), ...(sheet ? { sheetMs: SHEET_HOLD_MS } : {}), ...(track ? { voiceTrack: track.path } : {}), ...(sent ? { voiceTracks: sent.paths, voiced: sent.pack.files.flat().map((l) => l.key) } : {}), ...(plan ? { refVideo: plan.path, refVideoKind: "plan" as const } : {}), ...(cast.go.length ? { castVideos: cast.paths } : {}), ...(withRefVideo ? { refVideoSec: (plan?.seconds ?? 0) + cast.seconds } : {}), ...(run ? { scenes: run.map((x) => x.id), sceneSec: run.map((x) => x.seconds) } : {}) };
-  for (let i = 0; i < n; i++) {
-    const share = Math.min(left, of);
-    left -= share;
-    await startOneTake(project, user, { id: s.id, model: s.model, prompt }, meta, refs, resolution, durationSec, free ? ask : undefined, share > 0 ? { free: share, of } : undefined);
-  }
+  for (let i = 0; i < n; i++) await startOneTake(project, user, { id: s.id, model: s.model, prompt }, meta, refs, resolution, durationSec, free ?? undefined);
   return warning;
 }
 
-async function startOneTake(project: FilmProject, user: User, s: Pick<AnimeScene, "id" | "model"> & { prompt: string }, meta: Record<string, unknown> & { model: AnimeScene["model"]; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan"; castVideos?: string[] }, refs: FilmAsset[], resolution: VideoResolution, durationSec: number, gift?: GiftAsk, course?: CourseShare) {
+async function startOneTake(project: FilmProject, user: User, s: Pick<AnimeScene, "id" | "model"> & { prompt: string }, meta: Record<string, unknown> & { model: AnimeScene["model"]; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan"; castVideos?: string[] }, refs: FilmAsset[], resolution: VideoResolution, durationSec: number, gift?: GiftAsk) {
   const { data: asset, error } = await db().from("film_assets").insert({ project_id: project.id, kind: "video", ref_key: s.id, version_id: null, status: "generating", meta }).select().single();
   if (error) throw error;
   const { job, holdMs } = await startJob({
@@ -1483,7 +1482,6 @@ async function startOneTake(project: FilmProject, user: User, s: Pick<AnimeScene
     unit: "seconds",
     assetId: asset.id,
     gift,
-    course,
     ...(meta.refVideo || meta.castVideos ? {} : { unlimited: { generatorId: generatorOfFilmModel(s.model), settings: { resolution, duration: durationSec }, hold: true } }),
   }).catch(async (e) => {
     await db().from("film_assets").delete().eq("id", asset.id);
@@ -1525,10 +1523,11 @@ async function directorRun(project: FilmProject, user: User, state: AnimeState, 
 
 /** The free film's one generation holds every scene still to make: said before the director writes for it. */
 async function checkGiftRun(project: FilmProject, state: AnimeState, todo: AnimeScene[], generations: number, resolution: VideoResolution = DEFAULT_VIDEO_RESOLUTION) {
-  if (!(await giftHeld(project))) return;
+  const held = await giftHeld(project);
+  if (!held) return;
   const odd = todo.find((s) => s.model !== ANIME_GIFT.model) ?? todo[0];
   await giftCovers(project, { ...videoAsk(state, odd, resolution, 1, false), seconds: todo.reduce((n, s) => n + s.seconds, 0) });
-  if (generations > 1) throw giftError("scenes");
+  if (generations > 1) throw giftError("scenes", held);
 }
 
 /** What a group's prompt was written for: a change in any of it asks the director for a new one. */

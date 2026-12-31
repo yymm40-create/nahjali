@@ -16,7 +16,7 @@ export const POST = handle(async (req: Request, { params }: { params: Promise<{ 
   const project = await getOwnedProject(id, user.id, "director");
   const body = (await req.json().catch(() => ({}))) as AnimeAction;
   const r = await withProjectClaude(project, user.email, (body as { model?: unknown }).model, () => animeAction(project, user, body));
-  return NextResponse.json({ ...r, view: await animeView(project, user) });
+  return NextResponse.json({ ...r, view: await animeView(project) });
 });
 
 /** Polled while pictures or videos are made: finished videos are saved, and the smart director starts the scenes now free. */
@@ -27,5 +27,5 @@ export const GET = handle(async (_req: Request, { params }: { params: Promise<{ 
   // (a picture that never came is failed and given back, as on the film maker's pages)
   await Promise.all([checkVideos(project).catch(() => 0), runningImageJobs(project.id).catch(() => [])]);
   const warning = await startQueued(project, user).catch((e) => (e instanceof Error ? e.message : undefined));
-  return NextResponse.json({ view: await animeView(project, user), warning }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ view: await animeView(project), warning }, { headers: { "Cache-Control": "no-store" } });
 });

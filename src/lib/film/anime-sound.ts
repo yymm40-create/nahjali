@@ -229,7 +229,8 @@ const refuse = (err: unknown): never => {
 };
 /** The free film stops here: voices and sound are not in it. */
 export async function soundGift(project: FilmProject) {
-  if (await giftHeld(project)) throw giftError("sound");
+  const held = await giftHeld(project);
+  if (held) throw giftError("sound", held);
 }
 
 const hear = async (who: Who, file: Blob, name: string, minutes: number): Promise<HeardWord[]> => {
