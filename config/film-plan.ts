@@ -38,16 +38,16 @@ export const PLAN_PROPS = ["ball", "box", "pole", "model"] as const;
 export const PLAN_FEATURES = ["trench", "wall", "building", "tent", "tree", "palm", "rock", "hill", "water", "road", "army", "crowd", "fire", "box", "model"] as const;
 export type PlanFeatureKind = (typeof PLAN_FEATURES)[number];
 /** A piece of the set: its centre (x, z), its footprint (width along its own x, depth along its own z), height (a trench: its depth), turn (degrees). */
-export interface PlanFeature { kind: PlanFeatureKind; name: string; x: number; z: number; width: number; depth: number; height: number; rot: number; /** kind «model»: which of the plan's models */ model?: string; /** raised above the ground (on a table, on a wall) */ y?: number }
+export interface PlanFeature { /** its layer name in this plan (F1…) */ uid?: string; kind: PlanFeatureKind; name: string; x: number; z: number; width: number; depth: number; height: number; rot: number; /** kind «model»: which of the plan's models */ model?: string; /** raised above the ground (on a table, on a wall) */ y?: number }
 
 /** One moment of a character: where he is (metres), which way he faces (degrees, 0 = toward +z) and his pose. */
 export interface PlanActorKey { t: number; x: number; y: number; z: number; face: number; pose: PlanPose }
-export interface PlanActor { mark: string; id: string; name: string; color: string; height: number; /** on a horse or camel */ mounted: boolean; /** a holy figure: a plain capsule, never a body */ plain?: boolean; hold?: (typeof PLAN_HOLDS)[number]; /** one of the plan's models in his right hand */ carry?: string; keys: PlanActorKey[] }
-export interface PlanProp { name: string; kind: (typeof PLAN_PROPS)[number]; size: number; /** kind «model»: which of the plan's models */ model?: string; keys: { t: number; x: number; y: number; z: number }[] }
+export interface PlanActor { /** A1… */ uid?: string; mark: string; id: string; name: string; color: string; height: number; /** on a horse or camel */ mounted: boolean; /** a holy figure: a plain capsule, never a body */ plain?: boolean; hold?: (typeof PLAN_HOLDS)[number]; /** one of the plan's models in his right hand */ carry?: string; keys: PlanActorKey[] }
+export interface PlanProp { /** P1… */ uid?: string; name: string; kind: (typeof PLAN_PROPS)[number]; size: number; /** kind «model»: which of the plan's models */ model?: string; keys: { t: number; x: number; y: number; z: number }[] }
 /** One moment of the camera: its position, the point it looks at, and its lens (mm, 35 mm full-frame equivalent). */
 export interface PlanCamKey { t: number; x: number; y: number; z: number; lx: number; ly: number; lz: number; lens: number }
 /** One shot: a continuous camera move from `from` to `to` seconds; a new shot is a cut. */
-export interface PlanShot { from: number; to: number; name: string; /** what is seen in it, in short English: for the video prompt */ action?: string; keys: PlanCamKey[] }
+export interface PlanShot { from: number; to: number; name: string; /** what is seen in it, in short English: for the video prompt */ action?: string; /** the layers not seen in this shot (their uid) */ hide?: string[]; keys: PlanCamKey[] }
 /** How the stage draws the people and the set: jointed 3D figures (also a plan saved with no look), or one grey piece each. */
 export const PLAN_LOOKS = ["mannequin", "general"] as const;
 export type PlanLook = (typeof PLAN_LOOKS)[number];
@@ -179,6 +179,8 @@ You get the current plan (every shot, actor, prop and feature has its number "n"
 2. His orders win over the analysis and over every rule about the number of shots: split, add, merge, delete, reorder or retime shots when he says so. Do ALL his orders, each one fully and visibly (a change he cannot notice is a failure). Several orders in one sentence are several orders.
 3. When a person's movement changes, change his keys in "actors" over those seconds, and make the camera of the shots that see him follow. When only the camera is asked for, do not touch the actors.
 4. Change nothing he did not ask for.
+   Every actor, prop and feature has its layer name "uid" (A1, P2, F12). «كرسي F12» in an order is EXACTLY that one, no other: he picked it on the picture. IN THE PICTURE OF EACH SHOT tells where each one is seen, for «اللي على اليمين» or «اللي ورا».
+   To take something out of ONE shot put its uid in that shot's "hide" ("show" brings it back); to take it out of the whole plan use "drop". Something added for one shot only: give the new one a uid of your own (F901, P901, A901) and put it in the "hide" of every other shot.
 5. HIS ORDERS ARE ABOVE EVERY RULE WRITTEN BEFORE THIS SECTION, except the ones about holy figures. What the rules leave out of the stage (trees, palms, smoke, fire, light…) IS DRAWN when he asks for it. There is no limit on the number of people, objects, shots or keys. Whatever he asks to add goes into "features", "props" or "actors" as something really seen — writing it only in a shot's "action" is NOT adding it. An object with no ready kind is a new entry in "models" plus its feature (or its moving prop). An action with no ready pose is made from the nearest poses and real movement.
 6. An order written under a shot may need a change elsewhere (the person's keys, an object, the neighbour's seconds): make it, and leave the other shots' cameras as they are.
 Before answering check each order against your new numbers: is it really done, is its subject inside the frame, is every cut still seen?
@@ -189,13 +191,14 @@ ONE JSON object, only what changes:
 - "cannot": in simple Gulf Arabic, each order you did not do and why (faces, clothes and voices are not in a plan; the plan's total length is the scene's own and changes in the scene), or "".
 - "place": the current place, or the new one when he asks for another kind or size.
 - "summary": the plan's new summary, or "" to keep it.
-- "shots": [] when no shot changes. Otherwise ALL the plan's shots in their new order: a shot that stays = {"n": its number, "from", "to", "name": "", "action": "", "keys": []}; a changed one = its "n" with all its new camera keys (and its name and action when they change, else ""); a new one = "n": 0, complete. A shot split in two = its "n" for the first part and "n": 0 for the second, both with their keys. A deleted shot is left out, and its seconds go to its neighbours. Together they cover 0 → duration.
+- "shots": [] when no shot changes. Otherwise ALL the plan's shots in their new order: a shot that stays = {"n": its number, "from", "to", "name": "", "action": "", "hide": [], "show": [], "keys": []} ("hide" and "show" work on it too, its camera stays); a changed one = its "n" with all its new camera keys (and its name and action when they change, else ""); a new one = "n": 0, complete. A shot split in two = its "n" for the first part and "n": 0 for the second, both with their keys. A deleted shot is left out, and its seconds go to its neighbours. Together they cover 0 → duration.
 - "actors", "props", "features": only the changed ones, each COMPLETE with its "n" and all its keys over the whole duration; a new one has "n": 0.
 - "drop": {"actors": [n], "props": [n], "features": [n]}: the ones to remove.
 - "models": only what the orders add or what must be built differently (a new id, and its features moved to it). The current ones are listed as EXISTING MODELS: use them by id.`;
 
 const nums = { type: "array", items: num };
-const items = (k: "shots" | "actors" | "props" | "features") => { const o = PLAN_SCHEMA.properties[k] as { items: { properties: Record<string, unknown> } }; return { type: "array", items: obj({ n: num, ...o.items.properties }) }; };
+const strs = { type: "array", items: str };
+const items = (k: "shots" | "actors" | "props" | "features") => { const o = PLAN_SCHEMA.properties[k] as { items: { properties: Record<string, unknown> } }; return { type: "array", items: obj({ n: num, ...(k === "shots" ? { hide: strs, show: strs } : { uid: str }), ...o.items.properties }) }; };
 export const PLAN_EDIT_SCHEMA = obj({ said: str, cannot: str, place: PLAN_SCHEMA.properties.place, summary: str, shots: items("shots"), actors: items("actors"), props: items("props"), features: items("features"), drop: obj({ actors: nums, props: nums, features: nums }), models: PLAN_SCHEMA.properties.models });
 
 /** What the client writes: a line under a shot (`shot` from 1), or one for the whole plan (0). */
@@ -211,12 +214,14 @@ export const cleanOrders = (raw: unknown, note: unknown, shots: number): PlanOrd
 export const ordersText = (orders: PlanOrder[]) => orders.map((o) => `- ${o.shot ? `SHOT ${o.shot}` : "THE WHOLE PLAN"}: ${o.text}`).join("\n");
 
 type Numbered<T> = T & { n?: number };
+/** A shot in an edit: what more is hidden in it, and what is shown again. */
+type EditShot = Numbered<PlanShot> & { show?: string[] };
 export interface PlanEdit {
   said?: string;
   cannot?: string;
   place?: Partial<VideoPlan["place"]>;
   summary?: string;
-  shots?: Numbered<PlanShot>[];
+  shots?: EditShot[];
   actors?: Numbered<PlanActor>[];
   props?: Numbered<PlanProp>[];
   features?: Numbered<PlanFeature>[];
@@ -251,14 +256,15 @@ export function applyPlanEdit(old: VideoPlan, edit: PlanEdit, only?: Set<number>
   };
   const listed = (edit.shots ?? []).filter((s) => s && Number.isFinite(Number(s.from)) && Number(s.to) > Number(s.from));
   const used = new Set<number>();
-  let shots = listed.flatMap(({ n, ...s }): PlanShot[] => {
+  const hidden = (was: PlanShot | undefined, hide?: string[], show?: string[]) => { const all = [...new Set([...(was?.hide ?? []), ...(hide ?? [])])].filter((u) => !(show ?? []).includes(u)); return all.length ? { hide: all } : { hide: undefined }; };
+  let shots = listed.flatMap(({ n, hide, show, ...s }): PlanShot[] => {
     const i = at(n, old.shots.length), was = old.shots[i - 1];
-    if (!was) return s.keys?.length ? [s] : [];
+    if (!was) return s.keys?.length ? [{ ...s, ...hidden(undefined, hide, show) }] : [];
     // (a shot said twice: the second is a new one, or it is nothing)
     const first = !used.has(i);
     used.add(i);
-    if (!s.keys?.length || (only && !only.has(i))) return first ? [retimed(was, Number(s.from), Number(s.to))] : [];
-    return [{ ...was, ...s, name: s.name?.trim() || was.name, action: s.action?.trim() || was.action }];
+    if (!s.keys?.length || (only && !only.has(i))) return first ? [{ ...retimed(was, Number(s.from), Number(s.to)), ...hidden(was, hide, show) }] : [];
+    return [{ ...was, ...s, ...hidden(was, hide, show), name: s.name?.trim() || was.name, action: s.action?.trim() || was.action }];
   });
   // a shot nobody spoke of is never lost
   const lost = only && listed.length ? old.shots.flatMap((s, i) => (only.has(i + 1) || used.has(i + 1) ? [] : [s])) : [];
@@ -269,10 +275,60 @@ export function applyPlanEdit(old: VideoPlan, edit: PlanEdit, only?: Set<number>
     summary: edit.summary?.trim() || old.summary,
     shots,
     // a character of the film stays who he is (his letter, sheet, name, colour); a plain capsule never gets a body
-    actors: merge(old.actors, edit.actors, edit.drop?.actors, (was, now) => ({ ...was, ...now, ...(was.id ? { mark: was.mark, id: was.id, name: was.name, color: was.color } : {}), plain: was.plain, keys: now.keys?.length ? now.keys : was.keys })),
-    props: merge(old.props, edit.props, edit.drop?.props, (was, now) => ({ ...was, ...now, keys: now.keys?.length ? now.keys : was.keys })),
-    features: merge(old.features, edit.features, edit.drop?.features, (was, now) => ({ ...was, ...now })),
+    actors: merge(old.actors, edit.actors, edit.drop?.actors, (was, now) => ({ ...was, ...now, uid: was.uid, ...(was.id ? { mark: was.mark, id: was.id, name: was.name, color: was.color } : {}), plain: was.plain, keys: now.keys?.length ? now.keys : was.keys })),
+    props: merge(old.props, edit.props, edit.drop?.props, (was, now) => ({ ...was, ...now, uid: was.uid, keys: now.keys?.length ? now.keys : was.keys })),
+    features: merge(old.features, edit.features, edit.drop?.features, (was, now) => ({ ...was, ...now, uid: was.uid })),
   };
+}
+
+/** Something of the plan the person can point at, and take out of one shot or of the whole plan. */
+export interface PlanLayer { uid: string; type: "actor" | "prop" | "feature" | "place"; name: string }
+/** The place's own walls, buildings, stands and goals (its ground always stays). */
+export const PLACE_LAYER = "PLACE";
+const KIND_AR: Record<string, string> = { trench: "خندق", wall: "جدار", building: "مبنى", tent: "خيمة", tree: "شجرة", palm: "نخلة", rock: "صخرة", hill: "تل", water: "ماي", road: "طريق", army: "جيش", crowd: "جمهور", fire: "نار", box: "صندوق", model: "مجسم", ball: "كرة", pole: "عمود" };
+export const planLayers = (p: VideoPlan): PlanLayer[] => [
+  ...p.actors.map((a) => ({ uid: a.uid ?? "", type: "actor" as const, name: a.name.trim() || "شخص" })),
+  ...p.props.map((x) => ({ uid: x.uid ?? "", type: "prop" as const, name: x.name.trim() || KIND_AR[x.kind] })),
+  ...(p.features ?? []).map((f) => ({ uid: f.uid ?? "", type: "feature" as const, name: f.name.trim() || KIND_AR[f.kind] })),
+  ...(p.place.kind !== "open" || p.place.goal ? [{ uid: PLACE_LAYER, type: "place" as const, name: p.place.kind === "street" ? "مباني الشارع" : p.place.kind === "pitch" ? "المدرجات والمرمى" : p.place.kind === "open" ? "المرمى" : "جدران المكان" }] : []),
+].filter((l) => l.uid);
+/** Every layer has its own lasting name (a plan from before the layers gets them, always the same ones). */
+export function withLayers(p: VideoPlan): VideoPlan {
+  const name = <T extends { uid?: string }>(list: T[], letter: string): T[] => {
+    const seen = new Set<string>(), ok = new RegExp(`^${letter}\\d{1,5}$`);
+    const kept = list.map((x) => { const u = String(x.uid ?? "").trim().toUpperCase(); if (!ok.test(u) || seen.has(u)) return ""; seen.add(u); return u; });
+    let next = 1;
+    return list.map((x, i) => { let uid = kept[i]; if (!uid) { while (seen.has(`${letter}${next}`)) next++; uid = `${letter}${next}`; seen.add(uid); } return { ...x, uid }; });
+  };
+  const q = { ...p, actors: name(p.actors, "A"), props: name(p.props, "P"), features: name(p.features ?? [], "F") };
+  const known = new Set(planLayers(q).map((l) => l.uid));
+  return { ...q, shots: p.shots.map(({ hide, ...s }) => { const h = [...new Set((hide ?? []).map((u) => String(u).trim().toUpperCase()))].filter((u) => known.has(u)); return h.length ? { ...s, hide: h } : s; }) };
+}
+/** Layers taken out of shot `i` (or put back in it), free and at once. */
+export const hideLayers = (p: VideoPlan, i: number, uids: string[], off = true): VideoPlan => withLayers({ ...p, shots: p.shots.map((s, k) => (k !== i ? s : { ...s, hide: off ? [...(s.hide ?? []), ...uids] : (s.hide ?? []).filter((u) => !uids.includes(u)) })) });
+/** Layers taken out of the whole plan. */
+export const dropLayers = (p: VideoPlan, uids: string[]): VideoPlan => {
+  const stays = (x: { uid?: string }) => !uids.includes(x.uid ?? "");
+  return withLayers({ ...p, ...(uids.includes(PLACE_LAYER) ? { place: { ...p.place, kind: "open" as const, goal: false } } : {}), actors: p.actors.filter(stays), props: p.props.filter(stays), features: (p.features ?? []).filter(stays) });
+};
+const hiddenNames = (p: VideoPlan, s: PlanShot) => (s.hide?.length ? [...new Set(planLayers(p).filter((l) => s.hide!.includes(l.uid)).map((l) => l.name))] : []);
+/** What the client sees in each shot and where on the picture, so «اللي على اليمين» is the right one. */
+export function planSeen(p: VideoPlan, aspect = 16 / 9): string {
+  return p.shots.map((s, i) => {
+    const t = (s.from + s.to) / 2, c = cameraAt(p, t);
+    const say = (uid: string | undefined, name: string, x: number, y: number, z: number) => {
+      if (!uid || s.hide?.includes(uid)) return [];
+      const q = inFrame(c, { x, y, z }, aspect);
+      return q && Math.abs(q.x) < 1.05 && Math.abs(q.y) < 1.05 ? [`${uid} «${name}» ${q.x < -0.33 ? "left" : q.x > 0.33 ? "right" : "centre"}, ${Math.round(Math.hypot(c.x - x, c.y - y, c.z - z) * 10) / 10} m away`] : [];
+    };
+    const seen = [
+      ...p.actors.flatMap((a) => { const k = actorPath(a, t); return say(a.uid, a.name, k.x, k.y + a.height * 0.6, k.z); }),
+      ...p.props.flatMap((x) => { const k = propAt(x, t); return say(x.uid, x.name || x.kind, k.x, k.y, k.z); }),
+      ...(p.features ?? []).flatMap((f) => say(f.uid, f.name || f.kind, f.x, (f.y ?? 0) + f.height / 2, f.z)),
+    ];
+    const gone = planLayers(p).filter((l) => s.hide?.includes(l.uid)).map((l) => `${l.uid} «${l.name}»`);
+    return `SHOT ${i + 1} at its middle: ${seen.join("; ") || "nothing"}${gone.length ? ` · hidden in it: ${gone.join(", ")}` : ""}`;
+  }).join("\n");
 }
 
 /** What is really different between two plans, in the person's words: counted from the numbers, never from what the planner says. */
@@ -286,6 +342,12 @@ export function planChanges(was: VideoPlan, now: VideoPlan): string[] {
     const old = was.shots[i];
     if (!cams.has(j(s.keys)) && !(old && old.keys.length === s.keys.length && old.keys.every((k, n) => j({ ...k, t: 0 }) === j({ ...s.keys[n], t: 0 })))) out.push(`كاميرا لقطة ${i + 1}`);
     else if (old && was.shots.length === now.shots.length && Math.abs(old.to - old.from - (s.to - s.from)) > 0.01) out.push(`طول لقطة ${i + 1}`);
+  });
+  const names = new Map([...planLayers(was), ...planLayers(now)].map((l) => [l.uid, l.name]));
+  now.shots.forEach((s, i) => {
+    const old = was.shots.length === now.shots.length ? was.shots[i] : was.shots.find((x) => j(x.keys) === j(s.keys));
+    for (const u of s.hide ?? []) if (!old?.hide?.includes(u)) out.push(`انشال ${names.get(u) ?? "شي"} من لقطة ${i + 1}`);
+    for (const u of old?.hide ?? []) if (!s.hide?.includes(u)) out.push(`رجع ${names.get(u) ?? "شي"} في لقطة ${i + 1}`);
   });
   const things = <T extends { name: string }>(a: T[], b: T[], moved: string) => {
     const left = [...a];
@@ -358,6 +420,7 @@ export function cleanPlan(raw: VideoPlan, duration: number): VideoPlan {
   const models = cleanModels(raw?.models);
   const modelId = (v: unknown) => { const id = String(v ?? "").trim().toUpperCase(); return models.some((m) => m.id === id) ? id : ""; };
   const features = (raw?.features ?? []).map((f) => ({
+    uid: f.uid,
     kind: (PLAN_FEATURES as readonly string[]).includes(f.kind) && (f.kind !== "model" || modelId(f.model)) ? f.kind : "box",
     name: String(f.name ?? "").slice(0, 40),
     x: clamp(f.x, -R, R), z: clamp(f.z, -R, R),
@@ -365,6 +428,7 @@ export function cleanPlan(raw: VideoPlan, duration: number): VideoPlan {
     ...(f.kind === "model" && modelId(f.model) ? { model: modelId(f.model) } : {}), ...(clamp(f.y, 0, R) ? { y: clamp(f.y, 0, R) } : {}),
   })) as PlanFeature[];
   const actors = (raw?.actors ?? []).map((a, i) => ({
+    uid: a.uid,
     mark: String(a.mark ?? "").slice(0, 3),
     id: String(a.id ?? "").slice(0, 20),
     name: String(a.name ?? "").slice(0, 40),
@@ -377,6 +441,7 @@ export function cleanPlan(raw: VideoPlan, duration: number): VideoPlan {
     keys: (a.keys ?? []).map((k) => ({ t: t(k.t), x: clamp(k.x, -R, R), y: clamp(k.y, 0, R), z: clamp(k.z, -R, R), face: clamp(k.face, -360, 360), pose: (PLAN_POSES as readonly string[]).includes(k.pose) ? k.pose : "stand" })).sort((a, b) => a.t - b.t),
   })).filter((a) => a.keys.length);
   const props = (raw?.props ?? []).map((p) => ({
+    uid: p.uid,
     name: String(p.name ?? "").slice(0, 30),
     kind: (PLAN_PROPS as readonly string[]).includes(p.kind) && (p.kind !== "model" || modelId(p.model)) ? p.kind : p.kind === "model" ? "box" : "ball",
     ...(p.kind === "model" && modelId(p.model) ? { model: modelId(p.model) } : {}),
@@ -384,7 +449,7 @@ export function cleanPlan(raw: VideoPlan, duration: number): VideoPlan {
     keys: (p.keys ?? []).map((k) => ({ t: t(k.t), x: clamp(k.x, -R, R), y: clamp(k.y, 0, R), z: clamp(k.z, -R, R) })).sort((a, b) => a.t - b.t),
   })).filter((p) => p.keys.length) as VideoPlan["props"];
   let shots = (raw?.shots ?? []).map((s) => ({
-    from: t(s.from), to: t(s.to), name: String(s.name ?? "").slice(0, 60), ...(String(s.action ?? "").trim() ? { action: String(s.action).replace(/\s+/g, " ").trim().slice(0, 600) } : {}),
+    from: t(s.from), to: t(s.to), name: String(s.name ?? "").slice(0, 60), ...(s.hide?.length ? { hide: s.hide } : {}), ...(String(s.action ?? "").trim() ? { action: String(s.action).replace(/\s+/g, " ").trim().slice(0, 600) } : {}),
     keys: (s.keys ?? []).map((k) => ({ t: t(k.t), x: clamp(k.x, -R, R), y: clamp(k.y, 0.1, R, 1.6), z: clamp(k.z, -R, R), lx: clamp(k.lx, -R, R), ly: clamp(k.ly, -R, R, 1.3), lz: clamp(k.lz, -R, R), lens: clamp(k.lens, 8, 1200, 35) })).sort((a, b) => a.t - b.t),
   })).filter((s) => s.keys.length).sort((a, b) => a.from - b.from);
   if (!shots.length) shots = [{ from: 0, to: D, name: "", keys: [{ t: 0, x: 0, y: 1.6, z: 8, lx: 0, ly: 1.3, lz: 0, lens: 35 }] }];
@@ -393,7 +458,7 @@ export function cleanPlan(raw: VideoPlan, duration: number): VideoPlan {
   // no gap and no overlap: each shot runs to the next one's start, the first from 0, the last to the end
   shots.forEach((s, i) => { s.from = i === 0 ? 0 : shots[i - 1].to; s.to = i === shots.length - 1 ? D : Math.max(s.from, Math.min(s.to, shots[i + 1].from)); });
   shots = shots.filter((s) => s.to > s.from);
-  return { ...((PLAN_LOOKS as readonly string[]).includes(String(raw?.look)) ? { look: raw.look } : {}), ...(raw?.tempo === "opening" ? { tempo: "opening" as const } : {}), summary: String(raw?.summary ?? "").slice(0, 400), duration: D, place, ...(models.length ? { models } : {}), features, actors, props, shots };
+  return withLayers({ ...((PLAN_LOOKS as readonly string[]).includes(String(raw?.look)) ? { look: raw.look } : {}), ...(raw?.tempo === "opening" ? { tempo: "opening" as const } : {}), summary: String(raw?.summary ?? "").slice(0, 400), duration: D, place, ...(models.length ? { models } : {}), features, actors, props, shots });
 }
 
 // ─────────────── the stage's sampling (the page draws from it; kept pure so it can be tested) ───────────────
@@ -507,7 +572,7 @@ export function shotCast(plan: VideoPlan, i: number, aspect = 16 / 9): PlanActor
   let best: PlanActor[] = [];
   for (const u of [0.05, 0.5, 0.95]) {
     const t = s.from + (s.to - s.from) * u, c = cameraAt(plan, t);
-    const seen = plan.actors.filter(isNamedActor).flatMap((a) => {
+    const seen = plan.actors.filter((a) => isNamedActor(a) && !(a.uid && s.hide?.includes(a.uid))).flatMap((a) => {
       const at = actorPath(a, t), up = a.mounted ? 1.15 : 0;
       const spots = [0.92, 0.72, 0.5].map((h) => inFrame(c, { x: at.x, y: at.y + up + a.height * h, z: at.z }, aspect)).filter((q) => q && Math.abs(q.x) < 0.98 && Math.abs(q.y) < 1);
       return spots.length ? [{ a, x: spots[0]!.x }] : [];
@@ -551,7 +616,7 @@ export function planWhoNote(plan: VideoPlan, aspect = 16 / 9, label?: PlanLabel)
 
 /** «قائمة القطعات»: every shot with its seconds, framing and what is seen, for a prompt that was not written on this plan. */
 export const planCutList = (plan: VideoPlan, aspect = 16 / 9) =>
-  `\n\nCUT LIST — cut hard exactly on these seconds; it replaces any other shot timing above:\n${plan.shots.map((s, i) => `${i + 1}) ${sec(s.from)}-${sec(s.to)} s: ${shotFraming(s, aspect)}${s.action ? ` — ${s.action}` : ""}`).join("\n")}`;
+  `\n\nCUT LIST — cut hard exactly on these seconds; it replaces any other shot timing above:\n${plan.shots.map((s, i) => `${i + 1}) ${sec(s.from)}-${sec(s.to)} s: ${shotFraming(s, aspect)}${s.action ? ` — ${s.action}` : ""}${hiddenNames(plan, s).length ? ` (NOT in this shot: ${hiddenNames(plan, s).join(", ")})` : ""}`).join("\n")}`;
 /** The same, only its seconds (a prompt with little room). */
 export const planCutTimes = (plan: VideoPlan) => (plan.shots.length > 1 ? ` Hard cuts exactly at ${plan.shots.slice(1).map((s) => sec(s.from)).join(", ")} s.` : "");
 
@@ -665,7 +730,7 @@ export function planDigest(plan: VideoPlan, aspect = 16 / 9): string {
   const n = (v: number) => String(Math.round(Number(v) * 10) / 10);
   const cast = (i: number) => { const who = shotCast(plan, i, aspect).map((a) => a.name.trim()); return who.length ? `; in frame, left to right: ${who.join(", ")}` : ""; };
   // (a fast cut's seconds are kept to the hundredth: rounded to a tenth its cuts would drift)
-  const shots = plan.shots.map((s, i) => `SHOT ${i + 1} ${sec(s.from)}-${sec(s.to)} s${s.name ? ` «${s.name}»` : ""} [${shotFraming(s, aspect)}${cast(i)}]${s.action ? ` ${s.action}` : ""}: ${s.keys.map((k) => `t${n(k.t)} cam(${n(k.x)},${n(k.y)},${n(k.z)}) looks at (${n(k.lx)},${n(k.ly)},${n(k.lz)}) ${Math.round(k.lens)}mm`).join(" → ")}`);
+  const shots = plan.shots.map((s, i) => `SHOT ${i + 1} ${sec(s.from)}-${sec(s.to)} s${s.name ? ` «${s.name}»` : ""} [${shotFraming(s, aspect)}${cast(i)}]${s.action ? ` ${s.action}` : ""}${hiddenNames(plan, s).length ? ` (NOT in this shot: ${hiddenNames(plan, s).join(", ")})` : ""}: ${s.keys.map((k) => `t${n(k.t)} cam(${n(k.x)},${n(k.y)},${n(k.z)}) looks at (${n(k.lx)},${n(k.ly)},${n(k.lz)}) ${Math.round(k.lens)}mm`).join(" → ")}`);
   // (whoever runs says how fast: the words of the prompt keep the plan's own speed)
   const fast = (p: PlanActorKey | undefined, k: PlanActorKey) => { const v = p && k.t > p.t ? Math.hypot(k.x - p.x, k.z - p.z) / (k.t - p.t) : 0; return v >= 2.5 ? ` at ${n(v)} m/s` : ""; };
   const actors = plan.actors.map((a) => `${a.mark} ${a.name}${a.mounted ? " (mounted)" : ""}: ${a.keys.map((k, i) => `t${n(k.t)} (${n(k.x)},${n(k.z)}) ${k.pose}${fast(a.keys[i - 1], k)} facing ${Math.round(k.face)}°`).join(" → ")}`);
