@@ -213,7 +213,9 @@ export async function settleCoins(jobId: string, costUsd: number, claude: Charge
   }
   await logCost(r.userId, jobId, r.label, costUsd);
   if (r.held < 0) return 0;
-  const charged = priceOf(costUsd * paid, claude, await atCostFor(r.userId));
+  // (the whole cost is on the owner's record above; from here on, the person's part of it)
+  costUsd *= paid;
+  const charged = priceOf(costUsd, claude, await atCostFor(r.userId));
   const diff = r.held - charged;
   if (diff > 0) await adjust(r.userId, diff, "settle", jobId, r.label, true);
   else if (diff < 0) await takeUpTo(r.userId, -diff, "settle", jobId, r.label);
