@@ -303,7 +303,7 @@ describe("the 24 hours in the studio, with an empty wallet", () => {
       h.ready = buildTemplate(t, { cast: planCast([{ id: "CHR-01", name: "فارس" }]), duration: 10, ratio: "16:9" });
       await press(p, { action: "plan_template", genId: "EP1-SC01", template });
     };
-    const [a, b] = PLAN_TEMPLATES.filter((t) => !templateBlock(t, [{ id: "CHR-01", name: "فارس" }]));
+    const [a, b] = PLAN_TEMPLATES.filter((t) => !templateBlock(t, [{ name: "فارس" }]));
     await pick(a.id);
     expect(h.asked).toBe(0);
     await generate(p);
@@ -328,7 +328,7 @@ describe("the 24 hours in the studio, with an empty wallet", () => {
     const p = await work([scene("EP1-SC01", 5), scene("EP1-SC02", 5)]);
     const g = (await view(p)).runs.EP1[0];
     expect(g.scenes).toHaveLength(2);
-    const t = PLAN_TEMPLATES.find((x) => !templateBlock(x, [{ id: "CHR-01", name: "فارس" }]))!;
+    const t = PLAN_TEMPLATES.find((x) => !templateBlock(x, [{ name: "فارس" }]))!;
     h.ready = buildTemplate(t, { cast: planCast([{ id: "CHR-01", name: "فارس" }]), duration: 10, ratio: "16:9" });
     await press(p, { action: "plan_template", genId: g.id, template: t.id });
     await press(p, { action: "director_run", episode: "EP1" });
