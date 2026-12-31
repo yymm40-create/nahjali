@@ -11,11 +11,13 @@ import StyleRefs, { type StyleRef } from "@/app/film/StyleRefs";
 import type { VoiceTrackView } from "./OwnVoice";
 import SceneVoices, { type VoicesView } from "./SceneVoices";
 import PersonVideo, { PersonLines, PickVideo, type ClipView } from "./PersonVideo";
-import { takesPersonVideo } from "@/lib/film/person-video";
+import CourseSeconds, { CoursePrice, courseOf } from "./CourseSeconds";
+import { personVideosFor, takesPersonVideo } from "@/lib/film/person-video";
 import { linesOf, voicesFor } from "@/lib/film/voices-first";
 import Spinner from "@/components/Spinner";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
 import { ANIME_GIFT, type GiftView } from "@config/anime-gift";
+import type { CourseGen, CourseSecondsView } from "@config/course-seconds";
 import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, type VideoModel, type VideoResolution } from "@config/film";
 import {
   ANIME_MODELS,
@@ -53,7 +55,7 @@ import {
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
 type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[]; /** made with the person's voices */ voiced?: boolean; /** made with a real person's video */ person?: boolean };
 type Photo = { id: string; url: string | null; use: PhotoUse };
-type View = { state: AnimeState; real?: boolean; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; clips?: Record<string, ClipView>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; /** the plans being written now, or why the last failed */ planning?: Record<string, PlanJob>; gift?: GiftView | null };
+type View = { state: AnimeState; real?: boolean; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; clips?: Record<string, ClipView>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; /** the plans being written now, or why the last failed */ planning?: Record<string, PlanJob>; gift?: GiftView | null; /** «ثواني الدورة» */ course?: CourseSecondsView | null };
 type Style = { id: string; name: string; school: string; picture: string | null; /** filmed, not drawn («البلوكبستر») */ real?: boolean };
 
 const TABS = [
@@ -81,6 +83,12 @@ const planSecondsOf = (view: View, s: AnimeScene) => {
 };
 const drawnIn = (view: View) => (key: string) => (view.pictures[key] ?? []).some((p) => p.url);
 const giftOf = (view: View) => (view.gift ? (view.gift.pay ? ("paid" as const) : ("free" as const)) : undefined);
+/** «ثواني الدورة»: a generation with every second the provider bills for it (inside the free film they are not used). */
+const courseGen = (view: View, s: AnimeScene): CourseGen => {
+  const plan = planSecondsOf(view, s);
+  return { model: s.model, seconds: s.seconds, plan, person: personVideosFor(view.state, s, view.clips ?? {}, { plan, drawn: drawnIn(view) }).seconds };
+};
+const courseView = (view: View) => (giftOf(view) === "free" ? null : view.course);
 const groupLabel = (n: number) => `${n.toLocaleString("ar-u-nu-arab")} ${n > 10 ? "شخص مختلف" : "أشخاص مختلفين"}`;
 const input = "w-full rounded-xl border border-black/10 bg-white/70 p-2 text-sm font-bold";
 
@@ -736,6 +744,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
   // beside what the free film does not hold
   const paid = (outside: boolean) => (view.gift && outside ? " · من رصيدك" : "");
   const plan = view.plans?.[d.id];
+  const course = courseOf(courseView(view), [courseGen(view, d)], d.model === "kling-4.5" ? "480p" : (resolution as VideoResolution), takes);
   // «📐 تخطيط الفيديو»: the director plans by himself before every generation, here as in «المخرج الذكي»; the free film goes without one
   const giftHeld = !!view.gift && !view.gift.pay;
   const planSeconds = Math.round(Number(plan?.meta.seconds ?? (plan?.meta.plan as { duration?: number } | undefined)?.duration ?? d.seconds));
@@ -830,6 +839,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
       </div>
 
       <PersonLines state={view.state} clips={view.clips} gens={[{ s: d, plan: planSecondsOf(view, d) }]} drawn={drawnIn(view)} resolution={resolution as VideoResolution} takes={takes} gift={giftOf(view)} />
+      <CourseSeconds view={courseView(view)} q={course} any reload={reload} disabled={disabled} />
       <div className="flex flex-wrap items-center gap-2">
         {dirty && <button type="button" className="btn" disabled={disabled} onClick={save}>💾 احفظ</button>}
         <button type="button" className="btn" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_write", id: d.id }, "✍️ المخرج الذكي يكتب البرومبت…"); }}>✍️ خل المخرج يكتب البرومبت</button>
@@ -841,8 +851,8 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
         <select className={input + " w-auto"} value={takes} onChange={(e) => setTakes(Number(e.target.value))} aria-label="عدد المحاولات">
           {Array.from({ length: MAX_TAKES }, (_, i) => <option key={i} value={i + 1}>{i + 1} {i ? "محاولات" : "محاولة"}{paid(i > 0)}</option>)}
         </select>
-        <button type="button" className="btn btn-primary" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_generate", id: d.id, resolution: d.model === "kling-4.5" ? "480p" : resolution, takes }, "🎬 المخرج يجهّز ويبدأ التوليد…"); }}>
-          🎬 {d.model === "kling-4.5" ? "ولّد مسودة 480p" : "ولّد"}
+        <button type="button" className="btn btn-primary" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_generate", id: d.id, resolution: d.model === "kling-4.5" ? "480p" : resolution, takes, courseSec: course.free }, "🎬 المخرج يجهّز ويبدأ التوليد…"); }}>
+          🎬 {d.model === "kling-4.5" ? "ولّد مسودة 480p" : "ولّد"}<CoursePrice q={course} />
         </button>
         <button type="button" className="btn text-red-700" disabled={disabled} onClick={() => confirm(`أشيل ${d.id}؟`) && act({ action: "scene_remove", id: d.id }, "🗑️ أشيله…")}>🗑️</button>
       </div>
@@ -916,6 +926,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
         const run = r.scenes.flatMap((id) => scenes.find((x) => x.id === id) ?? []);
         return run.length > 1 ? [groupScene(r.id, run)] : run;
       });
+  const course = courseOf(courseView(view), gens.map((x) => courseGen(view, x)), picks ? quality : DEFAULT_VIDEO_RESOLUTION);
   const voiced = (x: AnimeScene) => !!voicesFor(x, [x], linesOf(s.elements, [x], view.voices ?? {})).pack;
   return (
     <section className="space-y-3">
@@ -985,13 +996,14 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
           </div>
         )}
         <PersonLines state={s} clips={view.clips} gens={gens.map((x) => ({ s: x, plan: planSecondsOf(view, x) }))} drawn={drawnIn(view)} resolution={picks ? quality : DEFAULT_VIDEO_RESOLUTION} gift={giftOf(view)} />
+        <CourseSeconds view={courseView(view)} q={course} any={gens.length > 0} reload={reload} disabled={disabled} />
         <div className="flex flex-wrap gap-2">
           {picks && (
             <select className={input + " w-auto"} value={quality} disabled={disabled} onChange={(e) => setQuality(e.target.value as VideoResolution)} aria-label="جودة التوليد الواحد">
               {VIDEO_OPEN_RESOLUTIONS.map((r) => <option key={r} value={r}>{r}{view.gift && r !== DEFAULT_VIDEO_RESOLUTION ? " · من رصيدك" : ""}</option>)}
             </select>
           )}
-          <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep, ...(picks ? { resolution: quality } : {}) }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>{split ? "🎬 ولّد الحلقة كلها" : "🎬 ولّد الحلقة بتوليد واحد"}</button>
+          <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep, ...(picks ? { resolution: quality } : {}), courseSec: course.free }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>{split ? "🎬 ولّد الحلقة كلها" : "🎬 ولّد الحلقة بتوليد واحد"}<CoursePrice q={course} /></button>
           {scenes.some((x) => x.queued) && <button type="button" className="btn" disabled={disabled} onClick={() => act({ action: "director_stop", episode: ep }, "⏹️ أوقف الانتظار…")}>⏹️ وقّف اللي ينتظر</button>}
           <button
             type="button"

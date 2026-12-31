@@ -196,8 +196,9 @@ export async function chargeAfter(userId: string, jobId: string, costUsd: number
  * On success: the held coins become the real charge (what was not used is given back; more is taken only while the
  * wallet has it). Returns the exact halalas this one job really cost (whoever paid: a person, a team, or a free
  * account's recorded value) — e.g. for «سجاد»'s own conversations, added to that chat's running «أُخذ منك» total.
+ * `paid`: the part of the cost the person pays (less than 1 when free seconds covered the rest, «ثواني الدورة»).
  */
-export async function settleCoins(jobId: string, costUsd: number, claude: ChargeKind = false): Promise<number> {
+export async function settleCoins(jobId: string, costUsd: number, claude: ChargeKind = false, paid = 1): Promise<number> {
   await loadPricing();
   const team = await settleTeamCoins(jobId, costUsd, claude);
   const r = await reserved(jobId);
@@ -212,7 +213,7 @@ export async function settleCoins(jobId: string, costUsd: number, claude: Charge
   }
   await logCost(r.userId, jobId, r.label, costUsd);
   if (r.held < 0) return 0;
-  const charged = priceOf(costUsd, claude, await atCostFor(r.userId));
+  const charged = priceOf(costUsd * paid, claude, await atCostFor(r.userId));
   const diff = r.held - charged;
   if (diff > 0) await adjust(r.userId, diff, "settle", jobId, r.label, true);
   else if (diff < 0) await takeUpTo(r.userId, -diff, "settle", jobId, r.label);

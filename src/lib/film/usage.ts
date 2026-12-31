@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { GiftAsk } from "@config/anime-gift";
 import { confirmGift, GIFT_JOB } from "./anime-gift";
+import { courseJobKey, giveSecondsBack, paidShare, takeSeconds, type CourseShare } from "./course-seconds";
 import { maskPlatformFault } from "@/lib/platform-fault";
 import { recordRobotUse, robotSub } from "@/lib/jawad/server/subscriptions";
 import { currentClaude } from "./claude-model";
@@ -67,6 +68,8 @@ export interface StartJobInput {
   unlimited?: { generatorId: string; settings: Record<string, unknown>; hold?: boolean };
   /** «هدية ستوديو الأنمي»: this step is part of the person's free film (giftCovers said so): nothing is taken from the wallet */
   gift?: GiftAsk;
+  /** «ثواني الدورة»: the free seconds of this video (course-offer.ts said how many); the rest of it is paid as usual */
+  course?: CourseShare;
 }
 
 /**
@@ -91,6 +94,7 @@ export async function payerOf(projectId: string, actor: { id: string; email?: st
 export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; created: boolean; /** «لامحدود»: ms a slow free job waits before it is sent */ holdMs?: number }> {
   const db = createAdminClient();
   if (input.gift) input = { ...input, idempotencyKey: `${GIFT_JOB}${input.idempotencyKey}`, unlimited: undefined };
+  if (input.course) input = { ...input, idempotencyKey: courseJobKey(input.course, input.idempotencyKey), unlimited: undefined };
   const existing = await db.from("film_jobs").select("*").eq("idempotency_key", input.idempotencyKey).maybeSingle();
   if (existing.data) return { job: existing.data as FilmJob, created: false };
 
@@ -153,6 +157,14 @@ export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; cr
       await logFree(payer.id, job.id, `هدية ستوديو الأنمي · ${label}`, 0);
       return { job, created: true, holdMs: 0 };
     }
+    if (input.course) {
+      // the free seconds are taken with this job written, so two at once never take the same ones; a job that fails gives them back
+      await takeSeconds(payer.id, job.id, input.course);
+      const paid = paidShare(input.idempotencyKey);
+      if (paid > 0) await reserveCoins(payer, job.id, input.estimateUsd * paid, label, claude);
+      else await logFree(payer.id, job.id, `ثواني الدورة · ${label}`, 0);
+      return { job, created: true, holdMs: 0 };
+    }
     // «لامحدود»: the payer's running pass, while its fast balance lasts, makes a video or picture free (nothing held; the cost is still logged)
     const pass = !team && input.unlimited ? await takeUnlimited(payer.id, input.unlimited.generatorId, input.unlimited.settings, `film:${input.idempotencyKey}`, input.unlimited.hold ? "hold" : "free", undefined, "film") : { free: false, holdMs: 0 };
     holdMs = pass.holdMs;
@@ -201,8 +213,8 @@ export function logReplyTokens(what: string, projectId: string, u: ClaudeUsage) 
 /** Success: the job is done and its real cost replaces the estimate. Returns the exact halalas really charged. */
 export async function succeedJob(jobId: string, actual: { costUsd: number; units?: number; providerTaskId?: string | null }): Promise<number> {
   const db = createAdminClient();
-  const { data: kind } = await db.from("film_jobs").select("service").eq("id", jobId).maybeSingle();
-  const charged = await settleCoins(jobId, actual.costUsd, serviceKind(kind?.service)).catch((e) => {
+  const { data: kind } = await db.from("film_jobs").select("service,idempotency_key").eq("id", jobId).maybeSingle();
+  const charged = await settleCoins(jobId, actual.costUsd, serviceKind(kind?.service), paidShare(kind?.idempotency_key)).catch((e) => {
     console.error("coin settle failed", e);
     return 0;
   });
@@ -234,6 +246,7 @@ export async function failJob(jobId: string, error: unknown, providerCostUsd?: n
   if (j?.idempotency_key) {
     const { data: u } = await db.from("film_usage").select("user_id").eq("job_id", jobId).limit(1).maybeSingle();
     if (u?.user_id) await giveBackUnlimitedFast(String(u.user_id), `film:${j.idempotency_key}`);
+    if (u?.user_id && paidShare(j.idempotency_key) < 1) await giveSecondsBack(String(u.user_id), jobId).catch((e) => console.error("course seconds back", jobId, e));
   }
   if (j && j.status !== "failed") {
     const { data: fp } = await db.from("film_projects").select("user_id,series_id").eq("id", j.project_id).maybeSingle();
