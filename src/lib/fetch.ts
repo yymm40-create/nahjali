@@ -12,7 +12,8 @@ export async function api<T = unknown>(url: string, init?: RequestInit): Promise
   if (init?.signal?.aborted) throw Object.assign(new Error("⏹️ وقّفت الطلب."), { name: "AbortError" });
   if (!res.ok) {
     // (`gift`: why a step is outside «هدية ستوديو الأنمي»; its page offers to go on from the wallet)
-    if (body.error) throw Object.assign(new Error(body.error), typeof body.gift === "string" ? { gift: body.gift } : {});
+    // (`link`: a page of ours that solves it, e.g. the course's own page)
+    if (body.error) throw Object.assign(new Error(body.error), typeof body.gift === "string" ? { gift: body.gift } : {}, typeof body.link === "string" && /^\/(?!\/)/.test(body.link) ? { link: body.link } : {});
     // no message from us: the server's time ran out, or it couldn't answer (said plainly, with its code)
     if (res.status === 504 || res.status === 408) throw new Error(`العملية أخذت وقت أطول من حد الخادم (${res.status}). جرّب على جزء أقصر.`);
     if (res.status === 413) throw new Error("الملف أكبر من المسموح للخادم (413).");
