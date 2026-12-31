@@ -67,7 +67,13 @@ export interface StartJobInput {
   unlimited?: { generatorId: string; settings: Record<string, unknown>; hold?: boolean };
   /** «هدية ستوديو الأنمي» or «تجربة الدورة»: this step is part of the person's free film (giftCovers said so): nothing is taken from the wallet */
   gift?: GiftAsk;
+  /** «سعر الدورة»: the payer has the course's price (config/course-price.ts), so this video is at it instead of the usual one */
+  course?: boolean;
+  /** given what is about to leave the wallet; it throws when the page showed the person less */
+  check?: (need: number) => void;
 }
+/** The key of a job at «سعر الدورة» starts with this: what was held for it is the price the person agreed to. */
+export const COURSE_JOB = "course:";
 
 /**
  * Who pays for a project's operations: its owner (a team member working on the owner's scene uses the owner's coins),
@@ -91,6 +97,7 @@ export async function payerOf(projectId: string, actor: { id: string; email?: st
 export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; created: boolean; /** «لامحدود»: ms a slow free job waits before it is sent */ holdMs?: number }> {
   const db = createAdminClient();
   if (input.gift) input = { ...input, idempotencyKey: `${freeJobKey(input.gift)}${input.idempotencyKey}`, unlimited: undefined };
+  else if (input.course) input = { ...input, idempotencyKey: `${COURSE_JOB}${input.idempotencyKey}` };
   const existing = await db.from("film_jobs").select("*").eq("idempotency_key", input.idempotencyKey).maybeSingle();
   if (existing.data) return { job: existing.data as FilmJob, created: false };
 
@@ -163,7 +170,7 @@ export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; cr
     if (pass.free || robot?.mode === "fast") {
       /* nothing to hold */
     } else if (team) await reserveTeamCoins(team.id, input.user, job.id, input.estimateUsd, label, claude);
-    else await reserveCoins(payer, job.id, input.estimateUsd, label, claude);
+    else await reserveCoins(payer, job.id, input.estimateUsd, label, claude, { course: input.course, check: input.check });
   } catch (e) {
     await failJob(job.id, e);
     throw e;
@@ -201,8 +208,8 @@ export function logReplyTokens(what: string, projectId: string, u: ClaudeUsage) 
 /** Success: the job is done and its real cost replaces the estimate. Returns the exact halalas really charged. */
 export async function succeedJob(jobId: string, actual: { costUsd: number; units?: number; providerTaskId?: string | null }): Promise<number> {
   const db = createAdminClient();
-  const { data: kind } = await db.from("film_jobs").select("service").eq("id", jobId).maybeSingle();
-  const charged = await settleCoins(jobId, actual.costUsd, serviceKind(kind?.service)).catch((e) => {
+  const { data: kind } = await db.from("film_jobs").select("service,idempotency_key").eq("id", jobId).maybeSingle();
+  const charged = await settleCoins(jobId, actual.costUsd, serviceKind(kind?.service), String(kind?.idempotency_key ?? "").startsWith(COURSE_JOB)).catch((e) => {
     console.error("coin settle failed", e);
     return 0;
   });

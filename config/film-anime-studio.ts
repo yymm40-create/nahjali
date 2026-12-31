@@ -15,7 +15,7 @@
 // Pure: shared by the server (src/lib/film/anime-studio.ts), the page and tests/film/anime-studio-path.test.ts.
 
 import { ANIME_STYLE_IDS } from "./film-anime";
-import { VIDEO_MODELS, type VideoModel } from "./film";
+import { VIDEO_MODELS, videoCostUsd, type VideoModel, type VideoResolution } from "./film";
 import { LIKENESS_SYSTEM, pronouns, type ConvertGender } from "./film-prompts/convert-person";
 
 export type AnimeElementKind = "character" | "location" | "prop";
@@ -176,6 +176,8 @@ export interface AnimeScene {
   voices?: false;
   /** waiting for the scenes in `after`; the director starts it when they are done */
   queued?: boolean;
+  /** (waiting) the most its video may take, in halalas: the price the page showed when the episode was pressed («سعر الدورة») */
+  agreed?: number;
 }
 
 export interface AnimeDeliverable {
@@ -339,6 +341,28 @@ export const refsFor = (m: VideoModel) => (m === "kling-4.5" ? SHEET_PANELS : Ma
 export const SHEET_HOLD_MS = 250;
 /** Takes up to four at once (Higgsfield: «up to 4 takes per prompt»). */
 export const MAX_TAKES = 4;
+
+/** The element keys whose pictures go with a scene, in the order they go (references: as on Higgsfield, the elements called
+ *  with @, in the person's order when he set one; frames: the start, then the end). */
+export const pictureKeys = (s: Pick<AnimeScene, "model" | "mode" | "refs" | "elements" | "start" | "end">): string[] =>
+  s.mode === "text" ? [] : s.mode === "frames" ? [s.start, s.end].filter((x): x is string => !!x) : (s.refs.length ? s.refs : s.elements).slice(0, refsFor(s.model));
+type SentScene = Pick<AnimeScene, "model" | "mode" | "refs" | "elements" | "start" | "end" | "seconds">;
+/**
+ * What a scene's video is asked for as, at the quality the person chose (`drawn`: whether an element has its picture). Kling
+ * 4.5 makes a 480p draft or the full 1080p, and its reference sheet's quarter second comes on top (a second, as Higgsfield's
+ * team made their takes a little longer).
+ */
+export function sentAs(s: SentScene, wanted: VideoResolution, drawn: (key: string) => boolean): { resolution: VideoResolution; durationSec: number; sheet: boolean } {
+  const sheet = usesSheet(s) && pictureKeys(s).some(drawn);
+  return { sheet, resolution: s.model === "kling-4.5" && wanted !== "480p" ? "1080p" : wanted, durationSec: Math.max(3, Math.min(VIDEO_MODELS[s.model].maxSeconds, Math.round(s.seconds) + (sheet ? 1 : 0))) };
+}
+/** Kling 4.5's references go as one numbered panel sheet (the start frame), as Higgsfield does on it. */
+export const usesSheet = (s: Pick<AnimeScene, "model" | "mode">) => s.model === "kling-4.5" && s.mode === "refs";
+/** What that video costs us, in dollars, with these seconds of reference videos beside it (its plan's, its people's). */
+export function sentUsd(s: SentScene, wanted: VideoResolution, drawn: (key: string) => boolean, refSeconds = 0): number {
+  const { resolution, durationSec } = sentAs(s, wanted, drawn);
+  return videoCostUsd(s.model, resolution, durationSec, refSeconds);
+}
 
 /** The generators on offer in the studio (all of them; «Seedance وجه واقعي» is for real faces, not anime). */
 export const ANIME_MODELS = (Object.keys(VIDEO_MODELS) as VideoModel[]).filter((m) => m !== "seedance-real-face");
@@ -640,7 +664,7 @@ export function normalizeScene(v: unknown, builder: SceneBuilder): AnimeScene | 
     ...(typeof s.promptPlan === "string" && s.promptPlan ? { promptPlan: s.promptPlan.slice(0, 80) } : {}),
     ...(typeof s.promptVoices === "string" && s.promptVoices ? { promptVoices: s.promptVoices.slice(0, 80) } : {}),
     ...(s.voices === false ? { voices: false as const } : {}),
-    ...(s.queued === true ? { queued: true } : {}),
+    ...(s.queued === true ? { queued: true, ...(typeof s.agreed === "number" && s.agreed >= 0 ? { agreed: s.agreed } : {}) } : {}),
   };
 }
 
@@ -893,5 +917,6 @@ export function groupScene(id: string, run: AnimeScene[]): AnimeScene {
     // (a scene alone in its generation keeps its own switch; a group of several has one of its own)
     ...(run.length > 1 ? { voices: undefined } : {}),
     queued: undefined,
+    agreed: undefined,
   };
 }

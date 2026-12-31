@@ -4,7 +4,7 @@
 
 import { shortBalance, UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { claudeHalalas, coinStr, coinsFor, costHalalas, setPricing, type PriceKind, type Pricing } from "@config/coins";
+import { claudeHalalas, coinStr, coinsFor, costHalalas, courseHalalas, setPricing, type PriceKind, type Pricing } from "@config/coins";
 import { typicalReplyUsd, type ClaudeModel } from "@config/claude-models";
 import { fullAccessOf, unlimitedFor } from "@/lib/access";
 
@@ -155,8 +155,10 @@ export async function giftCoinsOnce(userId: string, halalas: number, ref: string
 /**
  * `kind`: what the job makes — "claude" (or `true`): Claude's usage alone, its real cost + the platform's 40٪;
  * "image" (GPT Image 2) 30٪; "video" 40٪; "max" («حيدرا ماكس») its usage + 70٪; anything else the general margin (config/coins.ts).
+ * `course`: at «سعر الدورة» (config/course-price.ts) instead. `check`: given what is about to be held, before it is; it
+ * throws when the page showed the person less.
  */
-export async function reserveCoins(user: { id: string; email?: string | null }, jobId: string, estimateUsd: number, label: string, claude: ChargeKind = false) {
+export async function reserveCoins(user: { id: string; email?: string | null }, jobId: string, estimateUsd: number, label: string, claude: ChargeKind = false, o: { course?: boolean; check?: (need: number) => void } = {}) {
   if ((await unlimitedFor(user.email)) || !(await coinsRequired())) {
     // free: the job is written down now, and its real value filled in when it is done (settleCoins)
     await logFree(user.id, jobId, label, 0);
@@ -165,7 +167,8 @@ export async function reserveCoins(user: { id: string; email?: string | null }, 
   // the estimate is held before the job starts (the owner, 28 October 2026, «حل ١»): a wallet that does not cover it is
   // refused clearly, `settleCoins` gives back what the job did not use, and a wallet never goes below zero
   await loadPricing();
-  const need = Math.max(priceOf(estimateUsd, claude, await atCostFor(user.id, user.email)), 1);
+  const need = Math.max(o.course ? courseHalalas(estimateUsd) : priceOf(estimateUsd, claude, await atCostFor(user.id, user.email)), 1);
+  o.check?.(need);
   if ((await adjust(user.id, -need, "reserve", jobId, label)) === null) {
     // «خلص رصيدك»: the page offers to pay what is missing for this job's estimate
     const balance = (await coinBalance(user.id)) ?? 0;
@@ -196,8 +199,10 @@ export async function chargeAfter(userId: string, jobId: string, costUsd: number
  * On success: the held coins become the real charge (what was not used is given back; more is taken only while the
  * wallet has it). Returns the exact halalas this one job really cost (whoever paid: a person, a team, or a free
  * account's recorded value) — e.g. for «سجاد»'s own conversations, added to that chat's running «أُخذ منك» total.
+ * `agreed`: what was held is the price the person saw («سعر الدورة»), so it stays as it is, whatever the provider counted
+ * (more is taken only if the real cost itself is above it: a price never goes under the cost).
  */
-export async function settleCoins(jobId: string, costUsd: number, claude: ChargeKind = false): Promise<number> {
+export async function settleCoins(jobId: string, costUsd: number, claude: ChargeKind = false, agreed = false): Promise<number> {
   await loadPricing();
   const team = await settleTeamCoins(jobId, costUsd, claude);
   const r = await reserved(jobId);
@@ -212,7 +217,7 @@ export async function settleCoins(jobId: string, costUsd: number, claude: Charge
   }
   await logCost(r.userId, jobId, r.label, costUsd);
   if (r.held < 0) return 0;
-  const charged = priceOf(costUsd, claude, await atCostFor(r.userId));
+  const charged = agreed ? Math.max(r.held, priceOf(costUsd, claude, true)) : priceOf(costUsd, claude, await atCostFor(r.userId));
   const diff = r.held - charged;
   if (diff > 0) await adjust(r.userId, diff, "settle", jobId, r.label, true);
   else if (diff < 0) await takeUpTo(r.userId, -diff, "settle", jobId, r.label);

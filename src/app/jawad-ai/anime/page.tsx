@@ -9,6 +9,7 @@ import { canUseFilm } from "@/lib/film/access";
 import { DRAFT_COOKIE, readDraft } from "@/lib/film/anime-draft";
 import { giftDoor, trialDoor } from "@/lib/film/anime-gift";
 import { courseTrialView } from "@/lib/film/course-trial";
+import { coursePriceView } from "@/lib/film/course-price";
 import { ANIME_GIFT } from "@config/anime-gift";
 import { jawadLogin } from "@/lib/jawad/server/access";
 import { loadRuntime } from "@/lib/jawad/server/runtime";
@@ -57,7 +58,7 @@ export default async function AnimeStudio() {
     );
   }
   const jar = await cookies();
-  const [{ data }, pictures, covered, gift, draft, trialOn, trial] = await Promise.all([
+  const [{ data }, pictures, covered, gift, draft, trialOn, trial, price] = await Promise.all([
     user ? supabase.from("film_projects").select("*").order("updated_at", { ascending: false }) : Promise.resolve({ data: [] as FilmProject[] }),
     stylePicturesSafe(),
     user ? passCoversList(user.id, generatorOfFilmModel("kling-4.5"), LENGTHS.map((d) => ({ resolution: "480p", duration: d }))).catch(() => [] as boolean[]) : Promise.resolve([] as boolean[]),
@@ -67,6 +68,8 @@ export default async function AnimeStudio() {
     // «تجربة الدورة»: the student's running 24 hours, or where to write the course's code
     user ? trialDoor(user.id) : null,
     courseTrialView(user?.id),
+    // «سعر الدورة»: where to write its code (the same box), or that it is on
+    coursePriceView(user?.id),
   ]);
   const freeLengths: number[] = LENGTHS.filter((_, i) => covered[i]);
   const free = freeLengths;
@@ -93,7 +96,7 @@ export default async function AnimeStudio() {
               <img className="an-logo" src="/jawad-ai/anime/logo.webp" alt="ستوديو الأنمي" width={589} height={720} />
               <h1 className="sr-only">ستوديو الأنمي</h1>
             </div>
-            <DoorTrial gift={trialOn} trial={trial} login={user ? null : jawadLogin(ANIME_PATH)} />
+            <DoorTrial gift={trialOn} trial={trial} price={price} login={user ? null : jawadLogin(ANIME_PATH)} />
             <NewAnime login={user ? null : jawadLogin(ANIME_PATH)} styles={styles.map((st) => ({ id: st.id, name: st.name, picture: pictures[st.id] ?? null }))} free={free} gift={gift} draft={draft} />
 
             {user && (<section className="space-y-3" aria-labelledby="an-mine">
