@@ -56,8 +56,8 @@ describe("what the generator is told about the grey plan", () => {
     expect(planCutList(o.plan)).toContain("SILENCE");
     // the prompt written on this very plan has the shots already
     expect(withPlanNote("A duel.", { ...o, room: 4000, written: true }).prompt).not.toContain("CUT LIST");
-    // a slow plan is not listed, unless its prompt was written on an earlier version of it
-    expect(withPlanNote("A duel.", { ...o, plan: plan(), room: 4000 }).prompt).not.toContain("CUT LIST");
+    // (every plan of several shots is listed since 31 December 2026: the generator ran them together) also when written on an earlier version of it
+    expect(withPlanNote("A duel.", { ...o, plan: plan(), room: 4000 }).prompt).toContain("CUT LIST");
     expect(withPlanNote("A duel.", { ...o, plan: plan(), room: 4000, stale: true }).prompt).toContain("CUT LIST");
     // little room: the short rule still goes, and nothing passes the limit
     const tight = withPlanNote("A duel.", { ...o, room: 330 });

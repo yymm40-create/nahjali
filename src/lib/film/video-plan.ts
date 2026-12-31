@@ -1,14 +1,15 @@
 // «📐 تخطيط الفيديو» on the server (config/film-plan.ts has the plan's shape and rules): the director writes a generation's
 // camera-and-blocking plan, the page draws and records it, and the recording goes with that generation's video.
 
+import { after } from "next/server";
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { storage } from "@/lib/storage";
 import { callClaudeJson, claudeCost, claudeWhy, totalTokens } from "./anthropic";
-import { forTask, withClaude } from "./claude-model";
-import { failJob, startJob, succeedJob } from "./usage";
+import { forTask, keepClaude, withClaude } from "./claude-model";
+import { failJob, JOB_STALE_MS, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
-import { cleanPlan, openingAsk, planKey, planLegendNote, PLAN_EDIT_SYSTEM, PLAN_NEW_LOOK, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
+import { applyPlanEdit, aspectOf, cleanOrders, cleanPlan, numberedPlan, openingAsk, ordersText, planDigest, planProblems, PLAN_EDIT_SCHEMA, type PlanEdit, type PlanOrder, planKey, planLegendNote, PLAN_EDIT_SYSTEM, PLAN_NEW_LOOK, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
 import { buildTemplate, planCast, templateBlock, templateOf } from "@config/film-plan-templates";
 import { cleanModels, MODEL_MAKER_SYSTEM, MODELS_SCHEMA, modelsAsk, type PlanModel } from "@config/film-models";
 import type { ClaudePart } from "./anthropic";
@@ -20,9 +21,14 @@ const ESTIMATE_USD = 0.6;
 const MAX_SHEETS = 6;
 /** Models built in one request (several requests run side by side). */
 const MODELS_AT_ONCE = 5;
-/** An edit in words is cheap (the owner: «فلكسبل للتعديل المتكرر الرخيص جدا»): the plan and the note only, on the lightest mind. */
-const EDIT_ESTIMATE_USD = 0.05;
-const EDIT_MODEL = "claude-haiku-5-5";
+/**
+ * An edit in words stays cheap (the owner: «فلكسبل للتعديل المتكرر الرخيص جدا») because its reply is only what changes; the
+ * lightest mind did not understand the orders (31 December 2026: «حيل غبي فالتعديل»).
+ */
+const EDIT_ESTIMATE_USD = 0.12;
+const EDIT_MODEL = "claude-sonnet-5-5";
+/** The client's earlier orders told with a new one. */
+const ORDERS_KEPT = 6;
 /** The longest plan recording accepted (a minute at the stage's small size stays a few MB). */
 const MAX_PLAN_BYTES = 60 * 1024 * 1024;
 
@@ -131,18 +137,24 @@ export async function templatePlan(projectId: string, v: PlanSource, characters:
   return plan;
 }
 
+/** What the client asks of the plan: a line for all of it, lines under its shots, and the shot he is watching (from 1). */
+export interface PlanAsk { note?: string; notes?: PlanOrder[]; shot?: number }
+
 /**
- * The director writes (or corrects, with the person's note) a generation's plan. Charged like the director's other short
- * replies; the plan waits on the page for the person to watch and record.
+ * The director writes (or corrects, with the person's orders) a generation's plan. Charged like the director's other short
+ * replies; the plan waits on the page for the person to watch and record. The job is opened here (a short balance is said
+ * at once); `run` does the work.
  */
-export async function makePlan(project: FilmProject, user: User, v: PlanSource, characters: { id: string; name: string }[], placeName: string, note = "", allSheets: PlanSheet[] = []) {
+async function preparePlan(project: FilmProject, user: User, v: PlanSource, characters: { id: string; name: string }[], placeName: string, asked: PlanAsk, allSheets: PlanSheet[]) {
   const genId = v.ref_key;
   const before = await planOf(project.id, genId);
   const old = before?.meta?.plan as VideoPlan | undefined;
   const duration = Number(v.data.duration_sec ?? 10) || 10;
   const cast = planCast(characters);
-  // an edit of an existing plan: only the plan and the correction go (no analysis, no prompt) to the lightest mind
-  const edit = Boolean(old && note.trim());
+  // orders on an existing plan are an edit of it; with no plan yet they are told with the scene
+  const orders = cleanOrders(asked.notes, asked.note, old?.shots.length ?? 0);
+  const edit = Boolean(old && orders.length);
+  const aspect = aspectOf(v.data.ratio);
   const opening = !edit && v.data.tempo === "opening";
   const sheets = allSheets.filter((s) => s.asset.storage_path).slice(0, MAX_SHEETS);
   const urls: Record<string, string> = {};
@@ -154,8 +166,22 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
   const have = edit ? cleanModels(old!.models) : (await builtModels(project.id, sheets)).map((m, i) => ({ ...m, id: `M${i + 1}` }));
   const haveText = have.length ? [`EXISTING MODELS (already built; use them by id, new ids start at M${Math.max(...have.map((m) => Number(m.id.slice(1)))) + 1}):\n${have.map((m) => `- ${m.id} «${m.name}» ${m.width} × ${m.height} × ${m.depth} m (w × h × d)`).join("\n")}`] : [];
   const sheetText = sheets.length ? [`SHEETS (their pictures are attached in this order; "from" = the id):\n${sheets.map((s, i) => `- SHEET ${i + 1}: id ${s.asset.id} «${s.name}»`).join("\n")}`] : [];
+  const earlier = edit && Array.isArray(before?.meta?.orders) ? (before!.meta!.orders as unknown[]).filter((x): x is string => typeof x === "string").slice(-ORDERS_KEPT) : [];
+  const watching = Math.round(Number(asked.shot));
+  const editAsk = (plan: VideoPlan, wanted: PlanOrder[], more: string[] = []) => [
+    `THE SCENE'S STORY:\n${v.body.slice(0, 5000)}`,
+    `THE CURRENT PLAN (${duration} s):\n${JSON.stringify(numberedPlan(plan))}`,
+    `WHAT EACH SHOT SHOWS NOW:\n${planDigest(plan, aspect).split("\n").filter((l) => l.startsWith("SHOT ")).map((l) => l.replace(/: t[\d.]+ cam\(.*$/, "")).join("\n")}`,
+    ...haveText,
+    ...sheetText.map((t) => t.replace("their pictures are attached in this order; ", "")),
+    ...more,
+    `NEW ORDERS (do every one of them):\n${ordersText(wanted)}`,
+  ].join("\n\n");
   const ask = edit
-    ? [`THE CURRENT PLAN (${duration} s):\n${JSON.stringify({ ...old, look: undefined, tempo: undefined, models: [] })}`, ...haveText, ...sheetText.map((t) => t.replace("their pictures are attached in this order; ", "")), `CLIENT'S CORRECTION (apply exactly; keep everything else as it is):\n${note.trim().slice(0, 1500)}`].join("\n\n")
+    ? editAsk(old!, orders, [
+        ...(earlier.length ? [`EARLIER ORDERS (done already; never undo them):\n${earlier.join("\n")}`] : []),
+        ...(watching >= 1 && watching <= old!.shots.length ? [`He is watching SHOT ${watching} now.`] : []),
+      ])
     : [
         `GENERATION ${genId}: ${duration} seconds, aspect ${v.data.ratio || "16:9"}. Place: ${placeName || "—"}.`,
         `CHARACTERS (use these marks, ids, names and colours exactly):\n${cast.map((c) => `- ${c.mark} = ${c.id} «${c.name}» ${c.color}`).join("\n") || "(none named)"}`,
@@ -164,31 +190,117 @@ export async function makePlan(project: FilmProject, user: User, v: PlanSource, 
         ...haveText,
         `THE DIRECTOR'S APPROVED ANALYSIS:\n${v.body.slice(0, 12000)}`,
         `THE FINAL VIDEO PROMPT:\n${String(v.data.prompt ?? "").slice(0, 6000)}`,
+        ...(orders.length ? [`THE CLIENT'S ORDERS (before everything above):\n${ordersText(orders)}`] : []),
       ].join("\n\n");
   const { job } = await startJob({ projectId: project.id, user, service: "anthropic", operation: "director_plan", idempotencyKey: `plan:${genId}:${Date.now()}`, estimateUsd: edit ? EDIT_ESTIMATE_USD : ESTIMATE_USD, units: 0, unit: "tokens" });
+  const run = async (): Promise<VideoPlan> => {
+  let costUsd = 0, tokens = 0;
+  const spent = (u: Parameters<typeof claudeCost>[0], model?: Parameters<typeof claudeCost>[1]) => { costUsd += claudeCost(u, model); tokens += totalTokens(u); };
+  /** What changes, from the mind that edits (its cost counted at its own price). */
+  const editing = (text: string) => withClaude(EDIT_MODEL, async () => {
+    const r = await callClaudeJson<PlanEdit>({ system: PLAN_EDIT_SYSTEM, turns: [{ role: "user", content: text }], schema: PLAN_EDIT_SCHEMA, formatInWords: true, maxTokens: 24000, effort: "medium" });
+    spent(r.usage);
+    return r.data;
+  });
   try {
-    const call = () => callClaudeJson<VideoPlan>({ system: edit ? PLAN_EDIT_SYSTEM : PLAN_SYSTEM, turns: [{ role: "user", content: edit ? ask : [...sheets.filter((s) => urls[s.asset.id]).map((s): ClaudePart => ({ type: "image", url: urls[s.asset.id] })), { type: "text", text: ask }] }], schema: PLAN_SCHEMA, formatInWords: true, maxTokens: 24000, effort: edit ? "low" : "medium" });
-    const r = edit ? await withClaude(EDIT_MODEL, call) : await forTask("director.plan", call);
+    let raw: VideoPlan, said = "";
+    if (edit) {
+      const change = await editing(ask);
+      said = String(change.said ?? "").trim().slice(0, 400);
+      const only = orders.every((o) => o.shot) ? new Set(orders.map((o) => o.shot)) : undefined;
+      raw = { ...applyPlanEdit(old!, change, only), models: change.models ?? [] };
+      const same = (p: VideoPlan) => JSON.stringify([p.shots, p.actors, p.props, p.features]);
+      if (same(cleanPlan({ ...raw, models: [...have, ...cleanModels(change.models)] }, duration)) === same(cleanPlan(old!, duration))) throw new UserError(said || "ما تغيّر شي في التخطيط. اكتب وش تبي يتغيّر في اللقطة: الكاميرا أو الحركة أو طولها.", 409);
+    } else {
+      const content: ClaudePart[] = [...sheets.filter((s) => urls[s.asset.id]).map((s): ClaudePart => ({ type: "image", url: urls[s.asset.id] })), { type: "text", text: ask }];
+      raw = await forTask("director.plan", async () => {
+        const r = await callClaudeJson<VideoPlan>({ system: PLAN_SYSTEM, turns: [{ role: "user", content }], schema: PLAN_SCHEMA, formatInWords: true, maxTokens: 24000, effort: "medium" });
+        spent(r.usage);
+        return r.data;
+      });
+      // cuts nobody would see, or a shot that misses its person: mended once before the client sees it
+      const first = cleanPlan({ ...raw, models: [...have, ...cleanModels(raw.models)] }, duration);
+      const wrong = planProblems(first, aspect);
+      if (wrong.length) {
+        const mended = await editing(editAsk(first, wrong)).catch((e) => (console.error("plan mend", e), null));
+        if (mended) {
+          const next = applyPlanEdit(first, { shots: mended.shots }, new Set(wrong.map((o) => o.shot)));
+          if (planProblems(cleanPlan(next, duration), aspect).length < wrong.length) raw = { ...raw, shots: next.shots };
+        }
+      }
+    }
     // the existing models keep their solids; what the plan adds is built now, from the sheets
-    const listed = cleanModels(r.data.models).filter((m) => !have.some((h) => h.id === m.id)).map((m) => ({ ...m, from: sheets.some((s) => s.asset.id === m.from) ? m.from : "", parts: [] as string[] }));
+    const listed = cleanModels(raw.models).filter((m) => !have.some((h) => h.id === m.id)).map((m) => ({ ...m, from: sheets.some((s) => s.asset.id === m.from) ? m.from : "", parts: [] as string[] }));
     const all = [...have, ...listed];
-    const used = new Set([...(r.data.features ?? []).filter((f) => f.kind === "model").map((f) => f.model), ...(r.data.props ?? []).map((p) => p.model), ...(r.data.actors ?? []).map((a) => a.carry)].map((x) => String(x ?? "").trim().toUpperCase()));
+    const used = new Set([...(raw.features ?? []).filter((f) => f.kind === "model").map((f) => f.model), ...(raw.props ?? []).map((p) => p.model), ...(raw.actors ?? []).map((a) => a.carry)].map((x) => String(x ?? "").trim().toUpperCase()));
     const models = all.filter((m) => used.has(m.id));
     const made = await buildModels(models.filter((m) => !m.parts.length), sheets, urls, placeName);
     // a new plan is drawn in 3D (jointed figures at their real speed); a corrected one keeps the look and pace it has
     const kept = edit ? { look: old!.look, tempo: old!.tempo } : { look: PLAN_NEW_LOOK, tempo: opening ? ("opening" as const) : undefined };
-    const plan = cleanPlan({ ...r.data, ...kept, models: models.map((m) => (m.parts.length ? m : { ...m, parts: made.parts.get(m.id) ?? [] })) }, duration);
+    const plan = cleanPlan({ ...raw, ...kept, models: models.map((m) => (m.parts.length ? m : { ...m, parts: made.parts.get(m.id) ?? [] })) }, duration);
     if (!plan.actors.length && !plan.props.length) throw new UserError("ما طلعت خطة فيها شخصيات أو حركة. جرّب مرة ثانية أو اكتب وش تبي.", 409);
-    await putPlan(project.id, v, plan, note.trim() ? { note: note.trim().slice(0, 1500) } : {});
-    await succeedJob(job.id, { costUsd: claudeCost(r.usage) + made.costUsd, units: totalTokens(r.usage) + made.tokens });
+    await putPlan(project.id, v, plan, { ...(orders.length ? { orders: [...earlier, ordersText(orders).slice(0, 1500)].slice(-ORDERS_KEPT) } : {}), ...(said ? { said } : {}) });
+    await succeedJob(job.id, { costUsd: costUsd + made.costUsd, units: tokens + made.tokens });
     return plan;
   } catch (e) {
-    await failJob(job.id, e);
-    if (e instanceof UserError) throw e;
-    // said as it is, never a bare «صار خطأ غير متوقع» (the server log keeps the whole of it)
-    console.error("video plan", genId, e);
-    throw new UserError(claudeWhy(e, "ما قدر المخرج يسوي التخطيط الحين؛ جرّب مرة ثانية. ما انخصم منك شي.", user.email), 502);
+    // said as it is, never a bare «صار خطأ غير متوقع» (the server log keeps the whole of it); the page reads it from the job
+    if (!(e instanceof UserError)) console.error("video plan", genId, e);
+    const why = e instanceof UserError ? e : new UserError(claudeWhy(e, "ما قدر المخرج يسوي التخطيط الحين؛ جرّب مرة ثانية. ما انخصم منك شي.", user.email), 502);
+    await failJob(job.id, why);
+    throw why;
   }
+  };
+  return run;
+}
+
+/** A plan written now, waited for (the director's own, before he writes a prompt on it). */
+export async function makePlan(project: FilmProject, user: User, v: PlanSource, characters: { id: string; name: string }[], placeName: string, asked: PlanAsk = {}, allSheets: PlanSheet[] = []): Promise<VideoPlan> {
+  return (await preparePlan(project, user, v, characters, placeName, asked, allSheets))();
+}
+
+/**
+ * The same in the background (the owner, 31 December 2026: «اذا رحت لمشهد ثانية وهو يرسم يكنسل رسم التخطيط»): the person goes
+ * to another scene, or closes the page, and the plan is there when he comes back. `done`: what follows it.
+ */
+export async function queuePlan(project: FilmProject, user: User, v: PlanSource, characters: { id: string; name: string }[], placeName: string, asked: PlanAsk = {}, allSheets: PlanSheet[] = [], done?: () => Promise<void>) {
+  if ((await planJobs(project.id))[v.ref_key]?.status === "running") throw new UserError("تخطيط هذا المشهد ينرسم الحين؛ انتظره يخلص.", 409);
+  const run = await preparePlan(project, user, v, characters, placeName, asked, allSheets);
+  after(keepClaude(async () => {
+    try {
+      await run();
+    } catch {
+      return; // (kept on the job, for the page)
+    }
+    await done?.().catch((e) => console.error("after the plan", v.ref_key, e));
+  }));
+}
+
+export interface PlanJob { id: string; status: "running" | "failed"; error?: string }
+const PLAN_JOB = /^plan:(.+):\d+$/;
+/** A failure is shown on the plan's card for this long. */
+const FAILED_SHOWN_MS = 30 * 60_000;
+/** The plans being written now, and the ones that just failed (generation → its latest job). */
+export async function planJobs(projectId: string): Promise<Record<string, PlanJob>> {
+  const { data } = await db().from("film_jobs").select("id,status,error,idempotency_key,started_at,created_at").eq("project_id", projectId).eq("operation", "director_plan").order("created_at", { ascending: false }).limit(60);
+  const out: Record<string, PlanJob> = {}, seen = new Set<string>();
+  for (const j of (data ?? []) as { id: string; status: string; error: string | null; idempotency_key: string; started_at: string | null; created_at: string }[]) {
+    const gen = PLAN_JOB.exec(j.idempotency_key ?? "")?.[1];
+    if (!gen || seen.has(gen)) continue;
+    seen.add(gen);
+    const age = Date.now() - new Date(j.started_at ?? j.created_at).getTime();
+    if (j.status === "running" && age > JOB_STALE_MS) {
+      const error = "التخطيط ما كمل؛ جرّب مرة ثانية. ما انخصم منك شي.";
+      await failJob(j.id, error);
+      out[gen] = { id: j.id, status: "failed", error };
+    } else if (j.status === "running") out[gen] = { id: j.id, status: "running" };
+    else if (j.status === "failed" && age < FAILED_SHOWN_MS) out[gen] = { id: j.id, status: "failed", error: j.error ?? "تعذّر التخطيط؛ جرّب مرة ثانية." };
+  }
+  return out;
+}
+
+/** A plan being written for a generation is waited for, never written (and paid) twice. */
+export async function planSettled(projectId: string, genId: string) {
+  for (let i = 0; i < 100 && (await planJobs(projectId))[genId]?.status === "running"; i++) await new Promise((ok) => setTimeout(ok, 3000));
 }
 
 /**
