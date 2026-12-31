@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import FriendShare from "@/components/jawad/course/FriendShare";
+import CourseShelf from "@/components/learn/CourseShelf";
 import { waitingPlaces } from "@/lib/course/friend";
 import { loadPages } from "@/lib/course/page-store";
+import { coverUrl } from "@/lib/course/pages";
 import { requireJawadUser } from "@/lib/jawad/server/access";
+import { loadMarks, withExtras } from "@/lib/learn/extras";
 import { myCourses } from "@/lib/learn/server";
 import { COURSE, opensAt } from "@config/course";
 import { LEARN } from "@config/learn";
@@ -16,46 +19,43 @@ export const metadata: Metadata = { title: "دوراتي", robots: { index: fals
 export default async function LearnHome() {
   const { user } = await requireJawadUser(LEARN.base);
   const courses = await myCourses(user);
-  const [pages, waiting] = await Promise.all([loadPages(courses.map((c) => c.id)).catch(() => new Map<string, never>()), waitingPlaces(user.id, courses).catch(() => [])]);
+  const [full, pages, waiting, marks] = await Promise.all([
+    withExtras(courses),
+    loadPages(courses.map((c) => c.id)).catch(() => new Map<string, never>()),
+    waitingPlaces(user.id, courses).catch(() => []),
+    loadMarks(user.id).catch(() => ({})),
+  ]);
   return (
     <div className="ln-page" dir="rtl">
       <div className="ln-wrap">
-        <div>
-          <span className="ln-kicker">دوراتي · {String(courses.length).padStart(2, "0")}</span>
-          <h1 className="ln-title">دوراتك</h1>
-        </div>
+        <header className="yt-head yt-top">
+          <h1>دوراتي</h1>
+          <Link href={COURSE.base} className="ln-btn">🛒 كل الدورات</Link>
+        </header>
         {/* paid for two and the second is not in yet: his link stays here until somebody takes it */}
         {waiting.map((w) => (
-          <div key={w.url} className="ln-card ln-friend">
-            <h2 className="text-lg font-extrabold">👥 بقى الشخص الثاني في «{w.title}»</h2>
-            <p className="ln-dim">دفعت عن اثنين. أرسل له هذا الرابط: يفتحه ويسجّل دخوله، وتنفتح له الدورة على حسابه.</p>
+          <div key={w.url} className="ln-friend">
+            <h2>👥 بقى الشخص الثاني في «{w.title}»</h2>
+            <p className="yt-meta">دفعت عن اثنين. أرسل له هذا الرابط: يفتحه ويسجّل دخوله، وتنفتح له الدورة على حسابه.</p>
             <FriendShare url={w.url} title={w.title} btn="ln-btn" main="dark" />
           </div>
         ))}
         {courses.length ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {courses.map((c) => {
-              const lessons = c.days.flatMap((d) => d.lessons).filter((l) => l.status === "ready").length;
+          <CourseShelf
+            who={user.id}
+            saved={marks}
+            list={full.map((course) => {
+              const page = pages.get(course.id.toLowerCase());
               // bought before its lessons are up: the card says when they open
-              const opens = opensAt(pages.get(c.id.toLowerCase()), lessons);
-              return (
-                <Link key={c.id} href={`${LEARN.base}/${c.id}`} className="ln-card">
-                  <div className="ln-art" aria-hidden>🎬</div>
-                  <h2 className="text-lg font-extrabold">{c.title}</h2>
-                  {c.summary && <p className="ln-dim">{c.summary}</p>}
-                  <p className="ln-dim">{opens ? `📅 الدروس تفتح ${opens}` : <>{c.days.length} أيام · {lessons} فيديو</>}{!c.published && " · (مخفية عن الطلاب)"}</p>
-                  <span className="ln-go">{opens ? "افتح الدورة ←" : "ابدأ المشاهدة ←"}</span>
-                </Link>
-              );
+              return { course, cover: coverUrl(page), opens: opensAt(page, course.days.flatMap((d) => d.lessons).filter((l) => l.status === "ready").length) };
             })}
-          </div>
+          />
         ) : (
-          <div className="ln-card space-y-2">
-            <p className="font-bold">ما عندك دورات مفتوحة لين الحين.</p>
-            <p className="ln-dim">إذا حوّلت وأكّد المالك اشتراكك، تظهر دورتك هنا مباشرة.</p>
+          <div className="yt-empty">
+            <b>ما عندك دورات مفتوحة لين الحين.</b>
+            <p>إذا حوّلت وأكّد المالك اشتراكك، تظهر دورتك هنا مباشرة.</p>
           </div>
         )}
-        <Link href={COURSE.base} className="ln-btn dark justify-self-start">🛒 تصفّح الدورات واشترِ</Link>
       </div>
     </div>
   );

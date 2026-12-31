@@ -124,3 +124,120 @@ export const fmtDuration = (sec: number) => {
   const r = s % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
 };
+
+// —— watching like an episode list: where each person stopped, and what comes next ——
+
+/** where a person stopped in one lesson: the second, whether they reached its end once, and when (ms) */
+export interface WatchMark {
+  t: number;
+  done: boolean;
+  at: number;
+}
+export type WatchMarks = Record<string, WatchMark>;
+
+export function readMark(raw: unknown): WatchMark | null {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const t = Number(o.t);
+  const at = Number(o.at);
+  if (o.t == null || !Number.isFinite(t) || t < 0 || t > 24 * 3600 || !Number.isFinite(at) || at <= 0) return null;
+  return { t: Math.round(t * 10) / 10, done: o.done === true, at };
+}
+
+/** The newer mark of each lesson (this device's own copy beside the account's); reaching the end once is never forgotten. */
+export function mergeMarks(a: WatchMarks, b: WatchMarks): WatchMarks {
+  const out: WatchMarks = { ...a };
+  for (const [id, m] of Object.entries(b)) {
+    const old = out[id];
+    out[id] = old ? { ...(m.at >= old.at ? m : old), done: m.done || old.done } : m;
+  }
+  return out;
+}
+
+/** The end counts a little before the last second (the goodbye): 15 s, or 5% of a short one. */
+export const reachedEnd = (t: number, duration: number) => duration > 0 && t >= duration - Math.min(15, duration * 0.05);
+
+/** How much of a lesson was watched, 0–100 (whoever finished it sees it full). */
+export function watchedPercent(m: WatchMark | undefined, duration: number): number {
+  if (!m) return 0;
+  if (m.done) return 100;
+  return duration > 0 ? Math.min(100, Math.max(0, (m.t / duration) * 100)) : 0;
+}
+
+/** Where the player starts: where he stopped, or the beginning (just opened, or already at the end). */
+export const resumeAt = (m: WatchMark | undefined, duration: number) => (!m || m.t < 5 || reachedEnd(m.t, duration) ? 0 : m.t);
+
+/** «أكمل المشاهدة»: the lesson watched last, or the one after it when it was finished; null = nothing watched, or all of it. */
+export function continueWith<L extends { id: string; duration: number }>(lessons: readonly L[], marks: WatchMarks): L | null {
+  let last = -1;
+  lessons.forEach((l, i) => {
+    if (marks[l.id] && (last < 0 || marks[l.id].at > marks[lessons[last].id].at)) last = i;
+  });
+  if (last < 0) return null;
+  const m = marks[lessons[last].id];
+  if (!reachedEnd(m.t, lessons[last].duration)) return lessons[last];
+  return lessons.slice(last + 1).find((l) => !marks[l.id]?.done) ?? lessons.find((l) => !marks[l.id]?.done) ?? null;
+}
+
+/** «حلقة واحدة، حلقتين، ٥ حلقات» */
+export const episodesText = (n: number) => (n === 1 ? "حلقة واحدة" : n === 2 ? "حلقتين" : n >= 3 && n <= 10 ? `${n} حلقات` : `${n} حلقة`);
+
+/** «23 دقيقة», «5 دقائق», and past an hour in short: «1 س 5 د» */
+export function totalText(sec: number): string {
+  const m = Math.max(1, Math.round(sec / 60));
+  if (m <= 10) return m === 1 ? "دقيقة" : m === 2 ? "دقيقتين" : `${m} دقائق`;
+  return m < 60 ? `${m} دقيقة` : `${Math.floor(m / 60)} س${m % 60 ? ` ${m % 60} د` : ""}`;
+}
+
+// —— the owner picks many files at once ——
+
+const isPicture = (name: string) => /\.(png|jpe?g|webp)$/i.test(name);
+const stem = (name: string) => name.replace(/\.[^.]+$/, "").normalize("NFC").trim();
+const western = (s: string) => s.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632));
+const leading = (name: string) => /^\D{0,12}?(\d{1,3})(?!\d)/.exec(western(stem(name)))?.[1]?.replace(/^0+(?=\d)/, "") ?? null;
+
+/** A title from a file's name: without the extension and the number it starts with («01 - البداية.mp4» → «البداية»). */
+export function titleFromFile(name: string): string {
+  const base = stem(name).replace(/_+/g, " ").replace(/\s+/g, " ").trim();
+  return cleanTitle(base.replace(/^[\d٠-٩]{1,3}\s*[-–—.:)]*\s*/, "").trim() || base) || "فيديو";
+}
+
+/**
+ * The files the owner picked, as episodes in order (1, 2, … 10), each video with its picture when one of the pictures has the same
+ * name or the same number («1.mp4» with «1.jpg»). A picture that fits no video is returned apart, so the page can say so.
+ */
+export function pairEpisodes<F extends { name: string }>(files: readonly F[]): { episodes: { video: F; picture: F | null }[]; left: F[] } {
+  const byName = (a: F, b: F) => western(a.name).localeCompare(western(b.name), "ar", { numeric: true });
+  const pictures = files.filter((f) => isPicture(f.name));
+  const videos = files.filter((f) => !isPicture(f.name)).sort(byName);
+  const used = new Set<F>();
+  const take = (test: (p: F) => boolean) => {
+    const fit = pictures.filter((p) => !used.has(p) && test(p));
+    if (fit.length !== 1) return null; // none, or no telling which
+    used.add(fit[0]);
+    return fit[0];
+  };
+  const same = videos.map((v) => take((p) => stem(p.name).toLowerCase() === stem(v.name).toLowerCase()));
+  const numbers = videos.map((v) => leading(v.name));
+  const episodes = videos.map((video, i) => {
+    const n = numbers[i];
+    const alone = n !== null && numbers.filter((x) => x === n).length === 1;
+    return { video, picture: same[i] ?? (alone ? take((p) => leading(p.name) === n) : null) };
+  });
+  return { episodes, left: pictures.filter((p) => !used.has(p)) };
+}
+
+/** How good a frame is as a picture (RGBA of a tiny copy of it): its contrast, less when it is nearly black or nearly white. */
+export function frameScore(rgba: ArrayLike<number>): number {
+  const n = Math.floor(rgba.length / 4);
+  if (!n) return 0;
+  let sum = 0;
+  let sq = 0;
+  for (let i = 0; i < n; i++) {
+    const y = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
+    sum += y;
+    sq += y * y;
+  }
+  const mean = sum / n;
+  const spread = Math.sqrt(Math.max(0, sq / n - mean * mean));
+  return spread * (mean < 30 ? mean / 30 : mean > 235 ? 0.4 : 1);
+}

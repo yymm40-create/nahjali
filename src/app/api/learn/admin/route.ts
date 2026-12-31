@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { handle, requireApiUser, UserError } from "@/lib/api";
 import { loadPages } from "@/lib/course/page-store";
 import { coverUrl, dropPage, saveCover, savePage } from "@/lib/course/pages";
-import { signPublicUpload } from "@/lib/jawad/server/admin";
+import { checkPublicFile, signPublicUpload } from "@/lib/jawad/server/admin";
+import { loadExtras, saveExtras, withExtras } from "@/lib/learn/extras";
 import * as L from "@/lib/learn/server";
 import { isAdmin } from "@config/site";
+import { storage } from "@/lib/storage";
+import { JAWAD_PUBLIC_BUCKET } from "@/lib/jawad/server/runtime";
 import type { Manifest } from "@config/learn";
 
 export const dynamic = "force-dynamic";
@@ -19,17 +22,19 @@ async function owner() {
 /** The owner's view of the courses place: the tree, who was let in, the latest viewings and what was flagged. */
 export const GET = handle(async () => {
   await owner();
-  const [courses, extras] = await Promise.all([L.loadTree(), L.adminExtras()]);
+  const [courses, extras] = await Promise.all([L.loadTree().then(withExtras), L.adminExtras()]);
   // each course's own page (its picture as a link the dashboard can show)
   const pages = Object.fromEntries([...(await loadPages(courses.map((c) => c.id)))].map(([id, p]) => [id, { ...p, coverUrl: coverUrl(p) }]));
   return NextResponse.json({ courses, ...extras, pages });
 });
 
+const dropPublic = (path: string) => storage.from(JAWAD_PUBLIC_BUCKET).remove([path]).catch(() => null);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /**
  * course_save {id?, title, summary, unlock[], published, price} · day_save {id?, courseId, title} · lesson_create {dayId, title} → {id, key}
  * lesson_restart {id} → {key} · lesson_sign {id, ns[]} → {urls} · lesson_finish {id, manifest} · lesson_rename {id, title}
+ * lesson_about {id, about} · lesson_thumb {id, path | null, auto?} (the file goes up through cover_sign)
  * page_save {id, opens?, points[]?, needs?, risks[]?, pairCode?, pairLater?} · cover_sign {mime, bytes} → {path, signedUrl} · cover {id, path | null}
  * delete {kind, id} · move {kind, id, dir} · grant {courseId, email} · ungrant {id} · kill {id}
  */
@@ -64,6 +69,22 @@ export const POST = handle(async (req: Request) => {
     case "lesson_rename":
       await L.renameLesson(str(b.id), b.title);
       return NextResponse.json({ ok: true });
+    case "lesson_about":
+      await L.requireLesson(str(b.id));
+      return NextResponse.json({ extras: await saveExtras(str(b.id), { about: str(b.about) }, user.email ?? user.id) });
+    case "lesson_thumb": {
+      const id = str(b.id);
+      await L.requireLesson(id);
+      const path = str(b.path) || null;
+      if (path) await checkPublicFile("course_poster", path);
+      // a picture taken from the video never takes the place of one the owner chose
+      const old = b.auto === true ? (await loadExtras([id])).get(id.toLowerCase()) : null;
+      if (old?.thumb && !old.auto) {
+        if (path) await dropPublic(path);
+        return NextResponse.json({ extras: old });
+      }
+      return NextResponse.json({ extras: await saveExtras(id, { thumb: path, auto: b.auto === true }, user.email ?? user.id) });
+    }
     case "delete": {
       const id = str(b.id);
       if (b.kind === "course") {
