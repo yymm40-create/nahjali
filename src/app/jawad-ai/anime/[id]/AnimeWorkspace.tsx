@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, postJson } from "@/lib/fetch";
 import StoryPdfUpload from "@/app/film/StoryPdfUpload";
+import type { PlanJob } from "@/lib/film/video-plan";
 import VideoPlanCard, { type PlanAsset } from "@/app/film/[id]/director/VideoPlanCard";
 import StyleRefs, { type StyleRef } from "@/app/film/StyleRefs";
 import type { VoiceTrackView } from "./OwnVoice";
@@ -50,7 +51,7 @@ import {
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
 type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[]; /** made with the person's voices */ voiced?: boolean; /** made with a real person's video */ person?: boolean };
 type Photo = { id: string; url: string | null; use: PhotoUse };
-type View = { state: AnimeState; real?: boolean; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; clips?: Record<string, ClipView>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; gift?: GiftView | null };
+type View = { state: AnimeState; real?: boolean; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; clips?: Record<string, ClipView>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; /** the plans being written now, or why the last failed */ planning?: Record<string, PlanJob>; gift?: GiftView | null };
 type Style = { id: string; name: string; school: string; picture: string | null; /** filmed, not drawn («البلوكبستر») */ real?: boolean };
 
 const TABS = [
@@ -132,7 +133,8 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
   }, [autoRead, act, initial.state.extracted]);
 
   // pictures and videos being made, or scenes waiting their turn: the page follows them
-  const waiting = view.running > 0 || view.state.scenes.some((s) => s.queued);
+  const drawing = Object.values(view.planning ?? {}).filter((j) => j.status === "running").length;
+  const waiting = view.running > 0 || drawing > 0 || view.state.scenes.some((s) => s.queued);
   useEffect(() => {
     if (!waiting) return;
     const t = setInterval(async () => {
@@ -157,7 +159,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
           <Link href="/jawad-ai/anime" className="text-xs font-bold text-muted">← ستوديو الأنمي</Link>
           <h1 className="display text-2xl">🌸 {title}</h1>
         </div>
-        {waiting && <span className="fs-glass rounded-full px-3 py-1 text-xs font-bold">⏳ {view.running} يتولد الحين{s.scenes.some((x) => x.queued) ? " · مشاهد تنتظر دورها" : ""}</span>}
+        {waiting && <span className="fs-glass rounded-full px-3 py-1 text-xs font-bold">⏳ {[view.running > 0 && `${view.running} يتولد الحين`, drawing > 0 && `${drawing} تخطيط ينرسم`].filter(Boolean).join(" · ") || "ننتظر"}{s.scenes.some((x) => x.queued) ? " · مشاهد تنتظر دورها" : ""}</span>}
       </header>
 
       <nav className="flex flex-wrap gap-2" aria-label="تبويبات المشروع">
@@ -712,7 +714,7 @@ function PlanAndVoice({ projectId, view, s, run = [s], act, goVoices, disabled, 
   return (
     <div className="space-y-2">
       <SceneVoices endpoint={endpoint} s={s} scenes={run} elements={view.state.elements} voices={view.voices ?? {}} track={view.tracks?.find((t) => t.genId === s.id)} act={act} onVoices={() => goVoices(run[0].episode)} disabled={disabled} onDone={reload} />
-      <VideoPlanCard key={plan?.id ?? `${s.id}:none`} cast={cast} projectId={projectId} genId={s.id} ratio={view.state.brief.ratio} model={s.model} fastPace={s.builder.pace === OPENING_PACE} plan={plan} busy={disabled} onDone={reload} endpoint={endpoint} auto={!(view.gift && !view.gift.pay)} blocked={planBlock(s, seconds) ? `${label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
+      <VideoPlanCard key={plan?.id ?? `${s.id}:none`} job={view.planning?.[s.id]} cast={cast} projectId={projectId} genId={s.id} ratio={view.state.brief.ratio} model={s.model} fastPace={s.builder.pace === OPENING_PACE} plan={plan} busy={disabled} onDone={reload} endpoint={endpoint} auto={!(view.gift && !view.gift.pay)} blocked={planBlock(s, seconds) ? `${label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
     </div>
   );
 }
@@ -871,7 +873,7 @@ function Builder({ projectId, view, styles, act, reload, goVoices, disabled }: {
         {scenes.map((x) => {
           const vids = view.videos[x.id] ?? [];
           const mark = vids.some((v) => v.url) ? "✅" : vids.some((v) => v.status === "generating") ? "⏳" : x.queued ? "🕒" : "⬜";
-          return <button key={x.id} type="button" className={`rounded-full border px-3 py-1 text-xs font-bold ${open === x.id ? "border-pink-500 bg-pink-100" : "border-black/10"}`} onClick={() => setOpen(x.id)}>{mark} {x.id.split("-").pop()} {x.title.slice(0, 24)}</button>;
+          return <button key={x.id} type="button" className={`rounded-full border px-3 py-1 text-xs font-bold ${open === x.id ? "border-pink-500 bg-pink-100" : "border-black/10"}`} onClick={() => setOpen(x.id)}>{mark}{view.planning?.[x.id]?.status === "running" ? "📐" : ""} {x.id.split("-").pop()} {x.title.slice(0, 24)}</button>;
         })}
       </div>
       {/* a fresh editor whenever the saved scene changes (a save, the director's prompt) */}

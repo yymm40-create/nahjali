@@ -99,7 +99,7 @@ vi.mock("@/lib/film/anthropic", () => ({
   totalTokens: () => 100,
 }));
 // a paid film's scene has a plan the person put up and approved (h.plan; null = none yet)
-vi.mock("@/lib/film/video-plan", () => ({ planVideoOf: async () => null, scenePlansOf: async () => new Map(), planOf: async () => h.plan, makePlan: async (_p: unknown, _u: unknown, v: { ref_key: string }) => void h.planned.push(v.ref_key) }));
+vi.mock("@/lib/film/video-plan", () => ({ planJobs: async () => ({}), planSettled: async () => {}, queuePlan: async () => {}, planVideoOf: async () => null, scenePlansOf: async () => new Map(), planOf: async () => h.plan, makePlan: async (_p: unknown, _u: unknown, v: { ref_key: string }) => void h.planned.push(v.ref_key) }));
 vi.mock("@/lib/film/director", () => ({
   VIDEO_OP: "director_video", MAX_VIDEOS_AT_ONCE: 10, klingDraftOpen: () => false,
   finalizeKlingDraft: async () => ({}),

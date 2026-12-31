@@ -18,7 +18,7 @@ import { adPlanOf, adReferenceVideo, projectBrand } from "./ad-brand";
 import { createVideoTask, getVideoTask, type VideoTask } from "./seedance";
 import { ProviderError } from "@/lib/jawad/server/providers/common";
 import { approvedImages, drawGenerationBoard, dropGenerationBoard, latestJob, sheetAssets } from "./sheets";
-import { confirmPlanVideo, dropPlan, makePlan, planUploadUrl, planVideoOf, savePlan, templatePlan, type TemplateChoice } from "./video-plan";
+import { confirmPlanVideo, dropPlan, planUploadUrl, queuePlan, planVideoOf, savePlan, templatePlan, type TemplateChoice } from "./video-plan";
 import { aspectOf, PLAN_GENERAL_NOTE_SHORT, withPlanNote } from "@config/film-plan";
 import { planBlock, PROMPT_LIMIT, promptSize } from "@config/film-anime-studio";
 import { failJob, logReplyTokens, payerOf, replyTokens, startJob, succeedJob } from "./usage";
@@ -229,7 +229,7 @@ export type DirectorAction =
   /** «📐 صورة التموضع» of one generation, from its analysis (on: draw / redraw, with the person's correction; off: drop) */
   | { action: "blocking"; genId: string; on: boolean; note?: string }
   /** «📐 تخطيط الفيديو» of one generation: the director writes its camera-and-blocking plan (on, with the person's correction) or it is dropped (off) */
-  | { action: "plan"; genId: string; on: boolean; note?: string; /** «تقطيع أوبننق أنمي»: a fast cut list */ fast?: boolean }
+  | { action: "plan"; genId: string; on: boolean; note?: string; /** a line under each shot */ notes?: { shot: number; text: string }[]; /** the shot being watched (from 1) */ shot?: number; /** «تقطيع أوبننق أنمي»: a fast cut list */ fast?: boolean }
   /** «📚 ابدأ من لقطة جاهزة»: its plan built here from a ready template (free, no Claude) */
   | ({ action: "plan_template"; genId: string } & TemplateChoice)
   /** the page recorded the plan: where to upload it, then the upload is confirmed (the plan then goes with the video) */
@@ -309,7 +309,7 @@ export async function directorAction(project: FilmProject, user: User, input: Di
       const place = used.find((a) => /^ENV-\d+$/.test(a.ref_key));
       const characters = used.filter((a) => /^CHR-\d+$/.test(a.ref_key)).map((a) => ({ id: a.ref_key, name: named(a) }));
       if (input.action === "plan_template") return { jobId: null, plan: await templatePlan(project.id, v, characters, place ? named(place) : "", planSheets(used, named).find((x) => x.asset !== place)?.name ?? "", input) };
-      await makePlan(project, user, { ...v, data: { ...v.data, ...(input.fast === true ? { tempo: "opening" as const } : {}) } }, characters, place ? named(place) : "", input.note ?? "", planSheets(used, named));
+      await queuePlan(project, user, { ...v, data: { ...v.data, ...(input.fast === true ? { tempo: "opening" as const } : {}) } }, characters, place ? named(place) : "", { note: input.note, notes: input.notes, shot: input.shot }, planSheets(used, named));
       return { jobId: null };
     }
 

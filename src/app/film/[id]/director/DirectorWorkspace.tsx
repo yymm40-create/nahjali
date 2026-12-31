@@ -15,6 +15,7 @@ import { EditsLeftContext, type SendMode } from "../../ActionBar";
 import type { DirectorVersion } from "@/lib/film/director";
 import { VIDEO_MODELS } from "@config/film";
 import { BlockingBoard } from "../sheets/SheetCards";
+import type { PlanJob } from "@/lib/film/video-plan";
 import VideoPlanCard, { type PlanAsset } from "./VideoPlanCard";
 import StyleRefs, { type StyleRef } from "../../StyleRefs";
 import { useFilmBase } from "../../FilmBase";
@@ -38,6 +39,8 @@ interface Props {
   boards?: { id: string; ref_key: string; status: string; error: string | null; meta: Record<string, unknown>; url: string }[];
   /** «📐 تخطيط الفيديو» of each generation (ref_key «GEN-01:P») */
   plans?: (PlanAsset & { ref_key: string })[];
+  /** the plans being written now, or why the last failed */
+  planning?: Record<string, PlanJob>;
   /** «🎨 مراجع الستايل» of the project */
   styleRefs?: StyleRef[];
   job: { status: string; error: string | null } | null;
@@ -48,7 +51,7 @@ interface Props {
 
 const SUPER_HINT = "قواعد إخراج وكاميرا أعمق من الدورة، ويكتب البرومبت بصيغتها (إنجليزي + صيني). كل رد من المخرج يكلّف أكثر لأن المهارة طويلة.";
 
-export default function DirectorWorkspace({ projectId, stage, versions, superDirector, videos, library, boards = [], plans = [], styleRefs = [], job, videosRunning, editsLeft }: Props) {
+export default function DirectorWorkspace({ projectId, stage, versions, superDirector, videos, library, boards = [], plans = [], planning = {}, styleRefs = [], job, videosRunning, editsLeft }: Props) {
   const router = useRouter();
   const filmBase = useFilmBase();
   const [writing, setWriting] = useState(job?.status === "running");
@@ -61,8 +64,8 @@ export default function DirectorWorkspace({ projectId, stage, versions, superDir
   const [error, setError] = useState("");
   const [useSuper, setUseSuper] = useState(true);
 
-  // a board being drawn: the page looks again every few seconds until it is in
-  const drawing = boards.some((b) => b.status === "generating");
+  // a board or a plan being drawn: the page looks again every few seconds until it is in
+  const drawing = boards.some((b) => b.status === "generating") || Object.values(planning).some((j) => j.status === "running");
   useEffect(() => {
     if (!drawing) return;
     const timer = setInterval(refresh, 6000);
@@ -377,7 +380,7 @@ export default function DirectorWorkspace({ projectId, stage, versions, superDir
               />
             )}
             {(v.status === "approved" || v.status === "awaiting_approval") && (
-              <VideoPlanCard key={plans.find((p) => p.ref_key === `${gid}:P`)?.id ?? `${gid}:none`} projectId={projectId} genId={gid} ratio={v.data.ratio || "16:9"} model={v.data.video_model} plan={plans.find((p) => p.ref_key === `${gid}:P`)} cast={(v.data.references ?? []).flatMap((r) => { const a = library.find((x) => x.name.replace(/^@/, "") === r.name.replace(/^@/, "")); return a && /^CHR-\d+$/.test(a.sheetId) ? [{ id: a.sheetId, name: a.name.replace(/^@/, "").replace(/_/g, " ") }] : []; })} busy={busy || writing} onDone={refresh} />
+              <VideoPlanCard job={planning[gid]} key={plans.find((p) => p.ref_key === `${gid}:P`)?.id ?? `${gid}:none`} projectId={projectId} genId={gid} ratio={v.data.ratio || "16:9"} model={v.data.video_model} plan={plans.find((p) => p.ref_key === `${gid}:P`)} cast={(v.data.references ?? []).flatMap((r) => { const a = library.find((x) => x.name.replace(/^@/, "") === r.name.replace(/^@/, "")); return a && /^CHR-\d+$/.test(a.sheetId) ? [{ id: a.sheetId, name: a.name.replace(/^@/, "").replace(/_/g, " ") }] : []; })} busy={busy || writing} onDone={refresh} />
             )}
             {v.status === "approved" && (
               <Link href={`${filmBase}/${projectId}/videos`} className="btn btn-ghost w-full">🎬 معتمد · ولّد الفيديو من صفحة التوليد</Link>
