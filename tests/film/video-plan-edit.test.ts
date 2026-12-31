@@ -59,6 +59,7 @@ describe("an edit written under a shot", () => {
 describe("in the background", () => {
   it("answers at once, shows it is being written, and tells the director the story, the shot and the earlier orders", async () => {
     h.replies = [{ said: "قرّبت اللقطة ٢", shots: [same(1), { ...same(2), keys: [key(3, 1, 0)] }, same(3)] }];
+    h.replies.push({ said: "قرّبت اللقطة ٢", shots: [] });
     const done = vi.fn(async () => {});
     await queuePlan(project, user, source, [], "", { notes: [{ shot: 2, text: "قرّب من وجهه" }], shot: 2 }, [], done);
     expect((await planJobs("p"))["EP1-SC01"].status).toBe("running");
@@ -71,8 +72,19 @@ describe("in the background", () => {
     expect(now?.meta).toMatchObject({ said: "قرّبت اللقطة ٢", plan: { look: "mannequin" } });
     expect(now?.meta.orders).toHaveLength(2);
   });
-  it("an edit that changes nothing is said, and the old plan stays", async () => {
-    h.replies = [{ said: "الملابس مب من التخطيط", shots: [] }];
+  it("«ضفت» with nothing added is sent back to him, until it is really there", async () => {
+    const box = (i: number) => ({ n: 0, name: `غرض ${i}`, kind: "box", size: 1, model: "", keys: [{ t: 0, x: i, y: 0, z: 0 }] });
+    h.replies = [{ said: "ضفت النخلة والأغراض" }, { said: "ضفتها", features: [{ n: 0, kind: "palm", name: "نخلة", x: 2, z: 2, width: 1, depth: 1, height: 6, rot: 0, model: "", y: 0 }], props: Array.from({ length: 9 }, (_, i) => box(i)) }, { said: "ضفتها" }];
+    await queuePlan(project, user, source, [], "", { notes: [{ shot: 2, text: "ضيف نخلة و٩ أغراض" }] });
+    await run();
+    expect(h.asked[1].text).toContain("NOTHING CHANGED");
+    const meta = (await planOf("p", "EP1-SC01"))!.meta as { plan: VideoPlan; changed: string[] };
+    expect(meta.plan.props).toHaveLength(9);
+    expect(meta.changed).toContain("انضاف نخلة");
+    expect(meta.plan.shots).toEqual(old.shots);
+  });
+  it("an edit that changes nothing never says it did, and the old plan stays", async () => {
+    h.replies = [{ said: "سويت كل شي", cannot: "الملابس مب من التخطيط", shots: [] }, { said: "سويت كل شي", cannot: "الملابس مب من التخطيط", shots: [] }];
     await queuePlan(project, user, source, [], "", { note: "غيّر لبسه" });
     await run();
     expect((await planJobs("p"))["EP1-SC01"]).toMatchObject({ status: "failed", error: "الملابس مب من التخطيط" });

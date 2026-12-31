@@ -315,6 +315,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
           {!!plan.models?.length && <p className="text-xs font-bold leading-6 text-muted">🧱 مجسمات المشهد ({plan.models.length}): {plan.models.map((m) => m.name).join("، ")}{plan.models.some((m) => !m.parts.length) ? ` · ${plan.models.filter((m) => !m.parts.length).length} طلع بشكل بسيط، اكتب تعديل وينبني من جديد` : ""}</p>}
           <PlanPlayer plan={plan} ratio={ratio} onShot={setShotIdx} jump={jump} />
           {typeof asset?.meta.said === "string" && !edited && !working && <p className="text-xs font-bold leading-6">🎬 {asset.meta.said}</p>}
+          {Array.isArray(asset?.meta.changed) && !edited && !working && <p className="text-xs leading-6 text-muted">✅ اللي تغيّر فعلًا: {(asset.meta.changed as string[]).join("، ")}</p>}
           {cutsTooFast(plan, model) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {plan.shots.length} {plan.shots.length > 10 ? "لقطة" : "لقطات"} في {plan.duration} ثانية سريعة على {VIDEO_MODELS[model!].label}: يدمج اللقطات مع بعض. HappyWan أضبط للتقطيع السريع.</p>}
           {!working && (isGeneralPlan(plan)
             ? <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "mannequin" })}>🕺 حوّله ثري دي (مجانًا): المولّد ياخذ منه الحركة وسرعتها الحقيقية</button>

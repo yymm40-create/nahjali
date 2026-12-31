@@ -3,7 +3,7 @@
 // frame by frame. Its look is deliberately plain: the generator takes the camera, the cuts, the places and what the jointed
 // figures do and how fast (every new plan since 30 December 2026), never the look itself. The GENERAL look, a choice on the
 // plan, gives it nothing but the paths: light grey, each person one smooth piece on the mannequin's hidden bones, no
-// shadows, trees or effects, and a slight blur.
+// shadows, and a slight blur.
 
 import * as THREE from "three";
 import { actorPath, cameraAt, isGeneralPlan, isNamedActor, isPlainActor, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
@@ -290,12 +290,12 @@ function buildFeature(scene: THREE.Scene, f: PlanFeature, model: ModelMaker, kee
     case "fire": add(new THREE.Mesh(new THREE.ConeGeometry(Math.max(W, D) / 2, H, 8), mat("#e8743a", { emissive: "#c2410c", emissiveIntensity: 0.8 })), 0, H / 2, 0); break;
     case "army":
     case "crowd": {
-      // the owner: «الجيش تحطه مكعبات» — one small cube per man, in ranks, across its footprint (at most 1500)
+      // the owner: «الجيش تحطه مكعبات» — one small cube per man, in ranks, across its footprint
       // the cube's height is the people's (seated ≈ 1, standing ≈ 1.7); a cube never stands where a character or the camera is
       const gap = f.kind === "army" ? 1.1 : 1.3;
       const ch = Math.min(2.2, Math.max(0.5, H || 1.6));
       const cols = Math.max(1, Math.floor(W / gap)), rows = Math.max(1, Math.floor(D / gap));
-      const n = Math.min(1500, cols * rows);
+      const n = Math.min(50000, cols * rows);
       const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, ch, 0.55), mat(f.kind === "army" ? "#6f6a63" : "#8c8780"), n);
       part(m, "crowd");
       const o = new THREE.Object3D();
@@ -413,7 +413,9 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
   const model = modelMaker(plan);
   // (a plant or a fire drawn from balls and cones comes out of the generator as balls and cones: only a plan saved before
   // the looks still has them)
-  for (const f of plan.features ?? []) if (!plan.look || !["tree", "palm", "fire"].includes(f.kind)) buildFeature(scene, f, model, keepClear);
+  // (a tree, a palm or a fire in the plan was left out here in silence, so one the person asked for never appeared: the
+  // planner leaves them out by himself unless they are asked for)
+  for (const f of plan.features ?? []) buildFeature(scene, f, model, keepClear);
   const actors = plan.actors.map((a) => buildActor(scene, a, plan.duration, model, general));
   const props = plan.props.map((p) => {
     const own = model(p.model);

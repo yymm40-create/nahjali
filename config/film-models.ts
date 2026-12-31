@@ -11,11 +11,9 @@ export interface ModelPart { shape: ModelShape; /** cyl: the top's width · gate
 /** A model of the plan: its real size (metres), the sheet it was built from, and its solids as lines of text. */
 export interface PlanModel { id: string; name: string; /** the sheet's picture it follows (an asset id), "" = from the story */ from: string; width: number; height: number; depth: number; note: string; parts: string[] }
 
-export const MAX_MODELS = 24;
-export const MAX_PARTS = 70;
-const MAX_COPIES = 60;
-/** Solids of one model after its copies are counted. */
-const MAX_SOLIDS = 400;
+const MAX_COPIES = 500;
+/** Solids of one model after its copies are counted: only against a number that would freeze the page. */
+const MAX_SOLIDS = 3000;
 
 const lim = (v: unknown, lo: number, hi: number, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
@@ -38,7 +36,7 @@ export function parsePart(line: string): ModelPart | null {
 export function modelParts(m: Pick<PlanModel, "parts">): ModelPart[] {
   const out: ModelPart[] = [];
   let solids = 0;
-  for (const line of (m.parts ?? []).slice(0, MAX_PARTS)) {
+  for (const line of m.parts ?? []) {
     const p = parsePart(line);
     if (!p || solids + p.n > MAX_SOLIDS) continue;
     solids += p.n;
@@ -50,14 +48,14 @@ export function modelParts(m: Pick<PlanModel, "parts">): ModelPart[] {
 /** The plan's models made safe: ids M1…, sizes held, only lines that are solids kept. */
 export function cleanModels(raw: unknown): PlanModel[] {
   const seen = new Set<string>();
-  return (Array.isArray(raw) ? raw : []).slice(0, MAX_MODELS).flatMap((r: Partial<PlanModel>) => {
+  return (Array.isArray(raw) ? raw : []).flatMap((r: Partial<PlanModel>) => {
     const id = String(r?.id ?? "").trim().toUpperCase();
     if (!/^M\d{1,3}$/.test(id) || seen.has(id)) return [];
     seen.add(id);
     return [{
       id, name: String(r.name ?? "").slice(0, 60), from: String(r.from ?? "").slice(0, 60), note: String(r.note ?? "").slice(0, 300),
       width: lim(r.width, 0.02, 200, 1), height: lim(r.height, 0.02, 100, 1), depth: lim(r.depth, 0.02, 200, 1),
-      parts: (Array.isArray(r.parts) ? r.parts : []).map((l) => String(l).slice(0, 160)).filter((l) => parsePart(l)).slice(0, MAX_PARTS),
+      parts: (Array.isArray(r.parts) ? r.parts : []).map((l) => String(l).slice(0, 160)).filter((l) => parsePart(l)),
     }];
   });
 }
