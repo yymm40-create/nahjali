@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanModels, MAX_MODELS, MODEL_SHAPES, modelParts, modelsAsk, parsePart } from "@config/film-models";
+import { cleanModels, MODEL_SHAPES, modelParts, modelsAsk, parsePart } from "@config/film-models";
 import { cleanPlan, PLAN_EDIT_SYSTEM, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
 
 const door = { id: "m1", name: "باب", from: "sheet-1", width: 1.4, height: 2.6, depth: 0.3, note: "", parts: ["portal:0.7 0 1.3 0 1.4 2.6 0.3 0 0 0 #6b4427", "alert(1)", "box -0.6 1 0 0.1 2 0.1 0 0 0 #554433 *2 1.2 0 0"] };
@@ -19,8 +19,8 @@ describe("the plan's own 3D models", () => {
     expect(m.id).toBe("M1");
     expect(m.parts).toHaveLength(2);
     expect(cleanModels([door, door, { id: "x" }])).toHaveLength(1);
-    expect(cleanModels(Array.from({ length: 60 }, (_, i) => ({ ...door, id: `M${i + 1}` })))).toHaveLength(MAX_MODELS);
-    expect(modelParts({ parts: Array(60).fill("box 0 0 0 1 1 1 0 0 0 #ffffff *60 1 0 0") }).reduce((n, p) => n + p.n, 0)).toBeLessThanOrEqual(400);
+    expect(cleanModels(Array.from({ length: 60 }, (_, i) => ({ ...door, id: `M${i + 1}` })))).toHaveLength(60);
+    expect(modelParts({ parts: Array(60).fill("box 0 0 0 1 1 1 0 0 0 #ffffff *60 1 0 0") }).reduce((n, p) => n + p.n, 0)).toBeLessThanOrEqual(3000);
   });
 
   it("places models in the set, in a hand and as a moving object; an unknown one is a plain box", () => {
