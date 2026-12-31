@@ -141,7 +141,7 @@ function PlanPlayer({ plan, ratio, onShot, jump, selected, onPick }: { /** the l
   );
 }
 
-export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, cast, busy, onDone, endpoint, blocked = null, auto = false, model, fastPace = false, job }: { /** the plan being written in the background, or why the last one failed */ job?: PlanJob; /** the generator it goes to (a cut too fast for it is said) */ model?: VideoModel; /** «أوبننق أنمي» is the scene's own pace */ fastPace?: boolean; projectId: string; genId: string; ratio: string; plan?: PlanAsset; /** this generation's characters (sheet id and name): which ready templates suit it */ cast: { id: string; name: string }[]; busy: boolean; onDone: () => void; /** «ستوديو الأنمي»: with no plan here the director makes one by himself before the generation */ auto?: boolean; /** «ستوديو الأنمي»: its own endpoint (the same actions), where a ready plan video can be put up too */ endpoint?: string; /** why the plan can't go with this video */ blocked?: string | null }) {
+export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, cast, busy, onDone, endpoint, blocked = null, auto = false, readyOnly = false, model, fastPace = false, job }: { /** «تجربة الدورة»: only what is free — a ready template and the quick changes — and it guides the prompt, never goes as a video */ readyOnly?: boolean; /** the plan being written in the background, or why the last one failed */ job?: PlanJob; /** the generator it goes to (a cut too fast for it is said) */ model?: VideoModel; /** «أوبننق أنمي» is the scene's own pace */ fastPace?: boolean; projectId: string; genId: string; ratio: string; plan?: PlanAsset; /** this generation's characters (sheet id and name): which ready templates suit it */ cast: { id: string; name: string }[]; busy: boolean; onDone: () => void; /** «ستوديو الأنمي»: with no plan here the director makes one by himself before the generation */ auto?: boolean; /** «ستوديو الأنمي»: its own endpoint (the same actions), where a ready plan video can be put up too */ endpoint?: string; /** why the plan can't go with this video */ blocked?: string | null }) {
   const [doing, setWorking] = useState<"" | "plan" | "template" | "record" | "upload">("");
   // a plan asked for here, until the page hears of its job
   const [sent, setSent] = useState<{ before?: string } | null>(null);
@@ -318,10 +318,11 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
     <div className={`space-y-2 rounded-xl border p-2 ${approved ? "border-teal bg-teal/5" : plan ? "border-[var(--film-blue)] bg-[var(--film-blue)]/5" : "border-line"}`}>
       <p className="text-xs font-extrabold leading-5">
         📐 تخطيط الفيديو {auto ? "(المخرج يسويه بروحه، وتقدر تشوفه وتعدّله)" : "(اختياري)"}
-        <span className="block font-bold text-muted">المخرج يبني المشهد ثري دي من شيتاتك: المكان مجسمات، والشخصيات تمشي وتركض وتضرب بمفاصلها وبسرعتها الحقيقية، والكاميرا والقطعات بثوانيها. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد. المولّد ياخذ منها المكان والحركة والسرعة والكاميرا، ويرسم الوجوه والملابس والستايل من صورك. ثواني التسجيل تنحسب مع سعر الفيديو.</span>
+        <span className="block font-bold text-muted">{readyOnly ? "اختر حركة كاميرا جاهزة، وشوفها ثري دي وعدّلها بالأزرار مجانًا. المخرج يكتب برومبت الفيديو عليها: اللقطات وثوانيها وحركة الكاميرا ووين يوقف كل واحد." : "المخرج يبني المشهد ثري دي من شيتاتك: المكان مجسمات، والشخصيات تمشي وتركض وتضرب بمفاصلها وبسرعتها الحقيقية، والكاميرا والقطعات بثوانيها. تشوفها وتعدّلها بالكلام، ولما تعتمدها تنرسل مع فيديو هذا التوليد. المولّد ياخذ منها المكان والحركة والسرعة والكاميرا، ويرسم الوجوه والملابس والستايل من صورك. ثواني التسجيل تنحسب مع سعر الفيديو."}</span>
       </p>
       {working === "plan" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> {plan ? "المخرج يعدّل التخطيط…" : "المخرج يخطط اللقطات ويبني مجسمات المكان…"} (دقيقة إلى ثلاث). يكمل بروحه حتى لو رحت لمشهد ثاني أو سكرت الصفحة.</div>}
-      {blocked && (plan || own) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {blocked}</p>}
+      {readyOnly && !working && asset?.status === "approved" && !edited && <p className="text-xs font-bold leading-6 text-red-700">⚠️ هذا التخطيط ينرسل كفيديو، وهذا مو من ضمن التجربة المجانية. بدّله بقالب جاهز أو شيله.</p>}
+      {blocked && !readyOnly && (plan || own) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {blocked}</p>}
       {working === "upload" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> نرفع التخطيط…</div>}
       {own && asset?.url && (
         <>
@@ -332,11 +333,11 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
       )}
       {!plan && !working && (
         <div className="flex flex-wrap gap-2">
-          <label className="flex w-full items-center gap-2 text-xs font-bold"><input type="checkbox" checked={fast} disabled={off} onChange={(e) => setFast(e.target.checked)} /> ⚡ تقطيع أوبننق أنمي: لقطات قصيرة وسريعة، وسكتة قبل الضربة الكبيرة (مع تخطيط المخرج)</label>
-          <textarea className="input min-h-16 w-full text-sm" value={notes[0] ?? ""} disabled={off} onChange={(e) => write(0, e.target.value)} aria-label="وش تبي في التخطيط" placeholder="وش تبي في التخطيط؟ (اختياري) مثلًا: ٤ لقطات، تبدأ واسعة من فوق، وآخر لقطة قريبة على وجهه" />
+          {!readyOnly && <label className="flex w-full items-center gap-2 text-xs font-bold"><input type="checkbox" checked={fast} disabled={off} onChange={(e) => setFast(e.target.checked)} /> ⚡ تقطيع أوبننق أنمي: لقطات قصيرة وسريعة، وسكتة قبل الضربة الكبيرة (مع تخطيط المخرج)</label>}
+          {!readyOnly && <textarea className="input min-h-16 w-full text-sm" value={notes[0] ?? ""} disabled={off} onChange={(e) => write(0, e.target.value)} aria-label="وش تبي في التخطيط" placeholder="وش تبي في التخطيط؟ (اختياري) مثلًا: ٤ لقطات، تبدأ واسعة من فوق، وآخر لقطة قريبة على وجهه" />}
           {templates("📚 اختر حركة كاميرا جاهزة (مجانًا)")}
-          <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={off} onClick={() => ask({ on: true, fast, note: notes[0]?.trim() || undefined })}>📐 خل المخرج يخططها من قصتك (من رصيدك)</button>
-          {endpoint && (
+          {!readyOnly && <button className="btn btn-ghost min-h-9 flex-1 text-xs" disabled={off} onClick={() => ask({ on: true, fast, note: notes[0]?.trim() || undefined })}>📐 خل المخرج يخططها من قصتك (من رصيدك)</button>}
+          {endpoint && !readyOnly && (
             <label className="btn btn-ghost min-h-9 flex-1 cursor-pointer text-xs">
               ⬆️ {own ? "بدّل الفيديو" : "ارفع فيديو تخطيط جاهز (MP4)"}
               <input type="file" accept="video/mp4" className="sr-only" aria-label="فيديو تخطيط جاهز" disabled={off} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void upload(f); }} />
@@ -360,7 +361,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
                       : <button className="btn btn-primary min-h-9 px-2 text-xs" disabled={off} onClick={() => { change(hideLayers(plan, shotIdx, [layer.uid])); setSelected(null); }}>🚫 شله من لقطة {shotIdx + 1}</button>}
                     {alike.length > 1 && <button className="btn btn-ghost min-h-9 px-2 text-xs" disabled={off} onClick={() => { change(hideLayers(plan, shotIdx, alike)); setSelected(null); }}>🚫 شل كل «{layer.name}» ({alike.length}) من لقطة {shotIdx + 1}</button>}
                     <button className="btn btn-ghost min-h-9 px-2 text-xs" disabled={off} onClick={() => { change(dropLayers(plan, [layer.uid])); setSelected(null); }}>🗑 شله من كل اللقطات</button>
-                    <button className="btn btn-ghost min-h-9 px-2 text-xs" disabled={off} onClick={orderOn}>✏️ اكتب تعديل عليه</button>
+                    {!readyOnly && <button className="btn btn-ghost min-h-9 px-2 text-xs" disabled={off} onClick={orderOn}>✏️ اكتب تعديل عليه</button>}
                     <button className="btn btn-ghost min-h-9 px-2 text-xs" onClick={() => setSelected(null)}>إلغاء التحديد</button>
                   </div>
                 </div>
@@ -393,18 +394,18 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
           {typeof asset?.meta.said === "string" && !edited && !working && <p className="text-xs font-bold leading-6">🎬 {asset.meta.said}</p>}
           {Array.isArray(asset?.meta.changed) && !edited && !working && <p className="text-xs leading-6 text-muted">✅ اللي تغيّر فعلًا: {(asset.meta.changed as string[]).join("، ")}</p>}
           {cutsTooFast(plan, model) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {plan.shots.length} {plan.shots.length > 10 ? "لقطة" : "لقطات"} في {plan.duration} ثانية سريعة على {VIDEO_MODELS[model!].label}: يدمج اللقطات مع بعض. HappyWan أضبط للتقطيع السريع.</p>}
-          {!working && (isGeneralPlan(plan)
+          {!working && !readyOnly && (isGeneralPlan(plan)
             ? <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "mannequin" })}>🕺 حوّله ثري دي (مجانًا): المولّد ياخذ منه الحركة وسرعتها الحقيقية</button>
             : <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "general" })}>🩶 حوّله للشكل الرمادي العام (مجانًا): المولّد ياخذ منه المسار والكاميرا بس</button>
           )}
           <div className="space-y-2 rounded-lg bg-surface-2 p-2" data-plan-shots>
-            <p className="text-xs font-extrabold leading-6">✏️ عدّل أي لقطة: اكتب تحتها وش تبي، واللي ما تكتب فيها تبقى مثل ما هي{saving === "saving" ? " · نحفظ…" : saving === "saved" ? " · انحفظ ✓" : ""}</p>
+            <p className="text-xs font-extrabold leading-6">{readyOnly ? "✏️ اضغط على أي لقطة وعدّلها بالأزرار" : "✏️ عدّل أي لقطة: اكتب تحتها وش تبي، واللي ما تكتب فيها تبقى مثل ما هي"}{saving === "saving" ? " · نحفظ…" : saving === "saved" ? " · انحفظ ✓" : ""}</p>
             {plan.shots.map((sh, i) => (
               <div key={i} className={`space-y-1 rounded-lg border p-2 ${i === shotIdx ? "border-[var(--film-blue)]" : "border-line"}`}>
                 <button type="button" className="block w-full text-start text-xs font-extrabold leading-5" onClick={() => { setPicked(i); setJump({ t: sh.from + 0.01 }); }}>
                   ▶ لقطة {i + 1} · <span dir="ltr">{sh.from.toFixed(1)}–{sh.to.toFixed(1)}s</span>{sh.name && <span className="block font-bold text-muted">{sh.name}</span>}
                 </button>
-                <textarea id={`plan-${genId}-${i + 1}`} className="input min-h-10 w-full text-sm" rows={1} value={notes[i + 1] ?? ""} disabled={off} onFocus={() => setPicked(i)} aria-label={`تعديل لقطة ${i + 1}`} onChange={(e) => write(i + 1, e.target.value)} placeholder="مثلًا: قرّب من وجهه وخله يركض أسرع" />
+                {!readyOnly && <textarea id={`plan-${genId}-${i + 1}`} className="input min-h-10 w-full text-sm" rows={1} value={notes[i + 1] ?? ""} disabled={off} onFocus={() => setPicked(i)} aria-label={`تعديل لقطة ${i + 1}`} onChange={(e) => write(i + 1, e.target.value)} placeholder="مثلًا: قرّب من وجهه وخله يركض أسرع" />}
                 {i === picked && !working && (
                   <div className="flex flex-wrap gap-1" aria-label="تعديل سريع مجاني">
                     {(Object.keys(PLAN_NUDGES) as PlanNudge[]).map((op) => (
@@ -415,14 +416,14 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
                 )}
               </div>
             ))}
-            <textarea className="input min-h-10 w-full text-sm" rows={1} value={notes[0] ?? ""} disabled={off} aria-label="تعديل على التخطيط كله" onChange={(e) => write(0, e.target.value)} placeholder="تعديل على التخطيط كله (زيد لقطة، احذف، رتّب…)" />
-            {!working && written.length > 0 && <button className="btn btn-primary min-h-9 w-full text-xs" disabled={off} onClick={sendOrders}>📐 نفّذ التعديلات ({written.length}) (من رصيدك)</button>}
+            {!readyOnly && <textarea className="input min-h-10 w-full text-sm" rows={1} value={notes[0] ?? ""} disabled={off} aria-label="تعديل على التخطيط كله" onChange={(e) => write(0, e.target.value)} placeholder="تعديل على التخطيط كله (زيد لقطة، احذف، رتّب…)" />}
+            {!readyOnly && !working && written.length > 0 && <button className="btn btn-primary min-h-9 w-full text-xs" disabled={off} onClick={sendOrders}>📐 نفّذ التعديلات ({written.length}) (من رصيدك)</button>}
           </div>
-          {approved && <p className="text-xs font-extrabold text-teal">✅ معتمد · ينرسل مع فيديو {genId} مرجعًا للكاميرا والقطعات ومسار الحركة</p>}
+          {approved && !readyOnly && <p className="text-xs font-extrabold text-teal">✅ معتمد · ينرسل مع فيديو {genId} مرجعًا للكاميرا والقطعات ومسار الحركة</p>}
           {working === "record" && <div className="flex items-center gap-2 text-xs font-bold"><Spinner /> نسجّل التخطيط… {Math.round(progress * 100)}٪</div>}
           {!working && (
             <div className="flex flex-wrap gap-2">
-              {!approved && <button className="btn btn-primary min-h-9 flex-1 text-xs" disabled={off} onClick={approve}>✅ اعتمد التخطيط</button>}
+              {!approved && !readyOnly && <button className="btn btn-primary min-h-9 flex-1 text-xs" disabled={off} onClick={approve}>✅ اعتمد التخطيط</button>}
               <button className="btn btn-ghost min-h-9 px-3 text-xs" disabled={off} onClick={() => ask({ on: false })}>🗑 شيل التخطيط</button>
             </div>
           )}

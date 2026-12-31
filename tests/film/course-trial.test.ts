@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ANIME_GIFT, type GiftAsk, type GiftView } from "@config/anime-gift";
 import { cleanWord, COURSE_SAYS, COURSE_TRIAL, COURSE_TRIAL_USD, readCourseOffer, TRIAL_WHY, trialVideoFree } from "@config/course-trial";
+import { buildTemplate, PLAN_TEMPLATES, planCast, templateBlock } from "@config/film-plan-templates";
 import { emptyAnimeState, normalizeScene, readAnimeState, type AnimeElement, type AnimeScene, type AnimeState } from "@config/film-anime-studio";
 
 // «تجربة الدورة»: whoever has the anime course open on his account writes its code and tries «ستوديو الأنمي» free for 24
@@ -17,7 +18,10 @@ const h = vi.hoisted(() => ({
   sent: [] as Row[],
   asked: 0,
   plan: null as { seconds: number } | null,
+  /** the plan kept for a scene or a group (a ready template's, not approved) */
+  kept: {} as Record<string, Row>,
   reply: null as unknown,
+  ready: null as unknown,
   drawn: 0,
   planned: 0,
   told: [] as string[],
@@ -101,7 +105,7 @@ vi.mock("@/lib/editor/first-cut", () => ({ firstCut: () => [] }));
 vi.mock("@/lib/film/intake", () => ({ ownUpload: async () => null }));
 vi.mock("@/lib/film/skill-picker", () => ({ pickFilmSkills: async () => ({ ids: [], usd: 0, tokens: 0 }), filmSkillsNote: () => "" }));
 vi.mock("@/lib/film/anthropic", () => ({ callClaudeJson: async (q: { turns: unknown }) => (h.asked++, h.told.push(JSON.stringify(q.turns)), { data: h.reply ?? { prompt: "A quiet shot." }, usage: {} }), claudeCost: () => 0.05, totalTokens: () => 100 }));
-vi.mock("@/lib/film/video-plan", () => ({ planJobs: async () => ({}), planSettled: async () => {}, queuePlan: async () => {}, planVideoOf: async () => (h.plan ? { path: "plan.mp4", seconds: h.plan.seconds, legend: "" } : null), scenePlansOf: async () => new Map(), planOf: async () => ({ status: "approved", meta: {} }), makePlan: async () => void h.planned++, templatePlan: async () => ({}) }));
+vi.mock("@/lib/film/video-plan", () => ({ planJobs: async () => ({}), planSettled: async () => {}, queuePlan: async () => {}, planVideoOf: async () => (h.plan ? { path: "plan.mp4", seconds: h.plan.seconds, legend: "" } : null), scenePlansOf: async () => new Map(), planOf: async (_p: string, id: string) => h.kept[id] ?? { status: "approved", meta: {} }, makePlan: async () => void h.planned++, templatePlan: async (_p: string, v: { ref_key: string }, _c: unknown, _l: string, _o: string, choice: { template: string }) => ((h.kept[v.ref_key] = { id: `plan-${++h.n}`, status: "generated", meta: { template: choice.template, plan: h.ready } }), h.ready), planUploadUrl: async () => ({}), confirmPlanVideo: async () => {} }));
 vi.mock("@/lib/film/director", () => ({ VIDEO_OP: "director_video", MAX_VIDEOS_AT_ONCE: 10, klingDraftOpen: () => false, finalizeKlingDraft: async () => ({}), submitVideo: async (_p: unknown, job: string, _a: string, o: Row) => void h.sent.push({ job, ...o }) }));
 // the painter itself is a fake; its paid job is the real one
 vi.mock("@/lib/film/sheets", async () => {
@@ -168,7 +172,7 @@ const free = () => expect(h.balance.u1).toBe(0);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
-  Object.assign(h, { tables: {}, balance: { u1: start, u2: start }, down: false, sent: [], asked: 0, plan: null, reply: null, drawn: 0, planned: 0, told: [], background: [] });
+  Object.assign(h, { tables: {}, balance: { u1: start, u2: start }, down: false, sent: [], asked: 0, plan: null, kept: {}, reply: null, drawn: 0, planned: 0, told: [], background: [] });
 });
 
 describe("«فعّل الكود»", () => {
@@ -277,7 +281,9 @@ describe("the 24 hours in the studio, with an empty wallet", () => {
     expect(await said(generate(p, { resolution: "720p" }, "EP1-SC03"))).toBe(TRIAL_WHY.resolution);
     expect(await said(generate(p, { takes: 2 }, "EP1-SC03"))).toBe(TRIAL_WHY.takes);
     expect(await said(press(p, { action: "plan", genId: "EP1-SC03", on: true }))).toBe(TRIAL_WHY.plan);
-    expect(await said(press(p, { action: "plan_template", genId: "EP1-SC03", template: "orbit" }))).toBe(TRIAL_WHY.plan);
+    // (approving one sends it as a video)
+    expect(await said(press(p, { action: "plan_video_url", genId: "EP1-SC03" }))).toBe(TRIAL_WHY.plan);
+    expect(await said(press(p, { action: "plan_video_confirm", genId: "EP1-SC03", path: "x", seconds: 5 }))).toBe(TRIAL_WHY.plan);
     const { soundGift } = await import("@/lib/film/anime-sound");
     expect(await said(soundGift(load(p.id)))).toBe(TRIAL_WHY.sound);
     h.plan = { seconds: 5 };
@@ -286,6 +292,49 @@ describe("the 24 hours in the studio, with an empty wallet", () => {
     expect(await said(press(each, { action: "director_run", episode: "EP1" }))).toBe(TRIAL_WHY.scenes);
     expect(h.sent).toEqual([]);
     expect(h.asked).toBe(0);
+    free();
+  });
+
+  it("a ready template is free: the director writes the prompt on it, again when it changes, and no plan goes as a video", async () => {
+    await student();
+    const p = await work([scene("EP1-SC01", 10, { prompt: "written before" })]);
+    const pick = async (template: string) => {
+      const t = PLAN_TEMPLATES.find((x) => x.id === template)!;
+      h.ready = buildTemplate(t, { cast: planCast([{ id: "CHR-01", name: "فارس" }]), duration: 10, ratio: "16:9" });
+      await press(p, { action: "plan_template", genId: "EP1-SC01", template });
+    };
+    const [a, b] = PLAN_TEMPLATES.filter((t) => !templateBlock(t, [{ name: "فارس" }]));
+    await pick(a.id);
+    expect(h.asked).toBe(0);
+    await generate(p);
+    expect(h.asked).toBe(1);
+    expect(h.told.at(-1)).toContain("CAMERA AND BLOCKING PLAN");
+    expect(h.sent).toHaveLength(1);
+    expect(JSON.stringify(h.sent[0])).not.toContain("plan.mp4");
+    // the video failed: the same template keeps its prompt, another one is written on
+    await failJob(String(jobs().at(-1)!.id), "provider");
+    await generate(p);
+    expect(h.asked).toBe(1);
+    await failJob(String(jobs().at(-1)!.id), "provider");
+    await pick(b.id);
+    await generate(p);
+    expect(h.asked).toBe(2);
+    expect(h.planned).toBe(0);
+    free();
+  });
+
+  it("a ready template for the episode in one generation, too", async () => {
+    await student();
+    const p = await work([scene("EP1-SC01", 5), scene("EP1-SC02", 5)]);
+    const g = (await view(p)).runs.EP1[0];
+    expect(g.scenes).toHaveLength(2);
+    const t = PLAN_TEMPLATES.find((x) => !templateBlock(x, [{ name: "فارس" }]))!;
+    h.ready = buildTemplate(t, { cast: planCast([{ id: "CHR-01", name: "فارس" }]), duration: 10, ratio: "16:9" });
+    await press(p, { action: "plan_template", genId: g.id, template: t.id });
+    await press(p, { action: "director_run", episode: "EP1" });
+    expect(h.told.at(-1)).toContain("CAMERA AND BLOCKING PLAN");
+    expect(h.sent).toHaveLength(1);
+    expect(h.planned).toBe(0);
     free();
   });
 

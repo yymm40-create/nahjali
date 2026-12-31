@@ -539,7 +539,8 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       // الذكي» (the owner, 28 December 2026: «ارسى على بر»): the director plans by himself when there is no plan, and the
       // person may watch, change and approve one first. A plan made since the prompt was written asks for a new prompt.
       // (a prompt that was there with no plan stays: it may be the person's own words)
-      const kept = held ? null : await planOf(project.id, s.id);
+      // (the free film goes without plans; the 24-hour trial has the ready templates, written on and never sent as a video)
+      const kept = held === "film" ? null : await planOf(project.id, s.id);
       if (kept?.meta?.plan && kept.status !== "approved" && s.promptPlan !== planSig(kept)) delete s.prompt;
       // «الأصوات قبل التوليد»: a voice made since that its shot cannot hold: the director times the scene on it
       const spoken = await checkVoices(project, state, s, undefined, await lineVoices(project.id, state));
@@ -574,9 +575,9 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
     // «📚 ابدأ من لقطة جاهزة»: the same plan from a ready template, free
     case "plan_template": {
       const { s, replan } = await planTarget(project, state, input.genId);
-      // the free film's one generation takes no plan video, whoever drew it
-      const held = await giftHeld(project);
-      if (held) throw giftError("plan", held);
+      // the free film's one generation takes no plan video, whoever drew it; in «تجربة الدورة» a ready template is open (the
+      // owner, 31 December 2026): it costs nothing, and the director writes the prompt on it
+      if ((await giftHeld(project)) === "film") throw giftError("plan");
       const { people, place, called } = sceneCast(state, s);
       const plan = await templatePlan(project.id, { ref_key: s.id, id: null, body: "", data: { duration_sec: s.seconds, ratio: state.brief.ratio } }, people, place, called.find((e) => e.kind === "prop")?.name ?? "", input);
       await replan();
@@ -589,11 +590,14 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       return { ok: true };
     }
     case "plan_video_url": {
+      // (an approved plan goes as a video, whose seconds are paid: not in «تجربة الدورة»)
+      if ((await giftHeld(project)) === "trial") throw giftError("plan", "trial");
       const { s } = await planTarget(project, state, input.genId);
       if (input.own) await ownPlan(project.id, s.id);
       return { ok: true, upload: await planUploadUrl(project, s.id) };
     }
     case "plan_video_confirm":
+      if ((await giftHeld(project)) === "trial") throw giftError("plan", "trial");
       await confirmPlanVideo(project, (await planTarget(project, state, input.genId)).s.id, String(input.path ?? ""), Number(input.seconds));
       return { ok: true };
     case "voice_url":
