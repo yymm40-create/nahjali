@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Spinner from "@/components/Spinner";
 import { postJson } from "@/lib/fetch";
 import { putSigned } from "@/lib/r2-relay";
-import { aspectOf, cutsTooFast, isGeneralPlan, nudgeShot, PLAN_NUDGES, shotCast, type PlanNudge, type VideoPlan } from "@config/film-plan";
+import { aspectOf, cutsTooFast, dropLayers, hideLayers, isGeneralPlan, nudgeShot, planLayers, withLayers, PLAN_NUDGES, shotCast, type PlanNudge, type VideoPlan } from "@config/film-plan";
 import { VIDEO_MODELS, type VideoModel } from "@config/film";
 import type { PlanStage } from "@/components/film/plan-stage";
 import { track } from "@/lib/feature-track";
@@ -54,13 +54,19 @@ async function recordPlan(plan: VideoPlan, ratio: string, onProgress: (p: number
 }
 
 /** The plan playing on the stage, with play/pause and a scrub bar. */
-function PlanPlayer({ plan, ratio, onShot, jump }: { plan: VideoPlan; ratio: string; onShot?: (i: number) => void; /** go to this second (a new object each time) */ jump?: { t: number } | null }) {
+function PlanPlayer({ plan, ratio, onShot, jump, selected, onPick }: { /** the layer framed on the picture */ selected?: string | null; /** a press on the picture: what is drawn there */ onPick?: (uid: string | null) => void; plan: VideoPlan; ratio: string; onShot?: (i: number) => void; /** go to this second (a new object each time) */ jump?: { t: number } | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<PlanStage | null>(null);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(true);
   const tRef = useRef(0);
   const aspect = aspectOf(ratio);
+  const markRef = useRef<string | null>(null);
+  useEffect(() => {
+    markRef.current = selected ?? null;
+    stageRef.current?.mark(markRef.current);
+    stageRef.current?.seek(tRef.current);
+  }, [selected]);
 
   useEffect(() => {
     let alive = true;
@@ -70,6 +76,7 @@ function PlanPlayer({ plan, ratio, onShot, jump }: { plan: VideoPlan; ratio: str
       ref.current.width = w;
       ref.current.height = h;
       stageRef.current = createPlanStage(ref.current, plan, w, h);
+      stageRef.current.mark(markRef.current);
       stageRef.current.seek(tRef.current);
     });
     return () => {
@@ -100,13 +107,21 @@ function PlanPlayer({ plan, ratio, onShot, jump }: { plan: VideoPlan; ratio: str
     stageRef.current?.seek(jump.t);
   }, [jump]);
 
+  const press = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect(), stage = stageRef.current;
+    if (!stage || !onPick) return;
+    setPlaying(false);
+    stage.seek(tRef.current);
+    onPick(stage.pick(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2));
+  };
+
   const shot = plan.shots.findIndex((s) => t < s.to);
   useEffect(() => onShot?.(Math.max(0, shot)), [shot, onShot]);
   // the grey figures have no colours: who each one is, as the generator is told
   const who = useMemo(() => plan.shots.map((_, i) => shotCast(plan, i, aspect).map((x) => x.name.trim())), [plan, aspect]);
   return (
     <div className="space-y-1.5">
-      <canvas ref={ref} className="mx-auto w-full rounded-lg bg-black" style={{ aspectRatio: String(aspect), maxWidth: `calc(75dvh * ${aspect})` }} />
+      <canvas ref={ref} onClick={press} className={`mx-auto w-full rounded-lg bg-black ${onPick ? "cursor-pointer" : ""}`} style={{ aspectRatio: String(aspect), maxWidth: `calc(75dvh * ${aspect})` }} />
       <div className="flex items-center gap-2" dir="ltr">
         <button className="btn btn-ghost min-h-8 px-3 text-xs" onClick={() => setPlaying((p) => !p)}>{playing ? "⏸" : "▶"}</button>
         <input
@@ -152,7 +167,10 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
   const closeTemplates = useCallback(() => setPicking(false), []);
   // «تعديل سريع»: the person's own changes, drawn at once and saved free (no Claude); they need a new approval. A new plan
   // from the director is a new asset, and the page gives the card a new key for it (so the draft starts from it)
-  const [draft, setDraft] = useState<VideoPlan | undefined>(asset?.meta.plan as VideoPlan | undefined);
+  const [draft, setDraft] = useState<VideoPlan | undefined>(() => (asset?.meta.plan ? withLayers(asset.meta.plan as VideoPlan) : undefined));
+  // what he pressed on the picture (or in the layers), and the plans before each free change
+  const [selected, setSelected] = useState<string | null>(null);
+  const [past, setPast] = useState<VideoPlan[]>([]);
   const [edited, setEdited] = useState(false);
   const [saving, setSaving] = useState<"" | "saving" | "saved">("");
   const [shotIdx, setShotIdx] = useState(0);
@@ -194,7 +212,9 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
     try {
       const r = await postJson<{ plan: VideoPlan }>(api, { action: "plan_template", genId, ...choice });
       track("film.plan_template_use");
-      setDraft(r.plan);
+      setDraft(withLayers(r.plan));
+      setPast([]);
+      setSelected(null);
       setEdited(true);
       setSaving("");
       setPicking(false);
@@ -262,7 +282,9 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
   };
 
   /** The person's own free change: on the stage at once, saved a moment later. */
-  const change = (next: VideoPlan) => {
+  const change = (next: VideoPlan, undo = false) => {
+    if (undo) setPast((p) => p.slice(0, -1));
+    else if (plan) setPast((p) => [...p, plan]);
     setDraft(next);
     setEdited(true);
     setSaving("saving");
@@ -276,6 +298,19 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
 
   const sendOrders = () => void ask({ on: true, note: notes[0]?.trim() || undefined, notes: written.filter(([k]) => k !== "0").map(([k, text]) => ({ shot: Number(k), text })), shot: shotIdx + 1 });
   const off = busy || Boolean(working);
+  const layers = useMemo(() => (plan ? planLayers(plan) : []), [plan]);
+  const layer = layers.find((l) => l.uid === selected);
+  // (twelve chairs are one line in the list, and each alone on the picture)
+  const alike = layer ? layers.filter((l) => l.type === layer.type && l.name === layer.name).map((l) => l.uid) : [];
+  const groups = [...layers.reduce((m, l) => m.set(`${l.type}:${l.name}`, [...(m.get(`${l.type}:${l.name}`) ?? []), l]), new Map<string, typeof layers>()).values()];
+  const hidden = plan?.shots[shotIdx]?.hide ?? [];
+  const pickLayer = (uid: string | null) => { setSelected(uid); setPicked(shotIdx); };
+  const orderOn = () => {
+    if (!layer) return;
+    write(shotIdx + 1, `${notes[shotIdx + 1]?.trim() ? `${notes[shotIdx + 1].trim()}\n` : ""}«${layer.name} ${layer.uid}»: `);
+    setPicked(shotIdx);
+    document.querySelector<HTMLTextAreaElement>(`#plan-${CSS.escape(genId)}-${shotIdx + 1}`)?.focus();
+  };
   const templates = (label: string) => (
     <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => { setError(""); setPicking(true); track("film.plan_templates_open"); }}>{label}</button>
   );
@@ -313,7 +348,48 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
         <>
           {plan.summary && <p className="text-xs font-bold leading-6">{plan.summary}</p>}
           {!!plan.models?.length && <p className="text-xs font-bold leading-6 text-muted">🧱 مجسمات المشهد ({plan.models.length}): {plan.models.map((m) => m.name).join("، ")}{plan.models.some((m) => !m.parts.length) ? ` · ${plan.models.filter((m) => !m.parts.length).length} طلع بشكل بسيط، اكتب تعديل وينبني من جديد` : ""}</p>}
-          <PlanPlayer plan={plan} ratio={ratio} onShot={setShotIdx} jump={jump} />
+          <PlanPlayer plan={plan} ratio={ratio} onShot={setShotIdx} jump={jump} selected={selected} onPick={working ? undefined : pickLayer} />
+          {!working && (
+            <div className="space-y-2 rounded-lg bg-surface-2 p-2" data-plan-layers>
+              {layer ? (
+                <div className="space-y-1.5 rounded-lg border border-[#ffb300] p-2">
+                  <p className="text-xs font-extrabold leading-5">👆 محدد: {layer.name}{hidden.includes(layer.uid) ? " (مشال من هاللقطة)" : ""}</p>
+                  <div className="flex flex-wrap gap-1">
+                    {hidden.includes(layer.uid)
+                      ? <button className="btn btn-ghost min-h-9 px-2 text-xs" disabled={off} onClick={() => change(hideLayers(plan, shotIdx, [layer.uid], false))}>↩️ رجّعه في لقطة {shotIdx + 1}</button>
+                      : <button className="btn btn-primary min-h-9 px-2 text-xs" disabled={off} onClick={() => { change(hideLayers(plan, shotIdx, [layer.uid])); setSelected(null); }}>🚫 شله من لقطة {shotIdx + 1}</button>}
+                    {alike.length > 1 && <button className="btn btn-ghost min-h-9 px-2 text-xs" disabled={off} onClick={() => { change(hideLayers(plan, shotIdx, alike)); setSelected(null); }}>🚫 شل كل «{layer.name}» ({alike.length}) من لقطة {shotIdx + 1}</button>}
+                    <button className="btn btn-ghost min-h-9 px-2 text-xs" disabled={off} onClick={() => { change(dropLayers(plan, [layer.uid])); setSelected(null); }}>🗑 شله من كل اللقطات</button>
+                    <button className="btn btn-ghost min-h-9 px-2 text-xs" disabled={off} onClick={orderOn}>✏️ اكتب تعديل عليه</button>
+                    <button className="btn btn-ghost min-h-9 px-2 text-xs" onClick={() => setSelected(null)}>إلغاء التحديد</button>
+                  </div>
+                </div>
+              ) : <p className="text-xs font-extrabold leading-6">👆 اضغط على أي شي في الرسمة تحدده وتشيله من اللقطة (مجانًا)</p>}
+              <details>
+                <summary className="cursor-pointer text-xs font-extrabold leading-6">🧩 طبقات لقطة {shotIdx + 1} ({groups.length}){hidden.length ? ` · مشال منها ${hidden.length}` : ""}</summary>
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {groups.map((g) => {
+                    const uids = g.map((l) => l.uid), gone = uids.every((u) => hidden.includes(u));
+                    return (
+                      <span key={uids[0]} className={`inline-flex items-center rounded-lg border ${uids.includes(selected ?? "") ? "border-[#ffb300]" : "border-line"}`}>
+                        <button type="button" className={`min-h-9 px-2 text-xs font-bold ${gone ? "line-through opacity-60" : ""}`} onClick={() => pickLayer(uids[0])}>{g[0].name}{g.length > 1 ? ` ×${g.length}` : ""}</button>
+                        <button type="button" className="min-h-9 px-2 text-xs" disabled={off} aria-label={`${gone ? "رجّع" : "شل"} ${g[0].name} ${gone ? "في" : "من"} لقطة ${shotIdx + 1}`} onClick={() => change(hideLayers(plan, shotIdx, uids, !gone))}>{gone ? "🚫" : "👁"}</button>
+                      </span>
+                    );
+                  })}
+                </div>
+              </details>
+              {hidden.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-xs font-bold text-muted">مشال من لقطة {shotIdx + 1}:</span>
+                  {layers.filter((l) => hidden.includes(l.uid)).map((l) => (
+                    <button key={l.uid} type="button" className="btn btn-ghost min-h-9 px-2 text-xs" disabled={off} onClick={() => change(hideLayers(plan, shotIdx, [l.uid], false))}>↩️ رجّع {l.name}</button>
+                  ))}
+                </div>
+              )}
+              {past.length > 0 && <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change(past[past.length - 1], true)}>↩️ تراجع عن آخر تغيير</button>}
+            </div>
+          )}
           {typeof asset?.meta.said === "string" && !edited && !working && <p className="text-xs font-bold leading-6">🎬 {asset.meta.said}</p>}
           {Array.isArray(asset?.meta.changed) && !edited && !working && <p className="text-xs leading-6 text-muted">✅ اللي تغيّر فعلًا: {(asset.meta.changed as string[]).join("، ")}</p>}
           {cutsTooFast(plan, model) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {plan.shots.length} {plan.shots.length > 10 ? "لقطة" : "لقطات"} في {plan.duration} ثانية سريعة على {VIDEO_MODELS[model!].label}: يدمج اللقطات مع بعض. HappyWan أضبط للتقطيع السريع.</p>}
@@ -328,7 +404,7 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
                 <button type="button" className="block w-full text-start text-xs font-extrabold leading-5" onClick={() => { setPicked(i); setJump({ t: sh.from + 0.01 }); }}>
                   ▶ لقطة {i + 1} · <span dir="ltr">{sh.from.toFixed(1)}–{sh.to.toFixed(1)}s</span>{sh.name && <span className="block font-bold text-muted">{sh.name}</span>}
                 </button>
-                <textarea className="input min-h-10 w-full text-sm" rows={1} value={notes[i + 1] ?? ""} disabled={off} onFocus={() => setPicked(i)} aria-label={`تعديل لقطة ${i + 1}`} onChange={(e) => write(i + 1, e.target.value)} placeholder="مثلًا: قرّب من وجهه وخله يركض أسرع" />
+                <textarea id={`plan-${genId}-${i + 1}`} className="input min-h-10 w-full text-sm" rows={1} value={notes[i + 1] ?? ""} disabled={off} onFocus={() => setPicked(i)} aria-label={`تعديل لقطة ${i + 1}`} onChange={(e) => write(i + 1, e.target.value)} placeholder="مثلًا: قرّب من وجهه وخله يركض أسرع" />
                 {i === picked && !working && (
                   <div className="flex flex-wrap gap-1" aria-label="تعديل سريع مجاني">
                     {(Object.keys(PLAN_NUDGES) as PlanNudge[]).map((op) => (

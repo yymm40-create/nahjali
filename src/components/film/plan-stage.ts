@@ -6,7 +6,7 @@
 // shadows, and a slight blur.
 
 import * as THREE from "three";
-import { actorPath, cameraAt, isGeneralPlan, isNamedActor, isPlainActor, lensToFov, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
+import { actorPath, cameraAt, isGeneralPlan, isNamedActor, isPlainActor, lensToFov, PLACE_LAYER, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
 import { buildModel } from "./model-mesh";
 import { dressPuppet, holdOnly, isShared, Puppet } from "./mannequin";
 
@@ -14,6 +14,10 @@ export interface PlanStage {
   seek(t: number): void;
   resize(w: number, h: number): void;
   dispose(): void;
+  /** the layer drawn at a point of the picture (−1…1, y up), as the last `seek` drew it */
+  pick(x: number, y: number): string | null;
+  /** a frame around a layer, on the page only (never in a recording); drawn at the next `seek` */
+  mark(uid: string | null): void;
 }
 
 const mat = (color: string | number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
@@ -127,6 +131,11 @@ function buildPlace(scene: THREE.Scene, plan: VideoPlan) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(W + pad * 2, D + pad * 2), mat(kind === "pitch" ? "#3f6e46" : kind === "street" ? "#55585e" : "#8a8d93"));
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
+  // (all but the ground is the place's own layer)
+  const root = scene;
+  scene = new THREE.Group() as unknown as THREE.Scene;
+  scene.userData.place = true;
+  root.add(scene);
   const white = mat("#e8e8e8");
   const line = (w: number, d: number, x: number, z: number) => {
     const l = new THREE.Mesh(new THREE.PlaneGeometry(w, d), white);
@@ -394,7 +403,11 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
     side.position.set(4, 7, 5);
     scene.add(new THREE.HemisphereLight("#ffffff", "#6b6b6b", 2.1), side);
   } else scene.add(sun);
+  // each layer's own objects: what `build` adds to the scene
+  const layers = new Map<string, THREE.Object3D[]>();
+  const layer = <T,>(uid: string | undefined, build: () => T): T => { const n = scene.children.length, made = build(); if (uid) layers.set(uid, scene.children.slice(n)); return made; };
   buildPlace(scene, plan);
+  layers.set(PLACE_LAYER, scene.children.filter((o) => o.userData.place));
   // the shadow of whoever the camera looks at: it shows the generator which foot is on the ground
   renderer.shadowMap.enabled = !general;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -415,9 +428,9 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
   // the looks still has them)
   // (a tree, a palm or a fire in the plan was left out here in silence, so one the person asked for never appeared: the
   // planner leaves them out by himself unless they are asked for)
-  for (const f of plan.features ?? []) buildFeature(scene, f, model, keepClear);
-  const actors = plan.actors.map((a) => buildActor(scene, a, plan.duration, model, general));
-  const props = plan.props.map((p) => {
+  for (const f of plan.features ?? []) layer(f.uid, () => buildFeature(scene, f, model, keepClear));
+  const actors = plan.actors.map((a) => layer(a.uid, () => buildActor(scene, a, plan.duration, model, general)));
+  const props = plan.props.map((p) => layer(p.uid, () => {
     const own = model(p.model);
     if (own) {
       scene.add(part(own, "prop"));
@@ -428,7 +441,7 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
     m.castShadow = true;
     scene.add(part(m, "prop"));
     return { m, p };
-  });
+  }));
   const ball = props.find((q) => q.p.kind === "ball");
   scene.traverse((o) => { if (o instanceof THREE.Mesh) o.receiveShadow = true; });
   if (general) paintGrey(scene);
@@ -436,7 +449,28 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
   const camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 1200);
   const look = new THREE.Vector3();
   let aspect = w / h;
+  let marked: string | null = null;
+  const box = new THREE.Box3(), frame = new THREE.Box3Helper(box, new THREE.Color("#ffb300"));
+  frame.visible = false;
+  (frame.material as THREE.LineBasicMaterial).depthTest = false;
+  frame.renderOrder = 10;
+  const ray = new THREE.Raycaster();
   return {
+    pick(x: number, y: number) {
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      ray.setFromCamera(new THREE.Vector2(x, y), camera);
+      let best: { uid: string; d: number } | null = null;
+      for (const [uid, objects] of layers) {
+        const hit = ray.intersectObjects(objects.filter((o) => o.visible), true)[0];
+        if (hit && (!best || hit.distance < best.d)) best = { uid, d: hit.distance };
+      }
+      return best?.uid ?? null;
+    },
+    mark(uid: string | null) {
+      marked = uid && layers.has(uid) ? uid : null;
+      if (marked && !frame.parent) scene.add(frame);
+    },
     seek(t: number) {
       const T = Math.max(0, Math.min(plan.duration, t));
       for (const { m, p } of props) {
@@ -445,6 +479,10 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
       }
       // whoever has nothing else to look at follows the ball
       for (const a of actors) a.pose(T, ball ? ball.m.position : null);
+      const hide = (plan.shots.find((s) => T < s.to) ?? plan.shots[plan.shots.length - 1])?.hide;
+      for (const [uid, objects] of layers) { const on = !hide?.includes(uid); for (const o of objects) o.visible = on; }
+      frame.visible = Boolean(marked) && !hide?.includes(marked!);
+      if (frame.visible) { box.makeEmpty(); for (const o of layers.get(marked!)!) box.expandByObject(o); box.expandByScalar(0.04); }
       const c = cameraAt(plan, T);
       sun.target.position.set(c.lx, 0, c.lz);
       sun.position.copy(sun.target.position).add(sunFrom);

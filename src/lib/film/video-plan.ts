@@ -9,7 +9,7 @@ import { callClaudeJson, claudeCost, claudeWhy, totalTokens } from "./anthropic"
 import { forTask, keepClaude, withClaude } from "./claude-model";
 import { failJob, JOB_STALE_MS, startJob, succeedJob } from "./usage";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
-import { applyPlanEdit, aspectOf, cleanOrders, cleanPlan, numberedPlan, planChanges, openingAsk, ordersText, planDigest, planProblems, PLAN_EDIT_SCHEMA, type PlanEdit, type PlanOrder, planKey, planLegendNote, PLAN_EDIT_SYSTEM, PLAN_NEW_LOOK, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
+import { applyPlanEdit, aspectOf, cleanOrders, cleanPlan, numberedPlan, planChanges, openingAsk, ordersText, planDigest, planProblems, planSeen, PLAN_EDIT_SCHEMA, type PlanEdit, type PlanOrder, planKey, planLegendNote, PLAN_EDIT_SYSTEM, PLAN_NEW_LOOK, PLAN_SCHEMA, PLAN_SYSTEM, type VideoPlan } from "@config/film-plan";
 import { buildTemplate, planCast, templateBlock, templateOf } from "@config/film-plan-templates";
 import { cleanModels, MODEL_MAKER_SYSTEM, MODELS_SCHEMA, modelsAsk, type PlanModel } from "@config/film-models";
 import type { ClaudePart } from "./anthropic";
@@ -171,6 +171,7 @@ async function preparePlan(project: FilmProject, user: User, v: PlanSource, char
     `THE SCENE'S STORY:\n${v.body.slice(0, 5000)}`,
     `THE CURRENT PLAN (${duration} s):\n${JSON.stringify(numberedPlan(plan))}`,
     `WHAT EACH SHOT SHOWS NOW:\n${planDigest(plan, aspect).split("\n").filter((l) => l.startsWith("SHOT ")).map((l) => l.replace(/: t[\d.]+ cam\(.*$/, "")).join("\n")}`,
+    `IN THE PICTURE OF EACH SHOT:\n${planSeen(plan, aspect)}`,
     ...haveText,
     ...sheetText.map((t) => t.replace("their pictures are attached in this order; ", "")),
     ...more,
