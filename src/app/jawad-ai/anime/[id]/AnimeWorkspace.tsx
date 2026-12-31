@@ -19,6 +19,7 @@ import { ANIME_GIFT, type GiftView } from "@config/anime-gift";
 import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, type VideoModel, type VideoResolution } from "@config/film";
 import {
   ANIME_MODELS,
+  asOne,
   atOf,
   ELEMENT_LABEL,
   MAX_PHOTOS,
@@ -45,6 +46,7 @@ import {
   type AnimeState,
   episodeGroups,
   groupScene,
+  oneModel,
   OPENING_PACE,
 } from "@config/film-anime-studio";
 
@@ -887,9 +889,12 @@ function Builder({ projectId, view, styles, act, reload, goVoices, disabled }: {
 function Director({ projectId, view, act, reload, goVoices, disabled }: { projectId: string; view: View; act: Act; reload: () => void; goVoices: (episode: string) => void; disabled: boolean }) {
   const s = view.state;
   const [ep, setEp] = useState(s.episodes[0]?.id ?? "EP1");
-  const scenes = s.scenes.filter((x) => x.episode === ep);
   const episode = s.episodes.find((e) => e.id === ep);
   const split = episode?.by === "scenes";
+  const own = s.scenes.filter((x) => x.episode === ep);
+  // the one generation has its own generator, whatever each scene is set to alone
+  const model = oneModel(episode, own);
+  const scenes = split ? own : asOne(episode, own);
   // a one-generation video counts for every scene it holds
   const all = Object.entries(view.videos).flatMap(([k, v]) => v.map((x) => ({ key: k, ...x })));
   const holds = (x: { key: string; scenes?: string[] }) => x.scenes ?? [x.key];
@@ -897,7 +902,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
   const busy = new Set(all.filter((x) => x.status === "generating").flatMap(holds));
   // the one-generation way's quality; Kling 4.5 makes a 480p draft, finished later at 1080p
   const [quality, setQuality] = useState<VideoResolution>(DEFAULT_VIDEO_RESOLUTION);
-  const picks = !split && scenes.some((x) => !done.has(x.id) && !busy.has(x.id) && x.model !== "kling-4.5");
+  const picks = !split && model !== "kling-4.5";
   const plan = episodeGroups(scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)));
   const groupVids = all.filter((x) => x.scenes && x.key.startsWith(`${ep}-G`) && (x.url || x.status === "generating"));
   const deliverable = s.deliverables.find((d) => d.episode === ep);
@@ -908,7 +913,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
   const gens = split
     ? scenes.filter((x) => !done.has(x.id) && !busy.has(x.id))
     : (view.runs?.[ep] ?? []).flatMap((r) => {
-        const run = r.scenes.flatMap((id) => s.scenes.find((x) => x.id === id) ?? []);
+        const run = r.scenes.flatMap((id) => scenes.find((x) => x.id === id) ?? []);
         return run.length > 1 ? [groupScene(r.id, run)] : run;
       });
   const voiced = (x: AnimeScene) => !!voicesFor(x, [x], linesOf(s.elements, [x], view.voices ?? {})).pack;
@@ -920,6 +925,15 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
           <button type="button" className={`rounded-full border px-3 py-1 text-xs font-bold ${!split ? "border-pink-500 bg-pink-100" : "border-black/10"}`} disabled={disabled} onClick={() => split && act({ action: "episode_by", episode: ep, by: "one" })}>🎬 توليد واحد (الأولوية)</button>
           <button type="button" className={`rounded-full border px-3 py-1 text-xs font-bold ${split ? "border-pink-500 bg-pink-100" : "border-black/10"}`} disabled={disabled} onClick={() => !split && act({ action: "episode_by", episode: ep, by: "scenes" })}>✂️ توليدات مقطّعة: مشهد لكل توليد</button>
         </div>
+        {!split && scenes.length > 0 && (
+          <label className="flex flex-wrap items-center gap-2 text-sm font-bold">
+            مولّد التوليد الواحد
+            <select className={input + " w-auto"} value={model} disabled={disabled} onChange={(e) => act({ action: "episode_model", episode: ep, model: e.target.value }, "🎬 أغيّر المولّد…")}>
+              {ANIME_MODELS.map((m) => <option key={m} value={m}>{VIDEO_MODELS[m].label}{view.gift && m !== ANIME_GIFT.model ? " · من رصيدك" : ""}</option>)}
+            </select>
+            <span className="text-xs text-muted">لهذا التوليد بس، ومولّد كل مشهد يبقى مثل ما هو.</span>
+          </label>
+        )}
         {split ? (
           <p className="text-sm font-bold">المخرج الذكي يكتب برومبت كل مشهد ما له برومبت، ويولّد المشاهد المستقلة كلها مع بعض. المشهد اللي يعتمد على نتيجة مشهد قبله ينتظره، ويبدأ بروحه أول ما يخلص.</p>
         ) : (
@@ -937,7 +951,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
         )}
         <StyleRefs projectId={projectId} refs={view.styleRefs ?? []} busy={disabled} onDone={reload} />
         {!split && !(view.gift && !view.gift.pay) && (view.runs?.[ep] ?? []).map((r) => {
-          const run = r.scenes.flatMap((id) => s.scenes.find((x) => x.id === id) ?? []);
+          const run = r.scenes.flatMap((id) => scenes.find((x) => x.id === id) ?? []);
           if (!run.length) return null;
           // (the prompt that will be sent is the group's own, not the scene's)
           const whole = run.length > 1 ? { ...groupScene(r.id, run), ...(r.voices === false ? { voices: false as const } : {}) } : { ...run[0], prompt: undefined };

@@ -116,6 +116,27 @@ describe("an episode made in one generation", () => {
     expect([await made("1080p"), await made("720p"), await made(), await made("9000p")]).toEqual(["1080p", "720p", "480p", "480p"]);
   });
 
+  it("has its own generator: the scenes' differ and it is still one, and its approved plan stays when it changes", async () => {
+    put([scene("EP1-SC01", { seconds: 5, model: "happy-wan" }), scene("EP1-SC02", { seconds: 5, model: "kling-4.5" })]);
+    h.tables.film_assets = sheets();
+    const one = [{ id: "EP1-G1", scenes: ["EP1-SC01", "EP1-SC02"] }];
+    expect((await studio.animeView(project())).runs.EP1).toEqual(one);
+    await act({ action: "episode_model", episode: "EP1", model: "wan-3.0" });
+    await act({ action: "voices_send", genId: "EP1-G1", on: false });
+    h.tables.film_assets = [...sheets(), planned("EP1-G1")];
+    await act({ action: "episode_model", episode: "EP1", model: "happy-wan" });
+    const view = await studio.animeView(project());
+    expect(view.runs.EP1).toEqual([{ ...one[0], voices: false }]);
+    expect(view.plans["EP1-G1"]?.status).toBe("approved");
+    await act({ action: "director_run", episode: "EP1", resolution: "1080p" });
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]).toMatchObject({ refVideo: "EP1-G1.mp4", scenes: ["EP1-SC01", "EP1-SC02"] });
+    expect(h.tables.film_assets.find((x) => x.kind === "video")!.meta).toMatchObject({ model: "happy-wan", resolution: "1080p" });
+    // each scene keeps the generator it is set to alone
+    expect(readAnimeState(project().intake)!.scenes.map((s) => s.model)).toEqual(["happy-wan", "kling-4.5"]);
+    await expect(act({ action: "episode_model", episode: "EP1", model: "nope" })).rejects.toThrow();
+  });
+
   it("a changed scene makes it another generation: the old plan does not follow", async () => {
     two();
     h.tables.film_assets = sheets();
