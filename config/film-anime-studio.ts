@@ -269,6 +269,19 @@ export const fpsLine = (fps: number) =>
           ? "animated at 16 drawings per second: smoother than twos, still drawn"
           : "full animation on ones (24 drawings per second), fluid sakuga motion";
 
+/**
+ * A REAL style («البلوكبستر», the owner, 31 December 2026): the scene is filmed, not drawn. The smart director's rules are
+ * written for animation (and stay cached as they are), so this goes with the scene's own message, above them.
+ */
+export const REAL_FPS_LINE = "live action at 24 frames per second, natural speed and natural motion blur";
+export const REAL_SCENE_NOTE = `LIVE ACTION — this work's style is REAL. It goes ABOVE every animation word in your rules, the genre and the tempo:
+- The film is shot with a real cinema camera: real people with real skin (pores, fine hair, small flaws; never smooth or plastic), real cloth, materials, dust and light. Never animation, drawing, line art, cel shading, a CG or game look.
+- FACES: each one's real face exactly as in his picture (shape, eyes, nose, beard, hair, skin, age), never beautified, never enlarged eyes.
+- LOOK is cinematography: lens, light, colour grade, depth of field, haze, grain. No drawing technique and no drawing rate.
+- MOTION is natural acting with weight. No smears, speed lines, impact frames, flash frames, held drawings or limited animation: a hit is told by weight, dust, debris, sound and a shake of the camera; a held beat is people standing still and breathing.
+- With a reference sheet, the film after it is "full-frame live-action film", not animation.
+- Never write the words anime, animation, cartoon, drawn, cel or smear in the prompt, not even to forbid them: say what is wanted.`;
+
 export const DEFAULT_BUILDER: SceneBuilder = { style: ANIME_STYLE_IDS[2], palette: "auto", genre: "auto", pace: "auto", fps: 0 };
 
 export const pick = (list: Choice[], id: string) => list.find((c) => c.id === id) ?? list[0];
@@ -385,6 +398,11 @@ const LOCATION_LAYOUT =
   "ONE 16:9 wide establishing shot of the place, EMPTY of people, eye level, everything in clear view: a visible way in and way out and one clear landmark that makes the place recognisable from any angle. No text.";
 const PROP_LAYOUT = "The object ALONE, centred, whole and in clear view, three-quarter angle, on a plain light grey background with a soft shadow. No hands, no people, no text.";
 
+/** How a drawn sheet's finish is asked for (the layouts' last words); a real style, the picture's own look and a style's board put theirs there. */
+const DRAWN_FINISH = ", clean line art and flat cel shading.";
+const REAL_FINISH = ", every person a real human photographed with a cinema camera in soft even light: natural skin with pores, fine hairs and small flaws, real cloth. A photograph, not a drawing or a 3D render.";
+const REAL_THING = " A real photograph: real materials with their wear and texture, not a drawing or a 3D render.";
+
 /** The picture's prompt: the chosen style, the element's look (and controls), the layout of its kind, and a version's change. */
 /**
  * «عباية راس» / «عباية زينبية» (the owner, 21 December 2026): always the head abaya of «السيدة فاطمة بنت أسد تتجه للكعبة»
@@ -423,7 +441,7 @@ const thingOf = (kind: AnimeElementKind, people = 0) => (people ? "group of peop
 const span = (from: number, n: number) => (n > 1 ? `Pictures ${from}–${from + n - 1} (attached, in order)` : `Picture ${from} (attached)`);
 
 /** What the attached pictures are for, one clear block each. */
-function pictureBlocks(kind: AnimeElementKind, p: PromptPictures, outfit?: string, faceLight?: boolean, people = 0): string[] {
+function pictureBlocks(kind: AnimeElementKind, p: PromptPictures, outfit?: string, faceLight?: boolean, people = 0, real = false): string[] {
   const thing = thingOf(kind, people);
   const s = p.seen;
   const out: string[] = [];
@@ -431,7 +449,7 @@ function pictureBlocks(kind: AnimeElementKind, p: PromptPictures, outfit?: strin
     const where = span(1, p.keep);
     const many = p.keep > 1;
     if (people && (p.as !== "same" || faceLight)) {
-      out.push(`PEOPLE WHO ARE IN THE GROUP: ${where} show${many ? "" : "s"} people who stand among them. Draw each of them ONCE, redrawn in the STYLE above and recognisable at first sight${faceLight ? " by build and clothes (the face is only light)" : ": the same face, age, hair, build and clothes"}; everyone else in the group is a new, different person who does not look like them. No photographic texture anywhere.`);
+      out.push(`PEOPLE WHO ARE IN THE GROUP: ${where} show${many ? "" : "s"} people who stand among them. ${real ? "Show each of them ONCE, the same real person and" : "Draw each of them ONCE, redrawn in the STYLE above and"} recognisable at first sight${faceLight ? " by build and clothes (the face is only light)" : ": the same face, age, hair, build and clothes"}; everyone else in the group is a new, different person who does not look like them.${real ? "" : " No photographic texture anywhere."}`);
     } else if (kind === "character" && !faceLight && p.as === "face") {
       const g = pronouns(s?.gender ?? "man");
       out.push(`THE SAME CHARACTER: ${where} is this character, already drawn in the style. It must be the EXACT same character, do not redesign ${g.him} and do not make ${g.him} younger or older: copy ${g.his} face shape, eyes, eyebrows, nose, mouth, ears, hair shape and colour, skin tone, age, head size and proportions, ${outfit || s?.outfit || "the outfit"}, and the exact same art style, line work and colours. Only the background, the framing and the pose change${s?.lower_body && !outfit ? `; ${s.lower_body.replace(/\.$/, "")}` : ""}.`);
@@ -440,14 +458,14 @@ function pictureBlocks(kind: AnimeElementKind, p: PromptPictures, outfit?: strin
     } else if (p.as === "same") {
       out.push(`MAKE THE SHEET FROM ITS PICTURE: ${where} show${many ? "" : "s"} this exact ${thing}. Keep it EXACTLY as it is: the same ${kind === "character" ? "face, age, hair, body and outfit" : "design, layout, shapes and proportions"}, the same colours and materials, and the same art style and rendering as the picture${many ? "s" : ""}. Nothing is redesigned, added or beautified; only the framing asked for below changes.`);
     } else {
-      out.push(`KEEP ITS FEATURES: ${where} show${many ? "" : "s"} the real ${thing}. Redraw THIS SAME ${thing} in the STYLE above, recognisable at first sight to someone who knows it: ${kind === "character" ? "the same face, age, hair, build and outfit" : kind === "location" ? "the same layout, buildings, openings, landmark, proportions, materials and colours, each thing where it stands" : "the same shape, parts, proportions, materials, colours and markings"}. Do not design another one. Only the drawing changes: fully in the style, no photographic texture anywhere${kind === "location" ? "; people in the picture are left out" : ""}.`);
+      out.push(`KEEP ITS FEATURES: ${where} show${many ? "" : "s"} the real ${thing}. ${real ? `Photograph THIS SAME ${thing} again` : `Redraw THIS SAME ${thing} in the STYLE above`}, recognisable at first sight to someone who knows it: ${kind === "character" ? `the same face, age, hair and build, ${real && outfit ? `now wearing ${outfit}` : "the same outfit"}` : kind === "location" ? "the same layout, buildings, openings, landmark, proportions, materials and colours, each thing where it stands" : "the same shape, parts, proportions, materials, colours and markings"}. Do not design another one. ${real ? "Only the framing, the background and the light change; nothing is smoothed or beautified" : "Only the drawing changes: fully in the style, no photographic texture anywhere"}${kind === "location" ? "; people in the picture are left out" : ""}.`);
     }
   }
   if (p.ideas > 0) out.push(`INSPIRATION ONLY: ${span(p.keep + 1, p.ideas)} ${p.ideas > 1 ? "are" : "is"} for ideas — mood, shapes, clothing details, materials, colours — where they fit the description. The design stays our own: never copy a picture, a real person's face, a known character, text or a logo from ${p.ideas > 1 ? "them" : "it"}.`);
   return out;
 }
 
-export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; /** a group of this many different people (peopleOf) */ people?: number; styleText: string; change?: string; pictures?: PromptPictures; /** the style's board goes along (its ready master), right after `pictures` */ board?: boolean }): string {
+export function elementPrompt(o: { kind: AnimeElementKind; look: string; controls?: CharacterControls; faceLight?: boolean; /** a group of this many different people (peopleOf) */ people?: number; styleText: string; change?: string; pictures?: PromptPictures; /** the style's board goes along (its ready master), right after `pictures` */ board?: boolean; /** a real style: photographed, not drawn */ real?: boolean }): string {
   const people = o.kind === "character" ? (o.people ?? 0) : 0;
   // (body, face, hair and outfit are one character's; a group is told by its description)
   const c = people ? {} : (o.controls ?? {});
@@ -459,11 +477,11 @@ export function elementPrompt(o: { kind: AnimeElementKind; look: string; control
     same ? "" : `STYLE (follow exactly): ${o.styleText}`,
     o.board && !same ? boardNote((o.pictures ? o.pictures.keep + o.pictures.ideas : 0) + 1) : "",
     `${people ? (same ? "A GROUP OF PEOPLE" : `A GROUP OF ${people} DIFFERENT PEOPLE`) : o.kind === "character" ? "CHARACTER" : o.kind === "location" ? "PLACE" : "PROP"}: ${o.look.trim()}${controls ? ` ${controls}` : ""}`,
-    ...(o.pictures ? pictureBlocks(o.kind, o.pictures, c.outfit, o.faceLight, people) : []),
+    ...(o.pictures ? pictureBlocks(o.kind, o.pictures, c.outfit, o.faceLight, people, !!o.real) : []),
     o.kind === "character" && o.faceLight ? (people ? MASOOM_LIGHT_NOTE.replace("Draw the face EXACTLY", "Draw EVERY face EXACTLY") : MASOOM_LIGHT_NOTE) : "",
     wantsZaynabiAbaya(o.look, o.change, controls) ? `ABAYA (exactly this, it overrides any other abaya wording): ${ZAYNABI_ABAYA_EN}.` : "",
     o.change ? `THIS VERSION: the same ${thingOf(o.kind, people)} as the attached picture, changed only like this: ${o.change.trim()}. Everything else stays exactly as in the attached picture.` : "",
-    same ? layout.replace(", clean line art and flat cel shading.", ", in the picture's own art style.") : o.board ? layout.replace(", clean line art and flat cel shading.", ", painted exactly like the STYLE BOARD.") : layout,
+    same ? layout.replace(DRAWN_FINISH, ", in the picture's own art style.") : o.board ? layout.replace(DRAWN_FINISH, ", painted exactly like the STYLE BOARD.") : o.real ? (o.kind === "character" ? layout.replace(DRAWN_FINISH, REAL_FINISH) : layout + REAL_THING) : layout,
   ]
     .filter(Boolean)
     .join("\n\n");

@@ -27,7 +27,7 @@ export default async function AnimeProjectPage({ params, searchParams }: { param
   const [view, pictures] = await Promise.all([animeView(project), stylePicturesSafe()]);
   const styles = ANIME_STYLE_IDS.flatMap((sid) => {
     const s = FILM_STYLES.find((x) => x.id === sid);
-    return s ? [{ id: s.id, name: s.name, school: s.school, picture: pictures[s.id] ?? null }] : [];
+    return s ? [{ id: s.id, name: s.name, school: s.school, picture: pictures[s.id] ?? null, real: !!s.photoreal }] : [];
   });
   return (
     <div className="jw-sec" data-jw-section="film">

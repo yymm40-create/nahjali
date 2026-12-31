@@ -399,6 +399,58 @@ describe("«كتاب القصص السينمائي»: its ready master goes with
   });
 });
 
+describe("«البلوكبستر»: photographed, not drawn", () => {
+  const DRAWN = /line art|cel shading|no photographic texture|Redraw|redrawn|Only the drawing changes/i;
+  const pickStyle = (style: string) => {
+    (h.tables.film_projects[0] as { intake: { anime: { builder: { style: string } } } }).intake.anime.builder.style = style;
+  };
+
+  it("a character's sheet is made straight from his photo, in one picture, with nothing asked to be drawn", async () => {
+    pickStyle("blockbuster");
+    await act({ action: "element_photo", id: "CHR-01", fileId: "f1", use: "keep" });
+    await act({ action: "element_draw", key: "CHR-01" });
+    expect(h.drawn).toHaveLength(1);
+    expect(h.drawn[0]).toMatchObject({ sheetId: "CHR-01", kind: "sheet" });
+    expect(refs(0)).toEqual(photos("CHR-01"));
+    expect(h.drawn[0].prompt).toContain("Photograph THIS SAME character again");
+    expect(h.drawn[0].prompt).toContain("real human photographed");
+    expect(h.drawn[0].prompt).not.toMatch(DRAWN);
+    expect((await studio.animeView(load())).real).toBe(true);
+  });
+
+  it("the director is told the scene is filmed, above his animation rules; an anime scene is as it was", async () => {
+    const brief = async (style: string) => {
+      const st = (h.tables.film_projects[0] as { intake: { anime: ReturnType<typeof emptyAnimeState> } }).intake.anime;
+      st.builder.style = style;
+      st.episodes = [{ id: "EP1", title: "ح" }];
+      st.scenes = [];
+      await act({ action: "scene_add", episode: "EP1", title: "الشارع" });
+      h.photo = { prompt: "SHOTS" };
+      h.read.length = 0;
+      await act({ action: "scene_write", id: readAnimeState(load().intake)!.scenes[0].id });
+      return JSON.stringify(h.read.at(-1)!.turns);
+    };
+    const real = await brief("blockbuster");
+    expect(real).toContain("LIVE ACTION — this work's style is REAL");
+    expect(real).toContain("MOTION: live action at 24 frames");
+    expect(real).not.toContain("DRAWINGS:");
+    const anime = await brief("seinen");
+    expect(anime).toContain("DRAWINGS:");
+    expect(anime).not.toContain("LIVE ACTION");
+  });
+
+  it("a place, a prop and a group are real too; an anime style is as it was", () => {
+    const style = { styleText: "Modern blockbuster cinema.", real: true };
+    expect(elementPrompt({ kind: "location", look: "a street", ...style })).toContain("A real photograph");
+    expect(elementPrompt({ kind: "prop", look: "a burger", ...style })).toContain("A real photograph");
+    const group = elementPrompt({ kind: "character", look: "men in the street", people: 12, pictures: { keep: 1, as: "style", ideas: 0 }, ...style });
+    expect(group).toContain("EXACTLY 12 DIFFERENT people");
+    expect(group).toContain("real human photographed");
+    expect(group).not.toMatch(DRAWN);
+    expect(elementPrompt({ kind: "character", look: "a boy", styleText: "2D anime" })).toContain("clean line art and flat cel shading");
+  });
+});
+
 describe("what is saved", () => {
   it("an element keeps its pictures' reading and its search when it is read back; without them it is as before", () => {
     const read = (e: Row) => readAnimeState({ anime: { ...emptyAnimeState(), elements: [e] } })!.elements[0];

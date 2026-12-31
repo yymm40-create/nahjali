@@ -48,8 +48,8 @@ import {
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
 type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[]; /** made with the person's voices */ voiced?: boolean };
 type Photo = { id: string; url: string | null; use: PhotoUse };
-type View = { state: AnimeState; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; gift?: GiftView | null };
-type Style = { id: string; name: string; school: string; picture: string | null };
+type View = { state: AnimeState; real?: boolean; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; gift?: GiftView | null };
+type Style = { id: string; name: string; school: string; picture: string | null; /** filmed, not drawn («البلوكبستر») */ real?: boolean };
 
 const TABS = [
   { id: "brief", label: "📝 الملخص" },
@@ -245,7 +245,7 @@ function Brief({ title, state, styles, act, disabled }: { title: string; state: 
           <button key={st.id} type="button" onClick={() => setStyle(st.id)} className={`overflow-hidden rounded-xl border-2 text-right ${style === st.id ? "border-pink-500" : "border-transparent"}`}>
             {/* eslint-disable-next-line @next/next/no-img-element -- the style's stored picture */}
             {st.picture ? <img src={st.picture} alt={st.name} className="aspect-video w-full object-cover" loading="lazy" /> : <div className="aspect-video w-full bg-black/10" />}
-            <b className="block p-1 text-xs">{st.name}</b>
+            <b className="block p-1 text-xs">{st.name}{st.real && <span className="font-normal text-muted"> · واقعي</span>}</b>
           </button>
         ))}
       </div>
@@ -384,7 +384,7 @@ function Sources({ e, view, act, disabled }: { e: AnimeElement; view: View; act:
   const photos = view.photos?.[e.id] ?? [];
   const keep = photos.filter((p) => p.use === "keep");
   const ideas = photos.filter((p) => p.use === "idea");
-  const faces = keep.length && e.photoLook !== "same" && !e.faceLight && !e.people ? (view.faces?.[e.id] ?? []) : [];
+  const faces = keep.length && !view.real && e.photoLook !== "same" && !e.faceLight && !e.people ? (view.faces?.[e.id] ?? []) : [];
   const own = e.people ? GROUP_PHOTOS : OWN_PHOTOS[e.kind];
   const [asking, setAsking] = useState(false);
   const [topic, setTopic] = useState("");
@@ -436,7 +436,7 @@ function Sources({ e, view, act, disabled }: { e: AnimeElement; view: View; act:
           <button type="button" className={chip(e.photoLook === "same")} disabled={disabled} onClick={() => e.photoLook !== "same" && act({ action: "element_photo_look", id: e.id, same: true }, "💾 أحفظ…")}>📄 خله مثل الصورة بالضبط</button>
         </div>
       )}
-      {keep.length > 0 && e.kind === "character" && e.photoLook !== "same" && !e.faceLight && !e.people && <p className="text-xs text-muted">نرسم وجهه أول، وبعده الشيت من نفس الوجه (صورتين). لبسه من الصورة، إلا إذا كتبت «الملابس» من «✏️ عدّل».</p>}
+      {keep.length > 0 && e.kind === "character" && e.photoLook !== "same" && !e.faceLight && !e.people && <p className="text-xs text-muted">{view.real ? "الستايل واقعي: الشيت يطلع من صورته على طول (صورة وحدة)." : "نرسم وجهه أول، وبعده الشيت من نفس الوجه (صورتين)."} لبسه من الصورة، إلا إذا كتبت «الملابس» من «✏️ عدّل».</p>}
       {faces.length > 0 && (
         <div className="space-y-1">
           <p className="text-xs font-bold text-muted">وجهه بستايل العمل. اختر الأقرب له{(view.pictures[e.id] ?? []).length > 0 ? "، وبعدها «🔁 ارسم من جديد» عشان ينرسم الشيت منه" : ""}</p>
@@ -749,9 +749,12 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
           <label className="text-xs font-bold">إيقاع القطع
             <select className={input} value={d.builder.pace} onChange={(e) => set({ builder: { ...d.builder, pace: e.target.value } })}>{PACES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
           </label>
-          <label className="text-xs font-bold">الرسمات في الثانية
-            <select className={input} value={d.builder.fps} onChange={(e) => set({ builder: { ...d.builder, fps: Number(e.target.value) } })}>{FPS_OPTIONS.map((f) => <option key={f} value={f}>{f ? f : "تلقائي"}</option>)}</select>
-          </label>
+          {/* (a real style is filmed: it has no drawings to count) */}
+          {!styles.find((st) => st.id === d.builder.style)?.real && (
+            <label className="text-xs font-bold">الرسمات في الثانية
+              <select className={input} value={d.builder.fps} onChange={(e) => set({ builder: { ...d.builder, fps: Number(e.target.value) } })}>{FPS_OPTIONS.map((f) => <option key={f} value={f}>{f ? f : "تلقائي"}</option>)}</select>
+            </label>
+          )}
           {d.model !== "kling-4.5" && (
             <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={d.sound} onChange={(e) => set({ sound: e.target.checked })} /> صوت مدمج (حوار ومؤثرات)</label>
           )}

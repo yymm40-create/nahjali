@@ -58,6 +58,8 @@ import {
   emptyAnimeState,
   fitPrompt,
   fpsLine,
+  REAL_FPS_LINE,
+  REAL_SCENE_NOTE,
   GENRES,
   MAX_SCENE_REFS,
   modesFor,
@@ -163,6 +165,8 @@ export async function createAnimeProject(user: User, title: string, idea: string
 
 export interface AnimeView {
   state: AnimeState;
+  /** the work's style is a real one («البلوكبستر»): photographed, not drawn */
+  real: boolean;
   /** element key → its pictures (newest first) */
   pictures: Record<string, { id: string; url: string | null; status: string; chosen: boolean; error: string | null }[]>;
   /** scene id → its videos (newest first) */
@@ -241,7 +245,7 @@ export async function animeView(project: FilmProject): Promise<AnimeView> {
   const plans: AnimeView["plans"] = {};
   for (const [id, a] of planned) plans[id] = { id: a.id, status: a.status, meta: a.meta ?? {}, url: url(a.storage_path) ?? "" };
   const voices = Object.fromEntries(Object.entries(spoken).map(([key, v]) => [key, { url: url(v.path), ms: v.ms, changed: v.changed }]));
-  return { state, pictures, videos, plans, runs, styleRefs, tracks, voices, photos, faces, running, gift: await giftView(project) };
+  return { state, real: isRealStyle(state.builder.style), pictures, videos, plans, runs, styleRefs, tracks, voices, photos, faces, running, gift: await giftView(project) };
 }
 
 // ───────────── «الأصوات قبل التوليد» ─────────────
@@ -798,6 +802,8 @@ function forgetPictures(e: AnimeElement) {
  * The style's own board, sent with every base sheet and every face of the work (after the person's pictures): «كتاب القصص
  * السينمائي» is drawn from its approved master, the words alone lose its paint. Every other style is drawn from its text.
  */
+/** A real style («البلوكبستر»): its pictures are photographed and its scenes filmed, nothing is drawn. */
+const isRealStyle = (styleId: string) => !!findStyle(styleId)?.photoreal;
 const styleBoardOf = (styleId: string): string | null => (styleId === "storybook-cinema" ? (findStyle(styleId)?.master ?? null) : null);
 
 async function drawElement(project: FilmProject, user: User, state: AnimeState, key: string) {
@@ -807,7 +813,8 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
   const version = e.versions.find((x) => x.v === k.v);
   if (!version) throw new UserError("هذي النسخة ما انلقت.", 404);
   // the base look is drawn from the person's own pictures when he put some; a version, from the look before it
-  const own = k.v === 1 ? await ownPictures(project, user, e) : null;
+  const real = isRealStyle(state.builder.style);
+  const own = k.v === 1 ? await ownPictures(project, user, e, real) : null;
   const people = peopleOf(e);
   // (a group may go by its name alone: «زوار»)
   if (!own && !e.look.trim() && !e.about.trim() && !people) throw new UserError("اكتب وصف العنصر أول، أو ارفع له صورة.", 400);
@@ -829,7 +836,7 @@ async function drawElement(project: FilmProject, user: User, state: AnimeState, 
   const pictures = own ? { keep: own.face ? 1 : own.keep.length, as: own.face ? ("face" as const) : e.photoLook === "same" ? ("same" as const) : ("style" as const), seen: e.seen, ideas: own.ideas.length } : undefined;
   // a style with its own board is drawn from it; a version follows the picture before it, «مثل الصورة بالضبط» its own picture
   const board = k.v === 1 && !(pictures?.keep && pictures.as === "same" && !e.faceLight) ? styleBoardOf(state.builder.style) : null;
-  const prompt = elementPrompt({ kind: e.kind, look: people ? [`«${e.name}»`, lookOf(e)].filter(Boolean).join(" — ") : lookOf(e), controls: e.controls, faceLight: e.faceLight, people, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined, pictures, board: !!board });
+  const prompt = elementPrompt({ kind: e.kind, look: people ? [`«${e.name}»`, lookOf(e)].filter(Boolean).join(" — ") : lookOf(e), controls: e.controls, faceLight: e.faceLight, people, styleText: style?.text ?? "Japanese 2D anime", change: k.v > 1 ? version.note : undefined, pictures, board: !!board, real });
   // «أي معصوم يكون النور نفس صورة الإمام علي»: the face light of Imam Ali's battle sheet rides as the last picture
   const siteRefs = [...(board ? [board] : []), ...(e.kind === "character" && e.faceLight ? [MASOOM_LIGHT_REF] : [])];
   const ask = { kind: "picture" as const, characters: e.kind === "character" ? characterCount(state) : 0 };
@@ -869,9 +876,10 @@ async function addPhoto(project: FilmProject, userId: string, state: AnimeState,
 
 /**
  * The element's pictures, read by Claude once for this set of them (its look, and a character's features word for word);
- * null when it has none. `face`: its own face has to be drawn in the style first, and the sheet from that face.
+ * null when it has none. `face`: its own face has to be drawn in the style first, and the sheet from that face (in a
+ * `real` style his photo is already the face: the sheet is made straight from it, one picture).
  */
-async function ownPictures(project: FilmProject, user: User, e: AnimeElement): Promise<{ keep: FilmAsset[]; ideas: FilmAsset[]; refs: FilmAsset[]; face: boolean } | null> {
+async function ownPictures(project: FilmProject, user: User, e: AnimeElement, real = false): Promise<{ keep: FilmAsset[]; ideas: FilmAsset[]; refs: FilmAsset[]; face: boolean } | null> {
   const all = (await photosOf(project.id)).filter((a) => a.ref_key === e.id);
   if (!all.length) {
     if (e.seen) {
@@ -885,7 +893,7 @@ async function ownPictures(project: FilmProject, user: User, e: AnimeElement): P
   const people = peopleOf(e);
   // (a group has no face of its own to draw first: the people of the pictures stand among the others)
   const own = keep.length > 0 && e.kind === "character" && !e.faceLight && !people;
-  const out = { keep, ideas, refs: [...keep, ...ideas], face: own && e.photoLook !== "same" };
+  const out = { keep, ideas, refs: [...keep, ...ideas], face: own && e.photoLook !== "same" && !real };
   const sig = createHash("sha1").update(JSON.stringify([keep.map((a) => a.id), ideas.map((a) => a.id), !!e.faceLight, ...(people ? [people] : [])])).digest("hex");
   if (e.seen?.sig === sig) return out;
 
@@ -923,7 +931,7 @@ async function ownPictures(project: FilmProject, user: User, e: AnimeElement): P
 
 /** A character's face in the work's style from its own pictures; `sheet`: its sheet follows by itself once the face is in. */
 async function drawFace(project: FilmProject, user: User, state: AnimeState, e: AnimeElement, sheet = false) {
-  const own = await ownPictures(project, user, e);
+  const own = await ownPictures(project, user, e, isRealStyle(state.builder.style));
   if (!own?.face || !e.seen) throw new UserError("ارفع صورته أول (بنفس ملامحه وبستايلنا).", 409);
   const sig = e.seen.sig;
   if ((await assetsOf(project.id)).some((a) => a.kind === "image" && a.ref_key === faceKey(e.id) && a.meta?.sig === sig && a.status === "generating")) throw new UserError("وجهه ينرسم الحين؛ انتظره شوي.", 409);
@@ -1032,6 +1040,7 @@ const usesSheet = (s: AnimeScene) => s.model === "kling-4.5" && s.mode === "refs
 
 function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[], run?: AnimeScene[], voiced = "") {
   const style = findStyle(s.builder.style);
+  const real = isRealStyle(s.builder.style);
   const sheet = usesSheet(s);
   const els = s.elements.flatMap((key) => {
     const k = parseKey(key);
@@ -1041,7 +1050,7 @@ function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[], r
     const n = pics.findIndex((p) => p.key === key);
     const where = n < 0 ? "no picture: describe it fully in words" : sheet ? `PANEL ${n + 1} of the reference sheet` : s.mode === "frames" ? `it is in the ${n ? "END" : "START"} frame picture` : `reference picture <<<image_${n + 1}>>>`;
     const people = peopleOf(e);
-    return [`- ${atOf(e, k.v)} (${people ? `GROUP OF ${people}` : e.kind}) — ${lookOf(e) || e.name}${ver?.note ? ` · THIS VERSION: ${ver.note}` : ""}${people ? ` · ${people} different people standing in one picture, extras of the place${e.faceLight ? " · FACE = LIGHT: every face is a soft white glow, never draw eyes or features" : ": each keeps his own face and clothes, nobody appears twice"}` : e.kind === "character" ? (e.faceLight ? " · FACE = LIGHT: its face is a soft white glow, never draw eyes or features" : " · its picture has an eye strip: lock the eyes to it") : ""} · ${where}`];
+    return [`- ${atOf(e, k.v)} (${people ? `GROUP OF ${people}` : e.kind}) — ${lookOf(e) || e.name}${ver?.note ? ` · THIS VERSION: ${ver.note}` : ""}${people ? ` · ${people} different people standing in one picture, extras of the place${e.faceLight ? " · FACE = LIGHT: every face is a soft white glow, never draw eyes or features" : ": each keeps his own face and clothes, nobody appears twice"}` : e.kind === "character" ? (e.faceLight ? " · FACE = LIGHT: its face is a soft white glow, never draw eyes or features" : real ? " · keep the real face of its picture exactly" : " · its picture has an eye strip: lock the eyes to it") : ""} · ${where}`];
   });
   const prev = s.after.map((id) => state.scenes.find((x) => x.id === id)).filter(Boolean) as AnimeScene[];
   const sound = s.sound && s.model !== "kling-4.5";
@@ -1056,7 +1065,7 @@ function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[], r
     `PALETTE: ${pal.id === "auto" ? "Auto — choose one that fits the scene" : pal.en}`,
     `GENRE: ${gen.id === "auto" ? "Auto — from the scene" : gen.en}`,
     `TEMPO: ${pace.id === "auto" ? "Auto — choose the cuts the scene needs" : pace.en}`,
-    `DRAWINGS: ${fpsLine(s.builder.fps)}`,
+    real ? `MOTION: ${REAL_FPS_LINE}` : `DRAWINGS: ${fpsLine(s.builder.fps)}`,
     ...(run && run.length > 1
       ? [`SCENES IN THIS ONE GENERATION (${run.length}, in order; times count from the start of the film${sheet ? ", after the sheet" : ""}):\n${groupLines(run)}`]
       : [
@@ -1067,6 +1076,7 @@ function sceneBrief(state: AnimeState, s: AnimeScene, pics: { key: string }[], r
     `ELEMENTS:\n${els.join("\n") || "- (none listed)"}`,
     run && run.length > 1 ? "" : (run?.[0] ?? s).dialogue.trim() ? `DIALOGUE (Modern Standard Arabic, word for word):\n${(run?.[0] ?? s).dialogue.trim()}` : "DIALOGUE: none",
     voiced,
+    real ? REAL_SCENE_NOTE : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -1289,7 +1299,7 @@ async function startSceneVideo(project: FilmProject, user: User, state: AnimeSta
   // «🎨 مراجع الستايل» first among the pictures (a start frame or Kling 4.5's sheet is a picture of the film itself)
   let refs = pics.map((p) => p.asset);
   if (s.mode !== "frames" && !usesSheet(s)) {
-    const styled = await addStyleRefs(project.id, { prompt, refs, model: s.model, max: VIDEO_MODELS[s.model].maxImages, room: room - (plan ? PLAN_GENERAL_NOTE_SHORT.length : 0), size, drawn: true });
+    const styled = await addStyleRefs(project.id, { prompt, refs, model: s.model, max: VIDEO_MODELS[s.model].maxImages, room: room - (plan ? PLAN_GENERAL_NOTE_SHORT.length : 0), size, drawn: !isRealStyle(s.builder.style) });
     ({ prompt, refs } = styled);
     warning = [warning, styled.warning].filter(Boolean).join(" ") || undefined;
   }
@@ -1297,7 +1307,7 @@ async function startSceneVideo(project: FilmProject, user: User, state: AnimeSta
     const kept = plan.plan ? await planOf(project.id, home) : null;
     const written = !!kept && s.promptPlan === planSig(kept);
     const at = (id: string) => refs.findIndex((a) => parseKey(a.ref_key)?.id === id) + 1;
-    const noted = withPlanNote(prompt, { plan: plan.plan, legend: plan.legend, room, size, aspect: aspectOf(state.brief.ratio), drawn: true, written, stale: !written && !!s.promptPlan, label: (a) => (at(a.id) ? `<<<image_${at(a.id)}>>>` : undefined) });
+    const noted = withPlanNote(prompt, { plan: plan.plan, legend: plan.legend, room, size, aspect: aspectOf(state.brief.ratio), drawn: !isRealStyle(s.builder.style), written, stale: !written && !!s.promptPlan, label: (a) => (at(a.id) ? `<<<image_${at(a.id)}>>>` : undefined) });
     if (noted.over) throw new UserError(`البرومبت طويل على ${VIDEO_MODELS[s.model].label} مع التخطيط؛ قصّره ${noted.over} حرف.`, 409);
     prompt = noted.prompt;
   }
