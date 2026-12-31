@@ -118,6 +118,8 @@ export interface AnimeEpisode {
   id: string;
   title: string;
   by?: EpisodeBy;
+  /** the one-generation way's own generator, apart from the scenes' (missing: the first scene's) */
+  model?: VideoModel;
   groups?: EpisodeGroup[];
 }
 
@@ -367,6 +369,11 @@ export function onModel(s: Pick<AnimeScene, "model" | "mode" | "seconds" | "soun
     sound: makesSound(model) && (!makesSound(s.model) || s.sound),
   };
 }
+
+/** The generator an episode's one generation goes to (the owner, 31 December 2026: «التوليد الموحد اختيار المولد حقه بروحه عن البقية»). */
+export const oneModel = (ep: Pick<AnimeEpisode, "model"> | undefined, scenes: AnimeScene[]): VideoModel => ep?.model ?? scenes[0]?.model ?? ANIME_MODELS[0];
+/** An episode's scenes as its one generation makes them: all on its generator, whatever each is set to alone. */
+export const asOne = (ep: Pick<AnimeEpisode, "model"> | undefined, scenes: AnimeScene[], model = oneModel(ep, scenes)): AnimeScene[] => scenes.map((s) => (s.model === model ? s : { ...s, ...onModel(s, model) }));
 
 // ───────────── element pictures ─────────────
 
@@ -690,7 +697,7 @@ function normalizeEpisode(e: AnimeEpisode): AnimeEpisode {
       ? [{ id: g.id, scenes: g.scenes.filter((x): x is string => typeof x === "string").slice(0, 60), model: g.model, ...(typeof g.prompt === "string" && g.prompt ? { prompt: g.prompt.slice(0, 60000) } : {}), ...(typeof g.sig === "string" ? { sig: g.sig.slice(0, 80) } : {}), ...(typeof g.plan === "string" && g.plan ? { plan: g.plan.slice(0, 80) } : {}), ...(typeof g.voiced === "string" && g.voiced ? { voiced: g.voiced.slice(0, 80) } : {}), ...(g.voices === false ? { voices: false as const } : {}) }]
       : [],
   );
-  return { id: str(e.id, 20), title: str(e.title, 200), ...(e.by === "scenes" ? { by: "scenes" as const } : {}), ...(groups.length ? { groups } : {}) };
+  return { id: str(e.id, 20), title: str(e.title, 200), ...(e.by === "scenes" ? { by: "scenes" as const } : {}), ...(isAnimeModel(e.model) ? { model: e.model } : {}), ...(groups.length ? { groups } : {}) };
 }
 
 export function readAnimeState(intake: unknown): AnimeState | null {
