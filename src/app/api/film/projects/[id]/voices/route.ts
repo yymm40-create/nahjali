@@ -32,8 +32,9 @@ export const POST = handle(async (req: Request, { params }: { params: Promise<{ 
     await setCast(project, user, b.speaker, b.voice);
     return NextResponse.json({ ok: true });
   }
-  // «ستوديو الأنمي»'s free film has no voices in it
-  if (["speak", "prepare", "describe"].includes(String(b.action)) && (await giftHeld(project))) throw giftError("sound");
+  // «ستوديو الأنمي»'s free film, and the course's trial, have no voices in them
+  const held = ["speak", "prepare", "describe"].includes(String(b.action)) && (await giftHeld(project));
+  if (held) throw giftError("sound", held);
   // the project's journey, or the person's model (its real usage is what the line costs), not always the default
   const mind = <T,>(fn: () => Promise<T>) => withProjectClaude(project, user.email, b.model, fn);
   // «✨ صوت جديد بالوصف»: the AI writes the voice of one speaker (designed and saved with JAWAD AI's voices)

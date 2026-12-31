@@ -70,7 +70,7 @@ vi.mock("@/lib/editor/first-cut", () => ({ firstCut: () => [] }));
 vi.mock("@/lib/film/intake", () => ({ ownUpload: async () => null }));
 vi.mock("@/lib/film/skill-picker", () => ({ pickFilmSkills: async () => ({ ids: [], usd: 0, tokens: 0 }), filmSkillsNote: () => "" }));
 vi.mock("@/lib/film/usage", () => ({ startJob: async () => ({ job: { id: "job" } }), succeedJob: async () => {}, failJob: async () => {}, payerOf: async () => ({ id: "u1" }) }));
-vi.mock("@/lib/film/anime-gift", () => ({ giftCovers: async () => false, giftHeld: async () => false, giftOf: async () => null, giftView: async () => null }));
+vi.mock("@/lib/film/anime-gift", () => ({ giftCovers: async () => false, giftHeld: async () => null, giftFits: async () => null, trialShown: async () => {}, giftView: async () => null }));
 vi.mock("@/lib/film/video-plan", () => ({ planJobs: async () => ({}), planSettled: async () => {}, queuePlan: async () => {}, planVideoOf: async () => null, scenePlansOf: async () => new Map(), planOf: async () => null, makePlan: async (_p: unknown, _u: unknown, source: { body: string }, people: { id: string }[]) => void h.plans.push({ body: source.body, people }) }));
 vi.mock("@/lib/film/director", () => ({ VIDEO_OP: "director_video", MAX_VIDEOS_AT_ONCE: 10, klingDraftOpen: () => false }));
 vi.mock("@/lib/film/anthropic", () => ({

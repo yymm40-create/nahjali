@@ -24,7 +24,7 @@ export default async function AnimeProjectPage({ params, searchParams }: { param
   const project = await requireProject(id, user.id);
   // an older anime project (on the film maker's steps) opens there
   if (!readAnimeState(project.intake)) redirect(`/jawad-ai/film/${id}`);
-  const [view, pictures] = await Promise.all([animeView(project, user), stylePicturesSafe()]);
+  const [view, pictures] = await Promise.all([animeView(project), stylePicturesSafe()]);
   const styles = ANIME_STYLE_IDS.flatMap((sid) => {
     const s = FILM_STYLES.find((x) => x.id === sid);
     return s ? [{ id: s.id, name: s.name, school: s.school, picture: pictures[s.id] ?? null, real: !!s.photoreal }] : [];

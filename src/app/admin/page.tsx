@@ -4,8 +4,8 @@ import { isCoOwner, NAHJ_ALI_HIDDEN } from "@config/site";
 import { isPublicOpen } from "@/lib/launch";
 import LaunchSwitch from "./LaunchSwitch";
 import AnimeGiftSwitch from "./AnimeGiftSwitch";
-import CourseSecondsSwitch from "./CourseSecondsSwitch";
-import { courseOfferAdmin } from "@/lib/film/course-offer";
+import CourseTrialSwitch from "./CourseTrialSwitch";
+import { courseOfferAdmin } from "@/lib/film/course-trial";
 import { giftFilmsTaken, giftOffer } from "@/lib/film/anime-gift";
 import { createAdminClient, listAllUsers } from "@/lib/supabase/admin";
 import { accessList } from "@/lib/access";
@@ -33,7 +33,7 @@ export async function SiteAdminOverview({ embedded = false }: { embedded?: boole
   const now = timeNow();
   const day = new Date(now - DAY).toISOString();
   const week = new Date(now - 7 * DAY).toISOString();
-  const [users, orders, ordersWeek, jobsDay, jobsWeek, editorProjects, studentProjects, filmProjects, mahdiLogsWeek, mahdiAssistant, coinsOn, allowed, open, gift, courseSeconds] = await Promise.all([
+  const [users, orders, ordersWeek, jobsDay, jobsWeek, editorProjects, studentProjects, filmProjects, mahdiLogsWeek, mahdiAssistant, coinsOn, allowed, open, gift, courseTrial] = await Promise.all([
     listAllUsers().catch(() => null),
     count("orders"),
     count("orders", week),
@@ -125,7 +125,7 @@ export async function SiteAdminOverview({ embedded = false }: { embedded?: boole
 
       <LaunchSwitch initial={open} />
       <AnimeGiftSwitch initial={gift.offer} taken={gift.taken} />
-      {courseSeconds && <CourseSecondsSwitch initial={courseSeconds} />}
+      {courseTrial && <CourseTrialSwitch initial={courseTrial} />}
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {tiles.map(([icon, label, value]) => (

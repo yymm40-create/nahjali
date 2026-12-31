@@ -7,18 +7,25 @@
 //   from its own film_jobs (a free job's key starts with «gift:») and film_usage. A row is written first and counted
 //   after, and one over a limit is taken back, so two at the same moment never pass it. A count that cannot be read gives
 //   nothing free. The address is never stored, only a keyed hash of it.
+// • «تجربة الدورة» (config/course-trial.ts) goes the same way with its own limits: while a person's 24 hours run, every
+//   work of his in the studio is held to them together (its free jobs' keys start with «trial:»).
 
 import { createHmac } from "node:crypto";
 import { UserError } from "@/lib/api";
 import { network } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ANIME_GIFT, GIFT_WHY, giftRefusal, giftUntil, offerOpen, readOffer, type GiftAsk, type GiftDoor, type GiftOffer, type GiftUsed, type GiftView, type GiftWhy } from "@config/anime-gift";
+import { ANIME_GIFT, GIFT_WHY, giftRefusal, giftUntil, offerOpen, readOffer, type GiftAsk, type GiftDoor, type GiftOffer, type GiftUsed, type GiftLimits, type GiftView, type GiftWhy } from "@config/anime-gift";
+import { COURSE_TRIAL, TRIAL_WHY } from "@config/course-trial";
+import { runningTrial, setTrialPay, trialOf, type CourseTrial } from "./course-trial";
 
 const db = () => createAdminClient();
 const KEY = "anime-gift";
 const claimKey = (userId: string) => `${KEY}:${userId}`;
 /** The key of a free job starts with this. */
 export const GIFT_JOB = "gift:";
+/** The same, for a course trial's. */
+export const TRIAL_JOB = "trial:";
+export const freeJobKey = (ask: GiftAsk) => (ask.trial ? TRIAL_JOB : GIFT_JOB);
 
 interface Claim {
   project: string;
@@ -27,11 +34,11 @@ interface Claim {
   address: string;
   pay?: boolean;
 }
-type Proj = { id: string; user_id?: string | null };
+type Proj = { id: string; user_id?: string | null; series_id?: string | null; intake?: unknown; created_at?: string };
 
 const addressOf = (ip: string) => createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").update(`anime-gift:${network(ip)}`).digest("hex").slice(0, 32);
 /** The refusal of a step outside the gift; the page offers to go on from the wallet beside it. */
-export const giftError = (why: GiftWhy) => new UserError(GIFT_WHY[why], why === "busy" ? 503 : 402, { gift: why });
+export const giftError = (why: GiftWhy, kind: GiftView["kind"] = "film") => new UserError((kind === "trial" ? TRIAL_WHY : GIFT_WHY)[why], why === "busy" ? 503 : 402, { gift: why });
 
 // ───────────── the offer ─────────────
 
@@ -111,34 +118,69 @@ export async function claimGift(userId: string, projectId: string, device: strin
 
 // ───────────── a free film's steps ─────────────
 
-/** This project's gift: the claim it was made with and the offer, or null for any other project. */
-async function giftOf(project: Proj): Promise<{ claim: Claim; offer: GiftOffer | null } | null> {
+interface Free {
+  kind: GiftView["kind"];
+  offer: GiftOffer | null;
+  limits: GiftLimits;
+  pay: boolean;
+  /** whose use is counted: the one film's, or all of a trial's person's */
+  of: { project: string } | { user: string };
+  claim?: Claim;
+  trial?: CourseTrial;
+}
+const trialOffer = (t: CourseTrial): GiftOffer => ({ start: t.start, end: t.end, films: 1 });
+
+/** What makes this project free: the claim it was made with and its offer, or its person's course trial; null for any other. */
+async function giftOf(project: Proj): Promise<Free | null> {
   if (!project.user_id) return null;
   const claim = await claimOf(project.user_id);
-  if (claim?.project !== project.id) return null;
-  const offer = await giftOffer();
-  // a later offer does not bring an earlier film back
-  return { claim, offer: offer?.start === claim.offer ? offer : null };
+  let film: Free | null = null;
+  if (claim?.project === project.id) {
+    const offer = await giftOffer();
+    // a later offer does not bring an earlier film back
+    film = { kind: "film", offer: offer?.start === claim.offer ? offer : null, limits: ANIME_GIFT, pay: claim.pay === true, of: { project: project.id }, claim };
+    if (offerOpen(film.offer)) return film;
+  }
+  const trial = await trialOf(project);
+  return trial ? { kind: "trial", offer: trialOffer(trial), limits: COURSE_TRIAL, pay: trial.pay === true, of: { user: project.user_id }, trial } : film;
 }
 
-/** A free film kept to its limits now (the person has not chosen to go past them from the wallet). */
-export async function giftHeld(project: Proj): Promise<boolean> {
+/** What a free work is kept to now (the person has not chosen to go past it from the wallet): the free film, or the trial. */
+export async function giftHeld(project: Proj): Promise<GiftView["kind"] | null> {
   const g = await giftOf(project);
-  return !!g && !g.claim.pay;
+  return g && !g.pay ? g.kind : null;
+}
+/** Is a story read now shortened to what is free? A film always; in a trial, a story that was not read before it (a work the
+ *  person already has is never cut down). */
+export async function giftFits(project: Proj, read: boolean): Promise<GiftView["kind"] | null> {
+  const g = await giftOf(project);
+  if (!g || g.pay) return null;
+  return g.trial && read && !(Date.parse(project.created_at ?? "") >= Date.parse(g.trial.start)) ? null : g.kind;
 }
 /** The film is still being made for free: its writing goes with the lighter mind. */
 export const giftRunning = async (project: Proj) => {
   const g = await giftOf(project);
   return !!g && offerOpen(g.offer);
 };
+/** The page said «مجاني» from a trial that ended since: said before anything is taken from the wallet. */
+export async function trialShown(project: Proj, shown: unknown): Promise<void> {
+  if (shown === true && !(await trialOf(project))) throw giftError("over", "trial");
+}
 
-async function usedOf(projectId: string, exceptJob?: string): Promise<GiftUsed | null> {
+async function usedOf(of: Free["of"], exceptJob?: string): Promise<GiftUsed | null> {
+  const [column, id, key] = "user" in of ? (["user_id", of.user, TRIAL_JOB] as const) : (["project_id", of.project, GIFT_JOB] as const);
   const jobs = (kind: string, all: boolean) => {
-    let q = db().from("film_jobs").select("id", { count: "exact", head: true }).eq("project_id", projectId).like("idempotency_key", `${GIFT_JOB}${kind}:%`);
+    let q = db().from("film_jobs").select("id", { count: "exact", head: true }).eq(column, id).like("idempotency_key", `${key}${kind}:%`);
     if (!all) q = q.neq("status", "failed");
     return exceptJob ? q.neq("id", exceptJob) : q;
   };
-  let usage = db().from("film_usage").select("job_id,state,estimated_cost_usd,actual_cost_usd").eq("project_id", projectId).eq("service", "anthropic").eq("operation", "anime").neq("state", "released");
+  let usage = db().from("film_usage").select("job_id,state,estimated_cost_usd,actual_cost_usd").eq(column, id).eq("service", "anthropic").eq("operation", "anime").neq("state", "released");
+  // (a trial counts its own free replies, not what the person paid for before it or beside it)
+  if ("user" in of) {
+    const own = await db().from("film_jobs").select("id").eq("user_id", of.user).eq("service", "anthropic").like("idempotency_key", `${TRIAL_JOB}%`);
+    if (own.error) return null;
+    usage = usage.in("job_id", own.data.map((j) => j.id as string));
+  }
   if (exceptJob) usage = usage.neq("job_id", exceptJob);
   const [v, vt, p, pt, w] = await Promise.all([jobs("video", false), jobs("video", true), jobs("image", false), jobs("image", true), usage]);
   if (v.error || vt.error || p.error || pt.error || w.error) return null;
@@ -153,43 +195,59 @@ async function usedOf(projectId: string, exceptJob?: string): Promise<GiftUsed |
 }
 
 /**
- * Before a step: true when the gift covers it. A step outside the gift is refused with its reason, unless the person
- * chose to go on from the wallet (then false: it is paid as usual, like any project that is not a gift).
+ * Before a step: the step as its job is started with (`gift`) when the gift or the trial covers it. A step outside it is
+ * refused with its reason, unless the person chose to go on from the wallet (then null: it is paid as usual, like any
+ * project that is not free).
  */
-export async function giftCovers(project: Proj, ask: GiftAsk): Promise<boolean> {
+export async function giftCovers(project: Proj, ask: GiftAsk): Promise<GiftAsk | null> {
   const g = await giftOf(project);
-  if (!g) return false;
-  const used = await usedOf(project.id);
-  const why = used ? giftRefusal(g.offer, ask, used) : "busy";
-  if (!why) return true;
-  if (g.claim.pay && why !== "busy") return false;
-  throw giftError(why);
+  if (!g) return null;
+  const used = await usedOf(g.of);
+  const why = used ? giftRefusal(g.offer, ask, used, Date.now(), g.limits) : "busy";
+  if (!why) return g.trial ? { ...ask, trial: project.user_id! } : ask;
+  if (g.pay && why !== "busy") return null;
+  throw giftError(why, g.kind);
 }
 
 /** After a free job is written: the same check with every other job counted, so two at once never pass a limit. */
 export async function confirmGift(projectId: string, jobId: string, ask: GiftAsk): Promise<void> {
-  const [offer, used] = await Promise.all([giftOffer(), usedOf(projectId, jobId)]);
-  const why = used ? giftRefusal(offer, ask, used) : "busy";
-  if (why) throw giftError(why);
+  const [offer, used] = await Promise.all([ask.trial ? runningTrial(ask.trial).then((t) => t && trialOffer(t)) : giftOffer(), usedOf(ask.trial ? { user: ask.trial } : { project: projectId }, jobId)]);
+  const why = used ? giftRefusal(offer, ask, used, Date.now(), ask.trial ? COURSE_TRIAL : ANIME_GIFT) : "busy";
+  if (why) throw giftError(why, ask.trial ? "trial" : "film");
 }
 
 /** «كمّل من رصيدي»: what is outside the gift is paid from now on (what is inside it stays free), or back to the gift alone. */
 export async function setGiftPay(project: Proj, pay: boolean): Promise<void> {
   const g = await giftOf(project);
   if (!g) return;
-  const { error } = await db().from("jawad_settings").update({ value: { ...g.claim, pay }, updated_at: new Date().toISOString() }).eq("key", claimKey(project.user_id!));
+  if (g.trial) return setTrialPay(project.user_id!, g.trial, pay);
+  const { error } = await db().from("jawad_settings").update({ value: { ...g.claim!, pay }, updated_at: new Date().toISOString() }).eq("key", claimKey(project.user_id!));
   if (error) throw error;
 }
 
 export async function giftView(project: Proj): Promise<GiftView | null> {
   const g = await giftOf(project).catch(() => null);
   if (!g) return null;
-  const used = await usedOf(project.id);
+  return viewOf(g);
+}
+async function viewOf(g: Free): Promise<GiftView> {
+  const used = await usedOf(g.of);
   return {
+    kind: g.kind,
     until: g.offer ? giftUntil(g.offer.end) : "",
     open: offerOpen(g.offer),
-    pay: g.claim.pay === true,
-    videoUsed: (used?.videos ?? 0) >= ANIME_GIFT.videos,
-    picturesLeft: Math.max(0, ANIME_GIFT.pictures - (used?.pictures ?? ANIME_GIFT.pictures)),
+    pay: g.pay,
+    videoUsed: (used?.videos ?? 0) >= g.limits.videos,
+    picturesLeft: Math.max(0, g.limits.pictures - (used?.pictures ?? g.limits.pictures)),
   };
+}
+/** The running trial as the studio's door shows it. Never throws. */
+export async function trialDoor(userId: string): Promise<GiftView | null> {
+  try {
+    const trial = await runningTrial(userId);
+    return trial && (await viewOf({ kind: "trial", offer: trialOffer(trial), limits: COURSE_TRIAL, pay: trial.pay === true, of: { user: userId }, trial }));
+  } catch (e) {
+    console.error("course trial door", e);
+    return null;
+  }
 }

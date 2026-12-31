@@ -33,6 +33,19 @@ export const ANIME_GIFT = {
   cookie: "jw_anime_device",
 } as const;
 
+/** The limits a free work is held to: this gift's, or the course's trial (config/course-trial.ts). */
+export interface GiftLimits {
+  model: VideoModel;
+  resolution: VideoResolution;
+  seconds: number;
+  characters: number;
+  videos: number;
+  videoTries: number;
+  pictures: number;
+  pictureTries: number;
+  claudeUsd: number;
+}
+
 /** The most one free film can cost the platform, in dollars: the video, every picture, and the whole of the writing. */
 export const GIFT_FILM_MAX_USD = videoCostUsd(ANIME_GIFT.model, ANIME_GIFT.resolution, ANIME_GIFT.seconds) + ANIME_GIFT.pictures * 0.12 + ANIME_GIFT.claudeUsd;
 
@@ -75,11 +88,12 @@ export const GIFT_WHY: Record<GiftWhy, string> = {
   sound: "الأصوات الجديدة ومونتاج الصوت مو من ضمن الفيلم المجاني.",
 };
 
-/** One step of the film, as the server knows it. */
-export type GiftAsk =
+/** One step of the film, as the server knows it (`trial`: the person whose course trial covers it). */
+export type GiftAsk = { trial?: string } & (
   | { kind: "writing"; usd: number }
   | { kind: "picture"; characters: number }
-  | { kind: "video"; model: VideoModel; resolution: string; seconds: number; characters: number; takes: number; plan: boolean };
+  | { kind: "video"; model: VideoModel; resolution: string; seconds: number; characters: number; takes: number; plan: boolean }
+);
 
 /** What this film used already (a failed step counts only as a try). */
 export interface GiftUsed {
@@ -92,9 +106,8 @@ export interface GiftUsed {
 export const NOTHING_USED: GiftUsed = { videos: 0, videoTries: 0, pictures: 0, pictureTries: 0, claudeUsd: 0 };
 
 /** Null when the step is free; else why it is not. */
-export function giftRefusal(offer: GiftOffer | null, ask: GiftAsk, used: GiftUsed, now = Date.now()): GiftWhy | null {
+export function giftRefusal(offer: GiftOffer | null, ask: GiftAsk, used: GiftUsed, now = Date.now(), G: GiftLimits = ANIME_GIFT): GiftWhy | null {
   if (!offerOpen(offer, now)) return "over";
-  const G = ANIME_GIFT;
   if (ask.kind === "writing") return used.claudeUsd + ask.usd > G.claudeUsd ? "writing" : null;
   if (ask.characters > G.characters) return "characters";
   if (ask.kind === "picture") return used.pictures >= G.pictures || used.pictureTries >= G.pictureTries ? "pictures" : null;
@@ -152,6 +165,8 @@ export interface GiftDoor {
 }
 /** What a work's page says about it. */
 export interface GiftView {
+  /** the owner's free film, or the course's trial (all the person's works together) */
+  kind: "film" | "trial";
   until: string;
   open: boolean;
   /** the person agreed that what is outside the gift is paid from the wallet */
