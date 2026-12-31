@@ -75,6 +75,11 @@ export function sellHalalas(cost: number, p = current, marginPct = p.marginPct) 
   return roundUpStep(cost, p) + roundUpStep((cost * marginPct) / 100, p);
 }
 
+/** «سعر الدورة» (config/course-price.ts): our profit on a video of «ستوديو الأنمي» for whoever has the course and wrote its code. */
+export const COURSE_MARGIN_PCT = 40;
+/** Its price for a cost in dollars: built like any price, with that profit — never above the usual one, never under the cost. */
+export const courseHalalas = (usd: number, p = current) => sellHalalas(costHalalas(usd, p), p, Math.min(COURSE_MARGIN_PCT, p.marginPct));
+
 /** What the customer pays for a cost in halalas of this kind (Claude and «حيدرا ماكس»: the cost + their profit, only to the halala). */
 export const sellKind = (cost: number, kind: PriceKind = "other", p = current) =>
   isClaudeKind(kind) ? (cost > 0 ? Math.max(1, Math.ceil((cost * (100 + marginFor(kind, p))) / 100 - 1e-9)) : 0) : sellHalalas(cost, p, marginFor(kind, p));

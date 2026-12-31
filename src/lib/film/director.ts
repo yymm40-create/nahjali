@@ -21,7 +21,7 @@ import { approvedImages, drawGenerationBoard, dropGenerationBoard, latestJob, sh
 import { confirmPlanVideo, dropPlan, planUploadUrl, queuePlan, planVideoOf, savePlan, templatePlan, type TemplateChoice } from "./video-plan";
 import { aspectOf, PLAN_GENERAL_NOTE_SHORT, withPlanNote } from "@config/film-plan";
 import { planBlock, PROMPT_LIMIT, promptSize } from "@config/film-anime-studio";
-import { failJob, logReplyTokens, payerOf, replyTokens, startJob, succeedJob } from "./usage";
+import { failJob, logReplyTokens, payerOf, replyTokens, startJob, succeedJob, type StartJobInput } from "./usage";
 import { passFit } from "@/lib/jawad/server/unlimited";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmJob, type FilmProject } from "./types";
 import { filmVideoToStudio, studioVideoToFilm } from "./studio-link";
@@ -859,8 +859,9 @@ export const klingDraftOpen = (a: Pick<FilmAsset, "kind" | "status" | "created_a
   return a.kind === "video" && ["generated", "approved"].includes(a.status) && m.model === "kling-4.5" && m.resolution === "480p" && typeof m.draftId === "string" && now - new Date(a.created_at).getTime() < K45_DRAFT_DAYS * 86_400_000 - 3_600_000;
 };
 
-/** «اعتمد بـ1080p»: a new take of the same generation, made by fal from the draft's own id (no prompt, no pictures). */
-export async function finalizeKlingDraft(project: FilmProject, user: User, assetId: string) {
+/** «اعتمد بـ1080p»: a new take of the same generation, made by fal from the draft's own id (no prompt, no pictures). `o`: at
+ *  «سعر الدورة», and held to the price the page showed («ستوديو الأنمي» only). */
+export async function finalizeKlingDraft(project: FilmProject, user: User, assetId: string, o: Pick<StartJobInput, "course" | "check"> = {}) {
   const { data } = await db().from("film_assets").select("*").eq("id", assetId).eq("project_id", project.id).maybeSingle();
   const a = data as FilmAsset | null;
   if (!a || !klingDraftOpen(a)) throw new UserError("هذا الفيديو مو مسودة Kling 4.5 بدقة 480p، أو انتهت مدتها (١٤ يوم).", 409);
@@ -881,6 +882,7 @@ export async function finalizeKlingDraft(project: FilmProject, user: User, asset
     units: durationSec,
     unit: "seconds",
     assetId: asset.id,
+    ...o,
   }).catch(async (e) => {
     await db().from("film_assets").delete().eq("id", asset.id);
     throw e;

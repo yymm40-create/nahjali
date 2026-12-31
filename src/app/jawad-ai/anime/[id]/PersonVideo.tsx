@@ -11,6 +11,8 @@ import { uploadReference } from "@/components/jawad/studio/upload";
 import { credits } from "@/lib/film/credits";
 import { pickStills, STILL_LABEL, type StillView } from "@/lib/film/person-stills";
 import { PERSON_VIDEO, personVideosFor, personVideosUsd, type PersonClip } from "@/lib/film/person-video";
+import { coinStr, courseHalalas } from "@config/coins";
+import type { CoursePriceView } from "@config/course-price";
 import type { VideoResolution } from "@config/film";
 import { MAX_PHOTOS, type AnimeElement, type AnimeScene, type AnimeState } from "@config/film-anime-studio";
 import type { PersonSource, SeenFrame } from "./person-cut";
@@ -206,9 +208,10 @@ function Prepare({ e, file, photos, had, act, disabled, onClose }: { e: AnimeEle
 
 /**
  * Before «ولّد»: whose video goes with these generations and what it adds, or why it does not, in one plain line each.
- * `plan`: the seconds of the plan video that goes with a generation. `gift`: the free film, or paid beside it.
+ * `plan`: the seconds of the plan video that goes with a generation. `gift`: the free film, or paid beside it. `price`: at
+ * «سعر الدورة» when it is on.
  */
-export function PersonLines({ state, clips, gens, drawn, resolution, takes = 1, gift }: { state: AnimeState; clips?: Record<string, ClipView>; gens: { s: AnimeScene; plan: number }[]; drawn: (key: string) => boolean; resolution: VideoResolution; takes?: number; gift?: "free" | "paid" }) {
+export function PersonLines({ state, clips, gens, drawn, resolution, takes = 1, gift, price }: { state: AnimeState; clips?: Record<string, ClipView>; gens: { s: AnimeScene; plan: number }[]; drawn: (key: string) => boolean; resolution: VideoResolution; takes?: number; gift?: "free" | "paid"; price?: CoursePriceView | null }) {
   if (!clips || !Object.keys(clips).length) return null;
   const all = gens.map(({ s, plan }) => ({ s, ...personVideosFor(state, s, clips, { plan, drawn, free: gift === "free" }) }));
   const go = all.filter((x) => x.go.length);
@@ -221,7 +224,7 @@ export function PersonLines({ state, clips, gens, drawn, resolution, takes = 1, 
     <div className="space-y-1 text-xs font-bold leading-6" data-person-lines>
       {go.length > 0 && (
         <p>
-          🎥 فيديو {names.join(" و")} ينرسل مع {made}، لشكله وحركته بس. يزيد السعر ≈ <Coined text={credits(usd, "video")} />، {gift === "paid" ? "ومعه التوليد كله من رصيدك." : "وما يدخل في «لامحدود»."}
+          🎥 فيديو {names.join(" و")} ينرسل مع {made}، لشكله وحركته بس. يزيد السعر ≈ <Coined text={price?.state === "on" && price.pricing ? coinStr(courseHalalas(usd, price.pricing)) : credits(usd, "video")} />، {gift === "paid" ? "ومعه التوليد كله من رصيدك." : "وما يدخل في «لامحدود»."}
         </p>
       )}
       {stay.map((t) => <p key={t} className="text-muted">🎥 {t}</p>)}

@@ -35,8 +35,8 @@ export interface CourseTrial {
   pay?: boolean;
 }
 
-const secret = (text: string) => createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").update(`${KEY}:${text}`).digest();
-const linkOf = (course: string) => (course ? `${COURSE.base}/${course}` : COURSE.base);
+export const secret = (text: string) => createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").update(`${KEY}:${text}`).digest();
+export const linkOf = (course: string) => (course ? `${COURSE.base}/${course}` : COURSE.base);
 
 // ───────────── the owner's side ─────────────
 
