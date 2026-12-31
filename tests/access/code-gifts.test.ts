@@ -2,9 +2,11 @@
 // and output counted, a ceiling on the Claude model, and a number of Seedance 2.0 generations.
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { capClaudeModel, CLAUDE_MODELS } from "@config/claude-models";
+import { capClaudeModel, CLAUDE_MODELS, type ClaudeModelKey } from "@config/claude-models";
 import { claudeIdFor, codeWelcome, NO_PERKS, perksByCodes, type CodeRow, type CodeUse } from "@config/access";
 import { claudeHalalas, costHalalas, costOfLines, coinsFor, setPricing } from "@config/coins";
+import { FILM_JOURNEYS, journeyModelKey, MIXED_TASK_MODEL, type FilmTask } from "@config/film-journey";
+import { FILM_TRIAL_MIND, FILM_TRIAL_PLAN } from "@config/jawad/subscriptions";
 import { priceOf } from "@/lib/coins";
 import { claudeCost } from "@/lib/film/anthropic";
 import { fakeDb } from "../mahdi/fake-db";
@@ -99,18 +101,15 @@ describe("the Claude ceiling reaches every robot", () => {
     for (const f of ["src/lib/claude-run.ts", "src/lib/editor/pricing.ts", "src/app/api/film/sajjad/route.ts"]) {
       expect(read(f), f).toContain("claudeFor(");
     }
-    // a film project's routes go through its journey («اختر رحلتك»), which caps both ways: the person's own pick with
-    // claudeFor, and every mind of a journey with the same ceiling
-    for (const f of ["src/app/api/film/projects/[id]/sheets/route.ts", "src/app/api/film/projects/[id]/script/route.ts", "src/app/api/film/projects/[id]/director/route.ts", "src/app/api/film/projects/[id]/voices/route.ts"]) {
+    // a film project's routes go through its journey («اختر رحلتك»), which caps both ways: the person's own pick, and every
+    // mind of a journey (which minds that door really serves: «the Claude ceiling in a film project», below)
+    for (const f of ["sheets", "script", "director", "voices", "anime", "impact", "ad/variant"].map((r) => `src/app/api/film/projects/[id]/${r}/route.ts`)) {
       expect(read(f), f).toContain("withProjectClaude(project, user.email");
     }
-    const journey = read("src/lib/film/journey.ts");
-    expect(journey).toContain("claudeFor(email, picked)");
-    expect(journey).toContain("withFilmJourney(journey, (await perksOf(email)).claudeModel, fn)");
   });
 });
 
-// ───────────── the redemption and the Seedance 2.0 ceiling, on an in-memory database ─────────────
+// ───────────── the redemption, the Seedance 2.0 ceiling and a film's minds, on an in-memory database ─────────────
 
 const h = vi.hoisted(() => ({ db: null as unknown, gifts: [] as { user: string; halalas: number; ref: string; label: string }[], failGift: false, perks: null as unknown }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => h.db }));
@@ -245,6 +244,45 @@ describe("the Seedance 2.0 ceiling", () => {
     expect(jobs.indexOf("requireSeedanceRoom(user)")).toBeLessThan(jobs.indexOf("const rt = await loadRuntime()"));
     const film = read("src/lib/film/director.ts");
     expect(film).toContain('model === "seedance-2.0" && !isAdmin(user.email)');
+  });
+});
+
+describe("the Claude ceiling in a film project", () => {
+  const PROJECT = { id: "p1", user_id: "u1" };
+  const hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString();
+  // what makes a film free while it runs, as the site keeps it: «تجربة صانع الأفلام» by its code, «هدية ستوديو الأنمي»
+  const OFFER = { start: hours(-1), end: hours(1), films: 5 };
+  const TRIALS: Record<string, Record<string, unknown>[]> = {
+    "no trial": [],
+    "a trial by its code": [{ key: "subs:u1", value: { bought: [{ plan: FILM_TRIAL_PLAN.key, period: "week", start: OFFER.start, end: OFFER.end, paymentId: "code:test:u1" }] } }],
+    "a free anime film": [{ key: "anime-gift", value: OFFER }, { key: "anime-gift:u1", value: { project: PROJECT.id, offer: OFFER.start, device: "d", address: "a" } }],
+  };
+  const TASKS = Object.keys(MIXED_TASK_MODEL) as FilmTask[];
+  const dearness = (k: ClaudeModelKey) => CLAUDE_MODELS.find((m) => m.key === k)!.rates.output;
+  const lowest = (...minds: (ClaudeModelKey | null)[]) => minds.filter((k) => k !== null).sort((a, b) => dearness(a) - dearness(b))[0];
+
+  it("serves the lowest of the work's own mind, the code's ceiling and a running trial's: nobody capped gets a higher one, and a trial only lowers", async () => {
+    const { setProjectJourney, withProjectClaude } = await import("@/lib/film/journey");
+    const { currentClaude, forTask } = await import("@/lib/film/claude-model");
+    // the main mind, then each task's own
+    const served = () => Promise.all([currentClaude().key, ...TASKS.map((t) => forTask(t, async () => currentClaude().key))]);
+    for (const journey of [null, ...FILM_JOURNEYS.map((j) => j.key)]) {
+      for (const [trial, rows] of Object.entries(TRIALS)) {
+        const f = fakeDb();
+        h.db = f.db;
+        f.tables.jawad_settings = rows;
+        if (journey) await setProjectJourney(PROJECT.id, journey);
+        for (const cap of [null, ...CLAUDE_MODELS.map((m) => m.key)]) {
+          h.perks = { ...NO_PERKS, claudeModel: cap };
+          for (const picked of CLAUDE_MODELS) {
+            const own = (t?: FilmTask) => (journey ? journeyModelKey(journey, t) : picked.key);
+            expect(await withProjectClaude(PROJECT, "ali@x.co", picked.id, served), `${journey ?? "no journey"} · ${trial} · ceiling: ${cap} · picked: ${picked.key}`).toEqual(
+              [undefined, ...TASKS].map((t) => lowest(own(t), cap, rows.length ? FILM_TRIAL_MIND : null)),
+            );
+          }
+        }
+      }
+    }
   });
 });
 

@@ -177,6 +177,21 @@ describe("جواد the studio's assistant writes the edit", () => {
   });
 });
 
+/**
+ * The only places where an amount keeps the currency word, each with its reason. Any other amount is a price in the site's
+ * own coin: <Riyal>, or coinStr in a sentence that is shown through <Coined>.
+ */
+const KEEPS_THE_WORD: [RegExp, string][] = [
+  [/^src\/app\/(admin|jawad-ai\/admin)\//, "the owner's own tools: real riyals"],
+  [/^src\/lib\/film\/limits/, "the owner's settings: what a dollar costs"],
+  [/^src\/app\/(booklet|new)\//, "the booklet, a separate product"],
+  [/^config\/content-sales/, "the sellers' content examples: the prices of their own goods"],
+  [/^config\/photo-training/, "the words a customer puts on their own picture in «زهراء»'s examples"],
+  [/^src\/lib\/(course|credits)\/telegram\.ts$/, "the owner's Telegram note about a real bank transfer"],
+  [/^src\/lib\/credits\/paid-telegram\.ts$/, "the owner's Telegram note about a real card payment (a message can't draw the coin)"],
+  [/^src\/app\/(api|jawad-ai)\/pay\//, "«ادفع بالمبلغ اللي تبيه»: the bank card pays exactly this, and none of it becomes a balance in coins"],
+];
+
 describe("prices show the coin's logo and never a currency word", () => {
   it("Riyal and Coined draw the logo and the amount", () => {
     const a = renderToStaticMarkup(h(Riyal, { halalas: 9400 }));
@@ -200,8 +215,8 @@ describe("prices show the coin's logo and never a currency word", () => {
           const lines = readFileSync(p, "utf8").split("\n");
           lines.forEach((l, i) => {
             if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;
-            // the owner's own tools and cost notes (real riyals), the sellers' content examples, the words a customer puts on their own picture in «زهراء»'s examples, the owner's Telegram note about a real bank transfer, and the separate booklet product keep their words
-            if (/src\/app\/(admin|jawad-ai\/admin|booklet|new)\/|src\/lib\/film\/limits|config\/content-sales|config\/photo-training|src\/lib\/(course|credits)\/telegram/.test(p) || /basis:/.test(l)) return;
+            // (a `basis` is the owner's note of what a tool costs: real riyals)
+            if (KEEPS_THE_WORD.some(([place]) => place.test(p)) || /basis:/.test(l)) return;
             // a price (an amount or the formatter) followed by the word
             if (/(fmtSar\([^)]*\)|\}|\d)\s*(ر\.س|ريال)(?![\p{L}])/u.test(l) && !/aria-label|بالريال|placeholder/.test(l)) bad.push(`${p}:${i + 1}: ${l.trim().slice(0, 100)}`);
           });

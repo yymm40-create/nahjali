@@ -22,12 +22,13 @@ const ICON: Record<string, string> = { nano: "🍌", gpt: "🎨", seedance: "�
 /**
  * What each part of the offer costs on the site at its usual price (the studio's own quotes, 16 Nov 2026): Nano Banana Pro
  * 1K ¤1.5 a picture, GPT Image 2 ¤1 a picture, Seedance 2.0 15 s at 480p ¤6.5. «بقيمة ١٠٠ ريال» = 4 videos (26) + 20 pictures
- * (20) + 36 Nano pictures (54) — and Nano is without a limit for the day, so it is «وأكثر».
+ * (20) + 36 Nano pictures (54) — and Nano is without a limit for the day, so it is «وأكثر». Prices in the site's own coin,
+ * so they are drawn with it (`usual` in halalas, `worth` in riyals); «٢٥ ريال» itself is what the bank card pays.
  */
-const VALUE: Record<string, { usual: string; worth: number }> = {
-  nano: { usual: "الصورة عادةً ١٫٥ ريال", worth: 54 },
-  gpt: { usual: "الصورة عادةً ١ ريال", worth: 20 },
-  seedance: { usual: "الفيديو ١٥ ثانية عادةً ٦٫٥ ريال", worth: 26 },
+const VALUE: Record<string, { one: string; usual: number; worth: number }> = {
+  nano: { one: "الصورة", usual: 150, worth: 54 },
+  gpt: { one: "الصورة", usual: 100, worth: 20 },
+  seedance: { one: "الفيديو ١٥ ثانية", usual: 650, worth: 26 },
 };
 
 const FAQ: [string, string][] = [
@@ -92,7 +93,7 @@ export default async function OfferPage({ searchParams }: { searchParams: Promis
                 <li key={g.key} className={`ox-card ox-${g.key}`}>
                   <div className="ox-card-top">
                     <span className="ox-ic" aria-hidden>{ICON[g.key]}</span>
-                    {!mine && v && <span className="ox-worth">قيمتها {v.worth}{g.key === "nano" ? "+" : ""} ريال</span>}
+                    {!mine && v && <span className="ox-worth">قيمتها <Riyal halalas={v.worth * 100} />{g.key === "nano" ? "+" : ""}</span>}
                   </div>
                   <h3 dir="ltr">{g.name}</h3>
                   <p className="ox-line">{g.line}</p>
@@ -105,7 +106,7 @@ export default async function OfferPage({ searchParams }: { searchParams: Promis
                       {mine.active && g.resolution && <p className="ox-note">اختر الدقة {g.resolution} عشان يطلع مجاني</p>}
                     </>
                   ) : (
-                    v && <p className="ox-usual">{v.usual}</p>
+                    v && <p className="ox-usual">{v.one} عادةً <Riyal halalas={v.usual} /></p>
                   )}
                 </li>
               );
@@ -114,7 +115,7 @@ export default async function OfferPage({ searchParams }: { searchParams: Promis
           {!bought && (
             <div className="ox-sum">
               <span>القيمة لو دفعتها بالسعر العادي</span>
-              <s>{worth.toLocaleString("ar-SA")} ريال وأكثر</s>
+              <s><Riyal halalas={worth * 100} size={20} /> وأكثر</s>
               <span>مع العرض</span>
               <b><Riyal halalas={OFFER10.priceSar * 100} size={30} /></b>
             </div>
