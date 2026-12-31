@@ -15,7 +15,7 @@ import { linesOf, voicesFor } from "@/lib/film/voices-first";
 import Spinner from "@/components/Spinner";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
 import { ANIME_GIFT, type GiftView } from "@config/anime-gift";
-import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, type VideoModel, type VideoResolution } from "@config/film";
+import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, type VideoModel, type VideoResolution } from "@config/film";
 import {
   ANIME_MODELS,
   atOf,
@@ -893,6 +893,9 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
   const holds = (x: { key: string; scenes?: string[] }) => x.scenes ?? [x.key];
   const done = new Set(all.filter((x) => x.url).flatMap(holds));
   const busy = new Set(all.filter((x) => x.status === "generating").flatMap(holds));
+  // the one-generation way's quality; Kling 4.5 makes a 480p draft, finished later at 1080p
+  const [quality, setQuality] = useState<VideoResolution>(DEFAULT_VIDEO_RESOLUTION);
+  const picks = !split && scenes.some((x) => !done.has(x.id) && !busy.has(x.id) && x.model !== "kling-4.5");
   const plan = episodeGroups(scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)));
   const groupVids = all.filter((x) => x.scenes && x.key.startsWith(`${ep}-G`) && (x.url || x.status === "generating"));
   const deliverable = s.deliverables.find((d) => d.episode === ep);
@@ -965,9 +968,14 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
             ))}
           </div>
         )}
-        <PersonLines state={s} clips={view.clips} gens={gens.map((x) => ({ s: x, plan: planSecondsOf(view, x) }))} drawn={drawnIn(view)} resolution={DEFAULT_VIDEO_RESOLUTION} gift={giftOf(view)} />
+        <PersonLines state={s} clips={view.clips} gens={gens.map((x) => ({ s: x, plan: planSecondsOf(view, x) }))} drawn={drawnIn(view)} resolution={picks ? quality : DEFAULT_VIDEO_RESOLUTION} gift={giftOf(view)} />
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>{split ? "🎬 ولّد الحلقة كلها" : "🎬 ولّد الحلقة بتوليد واحد"}</button>
+          {picks && (
+            <select className={input + " w-auto"} value={quality} disabled={disabled} onChange={(e) => setQuality(e.target.value as VideoResolution)} aria-label="جودة التوليد الواحد">
+              {VIDEO_OPEN_RESOLUTIONS.map((r) => <option key={r} value={r}>{r}{view.gift && r !== DEFAULT_VIDEO_RESOLUTION ? " · من رصيدك" : ""}</option>)}
+            </select>
+          )}
+          <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep, ...(picks ? { resolution: quality } : {}) }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>{split ? "🎬 ولّد الحلقة كلها" : "🎬 ولّد الحلقة بتوليد واحد"}</button>
           {scenes.some((x) => x.queued) && <button type="button" className="btn" disabled={disabled} onClick={() => act({ action: "director_stop", episode: ep }, "⏹️ أوقف الانتظار…")}>⏹️ وقّف اللي ينتظر</button>}
           <button
             type="button"
