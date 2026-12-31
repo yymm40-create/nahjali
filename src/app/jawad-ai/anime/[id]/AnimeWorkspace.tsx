@@ -81,6 +81,8 @@ const planSecondsOf = (view: View, s: AnimeScene) => {
   const seconds = Math.max(1, Math.round(Number(plan?.meta.seconds ?? (plan?.meta.plan as { duration?: number } | undefined)?.duration ?? 10)));
   return plan?.status === "approved" && plan.url && !planBlock(s, seconds) ? seconds : 0;
 };
+/** «تجربة الدورة»: of «تخطيط الفيديو», the ready templates only, and the director writes on them (nothing goes as a video). */
+const readyOnly = (view: View) => view.gift?.kind === "trial" && !view.gift.pay;
 const drawnIn = (view: View) => (key: string) => (view.pictures[key] ?? []).some((p) => p.url);
 const giftOf = (view: View) => (view.gift ? (view.gift.pay ? ("paid" as const) : ("free" as const)) : undefined);
 const groupLabel = (n: number) => `${n.toLocaleString("ar-u-nu-arab")} ${n > 10 ? "شخص مختلف" : "أشخاص مختلفين"}`;
@@ -721,7 +723,7 @@ function PlanAndVoice({ projectId, view, s, run = [s], act, goVoices, disabled, 
   return (
     <div className="space-y-2">
       <SceneVoices endpoint={endpoint} s={s} scenes={run} elements={view.state.elements} voices={view.voices ?? {}} track={view.tracks?.find((t) => t.genId === s.id)} act={act} onVoices={() => goVoices(run[0].episode)} disabled={disabled} onDone={reload} />
-      <VideoPlanCard key={plan?.id ?? `${s.id}:none`} job={view.planning?.[s.id]} cast={cast} projectId={projectId} genId={s.id} ratio={view.state.brief.ratio} model={s.model} fastPace={s.builder.pace === OPENING_PACE} plan={plan} busy={disabled} onDone={reload} endpoint={endpoint} auto={!(view.gift && !view.gift.pay)} blocked={planBlock(s, seconds) ? `${label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
+      <VideoPlanCard key={plan?.id ?? `${s.id}:none`} job={view.planning?.[s.id]} cast={cast} projectId={projectId} genId={s.id} ratio={view.state.brief.ratio} model={s.model} fastPace={s.builder.pace === OPENING_PACE} plan={plan} busy={disabled} onDone={reload} endpoint={endpoint} readyOnly={readyOnly(view)} auto={!(view.gift && !view.gift.pay)} blocked={planBlock(s, seconds) ? `${label} ما ياخذ التخطيط كفيديو هنا، فالمخرج يكتب البرومبت على التخطيط نفسه: اللقطات وحركة الكاميرا ووين يوقف كل واحد.` : null} />
     </div>
   );
 }
@@ -851,6 +853,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
         </button>
         <button type="button" className="btn text-red-700" disabled={disabled} onClick={() => confirm(`أشيل ${d.id}؟`) && act({ action: "scene_remove", id: d.id }, "🗑️ أشيله…")}>🗑️</button>
       </div>
+      {readyOnly(view) && plan?.status !== "approved" && <p className="text-xs font-bold text-muted">{plan ? "📐 المخرج يكتب البرومبت على التخطيط اللي فوق." : "📐 تبي حركة كاميرا جاهزة؟ اخترها من فوق مجانًا، والمخرج يكتب البرومبت عليها."}</p>}
       {!giftHeld && (
         <p className="text-xs font-bold text-muted">
           {plan?.status === "approved" ? "📐 يتولد على التخطيط اللي اعتمدته." : plan ? `📐 المخرج يكتب البرومبت على التخطيط اللي فوق.${planBlock(d, planSeconds) ? "" : " اعتمده إذا تبيه ينرسل فيديو مرجعي مع التوليد."}` : d.prompt?.trim() && !d.promptPlan ? "📐 هذا المشهد له برومبت مكتوب، ويتولد عليه مثل ما هو. تبي المخرج يخططه؟ امسح البرومبت أو سوّ التخطيط من فوق." : "📐 اضغط «ولّد» والمخرج يخطط الكاميرا والحركة بروحه قبل التوليد. تبي تشوف التخطيط وتعدّله أول؟ سوّه من فوق."}
@@ -948,6 +951,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
           </p>
         )}
         {!(view.gift && !view.gift.pay) && <p className="text-xs font-bold text-muted">📐 قبل كل توليد المخرج يخطط الكاميرا والحركة بروحه (تخطيط الفيديو)، ويكتب البرومبت عليه. تبي تشوف التخطيط وتعدّله أول؟ {split ? "خططه واعتمده من «المشاهد»، والمخرج يمشي عليه هنا." : "خططه واعتمده من تحت، وينرسل فيديو مرجعي مع التوليد كله."}</p>}
+        {!split && readyOnly(view) && <p className="text-xs font-bold text-muted">📐 تبي حركة كاميرا جاهزة؟ اخترها من تحت مجانًا، والمخرج يكتب البرومبت عليها.</p>}
         {said.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="min-w-0 flex-1 text-xs font-bold leading-6">🎙️ {spoken === said.length ? "أصوات الحوار كلها جاهزة." : `أصوات الحوار: ${spoken} من ${said.length} جاهزة. الأفضل تجهّزها قبل التوليد عشان يتكلم كل واحد بصوته، ومب إجباري.`}</p>
@@ -955,7 +959,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
           </div>
         )}
         <StyleRefs projectId={projectId} refs={view.styleRefs ?? []} busy={disabled} onDone={reload} />
-        {!split && !(view.gift && !view.gift.pay) && (view.runs?.[ep] ?? []).map((r) => {
+        {!split && (!(view.gift && !view.gift.pay) || readyOnly(view)) && (view.runs?.[ep] ?? []).map((r) => {
           const run = r.scenes.flatMap((id) => scenes.find((x) => x.id === id) ?? []);
           if (!run.length) return null;
           // (the prompt that will be sent is the group's own, not the scene's)

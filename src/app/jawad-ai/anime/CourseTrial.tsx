@@ -24,7 +24,7 @@ export default function CourseTrial({ gift, trial, login, onDone, onPay, disable
       <div className="an-gift" role="status" data-course-trial="on">
         <b>🎁 تجربتك المجانية شغالة</b>
         <p>تخلص {gift.until} بتوقيت السعودية.</p>
-        <p>🎨 {pictures(gift.picturesLeft)} · ✍️ الردود مجانية</p>
+        <p>🎨 {pictures(gift.picturesLeft)} · ✍️ الردود مجانية · 📐 حركات الكاميرا الجاهزة مجانية</p>
         <p>🎬 {gift.videoUsed ? "استخدمت الفيديو المجاني" : `فيديو واحد على ${VIDEO_MODELS[COURSE_TRIAL.model].label}، لين ${ar(COURSE_TRIAL.seconds)} ثانية بجودة ${COURSE_TRIAL.resolution}`}</p>
         {onPay && <p>{gift.pay ? "أي شيء زيادة عن المجاني ينخصم من رصيدك." : "أي شيء زيادة ما ينخصم من رصيدك إلا إذا وافقت."}</p>}
         {onPay && (
