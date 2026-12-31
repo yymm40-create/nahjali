@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { putWithProgress } from "@/components/jawad/studio/upload";
 import { api, postJson } from "@/lib/fetch";
-import { LEARN, fmtDuration } from "@config/learn";
+import { thumbOf } from "@/lib/storage/public";
+import { LEARN, fmtDuration, pairEpisodes, titleFromFile } from "@config/learn";
 import { PRODUCT_LABEL, type CoursePage, type Product } from "@config/course";
 import type { CourseView, DayView, LessonView } from "@/lib/learn/server";
 
@@ -25,6 +26,7 @@ export default function LearnAdmin() {
   const [err, setErr] = useState("");
   const [newCourse, setNewCourse] = useState("");
   const [ups, setUps] = useState<Record<string, Up>>({});
+  const [queue, setQueue] = useState("");
   const busy = useRef(0);
 
   const load = useCallback(async () => {
@@ -43,6 +45,30 @@ export default function LearnAdmin() {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
+  // lessons uploaded before they had pictures: each gets one from its own video, once, quietly (the video itself is not touched)
+  const tried = useRef(new Set<string>());
+  const [making, setMaking] = useState(0);
+  const missing = d?.courses.flatMap((c) => c.days.flatMap((x) => x.lessons)).filter((l) => l.status === "ready" && !l.thumb).map((l) => l.id).join(",") ?? "";
+  const fill = useEffectEvent(async (ids: string[]) => {
+    const { frameOfLesson } = await import("@/components/learn/frame");
+    let made = 0;
+    for (const [i, id] of ids.entries()) {
+      if (busy.current > 0) break; // an upload is going: next time
+      setMaking(ids.length - i);
+      const file = await frameOfLesson(id).catch(() => null);
+      if (file) await putThumb(id, file, true).then(() => made++, () => null);
+    }
+    setMaking(0);
+    if (made) await load();
+  });
+  useEffect(() => {
+    if (busy.current > 0) return;
+    const ids = missing.split(",").filter((x) => x && !tried.current.has(x));
+    if (!ids.length) return;
+    ids.forEach((x) => tried.current.add(x));
+    void fill(ids);
+  }, [missing]);
+
   async function act(body: Record<string, unknown>, ok?: string) {
     setErr("");
     try {
@@ -57,7 +83,7 @@ export default function LearnAdmin() {
   }
 
   /** Cut, lock and upload one lesson's video from this browser. */
-  async function upload(lessonId: string, key: string, file: File) {
+  async function upload(lessonId: string, key: string, file: File, picture: File | null = null) {
     busy.current++;
     setErr("");
     setUps((u) => ({ ...u, [lessonId]: { p: 0, label: "يجهّز…" } }));
@@ -70,6 +96,8 @@ export default function LearnAdmin() {
         onProgress: (p, label) => setUps((u) => ({ ...u, [lessonId]: { p, label } })),
       });
       await postJson(URL, { action: "lesson_finish", id: lessonId, manifest });
+      setUps((u) => ({ ...u, [lessonId]: { p: 1, label: "يجهّز الصورة…" } }));
+      await thumb(lessonId, file, picture);
       setUps((u) => { const n = { ...u }; delete n[lessonId]; return n; });
       setMsg("✅ انرفع الفيديو وصار محميًا.");
       await load();
@@ -80,10 +108,56 @@ export default function LearnAdmin() {
     }
   }
 
-  async function addVideo(day: DayView, file: File) {
-    const title = file.name.replace(/\.[^.]+$/, "").slice(0, LEARN.maxTitle) || "فيديو";
-    const r = await act({ action: "lesson_create", dayId: day.id, title });
-    if (r && typeof r.id === "string" && typeof r.key === "string") void upload(r.id, r.key, file);
+  /** One lesson's picture: up to the public pictures, then on the lesson. */
+  async function putThumb(lessonId: string, file: File, auto: boolean) {
+    const signed = await postJson<{ path: string; signedUrl: string }>(URL, { action: "cover_sign", mime: file.type, bytes: file.size });
+    await putWithProgress(signed.signedUrl, file, file.type, () => undefined);
+    await postJson(URL, { action: "lesson_thumb", id: lessonId, path: signed.path, auto });
+  }
+  /** The picture the owner chose, or one from the video itself. A picture that fails never spoils the upload. */
+  async function thumb(lessonId: string, video: File, picture: File | null) {
+    try {
+      const file = picture ?? (await (await import("@/components/learn/frame")).frameOfFile(video));
+      if (file) await putThumb(lessonId, file, !picture);
+    } catch (e) {
+      if (picture) setErr(`الفيديو انرفع، بس صورته ما انرفعت: ${(e as Error).message}`);
+    }
+  }
+  async function setPicture(l: LessonView, file: File) {
+    setErr("");
+    try {
+      await putThumb(l.id, file, false);
+      setMsg("انرفعت صورة الحلقة ✅");
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }
+
+  /**
+   * The episodes picked together, videos and pictures: in the order of their names, one after another (each waits for the one before
+   * it, so the order stays and the connection is not split).
+   */
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  function addEpisodes(c: CourseView, dayId: string | null, files: File[]) {
+    const { episodes, left } = pairEpisodes(files);
+    if (!episodes.length) return setErr("اختر الفيديوهات أول، والصور معها إذا تبي.");
+    setErr(left.length ? `ما عرفت هذي الصور لأي حلقة: ${left.map((f) => f.name).join("، ")}. سمّها مثل اسم الفيديو، أو حطها من زر 🖼️.` : "");
+    busy.current++;
+    line.current = line.current.then(async () => {
+      let day = dayId;
+      if (!day) {
+        const r = await act({ action: "day_save", courseId: c.id, title: "الحلقات" });
+        day = r && typeof r.id === "string" ? r.id : null;
+      }
+      for (const [i, e] of episodes.entries()) {
+        if (!day) return;
+        setQueue(episodes.length > 1 ? `أرفع الحلقة ${i + 1} من ${episodes.length}… لا تقفل الصفحة` : "");
+        const r = await act({ action: "lesson_create", dayId: day, title: titleFromFile(e.video.name) });
+        if (!r || typeof r.id !== "string" || typeof r.key !== "string") return;
+        await upload(r.id, r.key, e.video, e.picture);
+      }
+    }).finally(() => { busy.current--; setQueue(""); });
   }
   async function reupload(l: LessonView, file: File) {
     const r = await act({ action: "lesson_restart", id: l.id });
@@ -98,9 +172,12 @@ export default function LearnAdmin() {
     <div className="space-y-6">
       <div className="card space-y-2 p-4 text-sm font-bold leading-7">
         <p>🔒 الفيديو يتقطّع ويتقفّل داخل متصفحك قبل ما يطلع من جهازك، ويتخزن في مكان خاص ما له رابط عام. الطالب يشوفه داخل المشغّل فقط: بدون زر تحميل، وبدون رابط ملف، وعليه علامة باسم حسابه، والموقع يعطيه الأجزاء بسرعة المشاهدة فقط.</p>
+        <p>🖼️ مقاس صورة الحلقة: ١٢٨٠×٧٢٠ (عرض، JPG أو PNG، لين ٨ ميجا). واللي ما تحط لها صورة ناخذها من الفيديو نفسه.</p>
         <p className="text-muted">صيغة الرفع: MP4 (H.264 + AAC) هي الأفضل. ما يوجد حل يمنع تصوير الشاشة بالكامل بدون خدمة مدفوعة (DRM)، لكن كل طريقة سهلة للتحميل مقفولة وكل نسخة مسرّبة عليها اسم صاحبها.</p>
       </div>
       {err && <p className="rounded-lg bg-red-500/10 p-3 text-sm font-bold text-red-400">{err}</p>}
+      {queue && <p className="rounded-lg bg-emerald-500/10 p-3 text-sm font-bold text-emerald-400">{queue}</p>}
+      {making > 0 && <p className="text-sm font-bold text-muted">أجهّز صور الحلقات القديمة من فيديوهاتها… باقي {making}</p>}
       {msg && <p className="rounded-lg bg-emerald-500/10 p-3 text-sm font-bold text-emerald-400">{msg}</p>}
 
       <div className="card flex flex-wrap items-end gap-2 p-4">
@@ -120,7 +197,8 @@ export default function LearnAdmin() {
           page={d.pages?.[c.id.toLowerCase()] ?? null}
           ups={ups}
           act={act}
-          addVideo={addVideo}
+          addEpisodes={addEpisodes}
+          setPicture={setPicture}
           reupload={reupload}
           confirmDel={confirmDel}
         />
@@ -154,7 +232,7 @@ export default function LearnAdmin() {
 
 type Act = (body: Record<string, unknown>, ok?: string) => Promise<Record<string, unknown> | null>;
 
-function CourseCard({ c, grants, codes, page, ups, act, addVideo, reupload, confirmDel }: { c: CourseView; grants: Grant[]; codes: Code[]; page: Page | null; ups: Record<string, Up>; act: Act; addVideo: (d: DayView, f: File) => void; reupload: (l: LessonView, f: File) => void; confirmDel: (w: string) => boolean }) {
+function CourseCard({ c, grants, codes, page, ups, act, addEpisodes, setPicture, reupload, confirmDel }: { c: CourseView; grants: Grant[]; codes: Code[]; page: Page | null; ups: Record<string, Up>; act: Act; addEpisodes: (c: CourseView, dayId: string | null, files: File[]) => void; setPicture: (l: LessonView, f: File) => void; reupload: (l: LessonView, f: File) => void; confirmDel: (w: string) => boolean }) {
   const [title, setTitle] = useState(c.title);
   const [summary, setSummary] = useState(c.summary);
   const [email, setEmail] = useState("");
@@ -224,16 +302,15 @@ function CourseCard({ c, grants, codes, page, ups, act, addVideo, reupload, conf
         <div key={x.id} className="space-y-2 rounded-xl border border-white/10 p-3">
           <DayHead x={x} act={act} confirmDel={confirmDel} />
           {x.lessons.map((l) => (
-            <LessonRow key={l.id} l={l} up={ups[l.id]} act={act} reupload={reupload} confirmDel={confirmDel} />
+            <LessonRow key={l.id} l={l} up={ups[l.id]} act={act} setPicture={setPicture} reupload={reupload} confirmDel={confirmDel} />
           ))}
-          <label className="btn btn-ghost cursor-pointer">
-            ➕ أضف فيديو لهذا اليوم
-            <input type="file" accept="video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addVideo(x, f); e.target.value = ""; }} />
-          </label>
+          <PickEpisodes label="➕ أضف حلقات هنا" onPick={(f) => addEpisodes(c, x.id, f)} />
         </div>
       ))}
+      {!c.days.length && <PickEpisodes label="➕ أضف الحلقات" main onPick={(f) => addEpisodes(c, null, f)} />}
+      <p className="text-xs font-bold text-muted">اختر كل الفيديوهات مرة وحدة، ومعها صورها. سمّها بالترتيب: <bdi dir="ltr">1.mp4</bdi> مع <bdi dir="ltr">1.jpg</bdi>، و <bdi dir="ltr">2.mp4</bdi> مع <bdi dir="ltr">2.jpg</bdi>… وكل صورة تروح لحلقتها.</p>
       <div className="flex flex-wrap items-end gap-2">
-        <input className="field flex-1" value={day} onChange={(e) => setDay(e.target.value)} placeholder="يوم جديد (مثلًا: اليوم ١ — الأساسيات)" maxLength={LEARN.maxTitle} />
+        <input className="field flex-1" value={day} onChange={(e) => setDay(e.target.value)} placeholder="يوم أو قسم جديد (اختياري، مثلًا: اليوم ١ — الأساسيات)" maxLength={LEARN.maxTitle} />
         <button type="button" className="btn btn-ghost" onClick={async () => { if (await act({ action: "day_save", courseId: c.id, title: day }, "انضاف اليوم")) setDay(""); }}>➕ أضف يوم</button>
       </div>
 
@@ -353,12 +430,27 @@ function DayHead({ x, act, confirmDel }: { x: DayView; act: Act; confirmDel: (w:
   );
 }
 
-function LessonRow({ l, up, act, reupload, confirmDel }: { l: LessonView; up?: Up; act: Act; reupload: (l: LessonView, f: File) => void; confirmDel: (w: string) => boolean }) {
+/** Many files at once: the videos and their pictures. */
+function PickEpisodes({ label, main, onPick }: { label: string; main?: boolean; onPick: (files: File[]) => void }) {
+  return (
+    <label className={`btn ${main ? "btn-primary" : "btn-ghost"} cursor-pointer`}>
+      {label}
+      <input type="file" multiple accept="video/*,image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) onPick(f); }} />
+    </label>
+  );
+}
+
+function LessonRow({ l, up, act, setPicture, reupload, confirmDel }: { l: LessonView; up?: Up; act: Act; setPicture: (l: LessonView, f: File) => void; reupload: (l: LessonView, f: File) => void; confirmDel: (w: string) => boolean }) {
   const [t, setT] = useState(l.title);
+  const [about, setAbout] = useState(l.about ?? "");
   return (
     <div className="space-y-1 rounded-lg bg-white/[.03] p-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span>🎬</span>
+        <label className="grid h-14 w-24 cursor-pointer place-items-center overflow-hidden rounded-lg border border-white/10 text-xs font-bold text-muted" title="غيّر صورة الحلقة (١٢٨٠×٧٢٠)">
+          {/* eslint-disable-next-line @next/next/no-img-element -- already made small by /files/thumb */}
+          {l.thumb ? <img src={thumbOf(l.thumb, 240) ?? ""} alt="صورة الحلقة" className="h-full w-full object-cover" /> : "🖼️ صورة"}
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setPicture(l, f); e.target.value = ""; }} />
+        </label>
         <input className="field flex-1" value={t} maxLength={LEARN.maxTitle} onChange={(e) => setT(e.target.value)} onBlur={() => t.trim() && t !== l.title && void act({ action: "lesson_rename", id: l.id, title: t }, "انحفظ")} />
         <span className="text-xs font-bold text-muted">{l.status === "ready" ? `✅ ${fmtDuration(l.duration)}` : "⚠️ غير مكتمل"}</span>
         <label className="chip cursor-pointer">
@@ -369,6 +461,7 @@ function LessonRow({ l, up, act, reupload, confirmDel }: { l: LessonView; up?: U
         <button type="button" className="chip" onClick={() => void act({ action: "move", kind: "lesson", id: l.id, dir: "down" })}>⬇️</button>
         <button type="button" className="chip" onClick={() => confirmDel(`«${l.title}»`) && void act({ action: "delete", kind: "lesson", id: l.id }, "انحذف الفيديو")}>🗑️</button>
       </div>
+      <textarea className="field" rows={1} placeholder="كلام تحت الحلقة (اختياري)" aria-label="كلام تحت الحلقة" maxLength={LEARN.maxSummary} value={about} onChange={(e) => setAbout(e.target.value)} onBlur={() => about.trim() !== (l.about ?? "") && void act({ action: "lesson_about", id: l.id, about }, "انحفظ")} />
       {up && !up.err && (
         <div className="space-y-1">
           <div className="h-2 overflow-hidden rounded bg-white/10"><div className="h-full bg-emerald-400 transition-all" style={{ width: `${Math.round(up.p * 100)}%` }} /></div>

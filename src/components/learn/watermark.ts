@@ -89,7 +89,8 @@ export class Watermark {
       const s = getComputedStyle(tag);
       if (s.display === "none" || s.visibility !== "visible" || Number(s.opacity) < 0.15 || parseFloat(s.fontSize) < 9) return "tag hidden";
       const r = tag.getBoundingClientRect();
-      if (r.width < 20 || r.height < 6 || r.right < box.left || r.left > box.right || r.bottom < box.top || r.top > box.bottom) return "tag out of the picture";
+      // (its longer and shorter side: on a phone's full screen the whole picture, tag included, is turned on its side)
+      if (Math.max(r.width, r.height) < 20 || Math.min(r.width, r.height) < 6 || r.right < box.left || r.left > box.right || r.bottom < box.top || r.top > box.bottom) return "tag out of the picture";
     }
     return null;
   }

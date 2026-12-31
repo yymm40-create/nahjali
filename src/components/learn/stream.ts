@@ -21,6 +21,8 @@ interface Callbacks {
   onFatal: (why: Fatal, message: string) => void;
   /** pieces are being waited for (the site paces them) */
   onWait?: (waiting: boolean) => void;
+  /** where the person is, sent with every «أنا موجود» so the lesson goes on from there on any device */
+  where?: () => { t: number; done: boolean } | null;
 }
 
 /** MediaSource, or Safari's iPhone twin. */
@@ -55,7 +57,8 @@ export class LearnStream {
     private cb: Callbacks,
   ) {}
 
-  async start() {
+  /** `at`: the second to begin from (where he stopped) */
+  async start(at = 0) {
     const M = mediaSource();
     const { mime } = this.info.manifest;
     if (!M || !M.isTypeSupported(mime)) {
@@ -78,6 +81,9 @@ export class LearnStream {
     this.sb = sb;
     ms.duration = this.info.manifest.duration;
     await this.append(await this.piece(0));
+    if (this.dead) return;
+    // before the first piece is asked for, so the beginning is not fetched for nothing
+    if (at > 0) this.video.currentTime = at;
 
     for (const e of ["seeking", "seeked", "timeupdate", "waiting", "playing"]) this.video.addEventListener(e, this.onEvt);
     window.addEventListener("pagehide", this.onHide);
@@ -87,6 +93,8 @@ export class LearnStream {
 
   destroy() {
     if (this.dead) return;
+    // (first, while the video still knows its second)
+    void this.send({ end: true }, true);
     this.dead = true;
     this.wake?.();
     if (this.timer) clearInterval(this.timer);
@@ -99,13 +107,12 @@ export class LearnStream {
     this.video.removeAttribute("src");
     (this.video as unknown as { srcObject: unknown }).srcObject = null;
     this.video.load();
-    void this.send({ end: true }, true);
   }
 
   /** «أنا موجود» (or a report); the site answers false when this viewing was closed. */
   async send(body: { bad?: string; end?: boolean }, keepalive = false) {
     try {
-      const res = await fetch("/api/learn/beat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: this.info.session, ...body }), keepalive });
+      const res = await fetch("/api/learn/beat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: this.info.session, ...(body.bad ? null : this.cb.where?.()), ...body }), keepalive });
       if (body.end || this.dead) return;
       const j = (await res.json().catch(() => ({}))) as { ok?: boolean };
       if (res.status === 401 || j.ok === false) this.fail("ended", "انتهت هذه المشاهدة (فتحت الدرس في مكان آخر، أو سجّلت خروجك). اضغط تشغيل للبدء من جديد.");
@@ -216,7 +223,10 @@ export class LearnStream {
           }
         }
         if (target < 0) {
-          if (this.have.size === segs.length && this.ms?.readyState === "open" && !this.sb!.updating) {
+          // everything from here to the last piece is in: tell the video it is the end, or it would wait there and never say «ended»
+          // (a person who began in the middle never has the first pieces)
+          const last = segs.length - 1;
+          if (this.have.has(last) && segs[last].start - t <= AHEAD && this.ms?.readyState === "open" && !this.sb!.updating) {
             try {
               this.ms.endOfStream();
             } catch {}

@@ -9,6 +9,7 @@ import { isAdmin } from "@config/site";
 import type { Product } from "@config/course";
 import { LEARN, cleanTitle, cleanUnlock, dayCapReached, hasAccess, manifestProblem, paceAllows, segmentPath, watermarkLabel, type Manifest, type SegmentInfo } from "@config/learn";
 import { myCourse } from "@/lib/course/orders";
+import { dropExtras, saveMark } from "./extras";
 import { aad, fromB64, importKey, open, randomKey, seal, toB64 } from "./crypto";
 
 const db = () => createAdminClient();
@@ -22,6 +23,9 @@ export interface LessonView {
   position: number;
   status: "draft" | "ready";
   duration: number;
+  /** its picture and the words under the player (put on by withExtras) */
+  thumb?: string | null;
+  about?: string;
 }
 export interface DayView {
   id: string;
@@ -179,6 +183,11 @@ export async function createLesson(dayId: string, titleRaw: unknown) {
   return { id: data.id as string, key };
 }
 
+export async function requireLesson(id: string) {
+  const { data } = await db().from("learn_lessons").select("id").eq("id", id).maybeSingle();
+  if (!data) throw new UserError("الفيديو غير موجود.", 404);
+}
+
 export async function renameLesson(id: string, title: unknown) {
   const t = cleanTitle(title);
   if (!t) throw new UserError("اكتب اسم الفيديو.", 400);
@@ -236,6 +245,7 @@ async function purge(lessonIds: string[]) {
     if (files.length) await bucket().remove(files).catch(() => null);
     forget(id);
   }
+  await dropExtras(lessonIds).catch((e) => console.error("lesson extras", e));
 }
 
 export async function deleteLesson(id: string) {
@@ -394,8 +404,13 @@ export async function startSession(user: { id: string; email?: string | null }, 
   };
 }
 
-/** The player says it is alive (and may report that its name tag was tampered with). Returns false when the viewing is closed. */
-export async function beat(user: { id: string; email?: string | null }, sessionId: string, bad?: string): Promise<boolean> {
+export interface Stopped {
+  t?: unknown;
+  done?: unknown;
+}
+
+/** The player says it is alive and where it is (and may report that its name tag was tampered with). Returns false when the viewing is closed. */
+export async function beat(user: { id: string; email?: string | null }, sessionId: string, bad?: string, stopped: Stopped = {}): Promise<boolean> {
   const { data: s } = await db().from("learn_sessions").select("id,user_id,lesson_id,revoked").eq("id", sessionId).maybeSingle();
   if (!s || s.user_id !== user.id) return false;
   if (bad) {
@@ -404,12 +419,14 @@ export async function beat(user: { id: string; email?: string | null }, sessionI
     return false;
   }
   if (s.revoked) return false;
-  await db().from("learn_sessions").update({ last_seen: new Date().toISOString() }).eq("id", sessionId);
+  await Promise.all([db().from("learn_sessions").update({ last_seen: new Date().toISOString() }).eq("id", sessionId), saveMark(user.id, s.lesson_id as string, stopped)]);
   return true;
 }
 
-export async function endSession(user: { id: string }, sessionId: string) {
-  await db().from("learn_sessions").update({ revoked: true, revoked_reason: "ended" }).eq("id", sessionId).eq("user_id", user.id);
+export async function endSession(user: { id: string }, sessionId: string, stopped: Stopped = {}) {
+  // (a viewing closed before by a newer one says nothing about where the person is now)
+  const { data } = await db().from("learn_sessions").update({ revoked: true, revoked_reason: "ended" }).eq("id", sessionId).eq("user_id", user.id).eq("revoked", false).select("lesson_id");
+  if (data?.[0]) await saveMark(user.id, data[0].lesson_id as string, stopped);
 }
 
 /** One piece, opened and locked again with this viewing's own key. n = 0 is the init piece. */
