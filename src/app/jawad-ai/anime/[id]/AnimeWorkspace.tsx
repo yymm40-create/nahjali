@@ -9,11 +9,13 @@ import VideoPlanCard, { type PlanAsset } from "@/app/film/[id]/director/VideoPla
 import StyleRefs, { type StyleRef } from "@/app/film/StyleRefs";
 import type { VoiceTrackView } from "./OwnVoice";
 import SceneVoices, { type VoicesView } from "./SceneVoices";
+import PersonVideo, { PersonLines, PickVideo, type ClipView } from "./PersonVideo";
+import { takesPersonVideo } from "@/lib/film/person-video";
 import { linesOf, voicesFor } from "@/lib/film/voices-first";
 import Spinner from "@/components/Spinner";
 import { probeFile, putWithProgress } from "@/components/jawad/studio/upload";
 import { ANIME_GIFT, type GiftView } from "@config/anime-gift";
-import { VIDEO_MODELS, type VideoModel } from "@config/film";
+import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, type VideoModel, type VideoResolution } from "@config/film";
 import {
   ANIME_MODELS,
   atOf,
@@ -46,9 +48,9 @@ import {
 } from "@config/film-anime-studio";
 
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
-type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[]; /** made with the person's voices */ voiced?: boolean };
+type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[]; /** made with the person's voices */ voiced?: boolean; /** made with a real person's video */ person?: boolean };
 type Photo = { id: string; url: string | null; use: PhotoUse };
-type View = { state: AnimeState; real?: boolean; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; gift?: GiftView | null };
+type View = { state: AnimeState; real?: boolean; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; clips?: Record<string, ClipView>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; gift?: GiftView | null };
 type Style = { id: string; name: string; school: string; picture: string | null; /** filmed, not drawn («البلوكبستر») */ real?: boolean };
 
 const TABS = [
@@ -68,6 +70,14 @@ type Tab = (typeof TABS)[number]["id"];
 const SoundTab = dynamic(() => import("./SoundTab"), { ssr: false, loading: () => <Spinner /> });
 
 const KINDS: AnimeElementKind[] = ["character", "location", "prop"];
+/** The seconds of the approved plan video that goes with a generation (0: none does), and whether an element's picture is there. */
+const planSecondsOf = (view: View, s: AnimeScene) => {
+  const plan = view.plans?.[s.id];
+  const seconds = Math.max(1, Math.round(Number(plan?.meta.seconds ?? (plan?.meta.plan as { duration?: number } | undefined)?.duration ?? 10)));
+  return plan?.status === "approved" && plan.url && !planBlock(s, seconds) ? seconds : 0;
+};
+const drawnIn = (view: View) => (key: string) => (view.pictures[key] ?? []).some((p) => p.url);
+const giftOf = (view: View) => (view.gift ? (view.gift.pay ? ("paid" as const) : ("free" as const)) : undefined);
 const groupLabel = (n: number) => `${n.toLocaleString("ar-u-nu-arab")} ${n > 10 ? "شخص مختلف" : "أشخاص مختلفين"}`;
 const input = "w-full rounded-xl border border-black/10 bg-white/70 p-2 text-sm font-bold";
 
@@ -380,7 +390,9 @@ const siteOf = (u: string) => {
 };
 
 /** What an element is drawn from besides its words: the person's own pictures of it (its features kept), pictures for inspiration, and a web search. */
-function Sources({ e, view, act, disabled }: { e: AnimeElement; view: View; act: Act; disabled: boolean }) {
+function Sources({ e, view, act, disabled, video }: { e: AnimeElement; view: View; act: Act; disabled: boolean; /** «🎥 أضفه من فيديو»: the video a new character came with */ video?: File }) {
+  const [file, setFile] = useState<File | null>(video ?? null);
+  const person = takesPersonVideo(e);
   const photos = view.photos?.[e.id] ?? [];
   const keep = photos.filter((p) => p.use === "keep");
   const ideas = photos.filter((p) => p.use === "idea");
@@ -414,9 +426,10 @@ function Sources({ e, view, act, disabled }: { e: AnimeElement; view: View; act:
   const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-bold ${on ? "border-pink-500 bg-pink-100" : "border-black/10"}`;
   return (
     <div className="space-y-2 rounded-xl bg-white/50 p-2">
-      <p className="text-xs font-bold">ارسمه من صورك أو من بحث <span className="text-muted">(اختياري)</span></p>
+      <p className="text-xs font-bold">{person ? "ارسمه من صورك أو من فيديو أو من بحث" : "ارسمه من صورك أو من بحث"} <span className="text-muted">(اختياري)</span></p>
       <div className="flex flex-wrap gap-1">
         {keep.length < MAX_PHOTOS && <UploadPicture className="btn text-xs" label={own.label} title="صورة شخص أو مكان أو غرض حقيقي أو مرسوم: نصنع منها الشيت" many={MAX_PHOTOS - keep.length} onUpload={add("keep")} disabled={disabled} />}
+        {person && !file && !view.clips?.[e.id] && <PickVideo label="🎥 من فيديوه (نفس الشخص)" onFile={setFile} disabled={disabled} />}
         {ideas.length < MAX_PHOTOS && <UploadPicture className="btn text-xs" label="💡 صور إلهام" title="نأخذ منها الفكرة والجو بس، وما ننسخها" many={MAX_PHOTOS - ideas.length} onUpload={add("idea")} disabled={disabled} />}
         <button type="button" className="btn text-xs" disabled={disabled} aria-expanded={asking} onClick={() => setAsking((x) => !x)}>🔎 ابحث لي</button>
       </div>
@@ -429,6 +442,7 @@ function Sources({ e, view, act, disabled }: { e: AnimeElement; view: View; act:
           <p className="text-xs text-muted">المخرج يبحث في النت ويكتب وصف الشيت من اللي لقاه، وبعدها تضغط «ارسمه».</p>
         </div>
       )}
+      {person && <PersonVideo e={e} clip={view.clips?.[e.id]} photos={keep.length} file={file} setFile={setFile} act={act} disabled={disabled} />}
       {row(keep, own.label.replace(/ \(.*/, ""))}
       {keep.length > 0 && (
         <div className="flex flex-wrap gap-1">
@@ -496,7 +510,7 @@ function PicStrip({ pics, act, disabled }: { pics: Pic[]; act: Act; disabled: bo
   );
 }
 
-function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; act: Act; disabled: boolean }) {
+function ElementCard({ e, view, act, disabled, video }: { e: AnimeElement; view: View; act: Act; disabled: boolean; video?: File }) {
   const people = peopleOf(e);
   // a new group opens on «مين هم؟»: that line is what they are drawn from
   const [open, setOpen] = useState(!!people && !e.look && !e.about && !e.seen);
@@ -507,7 +521,7 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
   const [change, setChange] = useState("");
   const save = () => act({ action: "element_save", id: e.id, name, about, look, ...(e.kind === "character" ? { controls } : {}) }, "💾 أحفظ…");
   return (
-    <div className="fs-glass space-y-2 rounded-2xl p-3">
+    <div className="fs-glass min-w-0 space-y-2 rounded-2xl p-3">
       <div className="flex items-start justify-between gap-2">
         <div>
           <b>{e.name}</b> <small className="text-muted">{e.id} · {atOf(e)}</small>
@@ -547,7 +561,7 @@ function ElementCard({ e, view, act, disabled }: { e: AnimeElement; view: View; 
           );
         })}
       </div>
-      <Sources e={e} view={view} act={act} disabled={disabled} />
+      <Sources e={e} view={view} act={act} disabled={disabled} video={video} />
       {open && (
         <div className="space-y-2 border-t border-black/10 pt-2">
           <input className={input} value={name} onChange={(x) => setName(x.target.value)} placeholder="الاسم" />
@@ -582,6 +596,8 @@ function Assets({ view, act, disabled }: { view: View; act: Act; disabled: boole
   const kind: AnimeElementKind = pick === "group" ? "character" : pick;
   const [size, setSize] = useState(10);
   const [name, setName] = useState("");
+  // «🎥 أضفه من فيديو»: the new character's card opens on its video
+  const [video, setVideo] = useState<{ id: string; file: File } | null>(null);
   const s = view.state;
   const undrawn = s.elements.filter((e) => !(view.pictures[e.id] ?? []).length && !(view.faces?.[e.id] ?? []).some((p) => p.status === "generating"));
   // a new element, and what comes with it at once: a picture of it, or a search
@@ -610,7 +626,7 @@ function Assets({ view, act, disabled }: { view: View; act: Act; disabled: boole
         return (
           <div key={k} className="space-y-2">
             <h2 className="fs-group">{k === "character" ? "👤 الشخصيات" : k === "location" ? "🏞️ الأماكن" : "🗝️ الأغراض"} <small>({list.length})</small></h2>
-            <div className="grid gap-3 md:grid-cols-2">{list.map((e) => <ElementCard key={cardKey(e)} e={e} view={view} act={act} disabled={disabled} />)}</div>
+            <div className="grid gap-3 md:grid-cols-2">{list.map((e) => <ElementCard key={cardKey(e)} e={e} view={view} act={act} disabled={disabled} video={video?.id === e.id ? video.file : undefined} />)}</div>
           </div>
         );
       })}
@@ -634,6 +650,17 @@ function Assets({ view, act, disabled }: { view: View; act: Act; disabled: boole
             return id ? act({ action: "element_photo", id, fileId, use: "keep" }, "🖼️ أحفظ صورتك…") : null;
           }}
         />
+        {pick === "character" && (
+          <PickVideo
+            className="btn"
+            label="🎥 أضفه من فيديو"
+            disabled={disabled || !name.trim()}
+            onFile={async (file) => {
+              const id = await addNew();
+              if (id) setVideo({ id, file });
+            }}
+          />
+        )}
         <button
           type="button"
           className="btn"
@@ -664,7 +691,7 @@ function VideoList({ vids, act, disabled }: { vids: Vid[]; act: Act; disabled: b
       {vids.map((v) => (
         <div key={v.id} className={`space-y-1 rounded-xl border-2 p-1 ${v.chosen ? "border-pink-500" : "border-transparent"}`}>
           {v.url ? <video src={v.url} controls playsInline className="w-full rounded-lg" /> : <div className="grid aspect-video place-items-center rounded-lg bg-black/10 text-xs font-bold">{v.status === "generating" ? "⏳ يتولد…" : `❌ ${v.error ?? "تعذّر"}`}</div>}
-          <p className="text-[11px] font-bold text-muted">{VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث{v.finalOf ? " · النسخة النهائية" : ""}{v.voiced ? " · 🎙️ على أصواتك" : ""}</p>
+          <p className="text-[11px] font-bold text-muted">{VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث{v.finalOf ? " · النسخة النهائية" : ""}{v.voiced ? " · 🎙️ على أصواتك" : ""}{v.person ? " · 🎥 بفيديو الشخص" : ""}</p>
           <div className="flex flex-wrap gap-1">
             {v.url && !v.chosen && <button type="button" className="btn text-xs" disabled={disabled} onClick={() => act({ action: "video_pick", assetId: v.id }, "✅ أختاره…")}>✅ اختره للحلقة</button>}
             {v.draftOpen && <button type="button" className="btn btn-primary text-xs" disabled={disabled} onClick={() => act({ action: "video_final", assetId: v.id }, "✨ أبدأ النسخة بـ1080p…")}>✨ اعتمد بـ1080p</button>}
@@ -798,6 +825,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
         <textarea className={input} dir="ltr" rows={8} value={d.prompt ?? ""} onChange={(e) => set({ prompt: e.target.value.slice(0, limit) })} placeholder="المخرج الذكي يكتبه بالإنجليزي على حد المولّد." />
       </div>
 
+      <PersonLines state={view.state} clips={view.clips} gens={[{ s: d, plan: planSecondsOf(view, d) }]} drawn={drawnIn(view)} resolution={resolution as VideoResolution} takes={takes} gift={giftOf(view)} />
       <div className="flex flex-wrap items-center gap-2">
         {dirty && <button type="button" className="btn" disabled={disabled} onClick={save}>💾 احفظ</button>}
         <button type="button" className="btn" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_write", id: d.id }, "✍️ المخرج الذكي يكتب البرومبت…"); }}>✍️ خل المخرج يكتب البرومبت</button>
@@ -871,6 +899,13 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
   // «الأصوات قبل التوليد»: the lines still to be generated, and whether a scene goes with its own voices
   const said = linesOf(s.elements, scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)), view.voices ?? {});
   const spoken = said.filter((l) => l.ms).length;
+  // «🎥 فيديو الشخص»: the generations «ولّد الحلقة» would make now (a group as it would go: its own plan, its scenes' pictures)
+  const gens = split
+    ? scenes.filter((x) => !done.has(x.id) && !busy.has(x.id))
+    : (view.runs?.[ep] ?? []).flatMap((r) => {
+        const run = r.scenes.flatMap((id) => s.scenes.find((x) => x.id === id) ?? []);
+        return run.length > 1 ? [groupScene(r.id, run)] : run;
+      });
   const voiced = (x: AnimeScene) => !!voicesFor(x, [x], linesOf(s.elements, [x], view.voices ?? {})).pack;
   return (
     <section className="space-y-3">
@@ -924,12 +959,13 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
             {groupVids.map((v) => (
               <div key={v.id} className="rounded-xl bg-white/60 p-2">
                 {v.url ? <video src={v.url} controls playsInline className="w-full rounded-lg" /> : <p className="text-xs font-bold">⏳ يتولد…</p>}
-                <p className="text-xs font-bold">{v.key} · {(v.scenes ?? []).join(" + ")} · {VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث{v.voiced ? " · 🎙️ على أصواتك" : ""}</p>
+                <p className="text-xs font-bold">{v.key} · {(v.scenes ?? []).join(" + ")} · {VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث{v.voiced ? " · 🎙️ على أصواتك" : ""}{v.person ? " · 🎥 بفيديو الشخص" : ""}</p>
                 {v.draftOpen && <button type="button" className="btn mt-1" disabled={disabled} onClick={() => act({ action: "video_final", assetId: v.id }, "✨ أعتمد بـ1080p…")}>✨ اعتمد بـ1080p</button>}
               </div>
             ))}
           </div>
         )}
+        <PersonLines state={s} clips={view.clips} gens={gens.map((x) => ({ s: x, plan: planSecondsOf(view, x) }))} drawn={drawnIn(view)} resolution={DEFAULT_VIDEO_RESOLUTION} gift={giftOf(view)} />
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>{split ? "🎬 ولّد الحلقة كلها" : "🎬 ولّد الحلقة بتوليد واحد"}</button>
           {scenes.some((x) => x.queued) && <button type="button" className="btn" disabled={disabled} onClick={() => act({ action: "director_stop", episode: ep }, "⏹️ أوقف الانتظار…")}>⏹️ وقّف اللي ينتظر</button>}

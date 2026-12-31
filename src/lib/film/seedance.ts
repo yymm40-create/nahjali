@@ -4,7 +4,7 @@
 
 import { AD_REF_VIDEO_PROMPT } from "@config/film-ad";
 import { randomUUID } from "crypto";
-import { VIDEO_MODELS, type VideoModel, type VideoResolution } from "@config/film";
+import { VIDEO_FILES, VIDEO_MODELS, type VideoModel, type VideoResolution } from "@config/film";
 import { realFaceSubmit, realFaceTask } from "@/lib/jawad/server/providers/realface";
 import { falSubmit, falTask } from "@/lib/jawad/server/providers/fal";
 import { pixverseV7Request } from "@/lib/jawad/server/pixverse-v7";
@@ -44,11 +44,12 @@ export interface VideoRequest {
   imageUrls: string[];
   /** Short-lived URLs of reference audio (the shot's spoken dialogue): the model lip-syncs to it and keeps it. */
   audioUrls?: string[];
-  /** Short-lived URLs of reference videos: an ad's reference ad (recreated shot for shot), or a generation's recorded
-   * «📐 تخطيط الفيديو» (its camera, cuts and blocking only — the prompt already says so). */
+  /** Short-lived URLs of reference videos, in <<<video_n>>> order: an ad's reference ad (recreated shot for shot), or a
+   * generation's recorded «📐 تخطيط الفيديو» (its camera, cuts and blocking only — the prompt already says so), then the
+   * videos of the real people its characters are drawn from («🎥 فيديو الشخص», who they are only — the prompt says so too). */
   videoUrls?: string[];
-  /** what the reference video is: «ad» (the default) adds the recreate-the-ad instruction, «plan» adds nothing more */
-  videoKind?: "ad" | "plan";
+  /** what the reference video is: «ad» (the default) adds the recreate-the-ad instruction, «plan» and «person» add nothing more */
+  videoKind?: "ad" | "plan" | "person";
   durationSec: number;
   ratio: string;
   generateAudio: boolean;
@@ -80,8 +81,8 @@ export function wanFilmRequest(r: VideoRequest): { model: string; input: Record<
   const images = r.imageUrls.slice(0, cap.maxImages);
   const audios = r.audioUrls ?? [];
   // «📣 إعلان»: the reference ad's own video, recreated shot for shot (config/film-ad.ts)
-  const videos = (r.videoUrls ?? []).slice(0, 1);
-  const common = { prompt: videos.length && r.videoKind !== "plan" ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt, duration: Math.max(2, Math.min(cap.maxSeconds, Math.round(r.durationSec))), resolution: r.resolution, aspect_ratio: r.ratio || "16:9", audio: r.generateAudio };
+  const videos = (r.videoUrls ?? []).slice(0, VIDEO_FILES[happy ? "happy-wan" : "wan-3.0"]);
+  const common = { prompt: videos.length && (r.videoKind ?? "ad") === "ad" ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt, duration: Math.max(2, Math.min(cap.maxSeconds, Math.round(r.durationSec))), resolution: r.resolution, aspect_ratio: r.ratio || "16:9", audio: r.generateAudio };
   if (!images.length && !audios.length && !videos.length) return { model: `${app}/text-to-video`, input: common };
   return { model: `${app}/reference-to-video`, input: { ...common, ...(images.length ? { reference_image_urls: images } : {}), ...(videos.length ? { reference_video_urls: videos } : {}), ...(audios.length ? { reference_audio_urls: audios } : {}) } };
 }
@@ -97,12 +98,12 @@ export function pixverseFilmRequest(r: VideoRequest): { model: string; input: Re
   const prompt = r.prompt.replace(/<<<\s*(image|audio|video)_(\d+)\s*>>>/gi, (_m, kind: string, n: string) => `@${kind.toLowerCase()}${n}`);
   const images = r.imageUrls.slice(0, VIDEO_MODELS["pixverse-v7"].maxImages);
   const audios = (r.audioUrls ?? []).slice(0, 5);
-  const videos = (r.videoUrls ?? []).slice(0, 1);
+  const videos = (r.videoUrls ?? []).slice(0, VIDEO_FILES["pixverse-v7"]);
   const refs = [...images.map(() => ({ kind: "image", role: "reference" })), ...videos.map(() => ({ kind: "video", role: "reference" })), ...audios.map(() => ({ kind: "audio", role: "reference" }))];
   return pixverseV7Request({
     modelId: "pixverse-v7",
     settings: { resolution: r.resolution, duration: Math.round(r.durationSec), ratio: r.ratio || "16:9", audio: r.generateAudio },
-    prompt: videos.length && r.videoKind !== "plan" ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt,
+    prompt: videos.length && (r.videoKind ?? "ad") === "ad" ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt,
     refs,
     urls: [...images, ...videos, ...audios],
   });
@@ -170,7 +171,7 @@ export async function createVideoTask(r: VideoRequest & { draftId?: string }): P
   r.imageUrls.forEach((url, i) => content.push({ type: "image_url", image_url: { url }, role: r.frames ? (i ? "last_frame" : "first_frame") : "reference_image" }));
   for (const url of r.audioUrls ?? []) content.push({ type: "audio_url", audio_url: { url }, role: "reference_audio" });
   // «📐 تخطيط الفيديو»: the recorded plan as <<<video_1>>> (ModelArk's reference video)
-  for (const url of (r.videoUrls ?? []).slice(0, 1)) content.push({ type: "video_url", video_url: { url }, role: "reference_video" });
+  for (const url of (r.videoUrls ?? []).slice(0, VIDEO_FILES[r.model])) content.push({ type: "video_url", video_url: { url }, role: "reference_video" });
   const body = await arkCall("/contents/generations/tasks", {
     method: "POST",
     body: JSON.stringify({

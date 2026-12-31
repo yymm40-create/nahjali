@@ -313,9 +313,9 @@ export const promptTarget = (m: VideoModel, seconds = 10) => Math.min(Math.floor
 /** A prompt's length as its generator counts it: bytes for PixVerse V7, characters for the others. */
 export const promptSize = (m: VideoModel) => (t: string) => (m === "pixverse-v7" ? Buffer.byteLength(t, "utf8") : t.length);
 
-/** Held to the limit at the last full sentence (or line) that fits. */
-export function fitPrompt(prompt: string, m: VideoModel): string {
-  const max = PROMPT_LIMIT[m];
+/** Held to the limit at the last full sentence (or line) that fits (`reserve`: what the site adds after it needs its room). */
+export function fitPrompt(prompt: string, m: VideoModel, reserve = 0): string {
+  const max = PROMPT_LIMIT[m] - reserve;
   const p = prompt.trim();
   if (Buffer.byteLength(p, "utf8") <= max) return p;
   let cut = p;
