@@ -102,6 +102,20 @@ describe("an episode made in one generation", () => {
     expect(String(h.sent[0].prompt)).toContain("ROUGH GREY PLAN");
   });
 
+  it("is made in the quality the person chose, 480p when none", async () => {
+    const made = async (resolution?: string, model: AnimeScene["model"] = "happy-wan") => {
+      h.sent = [];
+      put([scene("EP1-SC01", { seconds: 5, model }), scene("EP1-SC02", { seconds: 5, model })]);
+      h.tables.film_assets = sheets();
+      const r = (await act({ action: "director_run", episode: "EP1", ...(resolution ? { resolution } : {}) })) as { warning?: string };
+      expect(r.warning).toBeUndefined();
+      const v = h.tables.film_assets.filter((x) => x.kind === "video");
+      expect(v).toHaveLength(1);
+      return (v[0].meta as Row).resolution;
+    };
+    expect([await made("1080p"), await made("720p"), await made(), await made("9000p")]).toEqual(["1080p", "720p", "480p", "480p"]);
+  });
+
   it("a changed scene makes it another generation: the old plan does not follow", async () => {
     two();
     h.tables.film_assets = sheets();

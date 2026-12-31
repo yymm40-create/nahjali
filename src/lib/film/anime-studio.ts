@@ -325,7 +325,7 @@ export type AnimeAction =
   | { action: "voices_send"; genId: string; on: boolean }
   | { action: "video_final"; assetId: string }
   | { action: "video_pick"; assetId: string }
-  | { action: "director_run"; episode: string; by?: EpisodeBy }
+  | { action: "director_run"; episode: string; by?: EpisodeBy; /** the one-generation way's quality (missing: 480p) */ resolution?: string }
   | { action: "episode_by"; episode: string; by: EpisodeBy }
   | { action: "director_stop"; episode: string }
   | { action: "assemble"; episode: string }
@@ -520,7 +520,7 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       if (!s) throw new UserError("المشهد ما انلقى.", 404);
       // the free film is one generation: spent on one scene of several, the rest would have none
       if (state.scenes.length > 1 && (await giftHeld(project))) throw giftError("scenes");
-      const resolution = (VIDEO_OPEN_RESOLUTIONS as readonly string[]).includes(String(input.resolution)) ? (input.resolution as VideoResolution) : DEFAULT_VIDEO_RESOLUTION;
+      const resolution = openResolution(input.resolution);
       // (said before the director writes anything for it)
       await giftCovers(project, videoAsk(state, s, resolution, Number(input.takes) || 1, !!(await planVideoOf(project.id, s.id))));
       // «📐 تخطيط الفيديو» comes before every generation (the owner, 25 December 2026), one way in «المشاهد» and in «المخرج
@@ -622,7 +622,7 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
         if (input.by === "scenes") ep.by = "scenes";
         else delete ep.by;
       }
-      return ep?.by === "scenes" ? directorRun(project, user, state, input.episode) : directorRunOne(project, user, state, input.episode);
+      return ep?.by === "scenes" ? directorRun(project, user, state, input.episode) : directorRunOne(project, user, state, input.episode, openResolution(input.resolution));
     }
     case "director_stop": {
       for (const s of state.scenes) if (s.episode === input.episode) delete s.queued;
@@ -1363,6 +1363,9 @@ const sceneOf = (state: AnimeState, id: unknown): AnimeScene => {
   return s;
 };
 
+/** The quality the person chose, when it is one the site offers. */
+const openResolution = (r: unknown): VideoResolution => ((VIDEO_OPEN_RESOLUTIONS as readonly string[]).includes(String(r)) ? (r as VideoResolution) : DEFAULT_VIDEO_RESOLUTION);
+
 /** A scene's generation as the gift's rules read it. */
 const videoAsk = (state: AnimeState, s: AnimeScene, resolution: string, takes: number, plan: boolean) => ({ kind: "video" as const, model: s.model, resolution, seconds: s.seconds, characters: characterCount(state), takes, plan });
 
@@ -1495,10 +1498,10 @@ async function directorRun(project: FilmProject, user: User, state: AnimeState, 
 }
 
 /** The free film's one generation holds every scene still to make: said before the director writes for it. */
-async function checkGiftRun(project: FilmProject, state: AnimeState, todo: AnimeScene[], generations: number) {
+async function checkGiftRun(project: FilmProject, state: AnimeState, todo: AnimeScene[], generations: number, resolution: VideoResolution = DEFAULT_VIDEO_RESOLUTION) {
   if (!(await giftHeld(project))) return;
   const odd = todo.find((s) => s.model !== ANIME_GIFT.model) ?? todo[0];
-  await giftCovers(project, { ...videoAsk(state, odd, DEFAULT_VIDEO_RESOLUTION, 1, false), seconds: todo.reduce((n, s) => n + s.seconds, 0) });
+  await giftCovers(project, { ...videoAsk(state, odd, resolution, 1, false), seconds: todo.reduce((n, s) => n + s.seconds, 0) });
   if (generations > 1) throw giftError("scenes");
 }
 
@@ -1544,7 +1547,7 @@ async function settleRuns(project: FilmProject, state: AnimeState, ep: AnimeEpis
  * «🎬 ولّد الحلقة» on the one-generation path (the default): the episode's scenes without a take go in as few
  * generations as the generator allows (episodeGroups), each with one prompt the director writes for all its scenes.
  */
-async function directorRunOne(project: FilmProject, user: User, state: AnimeState, episode: string) {
+async function directorRunOne(project: FilmProject, user: User, state: AnimeState, episode: string, resolution: VideoResolution) {
   const ep = state.episodes.find((e) => e.id === episode);
   const scenes = state.scenes.filter((s) => s.episode === episode);
   if (!ep || !scenes.length) throw new UserError("ما فيه مشاهد في هذي الحلقة.", 409);
@@ -1554,7 +1557,7 @@ async function directorRunOne(project: FilmProject, user: User, state: AnimeStat
   if (!todo.length) throw new UserError("كل مشاهد الحلقة متولّدة أو تتولد الحين.", 409);
   for (const s of todo) delete s.queued;
   // (the free film goes without plans, and none of its scenes has one)
-  await checkGiftRun(project, state, todo, episodeGroups(todo).length);
+  await checkGiftRun(project, state, todo, episodeGroups(todo).length, resolution);
   const made = (await settleRuns(project, state, ep, assets)).map(({ g, run }) => ({ g, run, scene: { ...groupScene(g.id, run), ...(run.length > 1 && g.voices === false ? { voices: false as const } : {}), prompt: g.prompt, promptModel: g.prompt ? g.model : undefined, promptPlan: g.plan } }));
   // (as for a scene: a plan made since the prompt was written, and not approved to go as a video, asks for a new prompt)
   const planned = await scenePlansOf(project.id, made.filter((m) => m.run.length > 1 && m.scene.prompt).map((m) => m.g.id));
@@ -1579,7 +1582,7 @@ async function directorRunOne(project: FilmProject, user: User, state: AnimeStat
   let warning: string | undefined;
   for (const m of made) {
     try {
-      warning = (await startSceneVideo(project, user, state, m.scene, DEFAULT_VIDEO_RESOLUTION, 1, m.run)) ?? warning;
+      warning = (await startSceneVideo(project, user, state, m.scene, m.scene.model === "kling-4.5" ? DEFAULT_VIDEO_RESOLUTION : resolution, 1, m.run)) ?? warning;
     } catch (e) {
       warning = `${m.g.id} (${m.run.map((x) => x.id).join("، ")}): ${e instanceof Error ? e.message : "تعذّر"}`;
       break;
