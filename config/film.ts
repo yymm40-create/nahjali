@@ -60,6 +60,8 @@ export const VOICE_TRACK_LIMIT: Record<VideoModel, { minSec: number; maxSec: num
 };
 /** How many reference sounds each takes in one request (the same schemas). */
 export const VOICE_FILES: Record<VideoModel, number> = { "seedance-2.5": 10, "seedance-2.0": 3, "seedance-real-face": 10, "wan-3.0": 5, "happy-wan": 10, "pixverse-v7": 5, "kling-4": 0, "kling-4.5": 0 };
+/** How many reference videos each takes in one request (the same schemas; HappyWan's own is 10, the site sends 5 at most). */
+export const VIDEO_FILES: Record<VideoModel, number> = { "seedance-2.5": 10, "seedance-2.0": 3, "seedance-real-face": 10, "wan-3.0": 5, "happy-wan": 5, "pixverse-v7": 5, "kling-4": 0, "kling-4.5": 0 };
 
 /**
  * The film's assistants read the generators' limits from VIDEO_MODELS, never from a number written into their prompts (the
