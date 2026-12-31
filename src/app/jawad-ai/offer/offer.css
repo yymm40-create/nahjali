@@ -47,6 +47,9 @@
 .ox-try { min-height: 48px; padding-inline: 18px; font-size: 16px; margin-top: 4px; }
 .ox-sum { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 14px; max-width: 520px; margin: 18px auto 0; padding: 16px 20px; border-radius: 20px; background: rgba(255, 138, 31, 0.08); border: 1.5px dashed rgba(255, 138, 31, 0.5); font-size: 15px; color: var(--ld-mute); }
 .ox-sum s { color: #fca5a5; font-weight: 800; font-size: 20px; text-decoration-thickness: 3px; justify-self: end; }
+/* (the coin and its amount are a box of their own: the line stops at it unless it takes it; Safari reads the thickness from the innermost span) */
+.ox-sum s > span { text-decoration: inherit; }
+.ox-sum s span { text-decoration-thickness: inherit; }
 .ox-sum b { color: #fff; font-size: 30px; font-weight: 800; justify-self: end; }
 
 .ox-show-grid { display: grid; gap: 14px; }
