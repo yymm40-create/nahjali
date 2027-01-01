@@ -9,6 +9,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { UserError } from "@/lib/api";
 import { unlimitedFor } from "@/lib/access";
+import { openByCode, type Opened } from "@/lib/course/open-code";
 import { atCostFor, loadPricing } from "@/lib/coins";
 import { unlimitedStatus } from "@/lib/jawad/server/unlimited";
 import { settingsRows } from "@/lib/settings-rows";
@@ -71,7 +72,7 @@ export async function setPriceOffer(b: { on?: unknown; word?: unknown; course?: 
 // ───────────── the student's side ─────────────
 
 /** «فعّل الكود»: the course's price when the word is its code; any other word goes to the trial as it always did. */
-export async function enterCourseCode(user: Who, raw: unknown): Promise<{ price: true } | { until: string }> {
+export async function enterCourseCode(user: Who, raw: unknown): Promise<{ price: true } | { until: string } | { opened: Opened }> {
   const word = cleanWord(raw);
   const { offer } = await read();
   if (same(word, offer.word)) {
@@ -84,6 +85,9 @@ export async function enterCourseCode(user: Who, raw: unknown): Promise<{ price:
     if (error && error.code !== "23505") throw error;
     return { price: true };
   }
+  // «كود فتح الدورة»: the course opens, and the other codes may be written after it
+  const opened = await openByCode(user, word);
+  if (opened) return { opened };
   try {
     return await redeemCourseCode(user, raw);
   } catch (e) {

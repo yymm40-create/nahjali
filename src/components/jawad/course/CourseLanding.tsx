@@ -110,7 +110,10 @@ export default function CourseLanding({ s, own = null, courseId, title, price, w
     setCoded(null);
     if (!codeText.trim()) return;
     try {
-      setCoded(await post<{ code: string; price: number }>("/api/course/code", { courseId, code: codeText }));
+      const r = await post<{ code: string; price: number; opened?: { link: string } }>("/api/course/code", { courseId, code: codeText });
+      // «كود فتح الدورة»: nothing to pay, the course is open on this account now
+      if (r.opened) window.location.href = r.opened.link;
+      else setCoded(r);
     } catch (e) {
       setError((e as Error).message);
     }
