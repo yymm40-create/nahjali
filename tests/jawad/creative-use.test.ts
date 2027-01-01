@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import ready from "@config/film-anime-ready.json";
 import { CREATIVE_METHODS, creativeMethod, promptUse } from "@config/jawad/creative";
 import { generatorById } from "@config/jawad/generators";
 import { findStyle } from "@config/film-styles";
@@ -65,5 +67,23 @@ describe("creative methods → Creative Studio hand-off", () => {
     const all = JSON.stringify(m);
     expect(all).not.toMatch(/ﷺ|\(ص\)|درس/);
     expect(all).toContain("صلى الله عليه وآله");
+  });
+
+  it("«ملف التعليم» of the anime reel gives every shot its clip, its sheet and the exact prompt", () => {
+    const m = creativeMethod("anime-top5")!;
+    const shots = m.steps.slice(1);
+    expect(shots.map((s) => `${s.mark} ${s.title}`)).toEqual([
+      "٥ النظرة قبل المواجهة", "٤ المكان يتكسر", "٣ لقطة التجميد", "٢ القطع المتأخر", "٢ مكرر: الكاميرا تتحرك لهدف", "١ البطء ثم السرعة", "⚔️ القتال اللي في آخر الريل", "✨ البداية: شخص حقيقي يصير أنمي",
+    ]);
+    const files = shots.flatMap((s) => [...(s.videos ?? []).flatMap((v) => [v.src, v.poster]), ...(s.images ?? []).flatMap((i) => [i.src, i.save ?? i.src]), ...(s.prompts ?? []).flatMap((p) => (p.refs ?? []).flatMap((r) => r.src ?? []))]);
+    for (const f of [m.cover, m.film.src, m.film.poster, ...files]) expect(existsSync(`public${f}`), f).toBe(true);
+    for (const [id, w] of Object.entries(ready)) {
+      // the sheet has a panel for every number the prompt calls, in the order of the elements
+      const panels = new Set([...w.prompt.matchAll(/PANEL (\d+)/g)].map((x) => Number(x[1])));
+      expect([...panels].sort(), id).toEqual(w.elements.map((_, i) => i + 1));
+      expect(shots.some((s) => s.prompts?.some((p) => p.text === w.prompt) && s.images?.some((i) => i.src.endsWith(`/${id}-sheet.jpg`))), id).toBe(true);
+    }
+    // technique only: no price, no promise about the course
+    expect(JSON.stringify(m)).not.toMatch(/ريال|﷼|سعر|خصم|كود|هلا /);
   });
 });

@@ -50,7 +50,7 @@ export default async function CreativeMethodPage({ params }: { params: Promise<{
           <b>الخطوات</b>
           <ol>
             {m.steps.map((s, i) => (
-              <li key={s.title}><a href={`#step-${i + 1}`}>{num(i + 1)}. {s.title}</a></li>
+              <li key={s.title}><a href={`#step-${i + 1}`}>{s.mark ?? `${num(i + 1)}.`} {s.title}</a></li>
             ))}
             <li><a href="#fixes">مشاكل وحلولها</a></li>
             <li><a href="#faq">أسئلة</a></li>
@@ -60,7 +60,17 @@ export default async function CreativeMethodPage({ params }: { params: Promise<{
         <main className="cr-main">
           {m.steps.map((s, i) => (
             <section key={s.title} id={`step-${i + 1}`} className="cr-step">
-              <h2><span className="cr-n">{num(i + 1)}</span>{s.title}</h2>
+              <h2><span className="cr-n">{s.mark ?? num(i + 1)}</span>{s.title}</h2>
+              {s.videos?.length ? (
+                <div className="cr-vids">
+                  {s.videos.map((v) => (
+                    <figure key={v.src}>
+                      <video src={v.src} poster={v.poster} controls playsInline preload="none" aria-label={v.alt} />
+                      {s.videos!.length > 1 && <figcaption>{rich(v.alt)}</figcaption>}
+                    </figure>
+                  ))}
+                </div>
+              ) : null}
               {s.body.map((t) => <p key={t}>{rich(t)}</p>)}
               {s.table && (
                 <div className="cr-table">
@@ -73,9 +83,12 @@ export default async function CreativeMethodPage({ params }: { params: Promise<{
               {s.images?.length ? (
                 <div className="cr-imgs">
                   {s.images.map((im) => (
-                    <figure key={im.src} className={im.wide ? "wide" : undefined}>
+                    <figure key={im.src} className={[im.wide && "wide", im.save && "get"].filter(Boolean).join(" ") || undefined}>
                       <img src={im.src} alt={im.alt} loading="lazy" />
-                      <figcaption>{im.alt}</figcaption>
+                      <figcaption>
+                        {im.alt}
+                        {im.save && <a href={im.save} download className="cr-save">⬇️ نزّل</a>}
+                      </figcaption>
                     </figure>
                   ))}
                 </div>
@@ -105,10 +118,10 @@ export default async function CreativeMethodPage({ params }: { params: Promise<{
           </section>
 
           <section className="cr-cta">
-            <h2>جاهز تسويه على شخصيتك؟</h2>
-            <p>كل الخطوات داخل منصة الجواد: الصور والفيديو في الاستوديو الإبداعي، والمونتاج في حيدرة كت.</p>
+            <h2>{m.cta?.title ?? "جاهز تسويه على شخصيتك؟"}</h2>
+            <p>{m.cta?.text ?? "كل الخطوات داخل منصة الجواد: الصور والفيديو في الاستوديو الإبداعي، والمونتاج في حيدرة كت."}</p>
             <div className="cr-btns">
-              <Link href="/jawad-ai/images" className="cr-btn">🎨 الاستوديو الإبداعي</Link>
+              <Link href={m.cta?.href ?? "/jawad-ai/images"} className="cr-btn">{m.cta?.label ?? "🎨 الاستوديو الإبداعي"}</Link>
               <Link href="/jawad-ai/editor" className="cr-btn ghost">✂️ حيدرة كت</Link>
             </div>
           </section>
