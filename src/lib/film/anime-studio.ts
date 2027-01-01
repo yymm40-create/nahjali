@@ -84,6 +84,9 @@ import {
   afterLoop,
   refsFor,
   sentAs,
+  keepPast,
+  onModel,
+  promptFate,
   courseSentUsd,
   sentUsd,
   sheetSeconds,
@@ -500,15 +503,27 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       const at = state.scenes.findIndex((s) => s.id === input.scene.id);
       if (at < 0) throw new UserError("المشهد ما انلقى.", 404);
       const old = state.scenes[at];
-      const merged = normalizeScene({ ...old, ...input.scene, id: old.id, episode: old.episode }, state.builder);
+      const merged = normalizeScene({ ...old, ...input.scene, id: old.id, episode: old.episode, pastPrompts: old.pastPrompts }, state.builder);
       if (!merged) throw new UserError("طلب غير صحيح.", 400);
       // a change to what the prompt is written from: the director writes it again before the next generation
       const fields = ["summary", "dialogue", "elements", "state_in", "state_out", "seconds", "model", "mode", "refs", "start", "end", "builder", "sound"] as const;
-      const touched = fields.some((k) => JSON.stringify(merged[k] ?? null) !== JSON.stringify(old[k] ?? null));
+      // (another generator alone, with what it changes by itself, keeps the prompt: promptFate)
+      const was = merged.model === old.model ? old : { ...old, ...onModel(old, merged.model) };
+      const touched = fields.some((k) => JSON.stringify(merged[k] ?? null) !== JSON.stringify(was[k] ?? null));
+      const edited = (merged.prompt ?? "") !== (old.prompt ?? "");
       // the person's own edit of the prompt stays; an unchanged prompt written for the old scene is written again
-      if (touched && (merged.prompt ?? "") === (old.prompt ?? "")) delete merged.prompt;
+      // (one the new generator cannot take stays in the box until it is written again; what only the change tells — fewer
+      // seconds, another way in — is acted on now)
+      const cut = merged.model !== old.model && promptFate(merged) === "send" && promptFate(merged, old) === "write";
+      if (!edited && (touched || cut)) forget(merged);
+      // one he changed, emptied or swapped for an earlier is kept beside the box
+      else if (edited) {
+        const kept = { ...old };
+        keepPast(kept);
+        merged.pastPrompts = kept.pastPrompts;
+      }
       // (his own words are never written again because of the voices)
-      if ((merged.prompt ?? "") !== (old.prompt ?? "")) delete merged.promptVoices;
+      if (edited) delete merged.promptVoices;
       state.scenes[at] = merged;
       const loop = afterLoop(state.scenes);
       if (loop) throw new UserError(`ترتيب «بعد» يرجع لنفسه عند ${loop}؛ صحّحه.`, 400);
@@ -555,13 +570,13 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       // (a prompt that was there with no plan stays: it may be the person's own words)
       // (the free film goes without plans; the 24-hour trial has the ready templates, written on and never sent as a video)
       const kept = held === "film" ? null : await planOf(project.id, s.id);
-      if (kept?.meta?.plan && kept.status !== "approved" && s.promptPlan !== planSig(kept)) delete s.prompt;
+      if (kept?.meta?.plan && kept.status !== "approved" && s.promptPlan !== planSig(kept)) forget(s);
       // «الأصوات قبل التوليد»: a voice made since that its shot cannot hold: the director times the scene on it
       const spoken = await checkVoices(project, state, s, undefined, await lineVoices(project.id, state));
-      if (outgrown(s.prompt, s.promptVoices, spoken)) delete s.prompt;
+      if (outgrown(s.prompt, s.promptVoices, spoken)) forget(s);
       // (the person's own words are never written over: they are told what to shorten)
-      if (s.promptVoices && (await crowded(project, state, s, undefined, await assetsOf(project.id)))) delete s.prompt;
-      if (!s.prompt || s.promptModel !== s.model) {
+      if (s.promptVoices && (await crowded(project, state, s, undefined, await assetsOf(project.id)))) forget(s);
+      if (promptFate(s) === "write") {
         await writePrompts(project, user, state, [s]);
         await saveState(project, state);
       }
@@ -1252,7 +1267,8 @@ async function planTarget(project: FilmProject, state: AnimeState, genId: unknow
   const held: { prompt?: string; voices?: false } = hit ? hit.g : s;
   const replan = async () => {
     if (!planBlock(s, s.seconds) || !held.prompt) return;
-    delete held.prompt;
+    if (hit) delete held.prompt;
+    else forget(s);
     await saveState(project, state);
   };
   return { s, ...(hit ? { run: hit.run } : {}), held, replan };
@@ -1329,6 +1345,7 @@ async function writePrompts(project: FilmProject, user: User, state: AnimeState,
         const r = await forTask("director.shots", () => callClaudeJson<{ prompt: string }>({ system: ANIME_PROMPT_RULES, turns: [{ role: "user", content: note ? `${brief}\n\n${note}` : brief }], schema: PROMPT_SCHEMA, maxTokens: Math.min(32000, Math.ceil(promptTarget(s.model, s.seconds) / 2.5) + 3000), effort: "medium" }));
         cost += claudeCost(r.usage);
         tokens += totalTokens(r.usage);
+        keepPast(s);
         s.prompt = fitPrompt(r.data.prompt, s.model, reserve);
         s.promptModel = s.model;
         s.promptVoices = voiced.sig;
@@ -1439,6 +1456,8 @@ async function agreedPrice(project: FilmProject, user: User, state: AnimeState, 
 /** `check`: given what each take is about to take from the wallet, when the page showed a price (agreedPrice). */
 async function startSceneVideo(project: FilmProject, user: User, state: AnimeState, s: AnimeScene, wanted: VideoResolution, takes = 1, run?: AnimeScene[], check?: (need: number) => void): Promise<string | undefined> {
   if (!s.prompt) throw new UserError("ما فيه برومبت لهذا المشهد بعد.", 409);
+  const over = promptSize(s.model)(s.prompt) - PROMPT_LIMIT[s.model];
+  if (over > 0) throw new UserError(`برومبتك أطول من حد ${VIDEO_MODELS[s.model].label} بـ${over} ${s.model === "pixverse-v7" ? "بايت" : "حرف"}؛ قصّره، أو اضغط «خل المخرج يكتب البرومبت» ويبقى برومبتك محفوظ جنبه.`, 409);
   if (!modesFor(s.model).includes(s.mode)) throw new UserError(`${VIDEO_MODELS[s.model].label} ما يقبل هذي الطريقة؛ غيّرها من أداة الأنمي.`, 409);
   const assets = await assetsOf(project.id);
   const pics = scenePictures(state, s, assets);
@@ -1546,6 +1565,12 @@ async function startOneTake(project: FilmProject, user: User, s: Pick<AnimeScene
 const doneScenes = (assets: FilmAsset[]) => new Set(assets.filter((a) => a.kind === "video" && ["generated", "approved"].includes(a.status) && a.storage_path).map((a) => a.ref_key));
 const busyScenes = (assets: FilmAsset[]) => new Set(assets.filter((a) => a.kind === "video" && a.status === "generating").map((a) => a.ref_key));
 
+/** The prompt leaves the box for the scene's earlier ones: the director writes another. */
+const forget = (s: AnimeScene) => {
+  keepPast(s);
+  delete s.prompt;
+};
+
 /** No longer waiting its turn. */
 const unqueue = (s: AnimeScene) => {
   delete s.queued;
@@ -1564,8 +1589,8 @@ async function directorRun(project: FilmProject, user: User, state: AnimeState, 
   await checkGiftRun(project, state, todo, todo.length);
   const price = await agreedPrice(project, user, state, todo.map((s) => ({ s, wanted: DEFAULT_VIDEO_RESOLUTION })), shown);
   const voices = await lineVoices(project.id, state);
-  for (const s of todo) if (outgrown(s.prompt, s.promptVoices, await checkVoices(project, state, s, undefined, voices)) || (s.promptVoices && (await crowded(project, state, s, undefined, assets)))) delete s.prompt;
-  const missing = todo.filter((s) => !s.prompt || s.promptModel !== s.model);
+  for (const s of todo) if (outgrown(s.prompt, s.promptVoices, await checkVoices(project, state, s, undefined, voices)) || (s.promptVoices && (await crowded(project, state, s, undefined, assets)))) forget(s);
+  const missing = todo.filter((s) => promptFate(s) === "write");
   if (missing.length) await writePrompts(project, user, state, missing);
   todo.forEach((s, i) => {
     unqueue(s);

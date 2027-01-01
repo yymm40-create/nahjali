@@ -1,5 +1,6 @@
 "use client";
 
+import { SteadyLinks } from "@/lib/film/steady-links";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -40,6 +41,7 @@ import {
   modesFor,
   normalizeScene,
   onModel,
+  promptFate,
   PACES,
   PALETTES,
   parseKey,
@@ -50,6 +52,7 @@ import {
   type AnimeElement,
   type AnimeElementKind,
   type AnimeScene,
+  type PastPrompt,
   type AnimeState,
   episodeGroups,
   groupScene,
@@ -86,7 +89,10 @@ const groupLabel = (n: number) => `${n.toLocaleString("ar-u-nu-arab")} ${n > 10 
 const input = "w-full rounded-xl border border-black/10 bg-white/70 p-2 text-sm font-bold";
 
 export default function AnimeWorkspace({ projectId, title, initial, styles, autoRead = false }: { projectId: string; title: string; initial: View; styles: Style[]; autoRead?: boolean }) {
-  const [view, setView] = useState<View>(initial);
+  // (a file keeps its link while the page reads itself again: a video whose link changes starts over)
+  const [links] = useState(() => new SteadyLinks());
+  const [view, setRead] = useState<View>(() => links.hold(initial));
+  const setView = useCallback((v: View) => setRead(links.hold(v)), [links]);
   // the episode «🎙️ الأصوات» opens on
   const [voicesEp, setVoicesEp] = useState<string>();
   const [tab, setTab] = useState<Tab>(initial.state.extracted ? "assets" : initial.state.script.text || initial.state.script.pdf ? "script" : "brief");
@@ -100,7 +106,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
   // the scene's code plan has its own calls (writing, recording, uploading): the page reads itself again after each
   const reload = useCallback(() => {
     api<{ view: View }>(url).then((r) => setView(r.view)).catch(() => {});
-  }, [url]);
+  }, [url, setView]);
   // «تجربة الدورة» runs on this page: the server says so if it ended meanwhile, before anything is paid
   const trial = view.gift?.kind === "trial" && view.gift.open;
   const act = useCallback(
@@ -125,7 +131,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
         setBusy("");
       }
     },
-    [url, trial, reload],
+    [url, trial, reload, setView],
   );
 
   // a work started from the studio's chat: its idea is read at once into scenes and characters, then the characters' tab
@@ -151,7 +157,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
       }
     }, 7000);
     return () => clearInterval(t);
-  }, [waiting, url]);
+  }, [waiting, url, setView]);
 
   const s = view.state;
   const goVoices = (episode: string) => {
@@ -159,7 +165,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
     setTab("voices");
   };
   return (
-    <div className="mx-auto max-w-6xl space-y-4 px-3 pb-24 pt-6">
+    <div className="mx-auto max-w-6xl space-y-4 px-3 pb-24 pt-6" onErrorCapture={(e) => { const t = e.target; if ((t instanceof HTMLMediaElement || t instanceof HTMLImageElement) && links.ranOut(t.src)) reload(); }}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <Link href="/jawad-ai/anime" className="text-xs font-bold text-muted">← ستوديو الأنمي</Link>
@@ -736,6 +742,30 @@ function PlanAndVoice({ projectId, view, s, run = [s], act, goVoices, disabled, 
   );
 }
 
+/** «البرومبتات السابقة»: the scene's earlier prompts beside the box, to copy or put back. */
+function PastPrompts({ list, now, disabled, onUse }: { list: PastPrompt[]; now?: string; disabled: boolean; onUse: (p: PastPrompt) => void }) {
+  const [copied, setCopied] = useState("");
+  const copy = async (text: string) => {
+    const ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
+    setCopied(ok ? text : "");
+  };
+  return (
+    <div className="max-h-60 space-y-2 overflow-y-auto rounded-xl border border-black/10 p-2">
+      <p className="text-xs font-bold">🕘 البرومبتات السابقة</p>
+      {list.map((p) => (
+        <div key={p.text} className="space-y-1 border-t border-black/10 pt-1">
+          {p.model && <p className="text-[11px] font-bold text-muted">{VIDEO_MODELS[p.model].label}</p>}
+          <p dir="ltr" className="line-clamp-3 select-text text-[11px]" title={p.text.slice(0, 600)}>{p.text}</p>
+          <div className="flex flex-wrap gap-1">
+            <button type="button" className="btn text-xs" onClick={() => copy(p.text)}>{copied === p.text ? "✅ انتسخ" : "📋 نسخ"}</button>
+            <button type="button" className="btn text-xs" disabled={disabled || now?.trim() === p.text} onClick={() => onUse(p)}>↩️ رجّعه</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, disabled }: { projectId: string; scene: AnimeScene; view: View; styles: Style[]; act: Act; reload: () => void; goVoices: (episode: string) => void; disabled: boolean }) {
   const [d, setD] = useState<AnimeScene>(scene);
   const [takes, setTakes] = useState(1);
@@ -844,7 +874,15 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
           <p className="text-sm font-bold">✍️ برومبت المخرج الذكي</p>
           <span className="text-xs font-bold text-muted">{(d.prompt ?? "").length.toLocaleString("ar")} / {limit.toLocaleString("ar")} حرف</span>
         </div>
-        <textarea className={input} dir="ltr" rows={8} value={d.prompt ?? ""} onChange={(e) => set({ prompt: e.target.value.slice(0, limit) })} placeholder="المخرج الذكي يكتبه بالإنجليزي على حد المولّد." />
+        <div className={d.pastPrompts?.length ? "grid gap-2 md:grid-cols-[minmax(0,1fr)_15rem]" : ""}>
+          <textarea className={input} dir="ltr" rows={8} value={d.prompt ?? ""} onChange={(e) => set({ prompt: e.target.value.slice(0, Math.max(limit, (d.prompt ?? "").length)), promptVoices: undefined })} placeholder="المخرج الذكي يكتبه بالإنجليزي على حد المولّد." />
+          {!!d.pastPrompts?.length && <PastPrompts list={d.pastPrompts} now={d.prompt} disabled={disabled} onUse={(p) => set({ prompt: p.text, promptModel: p.model, promptVoices: undefined })} />}
+        </div>
+        {d.prompt?.trim() && d.promptModel && d.promptModel !== d.model && (
+          <p className="text-xs font-bold text-muted">
+            هذا البرومبت انكتب لـ {VIDEO_MODELS[d.promptModel].label}. {promptFate(d, scene) === "write" ? `ما يناسب ${VIDEO_MODELS[d.model].label}، فالمخرج يكتب واحد جديد مع التوليد، وهذا يبقى محفوظ جنبه.` : `ينرسل لـ ${VIDEO_MODELS[d.model].label} مثل ما هو. تبي واحد جديد له؟ اضغط «خل المخرج يكتب البرومبت»، وهذا يبقى محفوظ جنبه.`}
+          </p>
+        )}
       </div>
 
       <PersonLines state={view.state} clips={view.clips} gens={[{ s: d, plan: planSecondsOf(view, d) }]} drawn={drawnIn(view)} resolution={sends} takes={takes} gift={giftOf(view)} price={view.price} />
