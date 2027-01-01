@@ -4,6 +4,8 @@ import { useState } from "react";
 import { postJson } from "@/lib/fetch";
 import type { OpenCodeAdmin } from "@/lib/course/open-code";
 
+const when = (iso: string) => new Date(iso).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh", dateStyle: "medium", timeStyle: "short" });
+
 /** «🎓 كود فتح الدورة»: whoever writes the code has the course as a buyer has; closed until the owner sets the code and its course. */
 export default function CourseOpenSwitch({ initial }: { initial: OpenCodeAdmin }) {
   const [now, setNow] = useState(initial);
@@ -33,7 +35,7 @@ export default function CourseOpenSwitch({ initial }: { initial: OpenCodeAdmin }
       <div className="space-y-1">
         <h2 className="text-xl font-extrabold">🎓 كود فتح الدورة</h2>
         <p className="text-sm font-bold text-muted">أي واحد مسجّل دخوله يكتبه، تنفتح له الدورة كأنه شاريها، وتشتغل له أكواد الدورة الثانية. يكتبه في صفحة الدورة (خانة كود الخصم)، أو في «عندي كود»، أو في «ستوديو الأنمي».</p>
-        <p className="text-sm font-bold">{offer.on ? "✅ شغال." : "🔒 مقفل."} فتح الدورة لـ{now.people} شخص.</p>
+        <p className="text-sm font-bold">{offer.on ? "✅ شغال." : "🔒 مقفل."} فتح الدورة لـ{now.people.length} شخص.</p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-xs font-bold">الكود<input dir="ltr" autoComplete="off" maxLength={40} value={word} onChange={(e) => setWord(e.target.value)} className={box} /></label>
@@ -53,6 +55,19 @@ export default function CourseOpenSwitch({ initial }: { initial: OpenCodeAdmin }
         )}
       </div>
       <p className="text-xs font-bold text-muted">ما له حد: كل من يوصله الكود تنفتح له الدورة ببلاش. إذا وقّفته، اللي انفتحت لهم تبقى معهم.</p>
+      {now.people.length > 0 && (
+        <details open className="space-y-2">
+          <summary className="cursor-pointer text-sm font-extrabold">👀 اللي دخلوا الكود ({now.people.length})</summary>
+          <ul className="max-h-96 space-y-2 overflow-y-auto">
+            {now.people.map((p) => (
+              <li key={`${p.email} ${p.course}`} className="rounded-xl border border-black/10 p-2 text-sm font-bold">
+                <p>{p.name || "بدون اسم"} · <span dir="ltr">{p.email}</span>{p.phone && <> · <span dir="ltr">{p.phone}</span></>}</p>
+                <p className="text-xs text-muted">{when(p.at)} · {p.course}{p.trial && " · 🎁 فعّل التجربة المجانية"}{p.price && " · 🏷️ فعّل سعر الدورة"}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {err && <p className="text-sm font-bold text-red-500">{err}</p>}
     </section>
   );

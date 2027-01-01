@@ -6,7 +6,9 @@
 // BY), so the owner sees the person in the course's list and may take him out there. Stopping the code stops new people only.
 
 import { UserError } from "@/lib/api";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { contactOf } from "@/lib/contact";
+import { settingsRows } from "@/lib/settings-rows";
+import { createAdminClient, listAllUsers } from "@/lib/supabase/admin";
 import { LEARN } from "@config/learn";
 import { cleanWord, readCourseOffer, validWord, type CourseOffer } from "@config/course-trial";
 
@@ -22,20 +24,46 @@ async function offerNow(): Promise<CourseOffer> {
   return readCourseOffer(data?.value);
 }
 
+/** One who opened the course with the code. */
+export interface OpenedPerson {
+  name: string;
+  email: string;
+  phone: string;
+  at: string;
+  course: string;
+  /** the course's other codes he wrote after it */
+  trial: boolean;
+  price: boolean;
+}
 export interface OpenCodeAdmin {
   offer: CourseOffer;
   courses: { id: string; title: string }[];
-  /** who has the course from the code now */
-  people: number;
+  /** who has the course from the code now, the newest first */
+  people: OpenedPerson[];
+}
+/** Everyone who opened the course with the code (the owner's page only: names, e-mails and numbers). */
+async function peopleNow(titles: Map<string, string>): Promise<OpenedPerson[]> {
+  const rows: { course_id: string; email: string; created_at: string }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db().from("learn_grants").select("course_id,email,created_at").eq("granted_by", BY).order("created_at", { ascending: false }).order("id").range(from, from + 999);
+    if (error) throw error;
+    rows.push(...((data ?? []) as typeof rows));
+    if ((data?.length ?? 0) < 1000) break;
+  }
+  if (!rows.length) return [];
+  const [users, ...used] = await Promise.all([listAllUsers(), ...OTHERS.map((k) => settingsRows(`${k}:`))]);
+  const byEmail = new Map(users.map((u) => [(u.email ?? "").trim().toLowerCase(), u]));
+  const [trial, price] = used.map((r) => new Set(r.map((x) => x.id)));
+  return rows.map((r) => {
+    const u = byEmail.get(r.email);
+    return { ...(u ? contactOf(u) : { name: "", phone: "" }), email: r.email, at: r.created_at, course: titles.get(String(r.course_id)) ?? "", trial: !!u && trial.has(u.id), price: !!u && price.has(u.id) };
+  });
 }
 export async function openCodeAdmin(): Promise<OpenCodeAdmin> {
-  const [offer, { data: courses, error }, { count, error: e2 }] = await Promise.all([
-    offerNow(),
-    db().from("learn_courses").select("id,title").order("position"),
-    db().from("learn_grants").select("id", { count: "exact", head: true }).eq("granted_by", BY),
-  ]);
-  if (error || e2) throw error ?? e2;
-  return { offer, courses: (courses ?? []).map((c) => ({ id: String(c.id), title: String(c.title ?? "") })), people: count ?? 0 };
+  const [offer, { data, error }] = await Promise.all([offerNow(), db().from("learn_courses").select("id,title").order("position")]);
+  if (error) throw error;
+  const courses = (data ?? []).map((c) => ({ id: String(c.id), title: String(c.title ?? "") }));
+  return { offer, courses, people: await peopleNow(new Map(courses.map((c) => [c.id, c.title]))) };
 }
 
 /** Sets the code and its course, and opens or stops it. It never opens without both, nor with the text of another code. */

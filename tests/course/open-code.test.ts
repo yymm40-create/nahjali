@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // «كود فتح الدورة» (1 January 2027): whoever writes the owner's code has the course on his account exactly as a buyer has, and the
@@ -6,6 +8,7 @@ type Row = Record<string, unknown>;
 const h = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, signed: null as { id: string; email: string } | null }));
 
 vi.mock("@/lib/supabase/admin", () => ({
+  listAllUsers: async () => [{ id: "u1", email: "New@Example.com", user_metadata: { full_name: "سالم", jw_phone: "0500000000" } }],
   createAdminClient: () => ({
     from: (table: string) => {
       const rows = () => (h.tables[table] ??= []);
@@ -46,6 +49,7 @@ vi.mock("@/lib/course/settings", () => ({ loadSettings: async () => ({}) }));
 vi.mock("@/lib/course/telegram", () => ({ notifyTransfer: async () => true, notifyPaid: async () => true }));
 vi.mock("@/lib/course/page-store", () => ({ loadPages: async () => new Map(), opensOf: async () => "" }));
 
+const { default: CourseOpenSwitch } = await import("@/app/admin/CourseOpenSwitch");
 const { openByCode, openCodeAdmin, setOpenCode } = await import("@/lib/course/open-code");
 const { inCourse } = await import("@/lib/course/orders");
 const trial = await import("@/lib/film/course-trial");
@@ -91,7 +95,20 @@ describe("كود فتح الدورة", () => {
     await openByCode(U, WORD);
     await openByCode(U, WORD);
     expect(h.tables.learn_grants.map((g) => g.granted_by)).toEqual(["شراء", "كود الدورة"]);
-    expect((await openCodeAdmin()).people).toBe(1);
+    expect((await openCodeAdmin()).people.map((p) => p.email)).toEqual(["new@example.com"]);
+  });
+  it("shows the owner who wrote it, when, and which of the other codes they used", async () => {
+    await open();
+    expect((await openCodeAdmin()).people).toEqual([]);
+    await openByCode(U, WORD);
+    h.tables.learn_grants[0].created_at = "2027-01-01T10:00:00Z";
+    await price.setPriceOffer({ on: true, word: "test-price-1", course: A }, "owner");
+    await price.enterCourseCode(U, "test-price-1");
+    const now = await openCodeAdmin();
+    expect(now.people).toEqual([{ name: "سالم", phone: "0500000000", email: "new@example.com", at: "2027-01-01T10:00:00Z", course: "الدورة", trial: false, price: true }]);
+    const page = renderToStaticMarkup(createElement(CourseOpenSwitch, { initial: now }));
+    for (const t of ["سالم", "new@example.com", "0500000000", "فعّل سعر الدورة"]) expect(page).toContain(t);
+    expect(page).not.toContain("فعّل التجربة المجانية");
   });
   it("stopped: new people are refused, and who has it keeps it", async () => {
     await open();
