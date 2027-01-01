@@ -7,7 +7,7 @@ import { courseHalalas } from "@config/coins";
 import type { CoursePriceView } from "@config/course-price";
 import { trialVideoFree } from "@config/course-trial";
 import { videoCostUsd, type VideoResolution } from "@config/film";
-import { asOne, groupScene, planBlock, courseSentUsd, sentAs, type AnimeScene, type AnimeState } from "@config/film-anime-studio";
+import { asOne, groupScene, planBlock, toMake, courseSentUsd, sentAs, type AnimeScene, type AnimeState } from "@config/film-anime-studio";
 import { personVideosFor, type PersonClip } from "./person-video";
 
 /** What it is counted from: the work's page as it stands (AnimeView). */
@@ -18,6 +18,7 @@ export interface QuoteView {
   clips?: Record<string, PersonClip | undefined>;
   videos: Record<string, { url: string | null; status: string }[]>;
   runs?: Record<string, { id: string; scenes: string[] }[]>;
+  again?: Record<string, { id: string; scenes: string[] }[]>;
   gift?: GiftView | null;
   price?: CoursePriceView | null;
 }
@@ -31,14 +32,20 @@ export const planSecondsOf = (view: Pick<QuoteView, "plans">, s: AnimeScene) => 
 export const drawnIn = (view: Pick<QuoteView, "pictures">) => (key: string) => (view.pictures[key] ?? []).some((p) => p.url);
 export const giftOf = (view: Pick<QuoteView, "gift">) => (view.gift ? (view.gift.pay ? ("paid" as const) : ("free" as const)) : undefined);
 
-/** What «ولّد الحلقة» makes now: its shared generations, or (`by` scenes) every scene without a take of its own. */
+/** What «ولّد الحلقة» makes now: its shared generations, or (`by` scenes) every scene without a take of its own (all of them again when none is left). */
 export function episodeGens(view: Pick<QuoteView, "state" | "videos" | "runs">, ep: string): AnimeScene[] {
   const { state, videos, runs } = view;
   const episode = state.episodes.find((e) => e.id === ep);
   const own = state.scenes.filter((x) => x.episode === ep);
-  if (episode?.by === "scenes") return own.filter((x) => !(videos[x.id] ?? []).some((v) => v.url || v.status === "generating"));
-  const scenes = asOne(episode, own);
-  return (runs?.[ep] ?? []).flatMap((r) => {
+  if (episode?.by === "scenes") return toMake(own, new Set(own.filter((x) => (videos[x.id] ?? []).some((v) => v.url || v.status === "generating")).map((x) => x.id)));
+  return runGens(state, ep, runs?.[ep] ?? []);
+}
+/** «ولّده مرة ثانية» of a one-generation video: what its scenes are made in now. */
+export const againGens = (view: Pick<QuoteView, "state" | "again">, ep: string, key: string) => runGens(view.state, ep, view.again?.[key] ?? []);
+
+function runGens(state: AnimeState, ep: string, runs: { id: string; scenes: string[] }[]): AnimeScene[] {
+  const scenes = asOne(state.episodes.find((e) => e.id === ep), state.scenes.filter((x) => x.episode === ep));
+  return runs.flatMap((r) => {
     const run = r.scenes.flatMap((id) => scenes.find((x) => x.id === id) ?? []);
     return run.length > 1 ? [groupScene(r.id, run)] : run;
   });

@@ -87,6 +87,7 @@ import {
   keepPast,
   onModel,
   promptFate,
+  toMake,
   courseSentUsd,
   sentUsd,
   sheetSeconds,
@@ -199,6 +200,8 @@ export interface AnimeView {
   faces: Record<string, AnimeView["pictures"][string]>;
   /** each episode's coming one-generation groups («المخرج الذكي»), as they would be made now (a group of one scene goes by that scene) */
   runs: Record<string, { id: string; scenes: string[]; voices?: false }[]>;
+  /** a one-generation video's group → what making its scenes again would be made in */
+  again: Record<string, { id: string; scenes: string[] }[]>;
   /** «🎨 مراجع الستايل» of the work, in the order they go */
   styleRefs: Awaited<ReturnType<typeof styleRefsView>>;
   /** «تسجيل واحد للحوار كله»: the person's own recordings, each with the scene or group (`genId`) whose video it goes with */
@@ -236,14 +239,22 @@ export async function animeView(project: FilmProject): Promise<AnimeView> {
   const scenePlans = await scenePlansOf(project.id, state.scenes.map((s) => s.id));
   const approved = approvedOf(scenePlans);
   const runs: AnimeView["runs"] = {};
+  const again: AnimeView["again"] = {};
   // a group's plan shows while the group is still the one it was made for (a new one under its id starts with none)
   const settled: string[] = [];
   for (const ep of state.episodes) {
     const next = nextRuns(state, ep, assets, approved);
     runs[ep.id] = next.map(({ g, run }) => ({ id: planHome(g, run), scenes: g.scenes, ...(run.length > 1 && g.voices === false ? { voices: false as const } : {}) }));
     settled.push(...next.filter((x) => x.kept && x.run.length > 1).map((x) => x.g.id));
+    for (const a of mine) {
+      const held = a.kind === "video" && GROUP_KEY.test(a.ref_key) && a.ref_key.startsWith(`${ep.id}-G`) && !again[a.ref_key] ? a.meta?.scenes : null;
+      if (!Array.isArray(held)) continue;
+      const redo = nextRuns(state, ep, assets, approved, held.map(String));
+      again[a.ref_key] = redo.map(({ g, run }) => ({ id: planHome(g, run), scenes: g.scenes }));
+      settled.push(...redo.filter((x) => x.kept && x.run.length > 1).map((x) => x.g.id));
+    }
   }
-  const [planning, groupPlans, ups, styleRefs, tracks, spoken] = await Promise.all([planJobs(project.id), scenePlansOf(project.id, settled), uploadsOf(project.id), styleRefsView(project.id), ownTracks(project.id).catch(() => []), lineVoices(project.id, state)]);
+  const [planning, groupPlans, ups, styleRefs, tracks, spoken] = await Promise.all([planJobs(project.id), scenePlansOf(project.id, [...new Set(settled)]), uploadsOf(project.id), styleRefsView(project.id), ownTracks(project.id).catch(() => []), lineVoices(project.id, state)]);
   const own = ups.filter((a) => !isClip(a));
   const planned = new Map([...scenePlans, ...groupPlans]);
   const paths = [...[...mine, ...planned.values(), ...ups].map((a) => a.storage_path), ...Object.values(spoken).map((v) => v.path)].filter((p): p is string => !!p);
@@ -275,7 +286,7 @@ export async function animeView(project: FilmProject): Promise<AnimeView> {
   for (const [id, a] of planned) plans[id] = { id: a.id, status: a.status, meta: a.meta ?? {}, url: url(a.storage_path) ?? "" };
   const voices = Object.fromEntries(Object.entries(spoken).map(([key, v]) => [key, { url: url(v.path), ms: v.ms, changed: v.changed }]));
   const [gift, price] = await Promise.all([giftView(project), project.series_id ? null : coursePriceView(project.user_id)]);
-  return { state, real: isRealStyle(state.builder.style), pictures, videos, plans, runs, styleRefs, tracks, voices, photos, clips, faces, running, planning, gift, trial: gift?.kind === "trial" || project.series_id ? null : await courseTrialView(project.user_id), price };
+  return { state, real: isRealStyle(state.builder.style), pictures, videos, plans, runs, again, styleRefs, tracks, voices, photos, clips, faces, running, planning, gift, trial: gift?.kind === "trial" || project.series_id ? null : await courseTrialView(project.user_id), price };
 }
 
 // ───────────── «الأصوات قبل التوليد» ─────────────
@@ -347,7 +358,7 @@ export type AnimeAction =
   | { action: "voices_send"; genId: string; on: boolean }
   | { action: "video_final"; assetId: string; shown?: number }
   | { action: "video_pick"; assetId: string }
-  | { action: "director_run"; episode: string; by?: EpisodeBy; /** the one-generation way's quality (missing: 480p) */ resolution?: string; shown?: number }
+  | { action: "director_run"; episode: string; by?: EpisodeBy; /** «ولّده مرة ثانية»: these scenes only, whatever takes they have */ scenes?: string[]; /** the one-generation way's quality (missing: 480p) */ resolution?: string; shown?: number }
   | { action: "episode_by"; episode: string; by: EpisodeBy }
   | { action: "episode_model"; episode: string; model: string }
   | { action: "director_stop"; episode: string }
@@ -679,7 +690,7 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
         if (input.by === "scenes") ep.by = "scenes";
         else delete ep.by;
       }
-      return ep?.by === "scenes" ? directorRun(project, user, state, input.episode, input.shown) : directorRunOne(project, user, state, input.episode, openResolution(input.resolution), input.shown);
+      return ep?.by === "scenes" ? directorRun(project, user, state, input.episode, input.shown) : directorRunOne(project, user, state, input.episode, openResolution(input.resolution), input.shown, Array.isArray(input.scenes) ? input.scenes.map(String) : undefined);
     }
     case "director_stop": {
       for (const s of state.scenes) if (s.episode === input.episode) unqueue(s);
@@ -1575,17 +1586,17 @@ const forget = (s: AnimeScene) => {
 const unqueue = (s: AnimeScene) => {
   delete s.queued;
   delete s.agreed;
+  delete s.again;
 };
 
-/** «🎬 ولّد الحلقة»: every scene of the episode without a take is queued; the prompts are written; the free ones start now. */
+/** «🎬 ولّد الحلقة»: every scene of the episode without a take is queued (all of them again when each has one: toMake); the prompts are written; the free ones start now. */
 async function directorRun(project: FilmProject, user: User, state: AnimeState, episode: string, shown?: unknown) {
   const scenes = state.scenes.filter((s) => s.episode === episode);
   if (!scenes.length) throw new UserError("ما فيه مشاهد في هذي الحلقة.", 409);
   const assets = await assetsOf(project.id);
   const done = doneScenes(assets);
   const busy = busyScenes(assets);
-  const todo = scenes.filter((s) => !done.has(s.id) && !busy.has(s.id));
-  if (!todo.length) throw new UserError("كل مشاهد الحلقة متولّدة أو تتولد الحين.", 409);
+  const todo = toMake(scenes, new Set([...done, ...busy]));
   await checkGiftRun(project, state, todo, todo.length);
   const price = await agreedPrice(project, user, state, todo.map((s) => ({ s, wanted: DEFAULT_VIDEO_RESOLUTION })), shown);
   const voices = await lineVoices(project.id, state);
@@ -1595,6 +1606,7 @@ async function directorRun(project: FilmProject, user: User, state: AnimeState, 
   todo.forEach((s, i) => {
     unqueue(s);
     s.queued = true;
+    if (done.has(s.id) || busy.has(s.id)) s.again = true;
     if (price) s.agreed = price.each[i];
   });
   await saveState(project, state);
@@ -1618,20 +1630,24 @@ function groupSig(run: AnimeScene[], approved: Map<string, FilmAsset>) {
   return createHash("sha1").update(plans.length ? `${text}${plans.join()}` : text).digest("hex");
 }
 
+/** The episode's groups that have a video already, whatever came of it. */
+const takenGroups = (ep: AnimeEpisode, assets: FilmAsset[]) => new Set(assets.filter((a) => a.kind === "video" && GROUP_KEY.test(a.ref_key) && a.ref_key.startsWith(`${ep.id}-G`)).map((a) => a.ref_key));
+
 interface NextRun { g: EpisodeGroup; run: AnimeScene[]; /** the group was here before, for the same scenes and words (its plan and prompt stand) */ kept: boolean; /** kept, but for another generator: its prompt is written again */ moved?: true }
 /** The generations an episode's scenes without a take would be made in now, each with its id. */
-function nextRuns(state: AnimeState, ep: AnimeEpisode, assets: FilmAsset[], approved: Map<string, FilmAsset>): NextRun[] {
+function nextRuns(state: AnimeState, ep: AnimeEpisode, assets: FilmAsset[], approved: Map<string, FilmAsset>, /** these scenes, whatever takes they have */ only?: string[]): NextRun[] {
   const covered = coveredScenes(assets);
   const scenes = state.scenes.filter((s) => s.episode === ep.id);
-  const todo = asOne(ep, scenes).filter((s) => !covered.has(s.id));
-  const taken = new Set(assets.filter((a) => a.kind === "video" && GROUP_KEY.test(a.ref_key) && a.ref_key.startsWith(`${ep.id}-G`)).map((a) => a.ref_key));
-  // a group made of the same scenes, words and settings keeps its id, plan and prompt (no new Claude call); a new one
-  // takes a free id
+  const one = asOne(ep, scenes);
+  const todo = only ? one.filter((s) => only.includes(s.id)) : toMake(one, covered);
+  const taken = takenGroups(ep, assets);
+  // a group made of the same scenes, words and settings keeps its id, plan and prompt (no new Claude call), made before or
+  // not: made again, its videos are takes of the same group; a new one takes a free id
   const runs = episodeGroups(todo).map((run) => ({ run, sig: groupSig(run, approved) }));
   // (the same scenes on another generator stay the same group: the plan the person paid for stands, its prompt does not)
-  const moved = (run: AnimeScene[]) => (ep.groups ?? []).find((g) => !taken.has(g.id) && g.model !== run[0].model && g.sig === groupSig(asOne(ep, scenes, g.model).filter((s) => run.some((x) => x.id === s.id)), approved));
-  const old = runs.map(({ run, sig }) => (ep.groups ?? []).find((g) => g.sig === sig && !taken.has(g.id)) ?? moved(run));
-  const reserved = new Set([...taken, ...old.flatMap((g) => (g ? [g.id] : []))]);
+  const moved = (run: AnimeScene[]) => (ep.groups ?? []).find((g) => g.model !== run[0].model && g.sig === groupSig(asOne(ep, scenes, g.model).filter((s) => run.some((x) => x.id === s.id)), approved));
+  const old = runs.map(({ run, sig }) => (ep.groups ?? []).find((g) => g.sig === sig) ?? moved(run));
+  const reserved = new Set([...taken, ...(only ? (ep.groups ?? []).map((g) => g.id) : []), ...old.flatMap((g) => (g ? [g.id] : []))]);
   let n = 0;
   const nextId = () => {
     do n++;
@@ -1648,12 +1664,14 @@ function nextRuns(state: AnimeState, ep: AnimeEpisode, assets: FilmAsset[], appr
   });
 }
 /** The same, kept on the episode: from here on each group has its id. A new group under an id used before starts clean. */
-async function settleRuns(project: FilmProject, state: AnimeState, ep: AnimeEpisode, assets: FilmAsset[]): Promise<NextRun[]> {
+async function settleRuns(project: FilmProject, state: AnimeState, ep: AnimeEpisode, assets: FilmAsset[], only?: string[]): Promise<NextRun[]> {
   const todo = state.scenes.filter((s) => s.episode === ep.id);
-  const runs = nextRuns(state, ep, assets, await approvedPlans(project.id, todo));
+  const runs = nextRuns(state, ep, assets, await approvedPlans(project.id, todo), only);
   const fresh = runs.filter((x) => !x.kept);
   for (const x of fresh) if (x.run.length > 1 && (ep.groups ?? []).some((g) => g.id === x.g.id)) await Promise.all([dropPlan(project.id, x.g.id), dropTrack(project.id, x.g.id)]);
-  ep.groups = runs.map((x) => x.g);
+  // (the ones made before stay, each with its prompt, to be made again)
+  const taken = takenGroups(ep, assets);
+  ep.groups = [...runs.map((x) => x.g), ...(ep.groups ?? []).filter((g) => (only || taken.has(g.id)) && !runs.some((x) => x.g.id === g.id))].slice(0, 40);
   if (fresh.length || runs.some((x) => x.moved)) await saveState(project, state);
   return runs;
 }
@@ -1662,18 +1680,19 @@ async function settleRuns(project: FilmProject, state: AnimeState, ep: AnimeEpis
  * «🎬 ولّد الحلقة» on the one-generation path (the default): the episode's scenes without a take go in as few
  * generations as the generator allows (episodeGroups), each with one prompt the director writes for all its scenes.
  */
-async function directorRunOne(project: FilmProject, user: User, state: AnimeState, episode: string, resolution: VideoResolution, shown?: unknown) {
+async function directorRunOne(project: FilmProject, user: User, state: AnimeState, episode: string, resolution: VideoResolution, shown?: unknown, only?: string[]) {
   const ep = state.episodes.find((e) => e.id === episode);
   const scenes = state.scenes.filter((s) => s.episode === episode);
   if (!ep || !scenes.length) throw new UserError("ما فيه مشاهد في هذي الحلقة.", 409);
   const assets = await assetsOf(project.id);
   const covered = coveredScenes(assets);
   for (const s of scenes) if (!covered.has(s.id)) unqueue(s);
-  const todo = asOne(ep, scenes).filter((s) => !covered.has(s.id));
-  if (!todo.length) throw new UserError("كل مشاهد الحلقة متولّدة أو تتولد الحين.", 409);
+  const one = asOne(ep, scenes);
+  const todo = only ? one.filter((s) => only.includes(s.id)) : toMake(one, covered);
+  if (!todo.length) throw new UserError("مشاهد هذا التوليد انحذفت من الحلقة.", 409);
   // (the free film goes without plans, and none of its scenes has one)
   await checkGiftRun(project, state, todo, episodeGroups(todo).length, resolution);
-  const made = (await settleRuns(project, state, ep, assets)).map(({ g, run }) => ({ g, run, scene: { ...groupScene(g.id, run), ...(run.length > 1 && g.voices === false ? { voices: false as const } : {}), prompt: g.prompt, promptModel: g.prompt ? g.model : undefined, promptPlan: g.plan } }));
+  const made = (await settleRuns(project, state, ep, assets, only)).map(({ g, run }) => ({ g, run, scene: { ...groupScene(g.id, run), ...(run.length > 1 && g.voices === false ? { voices: false as const } : {}), prompt: g.prompt, promptModel: g.prompt ? g.model : undefined, promptPlan: g.plan } }));
   const wanted = (s: AnimeScene) => (s.model === "kling-4.5" ? DEFAULT_VIDEO_RESOLUTION : resolution);
   const price = await agreedPrice(project, user, state, made.map((m) => ({ s: m.scene, run: m.run, wanted: wanted(m.scene) })), shown);
   // (as for a scene: a plan made since the prompt was written, and not approved to go as a video, asks for a new prompt)
@@ -1728,7 +1747,9 @@ export async function startQueued(project: FilmProject, user: User, state = anim
   const assets = await assetsOf(project.id);
   const done = doneScenes(assets);
   const busy = busyScenes(assets);
-  const free = readyScenes(state.scenes, done).filter((s) => s.queued && !busy.has(s.id));
+  const ready = new Set(readyScenes(state.scenes, done));
+  // (one asked for again has its take already, and so have the scenes before it)
+  const free = queued.filter((s) => !busy.has(s.id) && (ready.has(s) || (s.again && s.after.every((a) => done.has(a) || !state.scenes.some((x) => x.id === a)))));
   let warning: string | undefined;
   let changed = false;
   for (const s of free) {

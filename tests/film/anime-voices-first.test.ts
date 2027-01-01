@@ -234,6 +234,48 @@ describe("the episode in one generation", () => {
     await act({ action: "director_run", episode: "EP1" });
     expect(sent().voiceTracks).toBeUndefined();
   });
+  // the owner, 1 January 2027: «لو ابي اول توليد واحد مرة ثانية مايقول لي الفيديوهات تولدت، ماله دخل كم مرة اعيد»
+  it("is made again as many times as he likes, the same generation with its prompt and plan", async () => {
+    both();
+    for (let n = 1; n <= 3; n++) {
+      await act({ action: "director_run", episode: "EP1" });
+      expect(h.sent).toHaveLength(n);
+      // (one is still being made the second time, and done the third)
+      if (n === 2) h.tables.film_assets.filter((a) => a.kind === "video").forEach((a) => Object.assign(a, { status: "generated", storage_path: `${a.id}.mp4` }));
+    }
+    const videos = h.tables.film_assets.filter((a) => a.kind === "video");
+    expect(videos.map((a) => a.ref_key)).toEqual(["EP1-G1", "EP1-G1", "EP1-G1"]);
+    expect(h.sent[2].prompt).toBe(h.sent[0].prompt);
+    expect(h.asked.filter((x) => !x.startsWith("PLAN"))).toHaveLength(1);
+  });
+  it("one of its generations alone, though another scene waits: the waiting one is not made, nor loses its place", async () => {
+    both();
+    await act({ action: "director_run", episode: "EP1" });
+    await act({ action: "scene_add", episode: "EP1", title: "جديد" });
+    const view = await studio.animeView(project());
+    expect(view.runs.EP1.map((r) => r.scenes)).toEqual([["EP1-SC03"]]);
+    expect(view.again).toEqual({ "EP1-G1": [{ id: "EP1-G1", scenes: ["EP1-SC01", "EP1-SC02"] }] });
+    await act({ action: "director_run", episode: "EP1", scenes: ["EP1-SC01", "EP1-SC02"] });
+    expect(h.tables.film_assets.filter((a) => a.kind === "video").map((a) => a.ref_key)).toEqual(["EP1-G1", "EP1-G1"]);
+    // without them, only what is left
+    await act({ action: "director_run", episode: "EP1" });
+    expect((h.tables.film_assets.filter((a) => a.kind === "video").at(-1)!.meta as Row).scenes ?? ["EP1-SC03"]).toEqual(["EP1-SC03"]);
+    await expect(act({ action: "director_run", episode: "EP1", scenes: ["EP1-SC77"] })).rejects.toThrow("انحذفت");
+  });
+  it("scene by scene: all again when each has its take, and one that is done never starts by itself", async () => {
+    both();
+    await act({ action: "director_run", episode: "EP1", by: "scenes" });
+    expect(h.sent).toHaveLength(2);
+    h.tables.film_assets.filter((a) => a.kind === "video").forEach((a) => Object.assign(a, { status: "generated", storage_path: `${a.id}.mp4` }));
+    await act({ action: "director_run", episode: "EP1" });
+    expect(h.sent).toHaveLength(4);
+    expect(state().scenes.some((s) => s.queued || s.again)).toBe(false);
+    const p = project();
+    (p.intake as { anime: { scenes: AnimeScene[] } }).anime.scenes[0].queued = true;
+    h.tables.film_assets.forEach((a) => a.kind === "video" && Object.assign(a, { status: "generated", storage_path: "x.mp4" }));
+    await studio.startQueued(p, user);
+    expect(h.sent).toHaveLength(4);
+  });
   it("a scene whose own voices are off is spoken by the generator", async () => {
     both();
     await act({ action: "voices_send", genId: "EP1-SC02", on: false });

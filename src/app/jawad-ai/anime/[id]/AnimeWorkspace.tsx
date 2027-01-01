@@ -22,7 +22,7 @@ import type { CoursePriceView } from "@config/course-price";
 import type { CourseTrialView } from "@config/course-trial";
 import CourseTrial, { TrialPrice } from "../CourseTrial";
 import { PriceLine, PriceOn } from "./CoursePrice";
-import { drawnIn, episodeGens, giftOf, planSecondsOf, quoteFinal, quoteVideos } from "@/lib/film/course-quote";
+import { againGens, drawnIn, episodeGens, giftOf, planSecondsOf, quoteFinal, quoteVideos } from "@/lib/film/course-quote";
 import { DEFAULT_VIDEO_RESOLUTION, onlyResolution, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, type VideoModel, type VideoResolution } from "@config/film";
 import {
   ANIME_MODELS,
@@ -42,6 +42,7 @@ import {
   normalizeScene,
   onModel,
   promptFate,
+  toMake,
   PACES,
   PALETTES,
   parseKey,
@@ -63,7 +64,7 @@ import {
 type Pic = { id: string; url: string | null; status: string; chosen: boolean; error: string | null };
 type Vid = { id: string; url: string | null; status: string; chosen: boolean; error: string | null; model: string; resolution: string; seconds: number; draftOpen: boolean; finalOf: string | null; createdAt: string; scenes?: string[]; /** made with the person's voices */ voiced?: boolean; /** made with a real person's video */ person?: boolean };
 type Photo = { id: string; url: string | null; use: PhotoUse };
-type View = { state: AnimeState; real?: boolean; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; clips?: Record<string, ClipView>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; /** the plans being written now, or why the last failed */ planning?: Record<string, PlanJob>; gift?: GiftView | null; /** «تجربة الدورة» when it does not run */ trial?: CourseTrialView | null; /** «سعر الدورة» */ price?: CoursePriceView | null };
+type View = { state: AnimeState; real?: boolean; pictures: Record<string, Pic[]>; photos?: Record<string, Photo[]>; clips?: Record<string, ClipView>; faces?: Record<string, Pic[]>; videos: Record<string, Vid[]>; plans?: Record<string, PlanAsset>; runs?: Record<string, { id: string; scenes: string[]; voices?: false }[]>; again?: Record<string, { id: string; scenes: string[] }[]>; styleRefs?: StyleRef[]; tracks?: VoiceTrackView[]; voices?: VoicesView; running: number; /** the plans being written now, or why the last failed */ planning?: Record<string, PlanJob>; gift?: GiftView | null; /** «تجربة الدورة» when it does not run */ trial?: CourseTrialView | null; /** «سعر الدورة» */ price?: CoursePriceView | null };
 type Style = { id: string; name: string; school: string; picture: string | null; /** filmed, not drawn («البلوكبستر») */ real?: boolean };
 
 const TABS = [
@@ -962,18 +963,31 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
   // the one-generation way's quality; Kling 4.5 makes a 480p draft, finished later at 1080p
   const [quality, setQuality] = useState<VideoResolution>(DEFAULT_VIDEO_RESOLUTION);
   const picks = !split && model !== "kling-4.5" && !onlyResolution(model);
-  const plan = episodeGroups(scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)));
+  // what «ولّد الحلقة» makes now: what is left, or all of it again when nothing is
+  const gens = episodeGens(view, ep);
+  const left = split ? gens : toMake(scenes, new Set([...done, ...busy]));
+  const again = scenes.length > 0 && (split ? gens.every((x) => (view.videos[x.id] ?? []).some((v) => v.url || v.status === "generating")) : scenes.every((x) => done.has(x.id) || busy.has(x.id)));
+  const plan = episodeGroups(left);
   const groupVids = all.filter((x) => x.scenes && x.key.startsWith(`${ep}-G`) && (x.url || x.status === "generating"));
   const deliverable = s.deliverables.find((d) => d.episode === ep);
   // «الأصوات قبل التوليد»: the lines still to be generated, and whether a scene goes with its own voices
-  const said = linesOf(s.elements, scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)), view.voices ?? {});
+  const said = linesOf(s.elements, left, view.voices ?? {});
   const spoken = said.filter((l) => l.ms).length;
-  // «🎥 فيديو الشخص»: the generations «ولّد الحلقة» would make now (a group as it would go: its own plan, its scenes' pictures)
-  const gens = split ? scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)) : episodeGens(view, ep);
   const voiced = (x: AnimeScene) => !!voicesFor(x, [x], linesOf(s.elements, [x], view.voices ?? {})).pack;
   const sends = picks ? quality : (!split && onlyResolution(model)) || DEFAULT_VIDEO_RESOLUTION;
   // «سعر الدورة»: what «ولّد الحلقة» takes (scene by scene, one that only a shared generation holds is made alone too)
-  const quote = quoteVideos(view, episodeGens(view, ep), sends);
+  const quote = quoteVideos(view, gens, sends);
+  const againOf = (key: string) => {
+    const redo = againGens(view, ep, key);
+    const ids = (view.again?.[key] ?? []).flatMap((r) => r.scenes);
+    if (!redo.length) return null;
+    const cost = quoteVideos(view, redo, sends);
+    return (
+      <button type="button" className="btn text-xs" disabled={disabled} onClick={() => act({ action: "director_run", episode: ep, scenes: ids, ...(picks ? { resolution: quality } : {}), ...(cost ? { shown: cost.total } : {}) }, "🔁 أولّده مرة ثانية…")}>
+        🔁 ولّده مرة ثانية{redo.length > 1 ? ` (${redo.length} توليدات)` : ""}<PriceOn quote={cost} />
+      </button>
+    );
+  };
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap gap-2">{s.episodes.map((e) => <button key={e.id} type="button" className={`btn ${ep === e.id ? "btn-primary" : ""}`} onClick={() => setEp(e.id)}>{e.title}</button>)}</div>
@@ -996,7 +1010,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
         ) : (
           <p className="text-sm font-bold">
             المخرج الذكي يجمع مشاهد الحلقة في توليد واحد ببرومبت واحد (لقطاتها بأوقاتها وقطع بين المشاهد)، ما دام طولها ومراجعها داخل حد المولّد؛ وإذا زادت يقسمها لأقل عدد توليدات.
-            {plan.length ? ` الحين: ${plan.length === 1 ? "توليد واحد" : `${plan.length} توليدات`} — ${plan.map((g) => `${g.map((x) => x.id.replace(`${ep}-`, "")).join("+")} (${g.reduce((n, x) => n + x.seconds, 0)} ث)`).join(" · ")}` : ""}
+            {plan.length ? ` ${again ? "إذا ولّدتها مرة ثانية" : "الحين"}: ${plan.length === 1 ? "توليد واحد" : `${plan.length} توليدات`} — ${plan.map((g) => `${g.map((x) => x.id.replace(`${ep}-`, "")).join("+")} (${g.reduce((n, x) => n + x.seconds, 0)} ث)`).join(" · ")}` : ""}
           </p>
         )}
         {!(view.gift && !view.gift.pay) && <p className="text-xs font-bold text-muted">📐 قبل كل توليد المخرج يخطط الكاميرا والحركة بروحه (تخطيط الفيديو)، ويكتب البرومبت عليه. تبي تشوف التخطيط وتعدّله أول؟ {split ? "خططه واعتمده من «المشاهد»، والمخرج يمشي عليه هنا." : "خططه واعتمده من تحت، وينرسل فيديو مرجعي مع التوليد كله."}</p>}
@@ -1026,18 +1040,23 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
             return (
               <li key={x.id} className="rounded-xl bg-white/60 p-2 text-sm">
                 <div className="flex flex-wrap justify-between gap-2"><b>{x.id} · {x.title}</b><span className="text-xs font-bold">{st}</span></div>
-                <p className="text-xs text-muted">▶️ {x.state_in || "—"} ← ⏹️ {x.state_out || "—"}{x.after.length ? ` · بعد ${x.after.join("، ")}` : ""} · {VIDEO_MODELS[x.model].label} · {x.seconds} ث{split && !done.has(x.id) && voiced(x) ? " · 🎙️ بأصواتك" : ""}</p>
+                <p className="text-xs text-muted">▶️ {x.state_in || "—"} ← ⏹️ {x.state_out || "—"}{x.after.length ? ` · بعد ${x.after.join("، ")}` : ""} · {VIDEO_MODELS[x.model].label} · {x.seconds} ث{split && left.some((y) => y.id === x.id) && voiced(x) ? " · 🎙️ بأصواتك" : ""}</p>
               </li>
             );
           })}
         </ol>
         {groupVids.length > 0 && (
           <div className="grid gap-2 sm:grid-cols-2">
-            {groupVids.map((v) => (
-              <div key={v.id} className="rounded-xl bg-white/60 p-2">
+            {groupVids.map((v, i) => (
+              <div key={v.id} className={`rounded-xl border-2 bg-white/60 p-2 ${v.chosen && groupVids.some((x) => x.key === v.key && x.id !== v.id) ? "border-pink-500" : "border-transparent"}`}>
                 {v.url ? <video src={v.url} controls playsInline className="w-full rounded-lg" /> : <p className="text-xs font-bold">⏳ يتولد…</p>}
                 <p className="text-xs font-bold">{v.key} · {(v.scenes ?? []).join(" + ")} · {VIDEO_MODELS[v.model as VideoModel]?.label ?? v.model} · {v.resolution} · {v.seconds} ث{v.voiced ? " · 🎙️ على أصواتك" : ""}{v.person ? " · 🎥 بفيديو الشخص" : ""}</p>
                 {v.draftOpen && <FinalButton v={v} view={view} act={act} disabled={disabled} className="btn mt-1" label="✨ أعتمد بـ1080p…" />}
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {v.url && !v.chosen && <button type="button" className="btn text-xs" disabled={disabled} onClick={() => act({ action: "video_pick", assetId: v.id }, "✅ أختاره…")}>✅ اختره للحلقة</button>}
+                  {/* (once for each generation, on its newest video) */}
+                  {!split && groupVids.findIndex((x) => x.key === v.key) === i && againOf(v.key)}
+                </div>
               </div>
             ))}
           </div>
@@ -1049,7 +1068,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
               {VIDEO_OPEN_RESOLUTIONS.map((r) => <option key={r} value={r}>{r}{view.gift && r !== DEFAULT_VIDEO_RESOLUTION ? " · من رصيدك" : ""}</option>)}
             </select>
           )}
-          <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep, ...(picks ? { resolution: quality } : {}), ...(quote ? { shown: quote.total } : {}) }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>{split ? "🎬 ولّد الحلقة كلها" : "🎬 ولّد الحلقة بتوليد واحد"}{quote?.total ? <PriceOn quote={quote} /> : <TrialPrice gift={view.gift} gens={gens.map((x) => ({ model: x.model, seconds: x.seconds, plan: planSecondsOf(view, x) }))} resolution={sends} />}</button>
+          <button type="button" className="btn btn-primary" disabled={disabled || !scenes.length} onClick={() => act({ action: "director_run", episode: ep, ...(picks ? { resolution: quality } : {}), ...(quote ? { shown: quote.total } : {}) }, "🎥 المخرج يكتب البرومبتات ويبدأ التوليد…")}>{again ? (split ? "🔁 ولّد الحلقة كلها مرة ثانية" : "🔁 ولّد الحلقة مرة ثانية بتوليد واحد") : split ? "🎬 ولّد الحلقة كلها" : "🎬 ولّد الحلقة بتوليد واحد"}{quote?.total ? <PriceOn quote={quote} /> : <TrialPrice gift={view.gift} gens={gens.map((x) => ({ model: x.model, seconds: x.seconds, plan: planSecondsOf(view, x) }))} resolution={sends} />}</button>
           {scenes.some((x) => x.queued) && <button type="button" className="btn" disabled={disabled} onClick={() => act({ action: "director_stop", episode: ep }, "⏹️ أوقف الانتظار…")}>⏹️ وقّف اللي ينتظر</button>}
           <button
             type="button"
