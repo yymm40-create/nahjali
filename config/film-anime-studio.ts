@@ -367,6 +367,14 @@ export function sentUsd(s: SentScene, wanted: VideoResolution, drawn: (key: stri
   return videoCostUsd(s.model, resolution, durationSec, refSeconds);
 }
 
+/** The second Kling 4.5's reference sheet adds to a video (0: none): at «سعر الدورة» it is on us (the owner, 1 January 2027). */
+export const sheetSeconds = (s: SentScene, durationSec: number, sheet: boolean) => (sheet ? Math.max(0, durationSec - Math.max(3, Math.min(VIDEO_MODELS[s.model].maxSeconds, Math.round(s.seconds)))) : 0);
+/** What «سعر الدورة» is built on for that video: its cost, without the sheet's second. */
+export function courseSentUsd(s: SentScene, wanted: VideoResolution, drawn: (key: string) => boolean, refSeconds = 0): number {
+  const { resolution, durationSec, sheet } = sentAs(s, wanted, drawn);
+  return videoCostUsd(s.model, resolution, durationSec - sheetSeconds(s, durationSec, sheet), refSeconds);
+}
+
 /** The generators on offer in the studio (all of them; «Seedance وجه واقعي» is for real faces, not anime). */
 export const ANIME_MODELS = (Object.keys(VIDEO_MODELS) as VideoModel[]).filter((m) => m !== "seedance-real-face");
 /** The longest reference video each generator takes (seconds); none here = it takes no video («📐 تخطيط بالكود» can't go with it). */

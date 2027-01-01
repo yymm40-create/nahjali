@@ -158,7 +158,7 @@ export async function giftCoinsOnce(userId: string, halalas: number, ref: string
  * `course`: at «سعر الدورة» (config/course-price.ts) instead. `check`: given what is about to be held, before it is; it
  * throws when the page showed the person less.
  */
-export async function reserveCoins(user: { id: string; email?: string | null }, jobId: string, estimateUsd: number, label: string, claude: ChargeKind = false, o: { course?: boolean; check?: (need: number) => void } = {}) {
+export async function reserveCoins(user: { id: string; email?: string | null }, jobId: string, estimateUsd: number, label: string, claude: ChargeKind = false, o: { course?: boolean; courseUsd?: number; check?: (need: number) => void } = {}) {
   if ((await unlimitedFor(user.email)) || !(await coinsRequired())) {
     // free: the job is written down now, and its real value filled in when it is done (settleCoins)
     await logFree(user.id, jobId, label, 0);
@@ -167,7 +167,7 @@ export async function reserveCoins(user: { id: string; email?: string | null }, 
   // the estimate is held before the job starts (the owner, 28 October 2026, «حل ١»): a wallet that does not cover it is
   // refused clearly, `settleCoins` gives back what the job did not use, and a wallet never goes below zero
   await loadPricing();
-  const need = Math.max(o.course ? courseHalalas(estimateUsd) : priceOf(estimateUsd, claude, await atCostFor(user.id, user.email)), 1);
+  const need = Math.max(o.course ? courseHalalas(o.courseUsd ?? estimateUsd) : priceOf(estimateUsd, claude, await atCostFor(user.id, user.email)), 1);
   o.check?.(need);
   if ((await adjust(user.id, -need, "reserve", jobId, label)) === null) {
     // «خلص رصيدك»: the page offers to pay what is missing for this job's estimate

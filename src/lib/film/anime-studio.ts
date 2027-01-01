@@ -84,7 +84,9 @@ import {
   afterLoop,
   refsFor,
   sentAs,
+  courseSentUsd,
   sentUsd,
+  sheetSeconds,
   usesSheet,
   type AnimeElement,
   type AnimeElementKind,
@@ -1425,8 +1427,7 @@ async function agreedPrice(project: FilmProject, user: User, state: AnimeState, 
   for (const { s, run, wanted } of gens) {
     const plan = await planSecondsOf(project.id, planHome(s, run), s);
     const ref = plan + (await castVideos(project, state, s, assets, plan)).seconds;
-    const usd = sentUsd(s, wanted, drawn, ref);
-    const price = takes * (course ? courseHalalas(usd) : priceOf(usd, "video", atCost));
+    const price = takes * (course ? courseHalalas(courseSentUsd(s, wanted, drawn, ref)) : priceOf(sentUsd(s, wanted, drawn, ref), "video", atCost));
     each.push(Math.min(price, Number(shown)));
     // (what the free film or the course's trial covers takes nothing)
     if (!(await giftCovers(project, videoAsk(state, s, sentAs(s, wanted, drawn).resolution, takes, ref > 0)).catch(() => null))) now += price;
@@ -1506,11 +1507,11 @@ async function startSceneVideo(project: FilmProject, user: User, state: AnimeSta
   if (sheet) refs = [await panelSheet(project, s.id, state.brief.ratio, refs)];
   const frames = s.mode === "frames" || sheet;
   const meta = { model: s.model, durationSec, ratio: state.brief.ratio, generateAudio: s.sound && s.model !== "kling-4.5", anime: true, ...(frames ? { frames: true } : {}), ...(sheet ? { sheetMs: SHEET_HOLD_MS } : {}), ...(track ? { voiceTrack: track.path } : {}), ...(sent ? { voiceTracks: sent.paths, voiced: sent.pack.files.flat().map((l) => l.key) } : {}), ...(plan ? { refVideo: plan.path, refVideoKind: "plan" as const } : {}), ...(cast.go.length ? { castVideos: cast.paths } : {}), ...(withRefVideo ? { refVideoSec: (plan?.seconds ?? 0) + cast.seconds } : {}), ...(run ? { scenes: run.map((x) => x.id), sceneSec: run.map((x) => x.seconds) } : {}) };
-  for (let i = 0; i < n; i++) await startOneTake(project, user, { id: s.id, model: s.model, prompt }, { ...meta, resolution: await qualityNow() }, refs, { gift: free ?? undefined, course, check });
+  for (let i = 0; i < n; i++) await startOneTake(project, user, { id: s.id, model: s.model, prompt }, { ...meta, resolution: await qualityNow() }, refs, { gift: free ?? undefined, course, check }, sheetSeconds(s, durationSec, sheet));
   return warning;
 }
 
-async function startOneTake(project: FilmProject, user: User, s: Pick<AnimeScene, "id" | "model"> & { prompt: string }, meta: Record<string, unknown> & { model: AnimeScene["model"]; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan"; castVideos?: string[] }, refs: FilmAsset[], pay: Pick<StartJobInput, "gift" | "course" | "check">) {
+async function startOneTake(project: FilmProject, user: User, s: Pick<AnimeScene, "id" | "model"> & { prompt: string }, meta: Record<string, unknown> & { model: AnimeScene["model"]; durationSec: number; resolution: VideoResolution; ratio: string; generateAudio: boolean; refVideo?: string; refVideoSec?: number; refVideoKind?: "plan"; castVideos?: string[] }, refs: FilmAsset[], pay: Pick<StartJobInput, "gift" | "course" | "check">, sheetSec = 0) {
   const { resolution, durationSec } = meta;
   const { data: asset, error } = await db().from("film_assets").insert({ project_id: project.id, kind: "video", ref_key: s.id, version_id: null, status: "generating", meta }).select().single();
   if (error) throw error;
@@ -1525,6 +1526,7 @@ async function startOneTake(project: FilmProject, user: User, s: Pick<AnimeScene
     unit: "seconds",
     assetId: asset.id,
     ...pay,
+    ...(pay.course && sheetSec ? { courseUsd: videoCostUsd(s.model, resolution, durationSec - sheetSec, meta.refVideoSec) } : {}),
     ...(meta.refVideo || meta.castVideos ? {} : { unlimited: { generatorId: generatorOfFilmModel(s.model), settings: { resolution, duration: durationSec }, hold: true } }),
   }).catch(async (e) => {
     await db().from("film_assets").delete().eq("id", asset.id);

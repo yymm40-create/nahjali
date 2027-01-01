@@ -6,13 +6,13 @@
 // 3–45 s; 480p («Draft Mode») or 1080p; text-to-video takes aspect_ratio (auto · 16:9 · 9:16 · 1:1 · 4:3 · 3:4 · 21:9);
 // image-to-video takes start_image_url and/or end_image_url (named @image_1 / @image_2 in the prompt) and follows their
 // shape; no sound, no negative prompt, no reference pictures. A 480p result returns a draft_id that draft-to-video turns into
-// the same shot at 1080p within 14 days. Prices: $0.049 a second at 480p, $0.197 a second at 1080p and for draft-to-video.
+// the same shot at 1080p within 14 days. Prices: $0.066 a second at 480p, $0.246 a second at 1080p and for draft-to-video.
 
 export const K45_ID = "kling-4.5";
 export const K45_FINAL_ID = "kling-4.5-final";
-export const K45_CHECKED = "2026-12-20";
+export const K45_CHECKED = "2027-01-01";
 export const K45_BASE = "kling/v4.5-preview";
-export const K45_USD = { "480p": 0.049, "1080p": 0.197 } as const;
+export const K45_USD = { "480p": 0.066, "1080p": 0.246 } as const;
 export const K45_RES = ["480p", "1080p"] as const;
 export const K45_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
 export const K45_MIN_S = 3;
