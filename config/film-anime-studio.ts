@@ -179,6 +179,8 @@ export interface AnimeScene {
   voices?: false;
   /** waiting for the scenes in `after`; the director starts it when they are done */
   queued?: boolean;
+  /** (waiting) to be made again: it has its take already */
+  again?: true;
   /** (waiting) the most its video may take, in halalas: the price the page showed when the episode was pressed («سعر الدورة») */
   agreed?: number;
 }
@@ -638,6 +640,15 @@ export function readyScenes(scenes: AnimeScene[], done: Set<string>): AnimeScene
   return scenes.filter((s) => !done.has(s.id) && s.after.every((a) => done.has(a) || !scenes.some((x) => x.id === a)));
 }
 
+/**
+ * What «ولّد الحلقة» makes: the scenes still without a take, and when every one has its take, all of them again, as many times
+ * as the person likes (the owner, 1 January 2027: «ماله دخل كم مرة اعيد»).
+ */
+export function toMake<T extends { id: string }>(scenes: T[], covered: Set<string>): T[] {
+  const left = scenes.filter((s) => !covered.has(s.id));
+  return left.length ? left : scenes;
+}
+
 /** A dependency loop (a scene waiting, through others, for itself), or null. */
 export function afterLoop(scenes: AnimeScene[]): string | null {
   const by = new Map(scenes.map((s) => [s.id, s]));
@@ -709,7 +720,7 @@ export function normalizeScene(v: unknown, builder: SceneBuilder): AnimeScene | 
     ...(typeof s.promptVoices === "string" && s.promptVoices ? { promptVoices: s.promptVoices.slice(0, 80) } : {}),
     ...(cleanPast(s.pastPrompts).length ? { pastPrompts: cleanPast(s.pastPrompts) } : {}),
     ...(s.voices === false ? { voices: false as const } : {}),
-    ...(s.queued === true ? { queued: true, ...(typeof s.agreed === "number" && s.agreed >= 0 ? { agreed: s.agreed } : {}) } : {}),
+    ...(s.queued === true ? { queued: true, ...(s.again === true ? { again: true as const } : {}), ...(typeof s.agreed === "number" && s.agreed >= 0 ? { agreed: s.agreed } : {}) } : {}),
   };
 }
 
@@ -963,6 +974,7 @@ export function groupScene(id: string, run: AnimeScene[]): AnimeScene {
     // (a scene alone in its generation keeps its own switch; a group of several has one of its own)
     ...(run.length > 1 ? { voices: undefined } : {}),
     queued: undefined,
+    again: undefined,
     agreed: undefined,
   };
 }
