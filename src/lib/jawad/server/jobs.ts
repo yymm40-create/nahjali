@@ -39,6 +39,9 @@ import { ProviderError, providerUserId } from "./providers/common";
 import { openaiImage, openaiSpeech, TTS_MIME, type ImageQuality } from "./providers/openai";
 import { arkCancelTask, arkCreateTask, arkGetTask, arkImage, arkListTasks, type ArkContent, type ArkTask } from "./providers/modelark";
 import { realFaceCancel, realFaceSubmit, realFaceTask } from "./providers/realface";
+import { sandCancel, sandPartner, sandSubmit, sandTask } from "./providers/sand";
+import { magiAsk, magiEditAsk } from "./magi";
+import { MAGI_EDIT_ID, MAGI_PARTNER_USD, magiEditSec, magiSec } from "@config/jawad/magi-2-5";
 import { omni12EditRequest, omni12Request, omniRequest } from "./gemini-omni";
 import { wanRequest } from "./wan";
 import { happyWanEditRequest, happyWanRequest } from "./happy-wan";
@@ -94,7 +97,7 @@ export interface JobRow {
    * modelPrompt: the prompt as the model receives it (each «@name» written the model's way, or Arabic words written
    * phonetically by «النطق الدقيق»), when it differs. diction: the words whose pronunciation was set.
    */
-  inputs: { settings: Settings; instructions?: string; refStyle?: RefStyle; origin?: string; saveAttempts?: number; modelPrompt?: string; signupFreeImage?: boolean; /** «عرض الـ٢٥ ريال» made it free */ offer10?: boolean; /** «لامحدود»: the pass that made it free, fast or held until `holdUntil` */ unlimited?: UnlimitedTicket["inputs"]; /** fal: the endpoint a video was sent to (text- or image-to-video) */ falModel?: string; /** fal: the links its queue answered with (followed instead of ones built from the model id) */ falUrls?: { status: string | null; response: string | null }; edit?: EditInputs; video?: VideoInputs; sfx?: VideoInputs; library?: { kind: LibraryKind; name: string; note: string }; diction?: { mode: string; words: { word: string; vocalized: string }[] }; /** the Claude model the person chose (config/claude-models.ts): «النطق الدقيق» runs on it, never dearer than its fixed price */ claude?: string; film?: { projectId: string; assetId?: string; genId?: string; title?: string }; /** «🎨 ذوقي» */ taste?: { id: string; name: string }; /** «طبّق هويتي» (and whether the logo went in) */ brand?: { logo: boolean }; /** «أدوات الصوت»: what a dub or a lip sync keeps until it is saved */ voiceTool?: VoiceToolInputs; /** Kling 4.5 «اعتمد بـ1080p»: the draft job finished */ draftOf?: string };
+  inputs: { settings: Settings; instructions?: string; refStyle?: RefStyle; origin?: string; saveAttempts?: number; modelPrompt?: string; signupFreeImage?: boolean; /** «عرض الـ٢٥ ريال» made it free */ offer10?: boolean; /** «لامحدود»: the pass that made it free, fast or held until `holdUntil` */ unlimited?: UnlimitedTicket["inputs"]; /** fal: the endpoint a video was sent to (text- or image-to-video) */ falModel?: string; /** fal: the links its queue answered with (followed instead of ones built from the model id) */ falUrls?: { status: string | null; response: string | null }; edit?: EditInputs; video?: VideoInputs; sfx?: VideoInputs; library?: { kind: LibraryKind; name: string; note: string }; diction?: { mode: string; words: { word: string; vocalized: string }[] }; /** the Claude model the person chose (config/claude-models.ts): «النطق الدقيق» runs on it, never dearer than its fixed price */ claude?: string; film?: { projectId: string; assetId?: string; genId?: string; title?: string }; /** «🎨 ذوقي» */ taste?: { id: string; name: string }; /** «طبّق هويتي» (and whether the logo went in) */ brand?: { logo: boolean }; /** «أدوات الصوت»: what a dub or a lip sync keeps until it is saved */ voiceTool?: VoiceToolInputs; /** Kling 4.5 «اعتمد بـ1080p»: the draft job finished */ draftOf?: string; /** MAGI-2.5: what the partner that took it really takes for it, in dollars */ paidUsd?: number };
   refs: { uploadId: string; kind: string; role: RefRole; name?: string }[];
   price_coins: number;
   price_breakdown: { label: string; centi: number }[];
@@ -487,6 +490,7 @@ export async function runJob(jobId: string) {
     else if (FAL_REQUESTS[def.id]) await submitFalMapped(job, def, rows, FAL_REQUESTS[def.id]);
     else if (def.provider.id === "fal" && def.output === "video") await submitFalVideo(job, def, rows);
     else if (def.provider.id === "realface") await submitRealFace(job, def, rows);
+    else if (def.provider.id === "sand") await submitSand(job, def, rows);
     else await runSync(job, def, rows);
   } catch (e) {
     await failFromError(job!, def, e);
@@ -888,6 +892,31 @@ async function submitRealFace(job: JobRow, def: GeneratorDef, refs: UploadRow[])
   }
 }
 
+/** MAGI-2.5: sent to the first partner, or to the second when the platform's account at the first is the reason (providers/sand.ts). */
+async function submitSand(job: JobRow, def: GeneratorDef, refs: UploadRow[]) {
+  const signed = refs.length ? (await storage.from(JAWAD_BUCKET).createSignedUrls(refs.map((r) => r.storage_path), 3 * 3600)).data ?? [] : [];
+  const urls = refs.map((_, i) => signed[i]?.signedUrl ?? null);
+  if (urls.some((u) => !u)) throw new ProviderError("rejected", "تعذّر تجهيز أحد المراجع.", "no signed url for a reference");
+  const s = job.inputs.settings;
+  const edit = def.id === MAGI_EDIT_ID;
+  const ask = (edit ? magiEditAsk : magiAsk)({ settings: s, prompt: job.inputs.modelPrompt ?? job.prompt, refs: refs.map((r, i) => ({ kind: r.kind, role: job.refs[i]?.role ?? "reference" })), urls: urls as string[] });
+  const { id, partner } = await sandSubmit(ask, job.id);
+  const sec = edit ? magiEditSec(s, refs.map((r) => ({ kind: r.kind, durationMs: r.duration_ms })), partner) : magiSec(s);
+  await db()
+    .from("jawad_jobs")
+    .update({ provider_task_id: id, submit_state: "accepted", status: "running", provider_status: "queued", lease_until: null, inputs: { ...job.inputs, paidUsd: Number((sec * MAGI_PARTNER_USD[partner]).toFixed(4)) } })
+    .eq("id", job.id);
+  await event(job.id, "submitted", { task: id, kind: ask.kind });
+  // a short video is often ready within a few minutes: keep watching while this request is alive
+  const until = Date.now() + WATCH_MS;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 10_000));
+    const fresh = await loadJob(job.id);
+    if (!fresh || !OPEN.includes(fresh.status)) return;
+    await advanceJob(fresh, { force: true });
+  }
+}
+
 export async function loadJob(id: string) {
   const { data } = await db().from("jawad_jobs").select("*").eq("id", id).maybeSingle();
   return (data as JobRow) ?? null;
@@ -920,7 +949,7 @@ async function saveVideo(job: JobRow, task: ArkTask) {
     await saveOutput(claimed, 0, file, mime, mime === "video/quicktime" ? "mov" : "mp4", dims);
     // The real cost from the provider's token count (rate of the resolution, with or without video input)
     const def = generatorById(job.generator_id);
-    const usd = def?.provider.id === "fal" || def?.provider.id === "realface" ? def.costUsd({ settings: job.inputs.settings, prompt: job.prompt, instructions: "", refs: [] }, def.modes[0]) : task.tokens != null ? (task.tokens * videoRate(job)) / 1e6 : null;
+    const usd = def?.provider.id === "sand" ? (claimed.inputs.paidUsd ?? null) : def?.provider.id === "fal" || def?.provider.id === "realface" ? def.costUsd({ settings: job.inputs.settings, prompt: job.prompt, instructions: "", refs: [] }, def.modes[0]) : task.tokens != null ? (task.tokens * videoRate(job)) / 1e6 : null;
     const draftId = (task as ArkTask & { draftId?: string | null }).draftId;
     await finishJob(claimed, "succeeded", { costUsd: usd, units: { tokens: task.tokens, duration: task.duration, ratio: task.ratio, resolution: task.resolution, ...(draftId ? { draftId } : {}) } });
   } catch (e) {
@@ -951,7 +980,7 @@ function videoRate(job: JobRow) {
 async function reconcileUnknown(job: JobRow) {
   const sent = new Date(job.submitted_at ?? job.created_at).getTime();
   // fal's queue cannot be searched: after a while the job is given up (and refunded)
-  if (["fal", "realface"].includes(generatorById(job.generator_id)?.provider.id ?? "") || isVoiceTool(job.generator_id)) {
+  if (["fal", "realface", "sand"].includes(generatorById(job.generator_id)?.provider.id ?? "") || isVoiceTool(job.generator_id)) {
     if (Date.now() - sent > UNKNOWN_GIVE_UP_MS) await finishJob(job, "failed", { message: "لم يتأكد وصول الطلب إلى المزوّد، ولم يُخصم منك شيء. جرّب مرة ثانية.", detail: "fal submission unknown" });
     return;
   }
@@ -1021,7 +1050,15 @@ export async function advanceJob(job: JobRow, o: { force?: boolean } = {}) {
   if (def && isVoiceTool(def.id)) return advanceVoiceTool(job);
   const fal = def?.provider.id === "fal";
   const realFace = def?.provider.id === "realface";
-  const task: ArkTask | null = realFace
+  const sand = def?.provider.id === "sand";
+  const task: ArkTask | null = sand
+    ? await sandTask(job.provider_task_id)
+        .then((t) => ({ id: job.provider_task_id!, model: job.model_id, status: t.status, videoUrl: t.videoUrl, error: t.moderated ? `moderated: ${t.error}` : `magi ${sandPartner(job.provider_task_id!)} ${t.error ?? "failed"}`, tokens: null, createdAt: null, safetyIdentifier: null, duration: null, ratio: null, resolution: null }))
+        .catch((e) => {
+          console.error("jawad magi check failed", job.id, e);
+          return null;
+        })
+    : realFace
     ? await realFaceTask(job.provider_task_id)
         .then((t) => ({ id: job.provider_task_id!, model: job.model_id, status: t.status, videoUrl: t.videoUrl, error: t.moderated ? `moderated: ${t.error}` : `realface ${t.error ?? "failed"}`, tokens: null, createdAt: null, safetyIdentifier: null, duration: null, ratio: null, resolution: null }))
         .catch((e) => {
@@ -1046,13 +1083,14 @@ export async function advanceJob(job: JobRow, o: { force?: boolean } = {}) {
   }
   if (task.status === "succeeded") return saveVideo(job, task);
   if (task.status === "failed" || task.status === "expired" || task.status === "cancelled") {
-    const moderated = realFace && String(task.error ?? "").startsWith("moderated:");
-    const message = moderated ? "رفض فحص المحتوى الصورة أو الطلب. استخدم صورة واضحة لوجهك أنت (أو لمن أعطاك إذنه) ووصفًا لائقًا. لم يُخصم منك شيء." : TASK_END_MESSAGE[task.status];
+    const moderated = (realFace || sand) && String(task.error ?? "").startsWith("moderated:");
+    const message = moderated && sand ? "رفض فحص المحتوى هذا الطلب. عدّل البرومبت أو المراجع وجرّب. لم يُخصم منك شيء." : moderated ? "رفض فحص المحتوى الصورة أو الطلب. استخدم صورة واضحة لوجهك أنت (أو لمن أعطاك إذنه) ووصفًا لائقًا. لم يُخصم منك شيء." : TASK_END_MESSAGE[task.status];
     await finishJob(job, task.status === "cancelled" ? "cancelled" : "failed", { message, detail: task.error ?? task.status });
     return;
   }
   if (Date.now() - sent > VIDEO_STALE_MS) {
     if (realFace) await realFaceCancel(task.id).catch(() => null);
+    else if (sand) await sandCancel(task.id).catch(() => null);
     else if (!fal) await arkCancelTask(task.id).catch(() => null);
     await finishJob(job, "failed", { message: "انتهى وقت التوليد. لم يُخصم منك شيء.", detail: `stale in ${task.status}` });
     return;

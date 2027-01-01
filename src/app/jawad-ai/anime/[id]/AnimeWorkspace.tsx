@@ -22,7 +22,7 @@ import type { CourseTrialView } from "@config/course-trial";
 import CourseTrial, { TrialPrice } from "../CourseTrial";
 import { PriceLine, PriceOn } from "./CoursePrice";
 import { drawnIn, episodeGens, giftOf, planSecondsOf, quoteFinal, quoteVideos } from "@/lib/film/course-quote";
-import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, type VideoModel, type VideoResolution } from "@config/film";
+import { DEFAULT_VIDEO_RESOLUTION, onlyResolution, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, type VideoModel, type VideoResolution } from "@config/film";
 import {
   ANIME_MODELS,
   asOne,
@@ -754,7 +754,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
   // «📐 تخطيط الفيديو»: the director plans by himself before every generation, here as in «المخرج الذكي»; the free film goes without one
   const giftHeld = !!view.gift && !view.gift.pay;
   const planSeconds = Math.round(Number(plan?.meta.seconds ?? (plan?.meta.plan as { duration?: number } | undefined)?.duration ?? d.seconds));
-  const sends = (d.model === "kling-4.5" ? DEFAULT_VIDEO_RESOLUTION : resolution) as VideoResolution;
+  const sends = (onlyResolution(d.model) ?? (d.model === "kling-4.5" ? DEFAULT_VIDEO_RESOLUTION : resolution)) as VideoResolution;
   // «سعر الدورة»: what «ولّد» takes for the scene as it will be saved
   const quote = quoteVideos(view, [dirty ? (normalizeScene({ ...scene, ...d, id: scene.id, episode: scene.episode }, view.state.builder) ?? d) : scene], sends, takes);
   return (
@@ -851,7 +851,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
       <div className="flex flex-wrap items-center gap-2">
         {dirty && <button type="button" className="btn" disabled={disabled} onClick={save}>💾 احفظ</button>}
         <button type="button" className="btn" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_write", id: d.id }, "✍️ المخرج الذكي يكتب البرومبت…"); }}>✍️ خل المخرج يكتب البرومبت</button>
-        {d.model !== "kling-4.5" && (
+        {d.model !== "kling-4.5" && !onlyResolution(d.model) && (
           <select className={input + " w-auto"} value={resolution} onChange={(e) => setResolution(e.target.value)}>
             <option value="480p">480p</option><option value="720p">720p{paid(true)}</option><option value="1080p">1080p{paid(true)}</option>
           </select>
@@ -860,7 +860,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
           {Array.from({ length: MAX_TAKES }, (_, i) => <option key={i} value={i + 1}>{i + 1} {i ? "محاولات" : "محاولة"}{paid(i > 0)}</option>)}
         </select>
         <button type="button" className="btn btn-primary" disabled={disabled} onClick={async () => { if (dirty && !(await save())) return; await act({ action: "scene_generate", id: d.id, resolution: sends, takes, ...(quote ? { shown: quote.total } : {}) }, "🎬 المخرج يجهّز ويبدأ التوليد…"); }}>
-          🎬 {d.model === "kling-4.5" ? "ولّد مسودة 480p" : "ولّد"}{quote?.total ? <PriceOn quote={quote} /> : <TrialPrice gift={view.gift} gens={[{ model: d.model, seconds: d.seconds, plan: planSecondsOf(view, d) }]} resolution={resolution} takes={takes} />}
+          🎬 {d.model === "kling-4.5" ? "ولّد مسودة 480p" : "ولّد"}{quote?.total ? <PriceOn quote={quote} /> : <TrialPrice gift={view.gift} gens={[{ model: d.model, seconds: d.seconds, plan: planSecondsOf(view, d) }]} resolution={sends} takes={takes} />}
         </button>
         <button type="button" className="btn text-red-700" disabled={disabled} onClick={() => confirm(`أشيل ${d.id}؟`) && act({ action: "scene_remove", id: d.id }, "🗑️ أشيله…")}>🗑️</button>
       </div>
@@ -872,6 +872,7 @@ function SceneEditor({ projectId, scene, view, styles, act, reload, goVoices, di
         </p>
       )}
       {d.model === "kling-4.5" && <p className="text-xs font-bold text-muted">Kling 4.5: المسودة 480p أرخص؛ إذا عجبتك اضغط «اعتمد بـ1080p» وتطلع نفس اللقطة بجودة كاملة.</p>}
+      {d.model === "magi-2.5" && <p className="text-xs font-bold text-muted">MAGI-2.5: يتولد دايم بدقة 1080p، من ٤ لين ٣٠ ثانية.</p>}
       <VideoList vids={view.videos[d.id] ?? []} view={view} act={act} disabled={disabled} />
     </div>
   );
@@ -922,7 +923,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
   const busy = new Set(all.filter((x) => x.status === "generating").flatMap(holds));
   // the one-generation way's quality; Kling 4.5 makes a 480p draft, finished later at 1080p
   const [quality, setQuality] = useState<VideoResolution>(DEFAULT_VIDEO_RESOLUTION);
-  const picks = !split && model !== "kling-4.5";
+  const picks = !split && model !== "kling-4.5" && !onlyResolution(model);
   const plan = episodeGroups(scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)));
   const groupVids = all.filter((x) => x.scenes && x.key.startsWith(`${ep}-G`) && (x.url || x.status === "generating"));
   const deliverable = s.deliverables.find((d) => d.episode === ep);
@@ -932,7 +933,7 @@ function Director({ projectId, view, act, reload, goVoices, disabled }: { projec
   // «🎥 فيديو الشخص»: the generations «ولّد الحلقة» would make now (a group as it would go: its own plan, its scenes' pictures)
   const gens = split ? scenes.filter((x) => !done.has(x.id) && !busy.has(x.id)) : episodeGens(view, ep);
   const voiced = (x: AnimeScene) => !!voicesFor(x, [x], linesOf(s.elements, [x], view.voices ?? {})).pack;
-  const sends = picks ? quality : DEFAULT_VIDEO_RESOLUTION;
+  const sends = picks ? quality : (!split && onlyResolution(model)) || DEFAULT_VIDEO_RESOLUTION;
   // «سعر الدورة»: what «ولّد الحلقة» takes (scene by scene, one that only a shared generation holds is made alone too)
   const quote = quoteVideos(view, episodeGens(view, ep), sends);
   return (

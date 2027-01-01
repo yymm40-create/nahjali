@@ -2,6 +2,7 @@
 // Spending caps (USD) are edited from /admin/film and stored in the database (film_settings).
 
 import { LESSON_BRIEF, LESSON_SECONDS } from "./film-lesson";
+import { MAGI_SECOND_USD } from "./jawad/magi-2-5";
 import { AD_BRIEF, AD_SECONDS } from "./film-ad";
 
 /** The film branch's stages, in order. */
@@ -38,6 +39,9 @@ export const VIDEO_MODELS = {
   // Kling 4.5 (fal «kling/v4.5-preview», config/jawad/kling45.ts): the engine of anime studios; 3–45 s, a cheap 480p draft
   // finished later at 1080p as the same shot, no sound, and NO reference pictures (the characters are written in words)
   "kling-4.5": { label: "Kling 4.5", maxSeconds: 45, maxImages: 0, modelId: "kling/v4.5-preview/text-to-video" },
+  // MAGI-2.5 (Sand AI, config/jawad/magi-2-5.ts; 1 January 2027): 4–30 s, always 1080p, with its own sound; references: up to
+  // 50 pictures, 10 sounds and 10 videos (30 s in all each), named @image_1…, none of them billed
+  "magi-2.5": { label: "MAGI-2.5", maxSeconds: 30, maxImages: 50, modelId: "sand-ai/magi-2.5" },
 } as const;
 export type VideoModel = keyof typeof VIDEO_MODELS;
 
@@ -57,11 +61,13 @@ export const VOICE_TRACK_LIMIT: Record<VideoModel, { minSec: number; maxSec: num
   // Kling takes no reference sound: the voices are laid on the video in the edit
   "kling-4": { minSec: 0, maxSec: 0 },
   "kling-4.5": { minSec: 0, maxSec: 0 },
+  // MAGI-2.5's reference sounds: each 2–30 s, 30 s in all
+  "magi-2.5": { minSec: 2, maxSec: 30 },
 };
 /** How many reference sounds each takes in one request (the same schemas). */
-export const VOICE_FILES: Record<VideoModel, number> = { "seedance-2.5": 10, "seedance-2.0": 3, "seedance-real-face": 10, "wan-3.0": 5, "happy-wan": 10, "pixverse-v7": 5, "kling-4": 0, "kling-4.5": 0 };
+export const VOICE_FILES: Record<VideoModel, number> = { "seedance-2.5": 10, "seedance-2.0": 3, "seedance-real-face": 10, "wan-3.0": 5, "happy-wan": 10, "pixverse-v7": 5, "kling-4": 0, "kling-4.5": 0, "magi-2.5": 10 };
 /** How many reference videos each takes in one request (the same schemas; HappyWan's own is 10, the site sends 5 at most). */
-export const VIDEO_FILES: Record<VideoModel, number> = { "seedance-2.5": 10, "seedance-2.0": 3, "seedance-real-face": 10, "wan-3.0": 5, "happy-wan": 5, "pixverse-v7": 5, "kling-4": 0, "kling-4.5": 0 };
+export const VIDEO_FILES: Record<VideoModel, number> = { "seedance-2.5": 10, "seedance-2.0": 3, "seedance-real-face": 10, "wan-3.0": 5, "happy-wan": 5, "pixverse-v7": 5, "kling-4": 0, "kling-4.5": 0, "magi-2.5": 10 };
 
 /**
  * The film's assistants read the generators' limits from VIDEO_MODELS, never from a number written into their prompts (the
@@ -96,11 +102,15 @@ export type VideoResolution = keyof typeof VIDEO_RESOLUTIONS;
 /** Qualities users can pick for both Seedance models. */
 export const VIDEO_OPEN_RESOLUTIONS: readonly VideoResolution[] = ["480p", "720p", "1080p"];
 export const DEFAULT_VIDEO_RESOLUTION: VideoResolution = "480p";
+/** A generator that makes one quality only, whatever was picked (MAGI-2.5: 1080p). */
+const ONE_RESOLUTION: Partial<Record<VideoModel, VideoResolution>> = { "magi-2.5": "1080p" };
+export const onlyResolution = (m: VideoModel): VideoResolution | undefined => ONE_RESOLUTION[m];
 
 /**
  * Video cost. BytePlus bills Seedance by output tokens ≈ width × height × 24 fps × seconds ÷ 1024, at a price
  * per 1M tokens that depends on the model and the quality (owner's ModelArk console, "without video input").
  */
+const magiPerMillion = (w: number, h: number) => (MAGI_SECOND_USD * 1024 * 1_000_000) / (w * h * 24);
 export const VIDEO_PRICE_PER_MILLION_TOKENS: Record<VideoModel, Record<VideoResolution, number>> = {
   "seedance-2.0": { "480p": 7, "720p": 7, "1080p": 7.7 },
   "seedance-2.5": { "480p": 10.7, "720p": 10.7, "1080p": 11.7 },
@@ -117,6 +127,9 @@ export const VIDEO_PRICE_PER_MILLION_TOKENS: Record<VideoModel, Record<VideoReso
   "kling-4": { "480p": 16.34, "720p": 7.27, "1080p": 4.84 },
   // fal bills Kling 4.5 per second ($0.066 for the 480p draft, $0.246 at 1080p; 720p is made at 1080p), written the same way
   "kling-4.5": { "480p": 6.87, "720p": 11.39, "1080p": 5.07 },
+  // MAGI-2.5 is billed per second ($0.08, config/jawad/magi-2-5.ts) and made at 1080p whatever is picked: the same dollar a
+  // second in every row
+  "magi-2.5": { "480p": magiPerMillion(854, 480), "720p": magiPerMillion(1280, 720), "1080p": magiPerMillion(1920, 1080) },
 };
 
 /** Kling 4.0 and 4.5 (fal.ai): their tasks are followed on fal; 4.5 takes no pictures and makes no sound. */
@@ -138,10 +151,12 @@ export const videoUsd = (model: VideoModel, resolution: VideoResolution, tokens:
 /** Estimated USD for one video (used for the reservation and shown before generating). */
 export const videoEstimateUsd = (model: VideoModel, resolution: VideoResolution, seconds: number) =>
   videoUsd(model, resolution, videoTokens(resolution, seconds));
+/** References that add nothing to the price. */
+export const freeReferences = (m: VideoModel) => m === "magi-2.5";
 /** USD for one video with a reference video sent along (an ad's reference ad on Wan 3.0): fal charges the reference
- * seconds like the video's own, so they are added at the same rate. */
+ * seconds like the video's own, so they are added at the same rate (MAGI-2.5 takes its references for nothing). */
 export const videoCostUsd = (model: VideoModel, resolution: VideoResolution, seconds: number, referenceSeconds = 0) =>
-  (seconds > 0 ? videoEstimateUsd(model, resolution, seconds) : 0) + (referenceSeconds > 0 ? videoEstimateUsd(model, resolution, referenceSeconds) : 0);
+  (seconds > 0 ? videoEstimateUsd(model, resolution, seconds) : 0) + (referenceSeconds > 0 && !freeReferences(model) ? videoEstimateUsd(model, resolution, referenceSeconds) : 0);
 
 /**
  * Public trial: while `open`, the first `users` people (the owner excluded) to start a film project can use

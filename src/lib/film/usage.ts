@@ -208,7 +208,7 @@ export function logReplyTokens(what: string, projectId: string, u: ClaudeUsage) 
 }
 
 /** Success: the job is done and its real cost replaces the estimate. Returns the exact halalas really charged. */
-export async function succeedJob(jobId: string, actual: { costUsd: number; units?: number; providerTaskId?: string | null }): Promise<number> {
+export async function succeedJob(jobId: string, actual: { costUsd: number; /** what the provider really took, when it is not what the person is charged on (MAGI-2.5 made by its second partner) */ paidUsd?: number; units?: number; providerTaskId?: string | null }): Promise<number> {
   const db = createAdminClient();
   const { data: kind } = await db.from("film_jobs").select("service,idempotency_key").eq("id", jobId).maybeSingle();
   const charged = await settleCoins(jobId, actual.costUsd, serviceKind(kind?.service), String(kind?.idempotency_key ?? "").startsWith(COURSE_JOB)).catch((e) => {
@@ -222,7 +222,7 @@ export async function succeedJob(jobId: string, actual: { costUsd: number; units
     .eq("id", jobId);
   await db
     .from("film_usage")
-    .update({ state: "settled", actual_cost_usd: actual.costUsd, settled_at: now, ...(actual.units != null ? { units: actual.units } : {}) })
+    .update({ state: "settled", actual_cost_usd: actual.paidUsd ?? actual.costUsd, settled_at: now, ...(actual.units != null ? { units: actual.units } : {}) })
     .eq("job_id", jobId)
     .eq("state", "reserved");
   return charged;

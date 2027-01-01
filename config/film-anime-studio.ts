@@ -15,7 +15,8 @@
 // Pure: shared by the server (src/lib/film/anime-studio.ts), the page and tests/film/anime-studio-path.test.ts.
 
 import { ANIME_STYLE_IDS } from "./film-anime";
-import { VIDEO_MODELS, videoCostUsd, type VideoModel, type VideoResolution } from "./film";
+import { onlyResolution, VIDEO_MODELS, videoCostUsd, type VideoModel, type VideoResolution } from "./film";
+import { MAGI_MIN_S, MAGI_PROMPT_MAX } from "./jawad/magi-2-5";
 import { LIKENESS_SYSTEM, pronouns, type ConvertGender } from "./film-prompts/convert-person";
 
 export type AnimeElementKind = "character" | "location" | "prop";
@@ -307,6 +308,8 @@ export const PROMPT_LIMIT: Record<VideoModel, number> = {
   "pixverse-v7": 2048,
   "kling-4": 26000,
   "kling-4.5": 52000,
+  // (the shorter of its two partners' limits)
+  "magi-2.5": MAGI_PROMPT_MAX,
 };
 /**
  * The length the director aims for: about 450 characters a second of video (Higgsfield's own Kling 4.5 prompts run
@@ -333,7 +336,7 @@ export function fitPrompt(prompt: string, m: VideoModel, reserve = 0): string {
  * go as ONE numbered panel sheet sent as the start frame: the video holds it a quarter of a second, then hard-cuts into
  * the film (that quarter is trimmed in the edit).
  */
-export const modesFor = (m: VideoModel): SceneMode[] => (m === "kling-4.5" || m === "seedance-2.5" || m === "seedance-2.0" ? ["refs", "frames", "text"] : ["refs", "text"]);
+export const modesFor = (m: VideoModel): SceneMode[] => (m === "kling-4.5" || m === "magi-2.5" || m === "seedance-2.5" || m === "seedance-2.0" ? ["refs", "frames", "text"] : ["refs", "text"]);
 /** Kling 4.5's panel sheet: up to 10 panels, like Higgsfield Anime Studio's 10 references; the others take references as pictures. */
 export const SHEET_PANELS = 10;
 export const refsFor = (m: VideoModel) => (m === "kling-4.5" ? SHEET_PANELS : Math.min(MAX_SCENE_REFS, VIDEO_MODELS[m].maxImages));
@@ -350,11 +353,11 @@ type SentScene = Pick<AnimeScene, "model" | "mode" | "refs" | "elements" | "star
 /**
  * What a scene's video is asked for as, at the quality the person chose (`drawn`: whether an element has its picture). Kling
  * 4.5 makes a 480p draft or the full 1080p, and its reference sheet's quarter second comes on top (a second, as Higgsfield's
- * team made their takes a little longer).
+ * team made their takes a little longer). MAGI-2.5 makes 1080p only, from 4 seconds.
  */
 export function sentAs(s: SentScene, wanted: VideoResolution, drawn: (key: string) => boolean): { resolution: VideoResolution; durationSec: number; sheet: boolean } {
   const sheet = usesSheet(s) && pictureKeys(s).some(drawn);
-  return { sheet, resolution: s.model === "kling-4.5" && wanted !== "480p" ? "1080p" : wanted, durationSec: Math.max(3, Math.min(VIDEO_MODELS[s.model].maxSeconds, Math.round(s.seconds) + (sheet ? 1 : 0))) };
+  return { sheet, resolution: onlyResolution(s.model) ?? (s.model === "kling-4.5" && wanted !== "480p" ? "1080p" : wanted), durationSec: Math.max(s.model === "magi-2.5" ? MAGI_MIN_S : 3, Math.min(VIDEO_MODELS[s.model].maxSeconds, Math.round(s.seconds) + (sheet ? 1 : 0))) };
 }
 /** Kling 4.5's references go as one numbered panel sheet (the start frame), as Higgsfield does on it. */
 export const usesSheet = (s: Pick<AnimeScene, "model" | "mode">) => s.model === "kling-4.5" && s.mode === "refs";
@@ -375,12 +378,12 @@ export function courseSentUsd(s: SentScene, wanted: VideoResolution, drawn: (key
 /** The generators on offer in the studio (all of them; «Seedance وجه واقعي» is for real faces, not anime). */
 export const ANIME_MODELS = (Object.keys(VIDEO_MODELS) as VideoModel[]).filter((m) => m !== "seedance-real-face");
 /** The longest reference video each generator takes (seconds); none here = it takes no video («📐 تخطيط بالكود» can't go with it). */
-export const PLAN_MAX_SECONDS: Partial<Record<VideoModel, number>> = { "seedance-2.5": 30, "seedance-2.0": 15, "wan-3.0": 15, "happy-wan": 45, "pixverse-v7": 30 };
+export const PLAN_MAX_SECONDS: Partial<Record<VideoModel, number>> = { "seedance-2.5": 30, "seedance-2.0": 15, "wan-3.0": 15, "happy-wan": 45, "pixverse-v7": 30, "magi-2.5": 30 };
 /** Why a scene's code plan can't go with its video (null = it goes): the generator, the way in, or the plan's length. */
 export function planBlock(s: { model: VideoModel; mode: SceneMode }, seconds: number): string | null {
   const max = PLAN_MAX_SECONDS[s.model];
   const label = VIDEO_MODELS[s.model].label;
-  if (!max) return `${label} ما يقبل فيديو مرجعي؛ اختر HappyWan أو PixVerse V7 أو Seedance أو Wan 3.0 عشان ينرسل التخطيط.`;
+  if (!max) return `${label} ما يقبل فيديو مرجعي؛ اختر HappyWan أو PixVerse V7 أو Seedance أو Wan 3.0 أو MAGI-2.5 عشان ينرسل التخطيط.`;
   if (s.mode === "frames") return "التخطيط ينرسل مع «صور مرجعية» أو «نص بس»، مو مع صورة البداية والنهاية.";
   if (seconds > max) return `${label} ياخذ تخطيط لين ${max} ثانية، وهذا ${seconds}. قصّر المشهد أو قسّمه أو غيّر المولّد.`;
   return null;

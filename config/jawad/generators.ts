@@ -64,6 +64,7 @@ import {
   type Nb3DepthTask,
 } from "./nano-banana-3";
 import { K45_BASE, K45_CHECKED, K45_DRAFT_DAYS, K45_FINAL_ID, K45_ID, K45_MAX_S, K45_MIN_S, K45_RATIOS, K45_USD, k45FinalUsd, k45Res, k45Sec, k45Usd } from "./kling45";
+import { MAGI_CHECKED, MAGI_EDIT_ID, MAGI_ID, MAGI_MAX_AUDIOS, MAGI_MAX_IMAGES, MAGI_MAX_S, MAGI_MAX_VIDEOS, MAGI_MIN_S, MAGI_PARTNER_USD, MAGI_PROMPT_MAX, MAGI_RATIOS, MAGI_SECOND_USD, magiEditSec, magiEditUsd, magiRefName, magiSec, magiTask, magiUsd } from "./magi-2-5";
 import { MV2_BASE, MV2_CHECKED, MV2_EDIT_ID, MV2_ID, MV2_MAX_S, MV2_MIN_S, MV2_RATIOS, MV2_SECOND_USD, mv2EditUsd, mv2InputSec, mv2RefName, mv2Sec, mv2Task, mv2Usd } from "./muse-video-2";
 import { PV7_BASE, PV7_CHECKED, PV7_ID, PV7_MAX_S, PV7_MIN_S, PV7_PROMPT_BYTES, PV7_RATIOS, PV7_RES_LABEL, PV7_RESOLUTIONS, PV7_SECOND_USD, pv7BilledSec, pv7RefName, pv7Res, pv7Sec, pv7Usd } from "./pixverse-v7";
 import {
@@ -1898,6 +1899,155 @@ const museVideo2Edit: GeneratorDef = {
     ...mv2Verify,
   ],
   notes: ["مهمة في طابور fal: نتابعها حتى يجهز الفيديو وننسخه إلى تخزيننا."],
+};
+
+// ───────────────────────────── Sand AI · MAGI-2.5 (2026-12-28) ─────────────────────────────
+// Checked on 2027-01-01 (see config/jawad/magi-2-5.ts and src/lib/jawad/server/magi.ts). 1080p, 4–30 s, sound made with the
+// picture. Two generators like Muse Video 2: making a video (text · first/last frame · references) and changing or continuing a clip.
+
+const magiFiles: GeneratorDef["files"] = {
+  image: { mimes: ["image/png", "image/jpeg", "image/webp"], maxBytes: 30 * MB - 1, minSide: 16, maxSide: 10_000 },
+  video: { mimes: ["video/mp4", "video/quicktime"], maxBytes: 200 * MB, minMs: 2000, maxMs: 30_000 },
+  audio: { mimes: ["audio/mpeg", "audio/wav"], maxBytes: 15 * MB, minMs: 2000, maxMs: 30_000 },
+};
+const magiDuration: GeneratorDef["options"][number] = { key: "duration", label: "المدة", kind: "int", min: MAGI_MIN_S, max: MAGI_MAX_S, default: 5, unit: "ثانية" };
+const magiAudio: GeneratorDef["options"][number] = { key: "audio", label: "صوت مع الفيديو", kind: "bool", default: true, hint: "حوار ومؤثرات وموسيقى يولّدها النموذج، بنفس السعر" };
+const magiPriceKeys: GeneratorDef["priceKeys"] = [{ key: "sec:1080p", label: "كل ثانية · 1080p", defaultCenti: centiFor(MAGI_SECOND_USD), basis: `سعر المزوّد الأول المنشور: $${MAGI_SECOND_USD} للثانية (1080p)، والصوت والمراجع داخل السعر. المزوّد الاحتياطي $${MAGI_PARTNER_USD.p2} للثانية.` }];
+const magiSources: GeneratorDef["sources"] = [
+  { label: "MAGI-2.5 (partner API 1)", url: "https://docs.higgsfield.ai/docs/models/magi-2-5", checked: MAGI_CHECKED },
+  { label: "MAGI-2.5 (partner API 2)", url: "https://wavespeed.ai/docs/docs-api/sand-ai/magi-2.5/reference-to-video", checked: MAGI_CHECKED },
+];
+const magiVerify: GeneratorDef["verification"] = [
+  { item: "الدقة والمدة", status: "verified", note: "1080p بس؛ من 4 إلى 30 ثانية." },
+  { item: "السعر", status: "verified", note: `$${MAGI_PARTNER_USD.p1} للثانية عند المزوّد الأول و$${MAGI_PARTNER_USD.p2} عند الاحتياطي؛ المراجع والصوت بلا زيادة. سعر الموقع على الأول، والتكلفة الفعلية تتسجل حسب اللي سوّى الفيديو.` },
+  { item: "أسماء المراجع", status: "unverified", note: "@image_1 و@video_1 و@audio_1 موثّقة عند الاحتياطي بس؛ الأول ما ينشر صيغة التسمية." },
+  { item: "العربي", status: "unverified", note: "ما فيه دعم منشور للحوار العربي." },
+];
+const magiModes: ModeDef[] = [
+  { id: "text_to_video", label: "من النص", refStyle: "none", refs: {}, promptRequired: true },
+  { id: "first_frame", label: "إطار أول", refStyle: "frames", refs: { image: { min: 1, max: 1 } }, roles: ["first_frame"], promptRequired: true },
+  { id: "first_last_frame", label: "إطار أول وأخير", refStyle: "frames", refs: { image: { min: 2, max: 2 } }, roles: ["first_frame", "last_frame"], promptRequired: true },
+  {
+    id: "omni_reference",
+    label: "مراجع (صور، فيديو، صوت)",
+    refStyle: "references",
+    refs: { image: { min: 0, max: MAGI_MAX_IMAGES }, video: { min: 0, max: MAGI_MAX_VIDEOS, totalMaxMs: 30_000 }, audio: { min: 0, max: MAGI_MAX_AUDIOS, totalMaxMs: 30_000 } },
+    promptRequired: true,
+  },
+];
+const magi25: GeneratorDef = {
+  id: MAGI_ID,
+  name: "MAGI-2.5",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "sand", label: "Sand AI" },
+  model: { id: "sand-ai/magi-2.5", family: "MAGI", version: "2.5" },
+  api: { name: "MAGI-2.5", endpoint: "text-to-video · image-to-video · reference-to-video", tracking: "async", progress: "none", cancel: "none" },
+  modes: magiModes,
+  options: [
+    { key: "ratio", label: "نسبة الأبعاد", kind: "choice", ltr: true, default: "16:9", values: MAGI_RATIOS.map((r) => ({ value: r, label: r, ...(ASPECT_HINT[r] ? { hint: ASPECT_HINT[r] } : {}) })) },
+    magiDuration,
+    magiAudio,
+  ],
+  files: magiFiles,
+  prompt: { label: "البرومبت", placeholder: "صف المشهد والحركة والكاميرا والصوت… (مع المراجع: «الشخص في @image_1 يمشي…»)", max: MAGI_PROMPT_MAX, arabic: true },
+  priceKeys: magiPriceKeys,
+  modeFor(style, refs) {
+    if (!refs.length) return magiModes[0];
+    if (style === "references") return magiModes[3];
+    return refs.length >= 2 ? magiModes[2] : magiModes[1];
+  },
+  rules(d, mode) {
+    const notes: string[] = ["من ٤ إلى ٣٠ ثانية بدقة 1080p."];
+    const states: Partial<Record<string, Partial<OptionState>>> = {};
+    if (mode.refStyle === "frames") {
+      states.ratio = { fixed: { value: "auto", reason: "النسبة تتبع الصورة" } };
+      notes.push("النسبة تتبع صورة البداية.");
+    }
+    if (mode.id === "omni_reference") notes.push("لين ٥٠ صورة و١٠ فيديوهات (٣٠ ث مجموعها) و١٠ أصوات (٣٠ ث مجموعها)، بدون سعر زيادة. اكتب في البرومبت @image_1 و@video_1 و@audio_1 بترتيب رفعها.");
+    return { options: opt(magi25.options, states), issues: [], notes };
+  },
+  price(d, mode, table) {
+    const per = table["sec:1080p"];
+    if (per == null) return { ok: false, reason: "السعر غير محدد بعد." };
+    const out = magiSec(d.settings);
+    return total([{ label: `${out} ث · 1080p`, centi: per * out }], magi25.costUsd(d, mode));
+  },
+  costUsd: (d) => magiUsd(d.settings),
+  refLabel: (kind, n) => `@${magiRefName(kind, n)}`,
+  sources: magiSources,
+  verification: [{ item: "الأوضاع", status: "verified", note: "نص · إطار أول (وأخير) · مراجع: صور ≤ 50، فيديو ≤ 10، صوت ≤ 10." }, ...magiVerify],
+  notes: ["ينرسل للمزوّد الأول؛ إذا رصيد المنصة عنده خلص أو مفتاحه مرفوض ينرسل للاحتياطي بروحه. ما يتكرر الإرسال إذا ما تأكدنا من وصول الطلب."],
+};
+
+const magiEditMode: ModeDef = {
+  id: "video_edit",
+  label: "تعديل أو تكملة فيديو",
+  refStyle: "references",
+  refs: { video: { min: 1, max: 1 }, image: { min: 0, max: MAGI_MAX_IMAGES }, audio: { min: 0, max: MAGI_MAX_AUDIOS, totalMaxMs: 30_000 } },
+  promptRequired: true,
+  prompt: { label: "وش تبي؟", placeholder: "مثال: بدّل لبس الشخص في @video_1 للي في @image_1 · كمّل اللقطة والشخص يفتح الباب" },
+};
+const magi25Edit: GeneratorDef = {
+  id: MAGI_EDIT_ID,
+  name: "MAGI-2.5 · تعديل وتكملة",
+  output: "video",
+  defaultSection: "video",
+  provider: { id: "sand", label: "Sand AI" },
+  model: { id: "sand-ai/magi-2.5/edit", family: "MAGI", version: "2.5 edit" },
+  api: { name: "MAGI-2.5", endpoint: "video-edit · video-extension", tracking: "async", progress: "none", cancel: "none" },
+  modes: [magiEditMode],
+  options: [
+    {
+      key: "task",
+      label: "وش تبي",
+      kind: "choice",
+      default: "edit",
+      values: [
+        { value: "edit", label: "عدّل المقطع", hint: "ستايل، لبس، إضاءة، تضيف أو تبدّل شي" },
+        { value: "extend", label: "كمّل المقطع", hint: "جزء جديد بعد المقطع أو قبله" },
+      ],
+    },
+    {
+      key: "direction",
+      label: "وين الجزء الجديد",
+      kind: "choice",
+      default: "forward",
+      values: [
+        { value: "forward", label: "بعد المقطع" },
+        { value: "backward", label: "قبل المقطع" },
+      ],
+    },
+    { ...magiDuration, label: "مدة الجزء الجديد" },
+    magiAudio,
+  ],
+  files: magiFiles,
+  prompt: { label: "التعديل", placeholder: "مثال: خلّ المشهد بالليل والمطر ينزل، والباقي مثل ما هو", max: MAGI_PROMPT_MAX, arabic: true },
+  priceKeys: magiPriceKeys,
+  modeFor: () => magiEditMode,
+  rules(d) {
+    const extend = magiTask(d.settings) === "extend";
+    const notes = extend
+      ? ["ارفع المقطع (من ٢ إلى ٣٠ ثانية) واكتب وش يصير في الجزء الجديد بس.", "غالبًا يرجع لك الجزء الجديد وحده، وأحيانًا يرجع المقطع كامل والجزء الجديد مركّب معه.", "السعر على ثواني الجزء الجديد بس."]
+      : ["ارفع المقطع (من ٢ إلى ٣٠ ثانية) واكتب وش يتغير ووش يبقى. الناتج بطول المقطع ونسبته.", "المقطع اسمه @video_1 والصور @image_1… بترتيب رفعها.", "السعر على ثواني المقطع، وأقلها ٤ ثواني."];
+    return { options: opt(magi25Edit.options, extend ? {} : { direction: { hidden: true }, duration: { hidden: true } }), issues: [], notes };
+  },
+  price(d, mode, table) {
+    if (!d.refs.some((r) => r.kind === "video" && r.durationMs)) return { ok: false, reason: "أضف المقطع أولًا." };
+    const per = table["sec:1080p"];
+    if (per == null) return { ok: false, reason: "السعر غير محدد بعد." };
+    const sec = magiEditSec(d.settings, d.refs);
+    return total([{ label: `${sec} ث · 1080p`, centi: per * sec }], magi25Edit.costUsd(d, mode));
+  },
+  costUsd: (d) => magiEditUsd(d.settings, d.refs),
+  refLabel: (kind, n) => `@${magiRefName(kind, n)}`,
+  sources: magiSources,
+  verification: [
+    { item: "تعديل", status: "verified", note: "مقطع واحد + صور ≤ 50؛ الأصوات المرجعية يقبلها المزوّد الأول بس، فمعها ما فيه احتياطي. الناتج بطول المقطع." },
+    { item: "تكملة", status: "verified", note: "المزوّد الأول يرجّع الجزء الجديد بس ويقبل مراجع؛ الاحتياطي يرجّع المقطع كامل مركّب وما يقبل مراجع." },
+    ...magiVerify,
+  ],
+  notes: magi25.notes,
 };
 
 // ───────────────────────────── Google · Gemini Omni Flash 1.1 (on fal.ai) ─────────────────────────────
@@ -3752,7 +3902,7 @@ const kling45Final: GeneratorDef = {
 export { PV7_ID, MV2_ID, MV2_EDIT_ID };
 export { K45_ID, K45_FINAL_ID };
 export { NB3_ID, NB3_UPSCALE_ID, NB3_LAYERS_ID, NB3_SVG_ID, NB3_CUTOUT_ID, NB3_DEPTH_ID, NB3_VIDEO_ID };
-export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBanana3, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, pixverseV7, museVideo2, museVideo2Edit, kling45, kling45Final, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, nb3Upscale, nb3Layers, nb3Svg, nb3Cutout, nb3Depth, nb3Video, dubbing, voiceChanger, lipsync];
+export const GENERATORS: GeneratorDef[] = [gptImage2, gptImage26, nanoBanana3, nanoBananaPro, nanoBanana2, nanoBanana, flux2Pro, ideogram3, seedreamLite, seedance("2.5"), seedance("2.0"), seedanceRealFace, seedanceFal, kling3, kling4, kling4Edit, kling4Flash, kling4FlashEdit, wan3, pixverseV7, museVideo2, museVideo2Edit, magi25, magi25Edit, kling45, kling45Final, happyWan, happyWanEdit, geminiOmni, geminiOmni12, geminiOmni12Edit, miniTts, elevenV4, jawadVoice, elevenSfx, elevenMusic, smartSplit, imageInpaint, imageOutpaint, imageUpscale, nb3Upscale, nb3Layers, nb3Svg, nb3Cutout, nb3Depth, nb3Video, dubbing, voiceChanger, lipsync];
 export const generatorById = (id: string) => GENERATORS.find((g) => g.id === id);
 
 /** The settings a generator starts with. */

@@ -12,6 +12,9 @@ import { PV7_BASE } from "@config/jawad/pixverse-v7";
 import { kling4Request } from "@/lib/jawad/server/kling4";
 import { kling45FinalRequest, kling45Request } from "@/lib/jawad/server/kling45";
 import { K45_BASE } from "@config/jawad/kling45";
+import { magiAsk, type MagiAsk } from "@/lib/jawad/server/magi";
+import { sandPartner, sandSubmit, sandTask } from "@/lib/jawad/server/providers/sand";
+import { MAGI_PARTNER_USD, magiRefName } from "@config/jawad/magi-2-5";
 
 export const ARK_BASE_URL = (process.env.ARK_BASE_URL || "https://ark.ap-southeast.bytepluses.com/api/v3").replace(/\/+$/, "");
 
@@ -138,8 +141,29 @@ export function klingFilmRequest(r: VideoRequest & { draftId?: string }): { mode
   });
 }
 
+/** A task of MAGI-2.5 carries this prefix (then which of its two partners took it: providers/sand.ts). */
+const MAGI = "magi:";
+
+/**
+ * MAGI-2.5's request for a film shot: the director's <<<image_n>>> become «@image_1»…; a start frame (and an end frame), or
+ * the pictures, the shot's voices and its reference videos, else the text alone. Always 1080p.
+ */
+export function magiFilmAsk(r: VideoRequest): MagiAsk {
+  const prompt = r.prompt.replace(/<<<\s*(image|audio|video)_(\d+)\s*>>>/gi, (_m, kind: string, n: string) => `@${magiRefName(kind.toLowerCase(), Number(n))}`);
+  const videos = r.frames ? [] : (r.videoUrls ?? []).slice(0, VIDEO_FILES["magi-2.5"]);
+  const audios = r.frames ? [] : (r.audioUrls ?? []);
+  const images = r.imageUrls.slice(0, r.frames ? 2 : VIDEO_MODELS["magi-2.5"].maxImages);
+  return magiAsk({
+    settings: { duration: r.durationSec, ratio: r.ratio || "16:9", audio: r.generateAudio },
+    prompt: videos.length && (r.videoKind ?? "ad") === "ad" ? `${prompt}\n\n${AD_REF_VIDEO_PROMPT}` : prompt,
+    refs: [...images.map((_, i) => ({ kind: "image", role: r.frames ? (i ? "last_frame" : "first_frame") : "reference" })), ...videos.map(() => ({ kind: "video", role: "reference" })), ...audios.map(() => ({ kind: "audio", role: "reference" }))],
+    urls: [...images, ...videos, ...audios],
+  });
+}
+
 /** Starts a generation and returns the provider's task ID. */
 export async function createVideoTask(r: VideoRequest & { draftId?: string }): Promise<string> {
+  if (r.model === "magi-2.5") return MAGI + (await sandSubmit(magiFilmAsk(r), randomUUID())).id;
   if (r.model === "kling-4" || r.model === "kling-4.5") {
     const { model, input } = klingFilmRequest(r);
     return (r.model === "kling-4" ? KLING4 : KLING45) + (await falSubmit(model, input));
@@ -196,6 +220,8 @@ export interface VideoTask {
   tokens: number | null;
   /** Kling 4.5: a 480p result's id, finished at 1080p later as the same shot («اعتمد بـ1080p») */
   draftId?: string | null;
+  /** MAGI-2.5: what the partner that made it takes for a second, in dollars */
+  paidPerSecond?: number;
 }
 
 export async function getVideoTask(taskId: string): Promise<VideoTask> {
@@ -203,6 +229,11 @@ export async function getVideoTask(taskId: string): Promise<VideoTask> {
     const k45 = taskId.startsWith(KLING45);
     const t = await falTask(k45 ? K45_BASE : "kling/v4", taskId.slice((k45 ? KLING45 : KLING4).length));
     return { status: t.status, videoUrl: t.videoUrl, error: t.error, tokens: null, draftId: t.draftId ?? null };
+  }
+  if (taskId.startsWith(MAGI)) {
+    const id = taskId.slice(MAGI.length);
+    const t = await sandTask(id);
+    return { status: t.status, videoUrl: t.videoUrl, error: t.moderated ? "رفض فحص المحتوى هذا الفيديو. عدّل البرومبت أو المراجع وجرّب." : t.error && `magi ${sandPartner(id)} ${t.error}`, tokens: null, paidPerSecond: MAGI_PARTNER_USD[sandPartner(id)] };
   }
   if (taskId.startsWith(PV7)) {
     const t = await falTask(PV7_BASE, taskId.slice(PV7.length));

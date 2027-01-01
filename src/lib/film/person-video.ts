@@ -34,7 +34,7 @@ export const takesPersonVideo = (e: Pick<AnimeElement, "kind" | "people" | "face
  * Whether a generator takes it (null: it does). Seedance would take several videos, but its service refuses footage of a
  * real person (it did with real pictures: src/lib/jawad/server/jobs.ts), and a refused generation helps nobody.
  */
-const OTHERS = "HappyWan أو Wan 3.0 أو PixVerse V7";
+const OTHERS = "HappyWan أو Wan 3.0 أو PixVerse V7 أو MAGI-2.5";
 export function personVideoBlock(model: VideoModel): string | null {
   const label = VIDEO_MODELS[model].label;
   if (!VIDEO_FILES[model]) return `${label} ما ياخذ فيديو مرجعي`;
