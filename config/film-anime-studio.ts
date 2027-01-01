@@ -173,6 +173,8 @@ export interface AnimeScene {
   promptPlan?: string;
   /** the finished voices the director's prompt was written on (voicesSig); missing: the words are the person's own */
   promptVoices?: string;
+  /** the scene's earlier prompts, newest first: kept beside the box to copy or put back (the owner, 1 January 2027) */
+  pastPrompts?: PastPrompt[];
   /** «أرسلها مع التوليد» turned off: the scene's finished voices do not go with its video (src/lib/film/voices-first.ts) */
   voices?: false;
   /** waiting for the scenes in `after`; the director starts it when they are done */
@@ -290,6 +292,37 @@ export const REAL_SCENE_NOTE = `LIVE ACTION — this work's style is REAL. It go
 export const DEFAULT_BUILDER: SceneBuilder = { style: ANIME_STYLE_IDS[2], palette: "auto", genre: "auto", pace: "auto", fps: 0 };
 
 export const pick = (list: Choice[], id: string) => list.find((c) => c.id === id) ?? list[0];
+
+/** A prompt that left a scene's box: written again, emptied or swapped. */
+export interface PastPrompt {
+  text: string;
+  /** the generator it was written for */
+  model?: VideoModel;
+}
+/** How many of them a scene keeps. */
+export const MAX_PAST_PROMPTS = 6;
+const cleanPast = (v: unknown): PastPrompt[] =>
+  (Array.isArray(v) ? v : []).flatMap((x) => (x && typeof x.text === "string" && x.text.trim() ? [{ text: x.text.slice(0, 60000), ...(isAnimeModel(x.model) ? { model: x.model } : {}) }] : [])).slice(0, MAX_PAST_PROMPTS);
+/** Puts the scene's prompt among its earlier ones (once each). The box itself is not touched. */
+export function keepPast(s: Pick<AnimeScene, "prompt" | "promptModel" | "pastPrompts">): void {
+  const text = s.prompt?.trim();
+  if (text) s.pastPrompts = [{ text, ...(s.promptModel ? { model: s.promptModel } : {}) }, ...(s.pastPrompts ?? []).filter((p) => p.text !== text)].slice(0, MAX_PAST_PROMPTS);
+}
+/**
+ * What happens to a scene's prompt at the next generation. Changing the generator keeps it (the owner, 1 January 2027: «مب شرط
+ * لو غيرت المولد ينحذف البرومبت»): it goes as it is. The director's own is written again only when the new generator cannot take
+ * it: too long, naming more pictures than it takes, written for Kling 4.5's reference sheet and the other takes no sheet (or
+ * the reverse), or — `was`, the scene before — timed for more seconds or for another way in. The person's words (no
+ * `promptVoices`) are never written over.
+ */
+export function promptFate(s: Pick<AnimeScene, "prompt" | "promptModel" | "promptVoices" | "model" | "mode" | "seconds">, was?: Pick<AnimeScene, "mode" | "seconds">): "write" | "send" {
+  if (!s.prompt?.trim()) return "write";
+  if (!s.promptVoices || !s.promptModel || s.promptModel === s.model) return "send";
+  if (was && (was.seconds !== s.seconds || was.mode !== s.mode)) return "write";
+  const pictures = Math.max(0, ...[...s.prompt.matchAll(/<<<image_(\d+)>>>/g)].map((m) => Number(m[1])));
+  if (s.mode === "refs" && pictures > refsFor(s.model)) return "write";
+  return usesSheet({ model: s.promptModel, mode: s.mode }) !== usesSheet(s) || promptSize(s.model)(s.prompt) > PROMPT_LIMIT[s.model] ? "write" : "send";
+}
 
 // ───────────── each generator's prompt limit (the smart director writes within it) ─────────────
 
@@ -674,6 +707,7 @@ export function normalizeScene(v: unknown, builder: SceneBuilder): AnimeScene | 
     ...(isAnimeModel(s.promptModel) ? { promptModel: s.promptModel } : {}),
     ...(typeof s.promptPlan === "string" && s.promptPlan ? { promptPlan: s.promptPlan.slice(0, 80) } : {}),
     ...(typeof s.promptVoices === "string" && s.promptVoices ? { promptVoices: s.promptVoices.slice(0, 80) } : {}),
+    ...(cleanPast(s.pastPrompts).length ? { pastPrompts: cleanPast(s.pastPrompts) } : {}),
     ...(s.voices === false ? { voices: false as const } : {}),
     ...(s.queued === true ? { queued: true, ...(typeof s.agreed === "number" && s.agreed >= 0 ? { agreed: s.agreed } : {}) } : {}),
   };
@@ -925,6 +959,7 @@ export function groupScene(id: string, run: AnimeScene[]): AnimeScene {
     prompt: undefined,
     promptModel: undefined,
     promptVoices: undefined,
+    pastPrompts: undefined,
     // (a scene alone in its generation keeps its own switch; a group of several has one of its own)
     ...(run.length > 1 ? { voices: undefined } : {}),
     queued: undefined,
