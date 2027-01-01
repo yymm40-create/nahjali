@@ -7,7 +7,7 @@ import { courseHalalas } from "@config/coins";
 import type { CoursePriceView } from "@config/course-price";
 import { trialVideoFree } from "@config/course-trial";
 import { videoCostUsd, type VideoResolution } from "@config/film";
-import { asOne, groupScene, planBlock, sentAs, sentUsd, type AnimeScene, type AnimeState } from "@config/film-anime-studio";
+import { asOne, groupScene, planBlock, courseSentUsd, sentAs, type AnimeScene, type AnimeState } from "@config/film-anime-studio";
 import { personVideosFor, type PersonClip } from "./person-video";
 
 /** What it is counted from: the work's page as it stands (AnimeView). */
@@ -77,7 +77,7 @@ export function quoteVideos(view: QuoteView, scenes: AnimeScene[], resolution: V
   const free = gens.some((g) => videoFree(view, g, resolution, takes));
   if (free && gens.length === 1) return { total: 0, videos, pass: false };
   return {
-    total: gens.reduce((n, { s, ref }) => n + takes * courseHalalas(sentUsd(s, resolution, drawn, ref), price.pricing), 0),
+    total: gens.reduce((n, { s, ref }) => n + takes * courseHalalas(courseSentUsd(s, resolution, drawn, ref), price.pricing), 0),
     videos,
     pass: gens.some(({ s, ref }) => !ref && sentAs(s, resolution, drawn).durationSec <= (price.passes?.[s.model] ?? 0)),
     ...(free ? { less: true as const } : {}),

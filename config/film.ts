@@ -115,8 +115,8 @@ export const VIDEO_PRICE_PER_MILLION_TOKENS: Record<VideoModel, Record<VideoReso
   "pixverse-v7": { "480p": 3.7, "720p": 3.29, "1080p": 2.93 },
   // fal bills Kling 4.0 per second ($0.157 at 720p, $0.235 at 1080p; 480p is made at 720p), written the same way
   "kling-4": { "480p": 16.34, "720p": 7.27, "1080p": 4.84 },
-  // fal bills Kling 4.5 per second ($0.049 for the 480p draft, $0.197 at 1080p; 720p is made at 1080p), written the same way
-  "kling-4.5": { "480p": 5.1, "720p": 9.12, "1080p": 4.05 },
+  // fal bills Kling 4.5 per second ($0.066 for the 480p draft, $0.246 at 1080p; 720p is made at 1080p), written the same way
+  "kling-4.5": { "480p": 6.87, "720p": 11.39, "1080p": 5.07 },
 };
 
 /** Kling 4.0 and 4.5 (fal.ai): their tasks are followed on fal; 4.5 takes no pictures and makes no sound. */

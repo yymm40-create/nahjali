@@ -69,6 +69,8 @@ export interface StartJobInput {
   gift?: GiftAsk;
   /** «سعر الدورة»: the payer has the course's price (config/course-price.ts), so this video is at it instead of the usual one */
   course?: boolean;
+  /** the cost «سعر الدورة» is built on when it is less than the estimate (Kling 4.5's sheet second is on us) */
+  courseUsd?: number;
   /** given what is about to leave the wallet; it throws when the page showed the person less */
   check?: (need: number) => void;
 }
@@ -170,7 +172,7 @@ export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; cr
     if (pass.free || robot?.mode === "fast") {
       /* nothing to hold */
     } else if (team) await reserveTeamCoins(team.id, input.user, job.id, input.estimateUsd, label, claude);
-    else await reserveCoins(payer, job.id, input.estimateUsd, label, claude, { course: input.course, check: input.check });
+    else await reserveCoins(payer, job.id, input.estimateUsd, label, claude, { course: input.course, courseUsd: input.courseUsd, check: input.check });
   } catch (e) {
     await failJob(job.id, e);
     throw e;

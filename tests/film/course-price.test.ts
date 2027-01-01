@@ -213,12 +213,16 @@ describe("the prices filmed in the last lesson", () => {
     ["kling-4", "720p", 13, null],
   ];
 
-  it("the site's table is the lesson's, and today's prices are the same", () => {
+  // Kling 4.5 costs more at fal since 1 January 2027: the owner chose 5.5 instead of the filmed 4.5
+  const NOW: Partial<Record<VideoModel, number>> = { "kling-4.5": 5.5 };
+
+  it("the site's table is the lesson's, and today's prices are the same but the one the owner raised", () => {
     expect(FILMED_PRICES.map((x) => [x.model, x.resolution, x.alone / 100, x.plan === null ? null : x.plan / 100])).toEqual(TABLE);
-    for (const x of filmedNow()) expect([x.model, x.aloneNow, x.planNow]).toEqual([x.model, x.alone, x.plan]);
+    for (const x of filmedNow()) expect([x.model, x.aloneNow, x.planNow]).toEqual([x.model, NOW[x.model] ? NOW[x.model]! * 100 : x.alone, x.plan]);
   });
 
-  it.each(TABLE)("%s at %s: the button says it, and the wallet gives exactly it", async (model, resolution, alone, plan) => {
+  it.each(TABLE)("%s at %s: the button says it, and the wallet gives exactly it", async (model, resolution, filmed, plan) => {
+    const alone = NOW[model] ?? filmed;
     await student();
     const p = await work([scene("EP1-SC01", FILMED_SECONDS, { model })]);
     expect((await press(p, { resolution }))?.total).toBe(alone * 100);
@@ -235,7 +239,8 @@ describe("the prices filmed in the last lesson", () => {
   it("a price that moves away from the lesson is shown to the owner beside the filmed one", () => {
     const pricing: Pricing = { usdToSar: 5, stepHalalas: 50, marginPct: 80 };
     const card = (p: Pricing) => renderToStaticMarkup(createElement(CoursePriceSwitch, { initial: { offer: { on: true, word: WORD, course: COURSE }, courses: [], people: 3, pricing: p } }));
-    expect(card({ usdToSar: 3.75, stepHalalas: 50, marginPct: 80 })).toContain("✅ الأسعار مثل جدول الدرس");
+    // (only Kling 4.5 is away from the lesson at the usual pricing)
+    expect(filmedNow({ usdToSar: 3.75, stepHalalas: 50, marginPct: 80 }).filter((x) => x.aloneNow !== x.alone || x.planNow !== x.plan).map((x) => [x.model, x.aloneNow])).toEqual([["kling-4.5", 550]]);
     expect(filmedNow(pricing)[0].aloneNow).toBeGreaterThan(450);
     expect(card(pricing)).toContain("تغيّرت عن جدول الدرس");
     expect(card(pricing)).toContain("بالدرس");

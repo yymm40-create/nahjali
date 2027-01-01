@@ -13,12 +13,12 @@ describe("Kling 4.5 (fal kling/v4.5-preview)", () => {
   const def = generatorById(K45_ID)!;
   const fin = generatorById(K45_FINAL_ID)!;
 
-  it("3–45 s; 480p draft at $0.049/s, 1080p and finishing at $0.197/s", () => {
+  it("3–45 s; 480p draft at $0.066/s, 1080p and finishing at $0.246/s", () => {
     expect(def.options.find((o) => o.key === "duration")).toMatchObject({ min: 3, max: 45 });
-    expect(k45Usd({ duration: 10, resolution: "480p" })).toBeCloseTo(0.49);
-    expect(k45Usd({ duration: 10, resolution: "1080p" })).toBeCloseTo(1.97);
-    expect(k45FinalUsd({ duration: 10 })).toBeCloseTo(1.97);
-    expect(fin.costUsd({ settings: { duration: 60 }, refs: [], prompt: "" } as never, fin.modes[0])).toBeCloseTo(45 * 0.197);
+    expect(k45Usd({ duration: 10, resolution: "480p" })).toBeCloseTo(0.66);
+    expect(k45Usd({ duration: 10, resolution: "1080p" })).toBeCloseTo(2.46);
+    expect(k45FinalUsd({ duration: 10 })).toBeCloseTo(2.46);
+    expect(fin.costUsd({ settings: { duration: 60 }, refs: [], prompt: "" } as never, fin.modes[0])).toBeCloseTo(45 * 0.246);
   });
 
   it("chooses text, a first frame, or first and last frame", () => {
@@ -50,8 +50,8 @@ describe("Kling in the film maker", () => {
   it("Kling 4.0 takes 10 pictures, Kling 4.5 none and is priced like fal", () => {
     expect(VIDEO_MODELS["kling-4"].maxImages).toBe(10);
     expect(VIDEO_MODELS["kling-4.5"]).toMatchObject({ maxSeconds: 45, maxImages: 0 });
-    expect(videoEstimateUsd("kling-4.5", "1080p", 10)).toBeCloseTo(1.97, 1);
-    expect(videoEstimateUsd("kling-4.5", "480p", 10)).toBeCloseTo(0.49, 1);
+    expect(videoEstimateUsd("kling-4.5", "1080p", 10)).toBeCloseTo(2.46, 1);
+    expect(videoEstimateUsd("kling-4.5", "480p", 10)).toBeCloseTo(0.66, 1);
     expect(videoEstimateUsd("kling-4", "720p", 10)).toBeCloseTo(1.57, 1);
     expect(VIDEO_LIMITS_EN).toContain('Kling 4.5 ("kling-4.5"): up to 45 s in one generation, NO reference images');
   });
