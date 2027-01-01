@@ -10,6 +10,9 @@ import { SITE_URL } from "@config/site";
 export const ALERT_EVERY_MS = 2 * 3600_000;
 
 const PROVIDERS: readonly { id: string; name: string; where: string; re: RegExp }[] = [
+  // MAGI-2.5's two partners (src/lib/jawad/server/providers/sand.ts writes them without their names)
+  { id: "higgsfield", name: "Higgsfield API (MAGI-2.5)", where: "open.higgsfield.ai/billing", re: /\bmagi p1\b/ },
+  { id: "wavespeed", name: "WaveSpeed (MAGI-2.5)", where: "wavespeed.ai ← Billing", re: /\bmagi p2\b/ },
   // fal first: it also runs other makers' models, so its failures name them («fal bytedance/seedance…», «fal openai/…»)
   { id: "fal", name: "fal.ai", where: "fal.ai/dashboard/billing", re: /\bfal\b|fal-ai|fal\.run|user is locked|exhausted balance/i },
   { id: "anthropic", name: "Claude (Anthropic)", where: "console.anthropic.com ← Billing", re: /anthropic|claude|x-api-key|credit balance is too low/i },

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ submit: vi.fn(async () => "req1"), task: vi.fn(async () => ({ status: "succeeded", videoUrl: "https://v/x.mp4", error: null, moderated: false })) }));
-vi.mock("@/lib/jawad/server/providers/realface", () => ({ realFaceSubmit: mocks.submit, realFaceTask: mocks.task }));
+vi.mock("@/lib/jawad/server/providers/realface", async (original) => ({ ...(await original<object>()), realFaceSubmit: mocks.submit, realFaceTask: mocks.task }));
 import { createVideoTask, getVideoTask } from "@/lib/film/seedance";
 import { VIDEO_MODELS, videoEstimateUsd } from "@config/film";
 
@@ -33,7 +33,7 @@ describe("the director can choose «Seedance وجه واقعي» for a realistic
   it("is in the director's answer schema and rules, marked as much dearer", async () => {
     const { readFileSync } = await import("node:fs");
     const text = readFileSync("config/film-prompts/director.ts", "utf8");
-    expect(text).toContain('enum: ["", "seedance-2.5", "seedance-2.0", "seedance-real-face", "wan-3.0", "happy-wan", "pixverse-v7", "kling-4", "kling-4.5"]');
+    expect(text).toContain('enum: ["", "seedance-2.5", "seedance-2.0", "seedance-real-face", "wan-3.0", "happy-wan", "pixverse-v7", "kling-4", "kling-4.5", "magi-2.5"]');
     expect(text).toContain("much dearer than the others");
   });
 });

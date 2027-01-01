@@ -10,6 +10,7 @@ import { checkVideos, directorVersions, directorVideos, purgeOldVideos } from "@
 import { voiceReadiness } from "@/lib/film/voice-track";
 import { voicesReady } from "@/lib/film/voices";
 import { realFaceReady } from "@/lib/jawad/server/providers/realface";
+import { sandReady } from "@/lib/jawad/server/providers/sand";
 import { falReady } from "@/lib/jawad/server/providers/fal";
 import { projectCost } from "@/lib/film/usage";
 import { latestJob } from "@/lib/film/sheets";
@@ -168,6 +169,7 @@ export default async function VideosView({ id, base }: { id: string; base: strin
         voicesOn={voicesReady()}
         realFaceOn={realFaceReady()}
         wanOn={falReady()}
+        magiOn={sandReady()}
         lastModel={[...videos].reverse().map((v) => String(v.meta?.model ?? "")).find((m) => m in VIDEO_MODELS) as VideoModel | undefined}
         dialogueStart={startingMode(source, voicesReady())}
         dialogueSource={source}

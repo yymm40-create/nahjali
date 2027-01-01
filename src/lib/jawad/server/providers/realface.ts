@@ -4,14 +4,16 @@
 import { REALFACE_OFF, REALFACE_OFF_MESSAGE } from "@config/jawad/realface";
 import { ProviderError, rejectedMessage } from "./common";
 
-const BASE = "https://api.higgsfield.ai";
+/** (MAGI-2.5 goes through the same partner and key: ./sand.ts; it is not under «Seedance وجه واقعي»'s switch) */
+export const PARTNER_BASE = "https://api.higgsfield.ai";
+const BASE = PARTNER_BASE;
 /** The owner's Vercel name for the key; `KEY_ID:KEY_SECRET` (or the one combined key the console gives). */
 export const REALFACE_KEYS = ["HIGGSFIELD_API", "higgsfieldapi", "HIGGSFIELDAPI", "higgsfield_api", "HIGGSFIELD_API_KEY", "HF_KEY", "HF_CREDENTIALS"];
-const key = () => REALFACE_KEYS.map((k) => process.env[k]?.trim()).find(Boolean) ?? "";
+export const partnerKey = () => REALFACE_KEYS.map((k) => process.env[k]?.trim()).find(Boolean) ?? "";
 /** Whether new generations may start (the owner's switch, then the key); following jobs already sent needs only the key. */
-export const realFaceReady = () => !REALFACE_OFF && Boolean(key());
+export const realFaceReady = () => !REALFACE_OFF && Boolean(partnerKey());
 
-const headers = () => ({ Authorization: `Key ${key()}`, "Content-Type": "application/json", Accept: "application/json" });
+export const partnerHeaders = () => ({ Authorization: `Key ${partnerKey()}`, "Content-Type": "application/json", Accept: "application/json" });
 
 /** Sends one request (`endpoint` like «bytedance/seedance-2.5/image-to-video»); the same idempotency key never runs twice. */
 export async function realFaceSubmit(endpoint: string, input: Record<string, unknown>, idempotencyKey: string): Promise<string> {
@@ -21,7 +23,7 @@ export async function realFaceSubmit(endpoint: string, input: Record<string, unk
   try {
     res = await fetch(`${BASE}/${endpoint}`, {
       method: "POST",
-      headers: { ...headers(), "Idempotency-Key": idempotencyKey },
+      headers: { ...partnerHeaders(), "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(input),
       cache: "no-store",
       signal: AbortSignal.timeout(60_000),
@@ -50,7 +52,7 @@ export interface RealFaceTask {
 
 /** Where a request stands; a completed one carries its video's link (kept at least 7 days). */
 export async function realFaceTask(id: string): Promise<RealFaceTask> {
-  const res = await fetch(`${BASE}/requests/${encodeURIComponent(id)}/status`, { headers: headers(), cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  const res = await fetch(`${BASE}/requests/${encodeURIComponent(id)}/status`, { headers: partnerHeaders(), cache: "no-store", signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`realface status ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const b = (await res.json()) as { status?: string; video?: { url?: string }; error?: unknown };
   const s = String(b.status ?? "").toLowerCase();
@@ -68,7 +70,7 @@ export async function realFaceTask(id: string): Promise<RealFaceTask> {
 
 /** Cancels a request still waiting in the queue (false once it has started). */
 export async function realFaceCancel(id: string): Promise<boolean> {
-  const res = await fetch(`${BASE}/requests/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: headers(), cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  const res = await fetch(`${BASE}/requests/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: partnerHeaders(), cache: "no-store", signal: AbortSignal.timeout(30_000) });
   return res.status === 202 || res.ok;
 }
 
@@ -78,10 +80,10 @@ export async function realFaceCancel(id: string): Promise<boolean> {
  */
 export async function realFacePing(): Promise<{ ok: boolean; status: number | null; says: string }> {
   if (!realFaceReady()) return { ok: false, status: null, says: "المفتاح غير موجود على الخادم (HIGGSFIELD_API)." };
-  const k = key();
+  const k = partnerKey();
   const shape = k.includes(":") ? "" : " ملاحظة: المفتاح ما فيه «:» — المطلوب بصيغة KEY_ID:KEY_SECRET.";
   try {
-    const res = await fetch(`${BASE}/requests/00000000-0000-0000-0000-000000000000/status`, { headers: headers(), cache: "no-store", signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(`${BASE}/requests/00000000-0000-0000-0000-000000000000/status`, { headers: partnerHeaders(), cache: "no-store", signal: AbortSignal.timeout(20_000) });
     const text = (await res.text()).slice(0, 300);
     if (res.status === 401 || res.status === 403) return { ok: false, status: res.status, says: "المزوّد رفض المفتاح (غلط أو ناقص)." + shape + " الرد: " + text };
     if (res.status === 404 || res.ok) return { ok: true, status: res.status, says: "الاتصال شغّال والمفتاح مقبول." };

@@ -30,8 +30,9 @@ import { checkLipsyncs } from "./lipsync";
 import { checkRangeEdits, rangeEditSpliceDone, rangeEditSpliceUrl, rangeEditUploads, startRangeEdit } from "./range-edit-server";
 import { buildVoiceTrack, confirmTrack, dropTrack, trackUploadUrl, uploadedVoiceTrack, VOICE_TRACK_SHORT, voiceTrackNote } from "./voice-track";
 import { addStyleRefs } from "./style-refs";
+import { MAGI_MIN_S } from "@config/jawad/magi-2-5";
 import { K45_DRAFT_DAYS } from "@config/jawad/kling45";
-import { clampVideoSeconds, DEFAULT_VIDEO_RESOLUTION, isFalWan, isKling, projectKind, videoCostUsd, VIDEO_KEEP_DAYS, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoUsd, type VideoModel, type VideoResolution } from "@config/film";
+import { clampVideoSeconds, DEFAULT_VIDEO_RESOLUTION, isFalWan, isKling, onlyResolution, projectKind, videoCostUsd, VIDEO_KEEP_DAYS, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoUsd, type VideoModel, type VideoResolution } from "@config/film";
 import {
   DIRECTOR_APP_INTEGRATION,
   DIRECTOR_PROMPT,
@@ -763,6 +764,8 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   // the dialogue from the voices only: the quoted Arabic lines leave the prompt (checked before the language rule)
   const own = !arabicInPrompt && useVoices ? { ...v, data: { ...v.data, prompt: withoutSpokenArabic(videoPrompt(v.data.prompt ?? "")) } } : v;
   const ready = readyForVideo(own, lib, model);
+  // (MAGI-2.5 makes 1080p only)
+  resolution = onlyResolution(model) ?? resolution;
   let refs = [...ready.refs];
   let prompt = ready.prompt + lookLine(look);
   const size = promptSize(model);
@@ -776,6 +779,7 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
     if (n >= 0) prompt += boardPromptNote(n + 1);
   }
   let durationSec = Math.min(seconds ?? clampVideoSeconds(v.data.duration_sec ?? 10), VIDEO_MODELS[model].maxSeconds);
+  if (model === "magi-2.5") durationSec = Math.max(MAGI_MIN_S, Math.round(durationSec));
   // The spoken lines, made first, ride along as reference audio; the video is at least as long as they are
   let voiceTrack: string | null = null;
   if (useVoices) {
@@ -795,7 +799,7 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
     if (no) throw new UserError(`${no} أو شيل التخطيط من صفحة المخرج.`, 409);
   }
   // (Seedance publishes no hard limit: a long prompt of the director's still takes the site's own lines)
-  const room = isFalWan(model) || model === "pixverse-v7" ? PROMPT_LIMIT[model] : Math.max(PROMPT_LIMIT[model], prompt.length + 3000);
+  const room = isFalWan(model) || model === "magi-2.5" ? PROMPT_LIMIT[model] : Math.max(PROMPT_LIMIT[model], prompt.length + 3000);
   const drawn = isAnimeProject(project);
   // «🎨 مراجع الستايل»: the project's own style pictures go first, and say so (Kling 4.5 takes no pictures)
   const styled = await addStyleRefs(project.id, { prompt, refs, model, max: VIDEO_MODELS[model].maxImages, room: room - (planVideo ? PLAN_GENERAL_NOTE_SHORT.length : 0), size, drawn });
@@ -804,9 +808,10 @@ async function startVideo(project: FilmProject, user: User, v: DirectorVersion, 
   if (planVideo) {
     const at = (id: string) => refs.findIndex((a) => a.ref_key === id) + 1;
     const noted = withPlanNote(prompt, { plan: planVideo.plan, legend: planVideo.legend, room, size, aspect: aspectOf(ratio || v.data.ratio), drawn, label: (a) => (at(a.id) ? `<<<image_${at(a.id)}>>>` : undefined) });
-    if (noted.over && model === "pixverse-v7") throw new UserError(`البرومبت طويل على ${VIDEO_MODELS[model].label} مع التخطيط؛ اطلب من المخرج يقصّره، أو اختر HappyWan.`, 409);
+    if (noted.over && (model === "pixverse-v7" || model === "magi-2.5")) throw new UserError(`البرومبت طويل على ${VIDEO_MODELS[model].label} مع التخطيط؛ اطلب من المخرج يقصّره، أو اختر HappyWan.`, 409);
     prompt = noted.prompt;
   }
+  if (model === "magi-2.5" && size(prompt) > PROMPT_LIMIT[model]) throw new UserError(`البرومبت طويل على ${VIDEO_MODELS[model].label} (${size(prompt)} حرف، والحد ${PROMPT_LIMIT[model]})؛ اطلب من المخرج يقصّره.`, 409);
   const warning = [ready.warning, styled.warning].filter(Boolean).join(" ") || undefined;
   const refVideo = adVideo ?? planVideo;
   // «لامحدود» everywhere: the payer's pass for this video model puts the video on its quality, so it is free
@@ -996,7 +1001,7 @@ async function finishVideo(
     // The real token count when the provider reports it, otherwise the estimate
     // ModelArk's tokens already count a reference video's seconds (its price is per token of the input video and the output)
     const cost = task.tokens ? videoUsd(model, resolution, task.tokens) : videoCostUsd(model, resolution, durationSec, refVideoSec);
-    await succeedJob(jobId, { costUsd: cost, units: task.tokens ?? durationSec });
+    await succeedJob(jobId, { costUsd: cost, ...(task.paidPerSecond ? { paidUsd: Number((task.paidPerSecond * durationSec).toFixed(4)) } : {}), units: task.tokens ?? durationSec });
     await countUse(project.user_id, "film.video_ok");
   } catch (err) {
     console.error("film video finish failed", err);

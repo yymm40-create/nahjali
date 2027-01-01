@@ -89,6 +89,7 @@ const JOB_PROVIDER: Record<string, { id: string; name: string }> = {
   elevenlabs: { id: "elevenlabs", name: "ElevenLabs" },
   "byteplus-modelark": { id: "byteplus", name: "BytePlus ModelArk (Seedance)" },
   realface: { id: "realface", name: "مزوّد «Seedance وجه واقعي»" },
+  sand: { id: "sand", name: "مزوّد MAGI-2.5 (Sand AI)" },
   jawad: { id: "jawad", name: "محرك «صوت الجواد»" },
 };
 export const jobProvider = (provider: string) => JOB_PROVIDER[provider] ?? { id: provider || "other", name: provider || "مزوّد غير معروف" };

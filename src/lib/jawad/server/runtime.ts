@@ -3,6 +3,7 @@
 // code defaults apply (generators stay off for users, the owner can still try them).
 
 import { REALFACE_KEYS } from "./providers/realface";
+import { SAND_KEYS } from "./providers/sand";
 import { REALFACE_ID, REALFACE_OFF } from "@config/jawad/realface";
 import { cache } from "react";
 import { ttlCache } from "@/lib/ttl-cache";
@@ -71,6 +72,8 @@ export const PROVIDER_KEYS: Record<GeneratorDef["provider"]["id"], string[]> = {
   fal: ["FAL_KEY"],
   // «Seedance وجه واقعي» (its partner's name never shown): KEY_ID:KEY_SECRET
   realface: REALFACE_KEYS,
+  // MAGI-2.5: either partner's key is enough (providers/sand.ts)
+  sand: SAND_KEYS,
 };
 export const keyConfigured = (d: GeneratorDef) => PROVIDER_KEYS[d.provider.id].some((k) => Boolean(process.env[k]));
 

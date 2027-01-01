@@ -19,7 +19,9 @@ import { statusChip } from "../../StepCard";
 import {
   clampVideoSeconds,
   DEFAULT_VIDEO_RESOLUTION,
+  freeReferences,
   isFalWan,
+  onlyResolution,
   STATUS_LABELS,
   VIDEO_DURATION,
   VIDEO_KEEP_DAYS,
@@ -122,7 +124,7 @@ interface StudioVideo {
 }
 
 export default function VideosWorkspace({
-  projectId, stage, generations, videos, videosRunning, trialVideosLeft, trialSecondsLeft = null, editsLeft, job, studioPath = null, voicesOn = false, realFaceOn = false, wanOn = false, lastModel, dialogueStart, dialogueSource = null, rewind = true, adRefVideoSec = 0, passes = [],
+  projectId, stage, generations, videos, videosRunning, trialVideosLeft, trialSecondsLeft = null, editsLeft, job, studioPath = null, voicesOn = false, realFaceOn = false, wanOn = false, magiOn = false, lastModel, dialogueStart, dialogueSource = null, rewind = true, adRefVideoSec = 0, passes = [],
 }: {
   /** «📣 إعلان»: seconds of the reference ad's video that goes with every Wan 3.0 generation (0: none) */
   adRefVideoSec?: number;
@@ -136,6 +138,8 @@ export default function VideosWorkspace({
   realFaceOn?: boolean;
   /** Wan 3.0 (fal's key is set): offered beside Seedance — much cheaper, strong animation, up to 30 s. */
   wanOn?: boolean;
+  /** MAGI-2.5 (either of its partners' keys is set) */
+  magiOn?: boolean;
   /** the Seedance the person made their last video with: kept as the choice («Seedance وجه واقعي» stays chosen) */
   lastModel?: VideoModel;
   /** The dialogue mode every shot starts on: the person's «مصدر الحوار» answer to the screenwriter. */
@@ -170,7 +174,7 @@ export default function VideosWorkspace({
       clearInterval(t);
     };
   }, []);
-  const [resolution, setResolution] = useState<VideoResolution>(DEFAULT_VIDEO_RESOLUTION);
+  const [picked, setResolution] = useState<VideoResolution>(DEFAULT_VIDEO_RESOLUTION);
   // «اكتب الكلام العربي في البرومبت»: on = the lines are written in the prompt too; off = from the voices only
   const [arabicInPrompt, setArabicInPrompt] = useState(true);
   // Orientation for every video: the director's choice by default (the most common one in the approved generations)
@@ -189,7 +193,7 @@ export default function VideosWorkspace({
   const [model, setModel] = useState<VideoModel>(() =>
     trialSecondsLeft !== null && trialSecondsLeft > 0 && wanOn
       ? "wan-3.0"
-      : lastModel && (lastModel !== "seedance-real-face" || realFaceOn) && (!isFalWan(lastModel) || wanOn)
+      : lastModel && (lastModel !== "seedance-real-face" || realFaceOn) && (!isFalWan(lastModel) || wanOn) && (lastModel !== "magi-2.5" || magiOn)
       ? lastModel
       : realFaceOn && generations.some((g) => g.model === "seedance-real-face")
         ? "seedance-real-face"
@@ -200,8 +204,12 @@ export default function VideosWorkspace({
           ? "happy-wan"
           : wanOn && generations.filter((g) => g.model === "pixverse-v7").length > generations.length / 2
           ? "pixverse-v7"
+          : magiOn && generations.filter((g) => g.model === "magi-2.5").length > generations.length / 2
+          ? "magi-2.5"
           : generations.filter((g) => g.model === "seedance-2.0").length > generations.length / 2 ? "seedance-2.0" : "seedance-2.5",
   );
+  // (MAGI-2.5 makes 1080p only)
+  const resolution = onlyResolution(model) ?? picked;
   const [rendering, setRendering] = useState(videosRunning > 0);
   // The director answering the client's notes on a video
   const [writing, setWriting] = useState(job?.status === "running");
@@ -639,8 +647,8 @@ export default function VideosWorkspace({
 
       <section className="card space-y-3 p-4">
         <h2 className="text-lg font-extrabold">مولّد الفيديو</h2>
-        <div className={`grid gap-2 ${realFaceOn || wanOn ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2"}`}>
-          {([["seedance-2.5", "الأحدث، والمخرج يفضّلها"], ["seedance-2.0", "أرخص"], ...(wanOn ? [["wan-3.0", `أرخص من 2.5 بكثير (تقريبًا ${Math.round((videoEstimateUsd("wan-3.0", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10)) * 100)}٪ من سعره) · أنيميشن قوي · لين ٣٠ ثانية`], ["pixverse-v7", `🆕 بيكس فيرس ٧: الأرخص بالثانية · دقيقة كاملة بلقطة وحدة · صوت من نفسه`], ["happy-wan", `🆕 هابي وان: الأحدث من علي بابا، بنفس سعر Wan 3.0 · صوت وحوار من نفسه · لين ٤٥ ثانية بلقطة وحدة`], ["kling-4", "Kling 4.0: حركة قوية · لين ٣٠ ثانية · لين ١٠ صور مرجعية · بدون صوت مرجعي"], ["kling-4.5", "🆕 Kling 4.5: محرّك ستوديوهات الأنمي · لين ٤٥ ثانية · مسودة 480p رخيصة تعتمدها بـ1080p · بدون صور مرجعية ولا صوت"]] : []), ...(realFaceOn ? [["seedance-real-face", `للمشاهد الواقعية بوجوه حقيقية · ⚠️ غالي: تقريبًا ${Math.round(videoEstimateUsd("seedance-real-face", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10))}× سعر 2.5`]] : [])] as [VideoModel, string][]).map(([m, hint]) => (
+        <div className={`grid gap-2 ${realFaceOn || wanOn || magiOn ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2"}`}>
+          {([["seedance-2.5", "الأحدث، والمخرج يفضّلها"], ["seedance-2.0", "أرخص"], ...(wanOn ? [["wan-3.0", `أرخص من 2.5 بكثير (تقريبًا ${Math.round((videoEstimateUsd("wan-3.0", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10)) * 100)}٪ من سعره) · أنيميشن قوي · لين ٣٠ ثانية`], ["pixverse-v7", `🆕 بيكس فيرس ٧: الأرخص بالثانية · دقيقة كاملة بلقطة وحدة · صوت من نفسه`], ["happy-wan", `🆕 هابي وان: الأحدث من علي بابا، بنفس سعر Wan 3.0 · صوت وحوار من نفسه · لين ٤٥ ثانية بلقطة وحدة`], ["kling-4", "Kling 4.0: حركة قوية · لين ٣٠ ثانية · لين ١٠ صور مرجعية · بدون صوت مرجعي"], ["kling-4.5", "🆕 Kling 4.5: محرّك ستوديوهات الأنمي · لين ٤٥ ثانية · مسودة 480p رخيصة تعتمدها بـ1080p · بدون صور مرجعية ولا صوت"]] : []), ...(magiOn ? [["magi-2.5", `🆕 MAGI-2.5: دقة 1080p دايم · لين ٣٠ ثانية · لين ${VIDEO_MODELS["magi-2.5"].maxImages} صورة مرجعية · صوت وحوار من نفسه`]] : []), ...(realFaceOn ? [["seedance-real-face", `للمشاهد الواقعية بوجوه حقيقية · ⚠️ غالي: تقريبًا ${Math.round(videoEstimateUsd("seedance-real-face", resolution, 10) / videoEstimateUsd("seedance-2.5", resolution, 10))}× سعر 2.5`]] : [])] as [VideoModel, string][]).map(([m, hint]) => (
             <button
               key={m}
               className={`rounded-2xl border-2 p-3 text-start ${model === m ? "border-gold bg-gold/10" : "border-line"}`}
@@ -664,12 +672,15 @@ export default function VideosWorkspace({
         {model === "kling-4" && (
           <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">Kling 4.0: يقبل لين {VIDEO_MODELS["kling-4"].maxImages} صور مرجعية من الشيتات، ولين ٣٠ ثانية بلقطة وحدة، بدقة 720p أو 1080p (480p تطلع 720p). ما يقبل صوت مرجعي: الأصوات تنركب في المونتاج.</p>
         )}
+        {model === "magi-2.5" && (
+          <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">MAGI-2.5: من ٤ لين ٣٠ ثانية بلقطة وحدة، ودايم بدقة 1080p. يقبل لين {VIDEO_MODELS["magi-2.5"].maxImages} صورة مرجعية و٣٠ ثانية صوت للحوار، والمراجع بدون سعر زيادة.</p>
+        )}
         {model === "wan-3.0" && (
           <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">Wan 3.0: يقبل لين {VIDEO_MODELS["wan-3.0"].maxImages} صور مرجعية و١٥ ثانية صوت للحوار في الفيديو الواحد. ممتاز للأنيميشن والمشاهد الطويلة لين ٣٠ ثانية بلقطة وحدة.</p>
         )}
         {adRefVideoSec > 0 && (
           <p className="rounded-2xl border-2 border-[var(--film-blue)] bg-[var(--film-blue)]/10 p-3 text-sm font-bold">
-            📼 الإعلان المرجعي ({adRefVideoSec} ث) {isFalWan(model) ? "ينرسل مع كل توليد، والمولّد يقلّده لقطة بلقطة (نفس اللقطات والكاميرا والتسريع والتبطيء) على براندك. ثوانيه تنحسب مع السعر تحت." : "ينرسل مع Wan 3.0 وHappyWan بس؛ هالمولّد ما يقبل فيديو مرجعي."}
+            📼 الإعلان المرجعي ({adRefVideoSec} ث) {isFalWan(model) ? "ينرسل مع كل توليد، والمولّد يقلّده لقطة بلقطة (نفس اللقطات والكاميرا والتسريع والتبطيء) على براندك. ثوانيه تنحسب مع السعر تحت." : "ينرسل مع Wan 3.0 وHappyWan وPixVerse V7 بس، وما ينرسل مع هالمولّد."}
           </p>
         )}
         {model === "seedance-real-face" && (
@@ -702,7 +713,7 @@ export default function VideosWorkspace({
               key={r}
               className={`rounded-2xl border-2 p-3 text-start ${resolution === r ? "border-gold bg-gold/10" : "border-line"} disabled:opacity-50`}
               onClick={() => setResolution(r)}
-              disabled={!VIDEO_OPEN_RESOLUTIONS.includes(r)}
+              disabled={!VIDEO_OPEN_RESOLUTIONS.includes(r) || (!!onlyResolution(model) && r !== resolution)}
               aria-pressed={resolution === r}
             >
               <span className="block font-extrabold" dir="ltr">{VIDEO_RESOLUTIONS[r].label}</span>
@@ -776,7 +787,7 @@ export default function VideosWorkspace({
               <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">🔗 هذا التوليد يكمّل من {g.after}: ولّد {g.after} أول واعتمده، عشان تبدأ هذي من نهايته بالضبط.</p>
             )}
             {planSec > 0 && !(isFalWan(model) && adRefVideoSec > 0) && (
-              <p className="rounded-2xl border-2 border-teal bg-teal/10 p-3 text-sm font-bold">📐 تخطيط الفيديو ({planSec} ث) ينرسل مع هذا التوليد: المولّد ياخذ منه الكاميرا والقطعات ومسار الحركة بس، ويرسم التمثيل من جديد، والشكل من الصور. ثوانيه تنحسب مع السعر تحت.{planSec > planMax ? ` ⚠️ ${VIDEO_MODELS[model].label} ياخذ تخطيط لين ${planMax} ثانية: اختر مولد ثاني أو شيل التخطيط من صفحة المخرج.` : ""}</p>
+              <p className="rounded-2xl border-2 border-teal bg-teal/10 p-3 text-sm font-bold">📐 تخطيط الفيديو ({planSec} ث) ينرسل مع هذا التوليد: المولّد ياخذ منه الكاميرا والقطعات ومسار الحركة بس، ويرسم التمثيل من جديد، والشكل من الصور.{freeReferences(model) ? "" : " ثوانيه تنحسب مع السعر تحت."}{planSec > planMax ? ` ⚠️ ${VIDEO_MODELS[model].label} ياخذ تخطيط لين ${planMax} ثانية: اختر مولد ثاني أو شيل التخطيط من صفحة المخرج.` : ""}</p>
             )}
             {g.refs > VIDEO_MODELS[model].maxImages && (
               <p className="rounded-2xl border-2 border-gold bg-gold/10 p-3 text-sm font-bold">⚠️ المراجع ممتلئة: هذا التوليد فيه {g.refs} صور مرجعية و{VIDEO_MODELS[model].label} يقبل {VIDEO_MODELS[model].maxImages} بس؛ الزايد ما ينرسل. اطلب من المخرج يقلّلها، أو اختر نسخة تقبل أكثر.</p>
