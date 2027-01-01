@@ -6,6 +6,8 @@ import LaunchSwitch from "./LaunchSwitch";
 import AnimeGiftSwitch from "./AnimeGiftSwitch";
 import CourseTrialSwitch from "./CourseTrialSwitch";
 import CoursePriceSwitch from "./CoursePriceSwitch";
+import CourseOpenSwitch from "./CourseOpenSwitch";
+import { openCodeAdmin } from "@/lib/course/open-code";
 import { priceOfferAdmin } from "@/lib/film/course-price";
 import { courseOfferAdmin } from "@/lib/film/course-trial";
 import { giftFilmsTaken, giftOffer } from "@/lib/film/anime-gift";
@@ -35,7 +37,7 @@ export async function SiteAdminOverview({ embedded = false }: { embedded?: boole
   const now = timeNow();
   const day = new Date(now - DAY).toISOString();
   const week = new Date(now - 7 * DAY).toISOString();
-  const [users, orders, ordersWeek, jobsDay, jobsWeek, editorProjects, studentProjects, filmProjects, mahdiLogsWeek, mahdiAssistant, coinsOn, allowed, open, gift, courseTrial, coursePrice] = await Promise.all([
+  const [users, orders, ordersWeek, jobsDay, jobsWeek, editorProjects, studentProjects, filmProjects, mahdiLogsWeek, mahdiAssistant, coinsOn, allowed, open, gift, courseTrial, coursePrice, courseOpen] = await Promise.all([
     listAllUsers().catch(() => null),
     count("orders"),
     count("orders", week),
@@ -52,6 +54,7 @@ export async function SiteAdminOverview({ embedded = false }: { embedded?: boole
     giftOffer().then(async (offer) => ({ offer, taken: offer ? await giftFilmsTaken(offer) : 0 })).catch(() => ({ offer: null, taken: 0 })),
     courseOfferAdmin().catch(() => null),
     priceOfferAdmin().catch(() => null),
+    openCodeAdmin().catch(() => null),
   ]);
   const signupsWeek = users ? users.filter((u) => new Date(u.created_at).getTime() > now - 7 * DAY).length : null;
   const activeWeek = users ? users.filter((u) => u.last_sign_in_at && new Date(u.last_sign_in_at).getTime() > now - 7 * DAY).length : null;
@@ -128,6 +131,7 @@ export async function SiteAdminOverview({ embedded = false }: { embedded?: boole
 
       <LaunchSwitch initial={open} />
       <AnimeGiftSwitch initial={gift.offer} taken={gift.taken} />
+      {courseOpen && <CourseOpenSwitch initial={courseOpen} />}
       {courseTrial && <CourseTrialSwitch initial={courseTrial} />}
       {coursePrice && <CoursePriceSwitch initial={coursePrice} />}
 

@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { codeFromRow, forgetAccess, hasAnyAccess } from "@/lib/access";
 import { codeOpen, codeWelcome, type Perm } from "@config/access";
 import { giftCoinsOnce } from "@/lib/coins";
+import { openByCode } from "@/lib/course/open-code";
 
 const TRIES_PER_HOUR = 8;
 
@@ -77,6 +78,10 @@ export async function redeemCode(user: { id: string; email?: string | null }, ty
     const welcome = codeWelcome({ ...row, giftSar: had ? 0 : row.giftSar });
     return { ok: true, open: await hasAnyAccess(email), opened: row.perms, first: !had, welcome };
   }
+
+  // «كود فتح الدورة»: the course opens on this account as a purchase opens it
+  const course = await openByCode(user, code);
+  if (course) return { ok: true, open: await hasAnyAccess(email), welcome: [`🎓 انفتحت لك دورة «${course.title}»`, "تلقاها في «دوراتي»"] };
 
   const { data: s, error } = await db.from("site_secret").select("code,code_id,enabled").eq("id", 1).maybeSingle();
   if (error || !s?.enabled || !s.code || s.code !== code) {

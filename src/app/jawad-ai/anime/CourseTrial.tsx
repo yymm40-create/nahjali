@@ -58,6 +58,7 @@ function CodeBox({ tries, priced, login, onDone, disabled }: { tries: boolean; p
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<{ text: string; link?: string } | null>(null);
+  const [opened, setOpened] = useState<{ title: string; link: string } | null>(null);
   const button = "mx-auto block w-full max-w-[680px] rounded-2xl border-2 border-dashed border-pink-500 bg-white/80 p-3 text-center text-sm font-extrabold text-black";
   const ask = tries ? "🎁 عندك كود الدورة؟" : "🏷️ عندك كود سعر الدورة؟";
   if (login) return <a className={button} href={login}>{ask} سجّل دخولك أول</a>;
@@ -66,8 +67,10 @@ function CodeBox({ tries, priced, login, onDone, disabled }: { tries: boolean; p
     setBusy(true);
     setErr(null);
     try {
-      await postJson("/api/film/anime/course-trial", { code });
-      setOpen(false);
+      const r = await postJson<{ opened?: { title: string; link: string } }>("/api/film/anime/course-trial", { code });
+      setOpened(r.opened ?? null);
+      // (the course has just opened: the box stays for its other codes)
+      setOpen(!!r.opened);
       setCode("");
       onDone();
     } catch (e) {
@@ -85,6 +88,7 @@ function CodeBox({ tries, priced, login, onDone, disabled }: { tries: boolean; p
         <input id="course-code" dir="ltr" autoFocus autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="كود الدورة" className="min-w-0 flex-1 rounded-xl border border-black/10 bg-white p-2 text-sm font-bold" />
         <button type="submit" className="btn btn-primary" disabled={disabled || busy || !code.trim()}>{busy ? "⏳ لحظة…" : "فعّل الكود"}</button>
       </div>
+      {opened && <p className="text-sm font-bold" role="status">✅ انفتحت لك دورة «{opened.title}». <Link className="underline" href={opened.link}>شوف الحلقات</Link>، وتقدر تكتب أكواد الدورة الثانية هنا.</p>}
       {err && <p className="text-sm font-bold text-red-700" role="alert">{err.text} {err.link && <Link className="underline" href={err.link}>صفحة الدورة</Link>}</p>}
     </form>
   );
