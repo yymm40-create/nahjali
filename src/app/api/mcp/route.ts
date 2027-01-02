@@ -18,7 +18,7 @@ export const maxDuration = 800;
  */
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS =
-  "JAWAD AI (الجواد الذكي) is an Arabic creative platform. Answer the person in their language (usually Gulf Arabic). Everything that costs money is charged to the person's own JAWAD wallet at the site's prices: for studio_generate always get the price first and the person's approval before confirming. When the person names a ready command or wants a whole job from start to end, call jawad_command first and follow its steps. For anime (scenes, characters, an episode's video) use the anime_ tools: anime_price first, then anime_confirm only after the person agrees to that price. Where a tool returns open_on_site, the work continues on the site in the browser: give the person that link.";
+  "JAWAD AI (الجواد الذكي) is an Arabic creative platform. Answer the person in their language (usually Gulf Arabic). Everything that costs money is charged to the person's own JAWAD wallet at the site's prices: for studio_generate always get the price first and the person's approval before confirming; for several generations use studio_generate_many (one total, one approval). When the person names a ready command or wants a whole job from start to end, call jawad_command first and follow its steps. For anime (scenes, characters, an episode's video) use the anime_ tools: anime_price first, then anime_confirm only after the person agrees to that price. Where a tool returns open_on_site, the work continues on the site in the browser: give the person that link.";
 
 interface Rpc {
   jsonrpc?: string;

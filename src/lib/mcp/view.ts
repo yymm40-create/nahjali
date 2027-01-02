@@ -8,7 +8,7 @@
 type Json = Record<string, unknown>;
 
 /** A new address whenever the page changes: clients keep a page by its address. */
-export const VIEW_URI = "ui://jawad/result-2.html";
+export const VIEW_URI = "ui://jawad/result-3.html";
 export const VIEW_MIME = "text/html;profile=mcp-app";
 /** Where a tool's answer keeps what the approve button sends (read by the page; clients do not give it to the model). */
 export const APPROVE_META = "jawad/approve";
@@ -81,6 +81,7 @@ export const READ_ANSWER = `function readAnswer(a){
     if(!outs.length)add("none",null,{name:j.label||j.generator,state:end==="done"?"wait":end,error:j.error,price:j.price});
     outs.forEach(function(o){add(o.kind,o.url,{download:o.download,name:o.name||j.label||j.generator,price:j.price})});
   });
+  (a.waiting||[]).forEach(function(x){add("none",null,{name:x.label,state:"wait",price:x.price})});
   (a.not_started||[]).forEach(function(x){add("none",null,{name:x.label,state:"bad",error:x.error})});
   var w=a.work||(a.videos&&a.elements?a:null);
   if(w){
@@ -94,8 +95,9 @@ export const READ_ANSWER = `function readAnswer(a){
   var open=jobs.filter(function(j){return ["succeeded","failed","cancelled"].indexOf(j.status)<0});
   if(jobs.length&&open.length)follow={tool:"studio_job_status",arguments:{job_ids:jobs.map(function(j){return j.job_id})}};
   else if(work&&!a.needs_confirmation&&(a.state==="working"||(a.last_step&&a.last_step.state==="working")||(w&&w.still_making)||(a.started&&!w)||(a.already&&a.state!=="failed"&&a.state!=="stale")))follow={tool:"anime_works",arguments:{work_id:work}};
+  if(a.batch_id)follow=a.state==="working"?{tool:"studio_batch",arguments:{batch_id:a.batch_id}}:null;
   if(a.effects_of&&a.state==="working")follow={tool:"haidara_video_effects",arguments:{upload_id:a.effects_of}};
-  var again=a.effects_of?{tool:"haidara_video_effects",arguments:{upload_id:a.effects_of}}:jobs.length?{tool:"studio_job_status",arguments:{job_ids:jobs.map(function(j){return j.job_id})}}:work?{tool:"anime_works",arguments:{work_id:work}}:null;
+  var again=a.batch_id?{tool:"studio_batch",arguments:{batch_id:a.batch_id}}:a.effects_of?{tool:"haidara_video_effects",arguments:{upload_id:a.effects_of}}:jobs.length?{tool:"studio_job_status",arguments:{job_ids:jobs.map(function(j){return j.job_id})}}:work?{tool:"anime_works",arguments:{work_id:work}}:null;
   var error=a.error||(a.last_step&&a.last_step.error)||"";
   return {cards:cards,follow:follow,again:again,error:error,warning:a.warning||"",topup:a.top_up&&a.error?a.top_up:"",site:a.open_on_site||(w&&w.open_on_site)||""};
 }`;
@@ -135,7 +137,7 @@ ${READ_ANSWER}
       take(r);
     },function(e){busy=false;oops=(e&&e.message)||"ما وصل الطلب؛ جرّب مرة ثانية.";draw()});
   }
-  function tell(text,a){if(ready)ask("ui/update-model-context",{content:[{type:"text",text:text+(a?" "+JSON.stringify({job:a.job&&a.job.job_id,jobs:a.jobs&&a.jobs.map(function(j){return j.job_id}),work_id:a.work_id}):"")}]}).catch(function(){})}
+  function tell(text,a){if(ready)ask("ui/update-model-context",{content:[{type:"text",text:text+(a?" "+JSON.stringify({job:a.job&&a.job.job_id,jobs:a.jobs&&a.jobs.map(function(j){return j.job_id}),batch_id:a.batch_id,work_id:a.work_id}):"")}]}).catch(function(){})}
   function follow(){
     clearTimeout(timer);var f=readAnswer(answer).follow;if(!f||rounds>=120)return;
     timer=setTimeout(function(){rounds++;call(f.tool,f.arguments).then(function(r){if(r&&!r.isError)take(r);else follow()},follow)},rounds<20?8000:15000);
