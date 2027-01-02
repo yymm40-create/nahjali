@@ -48,9 +48,14 @@ export interface PlanProp { /** P1… */ uid?: string; name: string; kind: (type
 export interface PlanCamKey { t: number; x: number; y: number; z: number; lx: number; ly: number; lz: number; lens: number }
 /** One shot: a continuous camera move from `from` to `to` seconds; a new shot is a cut. */
 export interface PlanShot { from: number; to: number; name: string; /** what is seen in it, in short English: for the video prompt */ action?: string; /** the layers not seen in this shot (their uid) */ hide?: string[]; keys: PlanCamKey[] }
-/** How the stage draws the people and the set: jointed 3D figures (also a plan saved with no look), or one grey piece each. */
-export const PLAN_LOOKS = ["mannequin", "general"] as const;
+/**
+ * How the stage draws the people and the set: jointed 3D figures (also a plan saved with no look), one grey piece each with no
+ * limbs, or that grey piece with only its arms off («بدون يدين بس») or only its legs off («بدون رجول بس»; the owner, 2 January 2027).
+ */
+export const PLAN_LOOKS = ["mannequin", "general", "noarms", "nolegs"] as const;
 export type PlanLook = (typeof PLAN_LOOKS)[number];
+/** The pair of limbs a grey figure is drawn without, when only one pair is off. */
+export type PlanPart = Extract<PlanLook, "noarms" | "nolegs">;
 /** The look a new plan is made in. */
 export const PLAN_NEW_LOOK: PlanLook = "mannequin";
 // (no limit on how many shots, people, props, set pieces or keys a plan holds: the owner, 31 December 2026 «شل أي حد» — what
@@ -522,6 +527,8 @@ export const lensToFov = (mm: number, aspect: number) => {
 
 /** Whether a plan is drawn in the general look (one-piece grey people, nothing to copy but paths and camera); else in 3D. */
 export const isGeneralPlan = (plan: Pick<VideoPlan, "look">) => plan.look === "general";
+/** The one pair of limbs a plan is drawn without («بدون يدين بس», «بدون رجول بس»), if it is such a plan. */
+export const planPart = (plan: Pick<VideoPlan, "look">): PlanPart | undefined => (plan.look === "noarms" || plan.look === "nolegs" ? plan.look : undefined);
 
 /**
  * The note a generation's prompt gets when its 3D plan goes with it as reference video 1 (<<<video_1>>>): the camera, cuts,
@@ -541,6 +548,24 @@ export const planGeneralNote = (drawn = false) =>
 /** The same rule for a prompt with little room (PixVerse V7). */
 export const PLAN_GENERAL_NOTE_SHORT =
   "\n\n<<<video_1>>> = ROUGH GREY PLAN: take ONLY camera path, framing, cut times and paths of people and objects; never its shapes, stiffness, grey or 3D look. Create all acting new.";
+
+/** What the figures of a plan without one pair of limbs show, and the one thing their other pair is there for. */
+const PART_SAYS: Record<PlanPart, { off: string; on: string; marks: string; held: string }> = {
+  noarms: { off: "no arms, no hands and no face", on: "legs", marks: "which foot lands, where and at which second, how deep the knees sink, when the body leaves the ground and comes down", held: " What a hand holds is left out of it: in the film it is in the hand as this text says." },
+  nolegs: { off: "no legs, no feet and no face, and they only glide", on: "arms", marks: "which hand reaches, strikes, catches or holds, where and at which second", held: "" },
+};
+/**
+ * Their note: the method of the approved HappyWan volleyball (the owner, 2 January 2027: «ياخذ حركة الكاميرا والسرعة ويطورها، ما
+ * يقلد نفس الشكل الموجود», «بس لاينسى هندسة المكان ثري دي»): the camera, the speed and the place are taken and developed; the
+ * limbs that show say only where and when.
+ */
+export const planPartNote = (part: PlanPart, drawn = false) => {
+  const s = PART_SAYS[part];
+  return `\n\n<<<video_1>>> = A CAMERA, SPEED AND PLACE TRACK, NOT A PICTURE OF THE FILM. Take three things from it. 1. THE CAMERA: its path, height, angle, lens, framing and the second of every cut; then develop it: deeper perspective, a harder rush into every hit, things passing close to the lens. 2. THE SPEED: how fast each one crosses the place, every burst, sudden stop, held pause and slow motion; then develop it: stiller before, more violent in the release. 3. THE PLACE IN THREE DIMENSIONS: where each wall, step and object stands, its size and distance, the same place in every shot; then build it for real from the pictures. NOT ITS SHAPES, grey or blur. Its placeholders show ${s.off}. Their ${s.on} mark one thing only: ${s.marks}. Take these marks, never the way the ${s.on} look or bend.${s.held} In the film each one is the complete living person of the pictures, with a face, two arms, two legs and hands, moved by his own legs and weight; invent every stance, step, reach and fall new and richer${drawn ? ", with smears and impact frames on the hits" : ""}.`;
+};
+/** The same rule for a prompt with little room (PixVerse V7). */
+export const planPartNoteShort = (part: PlanPart) =>
+  `\n\n<<<video_1>>> = CAMERA, SPEED, PLACE TRACK: take its camera, cuts, speed, layout; its ${part === "noarms" ? "legs mark only footfalls and jumps" : "arms mark only hand contacts"}. Never its shapes; draw whole living people.`;
 
 // ─────────────── what the frame shows (pure: said to the generator and to the person in words) ───────────────
 
@@ -633,7 +658,8 @@ export function withPlanNote(prompt: string, o: { plan?: VideoPlan | null; legen
     return t + ((o.written ? [planCutTimes(o.plan)] : [planCutList(o.plan, o.aspect), planCutTimes(o.plan)]).find((x) => x && fits(t + x)) ?? "");
   };
   // a 3D plan: its figures are copied for what they do and how fast; the person's own recording has no numbers: only its paths are taken
-  if (o.plan && !isGeneralPlan(o.plan)) {
+  const limbs = o.plan ? planPart(o.plan) : undefined;
+  if (o.plan && !isGeneralPlan(o.plan) && !limbs) {
     const full = prompt + planMotionNote(o.drawn);
     let out = o.written && /video[_ ]?1/i.test(prompt) ? prompt : fits(full) ? full : prompt + PLAN_VIDEO_NOTE;
     if (!fits(out)) return { prompt: out, over: o.size(out) - o.room };
@@ -642,8 +668,8 @@ export function withPlanNote(prompt: string, o: { plan?: VideoPlan | null; legen
     if (legend) out += legend;
     return { prompt: withCuts(out), over: 0 };
   }
-  const full = prompt + planGeneralNote(o.drawn);
-  let out = fits(full) ? full : prompt + PLAN_GENERAL_NOTE_SHORT;
+  const full = prompt + (limbs ? planPartNote(limbs, o.drawn) : planGeneralNote(o.drawn));
+  let out = fits(full) ? full : prompt + (limbs ? planPartNoteShort(limbs) : PLAN_GENERAL_NOTE_SHORT);
   const over = Math.max(0, o.size(out) - o.room);
   if (over || !o.plan) return { prompt: out, over };
   const who = planWhoNote(o.plan, o.aspect, o.label);

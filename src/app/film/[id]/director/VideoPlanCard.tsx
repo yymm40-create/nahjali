@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Spinner from "@/components/Spinner";
 import { postJson } from "@/lib/fetch";
 import { putSigned } from "@/lib/r2-relay";
-import { aspectOf, cutsTooFast, dropLayers, hideLayers, isGeneralPlan, nudgeShot, planLayers, withLayers, PLAN_NUDGES, shotCast, type PlanNudge, type VideoPlan } from "@config/film-plan";
+import { aspectOf, cutsTooFast, dropLayers, hideLayers, nudgeShot, planLayers, withLayers, PLAN_NUDGES, shotCast, type PlanLook, type PlanNudge, type VideoPlan } from "@config/film-plan";
 import { VIDEO_MODELS, type VideoModel } from "@config/film";
 import type { PlanStage } from "@/components/film/plan-stage";
 import { track } from "@/lib/feature-track";
@@ -21,6 +21,14 @@ export interface PlanAsset { id: string; status: string; meta: Record<string, un
 const drafts = new Map<string, { asset: string; notes: Record<number, string> }>();
 
 const FPS = 24;
+
+/** «شكل الشخصيات»: how the plan draws its people, and what the generator takes from them. */
+const LOOKS: [PlanLook, string, string][] = [
+  ["mannequin", "🕺 ثري دي كامل", "المولّد ياخذ منه الكاميرا والحركة وسرعتها الحقيقية."],
+  ["general", "🩶 بدون يدين ورجول", "المولّد ياخذ منه الكاميرا والمسار بس، ويسوي الحركة كلها بنفسه."],
+  ["noarms", "🦵 بدون يدين بس", "الرجلين تبين عشان الخطوة والقفزة تجي بمكانها وثانيتها. المولّد ياخذ الكاميرا والسرعة والمكان ويطورها، واليدين من عنده. اللي باليد مثل السيف ما يبين هنا، فاكتبه بالبرومبت."],
+  ["nolegs", "✋ بدون رجول بس", "اليدين تبين عشان المسكة واللقفة تجي بمكانها وثانيتها. المولّد ياخذ الكاميرا والسرعة والمكان ويطورها، والرجلين من عنده."],
+];
 
 /** Records the plan frame by frame into an MP4 (the same stage, off screen, at the recording's size). */
 async function recordPlan(plan: VideoPlan, ratio: string, onProgress: (p: number) => void): Promise<Blob> {
@@ -394,9 +402,17 @@ export default function VideoPlanCard({ projectId, genId, ratio, plan: asset, ca
           {typeof asset?.meta.said === "string" && !edited && !working && <p className="text-xs font-bold leading-6">🎬 {asset.meta.said}</p>}
           {Array.isArray(asset?.meta.changed) && !edited && !working && <p className="text-xs leading-6 text-muted">✅ اللي تغيّر فعلًا: {(asset.meta.changed as string[]).join("، ")}</p>}
           {cutsTooFast(plan, model) && <p className="text-xs font-bold leading-6 text-red-700">⚠️ {plan.shots.length} {plan.shots.length > 10 ? "لقطة" : "لقطات"} في {plan.duration} ثانية سريعة على {VIDEO_MODELS[model!].label}: يدمج اللقطات مع بعض. HappyWan أضبط للتقطيع السريع.</p>}
-          {!working && !readyOnly && (isGeneralPlan(plan)
-            ? <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "mannequin" })}>🕺 حوّله ثري دي (مجانًا): المولّد ياخذ منه الحركة وسرعتها الحقيقية</button>
-            : <button className="btn btn-ghost min-h-9 w-full text-xs" disabled={off} onClick={() => change({ ...plan, look: "general" })}>🩶 حوّله للشكل الرمادي العام (مجانًا): المولّد ياخذ منه المسار والكاميرا بس</button>
+          {!working && !readyOnly && (
+            <div className="space-y-1" role="group" aria-label="شكل التخطيط" data-plan-looks>
+              <p className="text-xs font-extrabold leading-6">🧍 شكل الشخصيات في التخطيط (مجانًا)</p>
+              <div className="grid grid-cols-2 gap-1">
+                {LOOKS.map(([id, label]) => {
+                  const on = (plan.look ?? "mannequin") === id;
+                  return <button key={id} type="button" aria-pressed={on} className={`btn ${on ? "btn-primary" : "btn-ghost"} min-h-11 px-2 text-xs`} disabled={off} onClick={() => { if (!on) change({ ...plan, look: id }); }}>{label}</button>;
+                })}
+              </div>
+              <p className="text-xs leading-6 text-muted">{LOOKS.find(([id]) => id === (plan.look ?? "mannequin"))![2]}</p>
+            </div>
           )}
           <div className="space-y-2 rounded-lg bg-surface-2 p-2" data-plan-shots>
             <p className="text-xs font-extrabold leading-6">{readyOnly ? "✏️ اضغط على أي لقطة وعدّلها بالأزرار" : "✏️ عدّل أي لقطة: اكتب تحتها وش تبي، واللي ما تكتب فيها تبقى مثل ما هي"}{saving === "saving" ? " · نحفظ…" : saving === "saved" ? " · انحفظ ✓" : ""}</p>
