@@ -54,5 +54,8 @@
   },
   "overrides": {
     "image-size": "^2.0.4"
+  },
+  "optionalDependencies": {
+    "@ffmpeg-installer/linux-x64": "4.1.0"
   }
 }

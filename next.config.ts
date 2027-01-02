@@ -73,6 +73,8 @@ const nextConfig: NextConfig = {
     "/jawad-ai/**/*": ["./public/jawad-ai/logo.png"],
     // «الطالب الذكي»: the OFL fonts embedded in its PDFs, and the serverless Chromium that prints them
     "/api/jawad/student/**/*": ["./assets/fonts/**/*", "./node_modules/@sparticuz/chromium/bin/**/*"],
+    // «مؤثرات حيدرة» on a whole video (the connector): the video tool that reads its frames and puts its sound back
+    "/api/mcp/effects": ["./node_modules/@ffmpeg-installer/linux-x64/**/*"],
   },
   // sharp is a native module; keep it out of the bundle
   serverExternalPackages: ["sharp", "harfbuzzjs", "@sparticuz/chromium", "puppeteer-core"],

@@ -88,6 +88,7 @@ export const FEATURES = [
   { id: "editor.key", section: "editor", label: "الكي (كروما / لوما)" },
   { id: "editor.beat", section: "editor", label: "علامات الإيقاع" },
   { id: "editor.sync", section: "editor", label: "«زامن الصوت»" },
+  { id: "editor.haidara_fx", section: "editor", label: "«مؤثرات حيدرة» على مقطع" },
   { id: "editor.multicam", section: "editor", label: "«بدّل الكاميرات تلقائياً» (مالتي كام)" },
   { id: "editor.multicam_angle", section: "editor", label: "«بدّل الزاوية» على لقطة من الكاميرات" },
   { id: "editor.templates", section: "editor", label: "فتح «قوالب المونتاج»" },

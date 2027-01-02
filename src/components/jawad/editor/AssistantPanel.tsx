@@ -166,6 +166,7 @@ function Conversation({
   ask,
   onAssets,
   onSeparate,
+  onEffects,
   onSceneCut,
   onUpscale,
   projectId,
@@ -196,6 +197,8 @@ function Conversation({
   onAssets: (a: EditorAsset[]) => void;
   /** splits a clip's sound into talking / music / effects tracks */
   onSeparate: (clipId: string) => Promise<void>;
+  /** «مؤثرات حيدرة» on a video clip (or one of its effects made again); answers with what it did */
+  onEffects: (clipId: string, o: { note?: string; again?: boolean; say?: (s: string) => void; signal?: AbortSignal }) => Promise<string>;
   /** cuts a video clip at every change of shot */
   onSceneCut: (clipId: string) => Promise<number>;
   /** «رفع الدقة»: the clip's video sent to Topaz (a new file comes back and takes its place when it is ready) */
@@ -826,6 +829,9 @@ function Conversation({
           } else if (q.kind === "separate") {
             setBusy("نفصل الكلام والموسيقى والمؤثرات…");
             await onSeparate(q.clipId);
+          } else if (q.kind === "haidara_effects") {
+            const said = await onEffects(q.clipId, { note: q.prompt, again: q.text === "failed", say: setBusy, signal });
+            setMsgs((m) => [...m, { role: "assistant", text: said }]);
           } else if (q.kind === "scene_cut") {
             setBusy("أقرأ المشاهد وأقطّع عند كل تغيّر…");
             await onSceneCut(q.clipId);

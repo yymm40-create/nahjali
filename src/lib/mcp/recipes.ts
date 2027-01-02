@@ -90,6 +90,7 @@ export const RECIPES: Recipe[] = [
       "Get the clips with `jawad_upload_page` then `jawad_my_files` (big files), or `jawad_add_file`.",
       "Write the brief with the person: the goal, the length, the order of the moments, the words on screen, the sound. Keep it to what they want.",
       "Open the edit with `haidara_new_project` with the brief and the files, and give the link: «حيدرا ماكس» continues there from the brief.",
+      "If all they want is sound effects on a ready video, skip the edit: `haidara_video_effects` with the video. It is free.",
     ],
   },
   {

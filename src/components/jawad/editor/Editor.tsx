@@ -33,6 +33,9 @@ import { PluginTools } from "./plugins";
 import { familyOf, loadFont, loadFontsOf } from "./fontload";
 import { MOTION_KINDS, type MotionKind } from "@/lib/editor/motion-elements";
 import { makeMusicAsset, separateAsset, stemQuality } from "./make";
+import { effectsAgain, effectsOf, redoEffectAsset, type EffectsRun } from "./haidara-effects";
+import { fxReady } from "@/lib/editor/effects-lay";
+import { FX_TEXT } from "@config/jawad/haidara-effects";
 import { type LabSource } from "./MotionLab";
 import { sourceOf, type FootageSource } from "./lab-footage";
 import type { Cue } from "@/lib/editor/scene/contract";
@@ -1221,6 +1224,55 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
     run(placeStems(f.clip, r.assets.map((x) => x.id)), { label: "فصلت الكلام والموسيقى والمؤثرات" });
     flash(r.full ? "انفصل الصوت: الكلام والموسيقى والمؤثرات كل واحد في مسار." : r.assets.length > 1 ? "انفصل الكلام عن الموسيقى، كل واحد في مسار (المؤثرات بقت مع الموسيقى)." : "فصلنا الكلام في مسار بروحه. فصل الموسيقى يحتاج تفعيل خدمة fal على الخادم.");
   };
+  // «مؤثرات حيدرة» (free): a video clip seen and its moments given their sounds, on a track of their own; on an effect of
+  // his, that one made again; where some failed, `again` asks for those alone. One undo step each. Says what it did.
+  const fxWork = useRef(new Set<string>());
+  const [fxBusy, setFxBusy] = useState<string | null>(null);
+  const [fxFailed, setFxFailed] = useState<Record<string, EffectsRun>>({});
+  const haidaraFx = async (clipId: string, o: { note?: string; again?: boolean; say?: (s: string) => void; signal?: AbortSignal } = {}): Promise<string> => {
+    const f = findClip(tlRef.current, clipId);
+    const a = f?.clip.assetId ? assets.find((x) => x.id === f.clip.assetId) : null;
+    if (readOnly || !f || !a) throw new Error(FX_TEXT.pickVideo);
+    if (fxWork.current.has(clipId)) throw new Error(FX_TEXT.busy);
+    const say = (s: string) => {
+      setFxBusy(s);
+      o.say?.(s);
+    };
+    fxWork.current.add(clipId);
+    track("editor.haidara_fx");
+    try {
+      if (a.fx) {
+        say(FX_TEXT.redoing);
+        const now = await redoEffectAsset(project.id, a.id);
+        addAssets([now]);
+        if (!run({ type: "swap_effect", old: { assetId: a.id, mark: a.fx }, now: { assetId: now.id, mark: now.fx!, lengthMs: now.durationMs ?? 1000 } }, { label: FX_TEXT.redo })) throw new Error(FX_TEXT.gone);
+        return FX_TEXT.redone;
+      }
+      if (a.kind !== "video" || !a.url || f.track.kind !== "video") throw new Error(FX_TEXT.pickVideo);
+      const was = o.again ? fxFailed[clipId] : undefined;
+      if (!was) {
+        const no = fxReady(f.clip);
+        if (no) throw new Error(FX_TEXT[no]);
+      }
+      const r = was
+        ? await effectsAgain(project.id, was, say)
+        : await effectsOf(project.id, a.url, structuredClone(f.clip), { hasSound: a.hasAudio && f.clip.volume > 0 && !f.track.muted, note: o.note, onStep: say, signal: o.signal });
+      if (!r) return FX_TEXT.nothing;
+      addAssets(r.assets);
+      setFxFailed((all) => ({ ...Object.fromEntries(Object.entries(all).filter(([id]) => id !== clipId)), ...(r.failed.length ? { [clipId]: r } : {}) }));
+      if (!r.made.length) throw new Error(o.signal?.aborted ? "⏹️ وقّفت الطلب." : FX_TEXT.cantMake);
+      // (pressed again on a clip that has them: the new ones take their place)
+      // (a clip split since then: what was laid for its other part, where it stands over this one)
+      const replace = was ? [] : assets.filter((x) => x.fx && (x.fx.clip === clipId || findClip(tlRef.current, x.fx.clip)?.clip.assetId === a.id)).map((x) => x.id);
+      if (!run({ type: "lay_effects", clipId, assetId: a.id, made: r.made, replace })) throw new Error(FX_TEXT.gone);
+      return [FX_TEXT.laid(r.made.length), ...(r.failed.length ? [FX_TEXT.someFailed(r.failed.length)] : [])].join(" ");
+    } finally {
+      fxWork.current.delete(clipId);
+      setFxBusy(null);
+    }
+  };
+  /** The same from a button: what happened is told in the small message. */
+  const pressFx = (clipId: string, again = false) => void haidaraFx(clipId, { again, say: (s) => flash(s) }).then((s) => flash(s), (e) => flash(e instanceof Error ? e.message : FX_TEXT.cantMake, true));
   // «زامن الصوت»: the chosen clips are lined up by what they hear (a camera and a phone, a camera and a microphone track)
   const [syncing, setSyncing] = useState(false);
   // the clips «زامن الصوت» could not line up (red) or lined up with medium confidence (amber), marked on the timeline
@@ -1651,6 +1703,9 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
       ...(ids.length > 1 ? [{ label: syncing ? "أزامن الصوت…" : `🎯 زامن الصوت (${ids.length} مقاطع)`, onClick: () => void syncClips(ids), disabled: !can || syncing }] : []),
       ...(ids.length > 1 ? [{ label: switching ? "أبدّل الكاميرات…" : `🎬 بدّل الكاميرات تلقائيًا (${ids.length})`, onClick: () => void autoSwitch(ids), disabled: !can || switching }] : []),
       ...(f?.clip.angle && nextAngle(tlRef.current, f.clip.id) ? [{ label: "🎬 بدّل الزاوية", onClick: () => run({ type: "multicam_angle", clipId: f.clip.id, cam: nextAngle(tlRef.current, f.clip.id)! }), disabled: !can }] : []),
+      ...(video ? [{ label: FX_TEXT.button, onClick: () => pressFx(m.clipId!), disabled: !can || !!fxBusy }] : []),
+      ...(video && fxFailed[m.clipId] ? [{ label: FX_TEXT.retry, onClick: () => pressFx(m.clipId!, true), disabled: !can || !!fxBusy }] : []),
+      ...(assets.find((x) => x.id === f?.clip.assetId)?.fx ? [{ label: FX_TEXT.redo, onClick: () => pressFx(m.clipId!), disabled: !can || !!fxBusy }] : []),
       ...(video ? [{ label: "فصل صوت الفيديو لمسار", onClick: () => run({ type: "extract_audio", clipId: m.clipId! }), disabled: !can }] : []),
       ...(a && a.kind !== "image" && a.hasAudio ? [{ label: "فصل الكلام والموسيقى والمؤثرات", onClick: () => void separateClip(m.clipId!).catch((e) => flash(e instanceof Error ? e.message : "تعذّر الفصل.", true)), disabled: !can }] : []),
       ...(f && !f.clip.text && f.track.kind === "video" ? [{ label: "التلوين", onClick: () => { setWantTab("color"); pick([m.clipId!]); } }] : []),
@@ -2020,6 +2075,11 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
         if (id) run({ type: "extract_audio", clipId: id });
         return;
       }
+      case "haidaraFx": {
+        const id = target();
+        if (id) pressFx(id);
+        return;
+      }
       case "separate": {
         const id = target();
         if (id) void separateClip(id).catch((e) => flash(e instanceof Error ? e.message : "تعذّر الفصل.", true));
@@ -2077,6 +2137,9 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
       case "stems":
         if (selected[0]) void separateClip(selected[0]).catch((e) => flash(e instanceof Error ? e.message : "تعذّر الفصل.", true));
         return;
+      case "hfx":
+        if (selected[0]) pressFx(selected[0]);
+        return;
       case "color":
         if (selected[0]) {
           track("editor.tab.color");
@@ -2115,6 +2178,7 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
     { id: "captions", label: "كابشن", icon: "sparkles", disabled: readOnly, title: "كابشن تلقائي من الكلام، مزامنة قصيدة، ملف SRT", accent: true },
     { id: "extract", label: "فصل الصوت", icon: "audio", disabled: readOnly || !single, title: "صوت الفيديو في مسار لحاله" },
     { id: "stems", label: "فصل الكلام", icon: "music", disabled: readOnly || !single, title: "الكلام والموسيقى والمؤثرات كل واحد بمسار" },
+    { id: "hfx", label: FX_TEXT.button, icon: "burst", disabled: readOnly || !single || !!fxBusy, title: FX_TEXT.hint, accent: true },
     { id: "color", label: "تلوين", icon: "palette", disabled: !single, title: "افتح التلوين للمقطع" },
     { id: "compare", label: "قبل/بعد", icon: "eye", pressed: cmp, title: "اعرض الصورة قبل التلوين" },
     { id: "selectAll", label: "تحديد الكل", icon: "grid", title: "تحديد الكل (Ctrl+A)" },
@@ -2352,7 +2416,7 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
           <aside className={`hd-pop ${chatBig ? "big" : ""} ${chatWin.cls}`} ref={sizeChat} aria-label="حيدرا ماكس" dir="rtl" onPointerDown={chatWin.onPointerDown} style={assisting ? chatWin.style : { display: "none" }}>
             {chatWin.handles}
             <div className="flex min-h-0 flex-1 flex-col" style={chatZoom !== 1 ? { zoom: chatZoom } : undefined}>
-              <Guard name="حيدرا ماكس"><AssistantPanel big={chatBig} onLog={() => setLogOpen(true)} onBig={() => (chatWin.setMin(false), setChatBig((v) => !v))} min={chatWin.min && !chatBig} onMin={() => (setChatBig(false), chatWin.setMin((v) => !v))} onDock={wide ? () => setChatDock(true) : undefined} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => (setChatBig(false), openClaude(false))} readOnly={readOnly} diag={owner ? diagApp : undefined} lab={{ width: tl.width, height: tl.height, assets, footageClips, mainClips, speechWords, onUpload: labUpload, onFilm: placeFilm, onUnplace: unplaceFilm, onTemplate: haidaraTemplate }} open={haidaraOpen} hidden={!assisting} onShow={() => openClaude(true)} /></Guard>
+              <Guard name="حيدرا ماكس"><AssistantPanel big={chatBig} onLog={() => setLogOpen(true)} onBig={() => (chatWin.setMin(false), setChatBig((v) => !v))} min={chatWin.min && !chatBig} onMin={() => (setChatBig(false), chatWin.setMin((v) => !v))} onDock={wide ? () => setChatDock(true) : undefined} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onEffects={haidaraFx} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => (setChatBig(false), openClaude(false))} readOnly={readOnly} diag={owner ? diagApp : undefined} lab={{ width: tl.width, height: tl.height, assets, footageClips, mainClips, speechWords, onUpload: labUpload, onFilm: placeFilm, onUnplace: unplaceFilm, onTemplate: haidaraTemplate }} open={haidaraOpen} hidden={!assisting} onShow={() => openClaude(true)} /></Guard>
             </div>
           </aside>
         )}
@@ -2476,7 +2540,7 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
           <div className={`jw-scroll min-h-0 flex-1 ${colorRoom && one ? "overflow-hidden" : "overflow-y-auto"}`}>
             {colorRoom && !one && <p className="room-empty p-6 text-center">اختر لقطة من الشريط فوق عشان تلوّنها.</p>}
             {tplWin && <TemplateWindow width={tl.width} height={tl.height} fps={tl.fps} start={tplWin.start} onClose={() => setTplWin(null)} onDone={(file, tpl) => placeTemplate(file, tpl, tplWin.replaceAssetId)} />}
-            <Guard name="الإعدادات"><Inspector page={bigPage} projectId={project.id} onSync={readOnly ? undefined : (ids) => void syncClips(ids)} syncing={syncing} tl={tl} selected={selected} assets={assetMap} run={handRun} readOnly={readOnly} player={player} tab={tab} onTab={openTab} flash={flash} rail={wide} projectView={wide && rail === "project"} thumbs={thumbs} onSceneCut={sceneCut} onUpscale={readOnly ? undefined : upscale} onLabEdit={readOnly ? undefined : editLabPiece} onTplEdit={readOnly ? undefined : editTemplate} onExtend={readOnly ? undefined : extendClip} onSeparate={(id) => separateClip(id).catch((e) => flash(e instanceof Error ? e.message : "تعذّر الفصل.", true))} /></Guard>
+            <Guard name="الإعدادات"><Inspector page={bigPage} projectId={project.id} onSync={readOnly ? undefined : (ids) => void syncClips(ids)} syncing={syncing} tl={tl} selected={selected} assets={assetMap} run={handRun} readOnly={readOnly} player={player} tab={tab} onTab={openTab} flash={flash} rail={wide} projectView={wide && rail === "project"} thumbs={thumbs} onSceneCut={sceneCut} onUpscale={readOnly ? undefined : upscale} onLabEdit={readOnly ? undefined : editLabPiece} onTplEdit={readOnly ? undefined : editTemplate} onExtend={readOnly ? undefined : extendClip} onEffects={readOnly ? undefined : (id, again) => pressFx(id, again)} fxBusy={fxBusy} fxFailed={fxFailed} onSeparate={(id) => separateClip(id).catch((e) => flash(e instanceof Error ? e.message : "تعذّر الفصل.", true))} /></Guard>
           </div>
         </aside>
 
@@ -2573,7 +2637,7 @@ export default function Editor({ project, initialAssets, exportUrl, backHref, st
       {false && assisting && chatDock && wide && (
         <aside className="hd-pop dock" ref={sizeChat} aria-label="حيدرا ماكس" dir="rtl">
           <div className="flex min-h-0 flex-1 flex-col" style={chatZoom !== 1 ? { zoom: chatZoom } : undefined}>
-            <Guard name="حيدرا ماكس"><AssistantPanel big={false} onLog={() => setLogOpen(true)} docked onDock={() => setChatDock(false)} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => openClaude(false)} readOnly={readOnly} diag={owner ? diagApp : undefined} /></Guard>
+            <Guard name="حيدرا ماكس"><AssistantPanel big={false} onLog={() => setLogOpen(true)} docked onDock={() => setChatDock(false)} mode={chatMode} zoom={chatZoom} onZoom={zoomChat} ask={ask} onAssets={addAssets} onSeparate={separateClip} onEffects={haidaraFx} onSceneCut={(id: string) => sceneCut(id, "normal", () => {}, new AbortController().signal)} onUpscale={readOnly ? undefined : upscale} projectId={project.id} tl={tl} selected={selected} assets={assetMap} player={player} run={run} onUndo={undo} onClose={() => openClaude(false)} readOnly={readOnly} diag={owner ? diagApp : undefined} /></Guard>
           </div>
         </aside>
       )}

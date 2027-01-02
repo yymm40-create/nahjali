@@ -12,7 +12,7 @@ interface Clip extends Timed {
 
 type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number };
 
-const open = async (url: string): Promise<FrameVideo> => {
+export const open = async (url: string): Promise<FrameVideo> => {
   const v = document.createElement("video") as FrameVideo;
   v.crossOrigin = "anonymous";
   v.muted = true;
@@ -27,7 +27,7 @@ const open = async (url: string): Promise<FrameVideo> => {
   return v;
 };
 
-const seek = (v: HTMLVideoElement, ms: number) =>
+export const seek = (v: HTMLVideoElement, ms: number) =>
   new Promise<void>((ok) => {
     v.onseeked = () => ok();
     v.currentTime = Math.min(ms / 1000, Math.max(0, (v.duration || 0) - 0.03));
@@ -35,7 +35,7 @@ const seek = (v: HTMLVideoElement, ms: number) =>
   });
 
 /** Every frame measured on a tiny copy: brightness and the change from the frame before. */
-async function measure(v: FrameVideo, clip: Clip, onStep: (s: string) => void, signal?: AbortSignal): Promise<FrameStat[]> {
+export async function measure(v: FrameVideo, clip: Clip, onStep: (s: string) => void, signal?: AbortSignal): Promise<FrameStat[]> {
   const c = document.createElement("canvas");
   c.width = WATCH.probeW;
   c.height = WATCH.probeH;
@@ -103,7 +103,7 @@ async function measure(v: FrameVideo, clip: Clip, onStep: (s: string) => void, s
 }
 
 /** The chosen frames drawn as numbered tiles, twelve to a sheet, each with its timeline time. */
-async function sheetsOf(v: HTMLVideoElement, clip: Clip, times: number[], onStep: (s: string) => void, signal?: AbortSignal) {
+export async function sheetsOf(v: HTMLVideoElement, clip: Clip, times: number[], onStep: (s: string) => void, signal?: AbortSignal) {
   const cols = 4;
   const T = WATCH.tile;
   const sheets: { data: string; times: number[] }[] = [];

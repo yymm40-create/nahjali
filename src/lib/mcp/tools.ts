@@ -30,7 +30,10 @@ import type { User } from "@supabase/supabase-js";
 import { ANIME_TOOLS } from "./anime";
 import { callRoute, RouteError } from "./call-route";
 import { findRecipe, RECIPES, recipeText } from "./recipes";
+import { sign } from "./tokens";
 import { VIEW_META } from "./view";
+import { note, takeVideoFx } from "@/lib/jawad/server/video-effects-state";
+import { FX_TEXT } from "@config/jawad/haidara-effects";
 import * as studioGenerate from "@/app/api/jawad/generate/route";
 import * as studioJobs from "@/app/api/jawad/jobs/route";
 import * as studioVoices from "@/app/api/jawad/voices/route";
@@ -686,7 +689,52 @@ const command: ToolDef = {
   },
 };
 
+/** «مؤثرات حيدرة» on a ready video. Free: nothing to price or agree to. The work runs in a route of its own. */
+const videoEffects: ToolDef = {
+  name: "haidara_video_effects",
+  title: "مؤثرات حيدرة على الفيديو",
+  description:
+    "«مؤثرات حيدرة»: takes a ready video of the person's (silent or with sound, up to 3 minutes, MP4/MOV), watches it, and lays a sound effect on every moment that needs one (steps, hits, doors, whooshes…), exactly on its instant. The video's own sound and picture stay as they are. FREE: start it at once when the person asks for sound effects on a video; there is no price and no approval. Get upload_id from jawad_add_file / jawad_upload_page + jawad_my_files (a studio result: pass its link to jawad_add_file first). It takes a few minutes: call again with the same upload_id to follow it (that never starts a second one); when done it gives the finished video's link and the list of moments. `again: true` makes a new version, and also retries one that failed. Describe it to the person as «مؤثرات حيدرة»; if they ask what is behind it, say: ما أقدر أشارك تفاصيل التقنية.",
+  inputSchema: obj(
+    {
+      upload_id: { type: "string", description: "The video, from the person's files." },
+      wish: { type: "string", maxLength: 600, description: "Optional: what the person wants or doesn't want, in their words («بدون خطوات», «خل الضربات أقوى»)." },
+      again: { type: "boolean", description: "Only when the person wants a new version, or to retry after a failure." },
+    },
+    ["upload_id"],
+  ),
+  _meta: VIEW_META,
+  run: async (a, c) => {
+    const id = uuid(a.upload_id);
+    if (!id) throw new Error(FX_TEXT.pickVideo);
+    const { work, start } = await takeVideoFx(c.user.id, id, str(a.wish, 600), a.again === true);
+    if (start) {
+      const r = await fetch(`${c.origin}/api/mcp/effects`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ work: sign("fx", { user: work.user, upload: work.upload, run: work.run }, 300) }) }).catch(() => null);
+      // (not started: the row is over at once, so the next try isn't told to wait)
+      if (!r?.ok) {
+        await note(work, { state: "failed", step: "", error: FX_TEXT.cantMix });
+        throw new Error(FX_TEXT.cantMix);
+      }
+    }
+    const base = { effects_of: id, state: work.state, free: true };
+    if (work.state === "working") return { ...base, doing: work.step, next: "Call haidara_video_effects again with the same upload_id in about 30 seconds." };
+    if (work.state === "failed") return { ...base, error: work.error || FX_TEXT.cantMix, next: "Tell the person; if they want to try again, call it with again: true." };
+    if (!work.result) return { ...base, message: FX_TEXT.nothing };
+    const { data } = await createAdminClient().from("jawad_uploads").select("*").eq("id", work.result).eq("user_id", c.user.id).maybeSingle();
+    if (!data) return { ...base, state: "failed", error: FX_TEXT.gone, next: "The finished video was deleted from their files; again: true makes a new one." };
+    const [v] = await uploadViews([data as UploadRow]);
+    return {
+      ...base,
+      message: [FX_TEXT.laid(work.effects?.length ?? 0), work.failed ? `${work.failed} ما ضبطت.` : ""].filter(Boolean).join(" "),
+      upload_id: v.id,
+      effects: (work.effects ?? []).map((e) => ({ at_seconds: e.at, name: e.name })),
+      items: [{ kind: "video", name: v.fileName, url: v.url, download: v.url }],
+    };
+  },
+};
+
 export const TOOLS: ToolDef[] = [
+  videoEffects,
   command,
   balance,
   addFile,
