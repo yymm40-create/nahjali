@@ -50,8 +50,10 @@ export interface SubPlan {
   /** seconds of video a day (fast) on `fast`, and as many again slow on `slow` (the cheaper ones); `maxSec`: the longest
    * one video may be (default SUBSCRIPTIONS.video.maxSec) */
   video?: { daily: number; fast: string[]; slow: string[]; maxSec?: number };
-  /** Claude's robots: a day's share of real usage (USD, shown as «about N replies» of `per`), on these minds */
-  robots?: { replies: number; per: ClaudeModelKey; models: ClaudeModelKey[] };
+  /** Claude's robots: a day's share of real usage (USD, shown as «about N replies» of `per`), on these minds. `exact`: the
+   * share is the NUMBER of replies — each takes one, long or short, on any of the minds, whatever it costs us (the owner, 2
+   * January 2027, for the film plans: «لاتحده بشي، ٢٠ رد يعني ٢٠ رد») */
+  robots?: { replies: number; per: ClaudeModelKey; models: ClaudeModelKey[]; exact?: boolean };
   /** the share is ONE share for the whole time it runs (not a new one every day), with no free slow lane after it */
   once?: boolean;
   /** never sold or shown with the plans: it is given (a code) */
@@ -90,9 +92,9 @@ export const SUB_PLANS: SubPlan[] = [
   // «باقات صانع الأفلام» (the owner, 8 December 2026): everything a film needs in one plan — the robots' work (the
   // screenwriter, the sheet maker, the director), the pictures (the 2K sheet takes two) and the videos — ONLY in «صانع الأفلام».
   // The line leads with the number of videos (10 seconds each, the share and the slow lane together) so it never reads as little.
-  { key: "film-start", name: "صانع الأفلام · المبتدئ", group: "film", only: "film", notice: FILM_NOTICE, line: "حتى ٦ فيديو يوميًا (٤٢ بالأسبوع · ١٨٠ بالشهر) + ٢٠ صورة + حوالي ٢٠ رد مع «الرشيق»، لأفلامك في صانع الأفلام", price: { week: 95, month: 399 }, images: { daily: 10, generators: IMAGES, sheets: true }, video: { daily: 30, fast: [WAN], slow: [WAN] }, robots: { replies: 20, per: "sonnet", models: ["sonnet"] } },
-  { key: "film-director", name: "صانع الأفلام · المخرج", group: "film", basic: true, only: "film", notice: FILM_NOTICE, line: "حتى ١٢ فيديو يوميًا (٨٤ بالأسبوع · ٣٦٠ بالشهر) + ٣٠ صورة + حوالي ٢٠ رد مع «الأصيل»، لأفلامك في صانع الأفلام", price: { week: 219, month: 899 }, images: { daily: 15, generators: IMAGES, sheets: true }, video: { daily: 60, fast: [S20, WAN], slow: [WAN] }, robots: { replies: 20, per: "opus", models: ["opus", "sonnet", "fable"] } },
-  { key: "film-studio", name: "صانع الأفلام · الاستوديو", group: "film", only: "film", notice: FILM_NOTICE, line: "حتى ١٢ فيديو يوميًا (٨٤ بالأسبوع · ٣٦٠ بالشهر) + ٦٠ صورة + حوالي ٤٠ رد مع «الأصيل»، لأفلامك في صانع الأفلام", price: { week: 379, month: 1549 }, images: { daily: 30, generators: IMAGES, sheets: true }, video: { daily: 60, fast: [S25, S20, WAN], slow: [S20, WAN] }, robots: { replies: 40, per: "opus", models: ["opus", "sonnet", "fable"] } },
+  { key: "film-start", name: "صانع الأفلام · المبتدئ", group: "film", only: "film", notice: FILM_NOTICE, line: "حتى ٦ فيديو يوميًا (٤٢ بالأسبوع · ١٨٠ بالشهر) + ٢٠ صورة + ٢٠ رد مع «الرشيق»، لأفلامك في صانع الأفلام", price: { week: 95, month: 399 }, images: { daily: 10, generators: IMAGES, sheets: true }, video: { daily: 30, fast: [WAN], slow: [WAN] }, robots: { replies: 20, per: "sonnet", models: ["sonnet"], exact: true } },
+  { key: "film-director", name: "صانع الأفلام · المخرج", group: "film", basic: true, only: "film", notice: FILM_NOTICE, line: "حتى ١٢ فيديو يوميًا (٨٤ بالأسبوع · ٣٦٠ بالشهر) + ٣٠ صورة + ٢٠ رد مع «الأصيل»، لأفلامك في صانع الأفلام", price: { week: 219, month: 899 }, images: { daily: 15, generators: IMAGES, sheets: true }, video: { daily: 60, fast: [S20, WAN], slow: [WAN] }, robots: { replies: 20, per: "opus", models: ["opus", "sonnet", "fable"], exact: true } },
+  { key: "film-studio", name: "صانع الأفلام · الاستوديو", group: "film", only: "film", notice: FILM_NOTICE, line: "حتى ١٢ فيديو يوميًا (٨٤ بالأسبوع · ٣٦٠ بالشهر) + ٦٠ صورة + ٤٠ رد مع «الأصيل»، لأفلامك في صانع الأفلام", price: { week: 379, month: 1549 }, images: { daily: 30, generators: IMAGES, sheets: true }, video: { daily: 60, fast: [S25, S20, WAN], slow: [S20, WAN] }, robots: { replies: 40, per: "opus", models: ["opus", "sonnet", "fable"], exact: true } },
 ];
 
 // ───────── «مب عرض واحد عرضين!!» (the owner, 2 December 2026): 15% off every weekly and monthly plan for 3 days ─────────
@@ -162,7 +164,8 @@ const ALL_PLANS: SubPlan[] = [...SUB_PLANS, FILM_TRIAL_PLAN];
 export const subPlan = (key: string) => ALL_PLANS.find((p) => p.key === key) ?? null;
 export const isSubPeriod = (v: unknown): v is SubPeriod => v === "week" || v === "month";
 
-/** A robots plan's day, in USD of real usage: its replies × one typical reply of the mind it is counted in. */
+/** A robots plan's day, in USD of real usage: its replies × one typical reply of the mind it is counted in (an `exact` plan
+ * counts replies instead: this is only what its day costs when they are typical). */
 export const robotDailyUsd = (r: NonNullable<SubPlan["robots"]>) => r.replies * typicalReplyUsd(CLAUDE_MODELS.find((m) => m.key === r.per)!);
 
 /** The Riyadh day a moment falls in (a number that changes at midnight Riyadh time). */
@@ -236,7 +239,7 @@ export const FILM_TERMS = [
   "عدد الفيديوهات محسوب على ١٠ ثواني للفيديو، وهو أطول مقطع تغطيه الباقة. الفيديو 480p، والأطول أو الأعلى جودة بالسعر العادي من رصيدك.",
   "نص الفيديوهات فوري، والنص الثاني مجاني بانتظار بسيط (١٠ دقايق ويزيد لين ٢٥) على الموديل الأرخص اللي في باقتك، تختاره أنت في المخرج.",
   "الصور بجودة متوسطة؛ الشيت الكبير (2K) ياخذ صورتين من الحصة.",
-  "الردود «حوالي»: الرد الطويل (سيناريو كامل مثلًا) ياخذ من الحصة أكثر من القصير. بعد ما تخلص حصة الردود، شغل الروبوتات بالسعر العادي.",
+  "كل رد ينحسب رد واحد، طويل أو قصير. بعد ما تخلص ردود اليوم، شغل الروبوتات بالسعر العادي من رصيدك.",
   "الحصة يومية: تتجدد كل يوم الساعة ١٢ بالليل بتوقيت الرياض، واللي ما ينستخدم ما يترحّل.",
   "التوليد اللي يفشل ما ينحسب. التجديد يدوي (ننبهك قبل النهاية بيومين)، وما فيه استرجاع بعد الشراء.",
 ] as const;

@@ -118,7 +118,7 @@ export async function screenplayImpact(project: FilmProject, user: { id: string;
   if (!fresh || !old) return null;
   const { sheets, generations } = await laterWork(project.id);
   if (!sheets.length && !generations.length) return null;
-  const { job, created } = await startJob({ projectId: project.id, user, service: "anthropic", operation: "impact", idempotencyKey: `impact:${fresh.id}`, estimateUsd: ESTIMATE_USD, units: 0, unit: "tokens" });
+  const { job, created } = await startJob({ projectId: project.id, user, service: "anthropic", operation: "impact", idempotencyKey: `impact:${fresh.id}`, estimateUsd: ESTIMATE_USD, units: 0, unit: "tokens", side: true });
   if (!created) return null;
   try {
     const ask = [

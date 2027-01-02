@@ -24,7 +24,7 @@ interface Sub {
   endsSoon: boolean;
   images?: Lane;
   video?: Lane;
-  robots?: { repliesLeft: number; replies: number; slowLeft: number };
+  robots?: { repliesLeft: number; replies: number; exact?: boolean; slowLeft: number };
   /** works only in this part of the site */
   only?: string;
   /** the film maker's trial by code: one share for its whole time, never renewed */
@@ -60,7 +60,7 @@ export default function SubsBar() {
   // the film maker's replies have no free wait after their share (its pictures and videos do)
   const paidReplies = replies === 0 && running.every((s) => !s.robots || s.only === "film");
   const freeAfter = images === 0 || video === 0 || (replies === 0 && !paidReplies);
-  const parts = [images != null ? `${images} صورة` : "", video != null ? secondsText(video) : "", replies != null ? `حوالي ${replies} رد` : ""].filter(Boolean);
+  const parts = [images != null ? `${images} صورة` : "", video != null ? secondsText(video) : "", replies != null ? `${running.every((s) => !s.robots || s.robots.exact) ? "" : "حوالي "}${replies} رد` : ""].filter(Boolean);
   return (
     <Link href={trialOnly ? `${SUBSCRIPTIONS.path}#g-film` : SUBSCRIPTIONS.path} className="ul-bar" dir="rtl">
       <span className="ul-bar-glow" aria-hidden />

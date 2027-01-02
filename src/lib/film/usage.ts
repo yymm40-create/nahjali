@@ -71,6 +71,9 @@ export interface StartJobInput {
   course?: boolean;
   /** the cost «سعر الدورة» is built on when it is less than the estimate (Kling 4.5's sheet second is on us) */
   courseUsd?: number;
+  /** a small step of ours around a robot's reply (a photo's features, a line's diction, what an edit means): free under a
+   * plan like the reply, but never counted as one of its replies */
+  side?: boolean;
   /** given what is about to leave the wallet; it throws when the page showed the person less */
   check?: (need: number) => void;
 }
@@ -169,7 +172,7 @@ export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; cr
     // while today's share lasts (its estimate is counted while it runs, its real cost once it is done — see succeedJob; a
     // failed job gives it back with «لامحدود»'s uses)
     const robot = !team && !pass.free && input.service === "anthropic" ? await robotSub(payer.id, currentClaude().key, undefined, "film").catch(() => null) : null;
-    if (robot?.mode === "fast") await recordRobotUse(payer.id, robot, input.estimateUsd, `film:${input.idempotencyKey}`);
+    if (robot?.mode === "fast") await recordRobotUse(payer.id, robot, input.estimateUsd, `film:${input.idempotencyKey}`, input.side);
     if (pass.free || robot?.mode === "fast") {
       /* nothing to hold */
     } else if (team) await reserveTeamCoins(team.id, input.user, job.id, input.estimateUsd, label, claude);

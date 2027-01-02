@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// a film robot's reply under a plan takes its REAL cost from the day's share, not the estimate held while it runs
-// (2 January 2027: «حوالي ٢٠ رد» ended after 3-4 replies and the rest came off the wallet)
+// the film plans' replies are counted by NUMBER, whatever each one costs (the owner, 2 January 2027: «لاتحده بشي، ٢٠ رد
+// يعني ٢٠ رد»): they were counted by an estimate, ended after 3-4 and the rest came off the wallet. Every other plan
+// counts real usage, so a reply's estimate gives its place to what it really cost.
 type Row = Record<string, unknown>;
 const h = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, jobs: [] as Row[], usage: [] as Row[], reserved: [] as string[], refunded: [] as string[] }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -57,24 +58,71 @@ vi.mock("@/lib/coins", async (real) => ({
 
 import { failJob, startJob, succeedJob } from "@/lib/film/usage";
 import { subsToday } from "@/lib/jawad/server/subscriptions";
-import { robotDailyUsd, subPlan } from "@config/jawad/subscriptions";
+import { withClaude } from "@/lib/film/claude-model";
+import { CLAUDE_MODELS, type ClaudeModelKey } from "@config/claude-models";
+import { FILM_TERMS, robotDailyUsd, SUB_PLANS, subPlan } from "@config/jawad/subscriptions";
 
 const user = { id: "u1" };
-const reply = (n: string) => startJob({ projectId: "p1", user, service: "anthropic", operation: "director", idempotencyKey: `director:${n}`, estimateUsd: 1, units: 0, unit: "tokens" });
+const reply = (n: string, side = false) => startJob({ projectId: "p1", user, service: "anthropic", operation: "director", idempotencyKey: `director:${n}`, estimateUsd: 1, units: 0, unit: "tokens", side });
+const claudeId = (key: ClaudeModelKey) => CLAUDE_MODELS.find((m) => m.key === key)!.id;
+const own = (plan: string) => {
+  const day = 86_400_000;
+  h.settings = { "subs:u1": { bought: [{ plan, period: "week", start: new Date(Date.now() - day).toISOString(), end: new Date(Date.now() + 5 * day).toISOString(), paymentId: "pay1" }] } };
+};
 const left = async () => (await subsToday("u1"))[0].robots!.repliesLeft;
 const extras = () => ((h.settings["unlimited:u1"] as { extra?: { units: number }[] } | undefined)?.extra ?? []).map((x) => x.units);
 
-describe("a film robot's reply under a plan", () => {
-  beforeEach(() => {
-    const day = 86_400_000;
-    h.settings = { "subs:u1": { bought: [{ plan: "film-director", period: "week", start: new Date(Date.now() - day).toISOString(), end: new Date(Date.now() + 5 * day).toISOString(), paymentId: "pay1" }] } };
-    h.jobs = [];
-    h.usage = [];
-    h.reserved = [];
-    h.refunded = [];
+beforeEach(() => {
+  own("film-director");
+  h.jobs = [];
+  h.usage = [];
+  h.reserved = [];
+  h.refunded = [];
+});
+
+describe("the film plans: 20 replies are 20 replies", () => {
+  it.each([["film-start", 20], ["film-director", 20], ["film-studio", 40]] as const)("%s: exactly %i, however long, then the wallet", async (plan, n) => {
+    own(plan);
+    // «المبتدئ» answers with «الرشيق»; the other two with «الأصيل» too
+    const run = (k: string) => withClaude(claudeId(plan === "film-start" ? "sonnet" : "opus"), () => reply(k));
+    for (let i = 0; i < n; i++) {
+      expect(await left()).toBe(n - i);
+      const { job } = await run(`r${i}`);
+      await succeedJob(job.id, { costUsd: i % 2 ? 2.5 : 0.01 });
+    }
+    expect(h.reserved).toEqual([]);
+    expect(await left()).toBe(0);
+    await run("after");
+    expect(h.reserved).toHaveLength(1);
   });
 
-  it("is counted at its real cost once it is done", async () => {
+  it("a failed reply is not counted", async () => {
+    const { job } = await reply("bad");
+    expect(await left()).toBe(19);
+    await failJob(job.id, new Error("cut off"), 0.3);
+    expect(await left()).toBe(20);
+  });
+
+  it("a small step of ours around a reply is free and never one of the 20", async () => {
+    const { job } = await reply("likeness", true);
+    await succeedJob(job.id, { costUsd: 0.03 });
+    expect(h.reserved).toEqual([]);
+    expect(await left()).toBe(20);
+  });
+
+  it("said as a number, without «حوالي»", () => {
+    for (const p of SUB_PLANS) {
+      expect(!!p.robots?.exact).toBe(p.group === "film");
+      if (p.group === "film") expect(p.line).not.toContain("حوالي");
+    }
+    expect(FILM_TERMS.join(" ")).toContain("كل رد ينحسب رد واحد");
+  });
+});
+
+describe("a plan counted by real usage", () => {
+  beforeEach(() => own("bot-opus"));
+
+  it("a reply is counted at its real cost once it is done", async () => {
     const { job } = await reply("a");
     expect(extras()).toEqual([1_000_000]);
     await succeedJob(job.id, { costUsd: 0.12 });
@@ -82,44 +130,20 @@ describe("a film robot's reply under a plan", () => {
     expect(await left()).toBe(19);
   });
 
-  it("the day's share lasts for its ~20 replies, and only then the wallet pays", async () => {
-    for (let i = 0; i < 20; i++) {
-      const { job } = await reply(`r${i}`);
-      await succeedJob(job.id, { costUsd: 0.12 });
-    }
-    expect(h.reserved).toEqual([]);
-    expect(await left()).toBe(0);
-    await reply("after");
-    expect(h.reserved).toHaveLength(1);
-  });
-
-  it("a reply dearer than its estimate takes its real cost too", async () => {
-    const { job } = await reply("long");
-    await succeedJob(job.id, { costUsd: 1.5 });
-    expect(extras()).toEqual([1_500_000]);
-  });
-
-  it("a failed reply takes nothing", async () => {
-    const { job } = await reply("bad");
-    await failJob(job.id, new Error("cut off"), 0.3);
-    expect(extras()).toEqual([]);
-    expect(await left()).toBe(20);
-  });
-
   it("a reply paid from the wallet never touches the share", async () => {
     const { job } = await reply("share");
-    await succeedJob(job.id, { costUsd: robotDailyUsd(subPlan("film-director")!.robots!) });
+    await succeedJob(job.id, { costUsd: robotDailyUsd(subPlan("bot-opus")!.robots!) });
     const before = extras();
     const paid = await reply("paid");
     await succeedJob(paid.job.id, { costUsd: 0.2 });
     expect(extras()).toEqual(before);
   });
+});
 
-  it("the pages say the film replies are paid after the share", () => {
-    const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
-    for (const p of ["src/app/jawad-ai/subscriptions/page.tsx", "src/components/jawad/SubsOffer.tsx"])
-      for (const line of read(p).split("\n").filter((l) => l.includes("تكمل مجانًا"))) expect(line).toContain("صانع الأفلام");
-    expect(read("src/app/jawad-ai/subscriptions/PlanPicker.tsx")).toContain("والردود بالسعر العادي من رصيدك");
-    expect(read("src/components/robots/useRobotPlan.ts")).toContain('scope === "film" ? 0');
-  });
+it("the pages say the film replies are paid after the share", () => {
+  const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+  for (const p of ["src/app/jawad-ai/subscriptions/page.tsx", "src/components/jawad/SubsOffer.tsx"])
+    for (const line of read(p).split("\n").filter((l) => l.includes("تكمل مجانًا"))) expect(line).toContain("صانع الأفلام");
+  expect(read("src/app/jawad-ai/subscriptions/PlanPicker.tsx")).toContain("والردود بالسعر العادي من رصيدك");
+  expect(read("src/components/robots/useRobotPlan.ts")).toContain('scope === "film" ? 0');
 });

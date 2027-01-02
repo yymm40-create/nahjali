@@ -13,6 +13,8 @@ export interface RobotPlan {
   models: ClaudeModelKey[];
   /** about how many replies of today's share are left */
   repliesLeft: number;
+  /** the replies are counted by number (the film plans): said without «حوالي» */
+  exact: boolean;
   /** free replies left with «الخفيف» after the share */
   slowLeft: number;
 }
@@ -20,7 +22,7 @@ export interface RobotPlan {
 interface Sub {
   live: boolean;
   only?: string;
-  robots?: { repliesLeft: number; slowLeft: number; models?: ClaudeModelKey[] };
+  robots?: { repliesLeft: number; exact?: boolean; slowLeft: number; models?: ClaudeModelKey[] };
 }
 
 export function useRobotPlan(scope?: string, again?: unknown): RobotPlan | null {
@@ -37,6 +39,7 @@ export function useRobotPlan(scope?: string, again?: unknown): RobotPlan | null 
             ? {
                 models: [...new Set(mine.flatMap((s) => s.robots?.models ?? []))],
                 repliesLeft: mine.reduce((n, s) => n + (s.robots?.repliesLeft ?? 0), 0),
+                exact: mine.every((s) => s.robots?.exact),
                 // the film maker's replies have no free lane after the share: they are paid as usual (FILM_TERMS)
                 slowLeft: scope === "film" ? 0 : mine.reduce((n, s) => n + (s.robots?.slowLeft ?? 0), 0),
               }

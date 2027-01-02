@@ -26,7 +26,7 @@ export default function ClaudeModelPicker({ className = "", disabled = false, me
   const plan = useRobotPlan(scope, spent);
   const note = (m: typeof model) => {
     const st = planStatus(plan, m.key);
-    if (st === "free") return m.key === "haiku" || plan!.repliesLeft <= 0 ? "📅 مجاني باشتراكك" : `📅 مجاني باشتراكك (باقي حوالي ${plan!.repliesLeft} رد اليوم)`;
+    if (st === "free") return m.key === "haiku" || plan!.repliesLeft <= 0 ? "📅 مجاني باشتراكك" : `📅 مجاني باشتراكك (باقي ${plan!.exact ? "" : "حوالي "}${plan!.repliesLeft} رد اليوم)`;
     if (st === "slow") return "📅 حصة اليوم خلصت، يجاوبك «الخفيف» مجانًا";
     if (plan?.models.includes(m.key)) return "⚠️ حصة اليوم خلصت، ينخصم من رصيدك";
     return plan ? "⚠️ مب مشمول باشتراكك، ينخصم من رصيدك" : "";
