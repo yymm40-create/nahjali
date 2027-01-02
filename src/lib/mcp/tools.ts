@@ -27,6 +27,7 @@ import { downloadPublic } from "./fetch-file";
 import { freeFor } from "@/lib/jawad/server/access";
 import { isAdmin } from "@config/site";
 import type { User } from "@supabase/supabase-js";
+import { ANIME_TOOLS } from "./anime";
 import { callRoute, RouteError } from "./call-route";
 import * as studioGenerate from "@/app/api/jawad/generate/route";
 import * as studioJobs from "@/app/api/jawad/jobs/route";
@@ -677,5 +678,6 @@ export const TOOLS: ToolDef[] = [
   studentList,
   haidaraNew,
   haidaraList,
+  ...ANIME_TOOLS,
   sheikhAsk,
 ];
