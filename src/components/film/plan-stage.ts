@@ -3,12 +3,13 @@
 // frame by frame. Its look is deliberately plain: the generator takes the camera, the cuts, the places and what the jointed
 // figures do and how fast (every new plan since 30 December 2026), never the look itself. The GENERAL look, a choice on the
 // plan, gives it nothing but the paths: light grey, each person one smooth piece on the mannequin's hidden bones, no
-// shadows, and a slight blur.
+// shadows, and a slight blur. «بدون يدين بس» and «بدون رجول بس» are the same grey, with one pair of limbs left on him.
 
 import * as THREE from "three";
-import { actorPath, cameraAt, isGeneralPlan, isNamedActor, isPlainActor, lensToFov, PLACE_LAYER, propAt, type PlanActor, type PlanFeature, type VideoPlan } from "@config/film-plan";
+import { actorPath, cameraAt, isGeneralPlan, isNamedActor, isPlainActor, lensToFov, PLACE_LAYER, planPart, propAt, type PlanActor, type PlanFeature, type PlanPart, type VideoPlan } from "@config/film-plan";
 import { buildModel } from "./model-mesh";
 import { dressPuppet, holdOnly, isShared, Puppet } from "./mannequin";
+import { isSharedSkin, onePiece } from "./one-skin";
 
 export interface PlanStage {
   seek(t: number): void;
@@ -145,7 +146,7 @@ function buildPlace(scene: THREE.Scene, plan: VideoPlan) {
   };
   if (kind === "pitch") {
     // (the general look has no mowing stripes: they read as a pattern to copy)
-    for (let i = 0; i < (isGeneralPlan(plan) ? 0 : 12); i++) {
+    for (let i = 0; i < (isGeneralPlan(plan) || planPart(plan) ? 0 : 12); i++) {
       const s = new THREE.Mesh(new THREE.PlaneGeometry(W, D / 12), mat(i % 2 ? "#44784c" : "#3c6a43"));
       s.rotation.x = -Math.PI / 2;
       s.position.set(0, 0.005, -D / 2 + (i + 0.5) * (D / 12));
@@ -349,7 +350,7 @@ function buildMount(color = "#6d5a48") {
 interface ActorMesh { a: PlanActor; pose(t: number, look: THREE.Vector3 | null): void }
 
 /** A character: a jointed mannequin in his colour that really moves (mannequin.ts); a holy figure stays a plain capsule. */
-function buildActor(scene: THREE.Scene, a: PlanActor, duration: number, model: ModelMaker, general = false): ActorMesh {
+function buildActor(scene: THREE.Scene, a: PlanActor, duration: number, model: ModelMaker, general = false, limbs?: PlanPart): ActorMesh {
   // a named character stands out in his own bright colour, lit a little from within; a nameless extra stays grey
   const named = isNamedActor(a);
   const mount = a.mounted ? part(buildMount(), "held") : null;
@@ -367,11 +368,15 @@ function buildActor(scene: THREE.Scene, a: PlanActor, duration: number, model: M
   }
   const p = new Puppet(a, duration);
   // the general look: the same bones, but only one smooth piece on them (and what he holds)
-  const peg = general ? buildPeg(scene, p, a.mounted) : null;
-  if (peg) holdOnly(p);
-  else dressPuppet(p, named ? a.color : "#8b919d", named ? 0.18 : 0);
+  // (with one pair of limbs off: one skin with the other pair; with no hands, what they hold would float, so it stays out)
+  const figure = limbs ? onePiece(p, limbs, GREY.body) : null;
+  if (figure) scene.add(...figure.meshes.map((m) => part(m, "body")));
+  const peg = figure ? figure.put : general ? buildPeg(scene, p, a.mounted) : null;
+  const empty = limbs === "noarms";
+  if (!peg) dressPuppet(p, named ? a.color : "#8b919d", named ? 0.18 : 0);
+  else if (!empty) holdOnly(p);
   part(p.root, "held");
-  const held = model(a.carry);
+  const held = empty ? null : model(a.carry);
   if (held) {
     // held by its middle, upright when the forearm is level
     held.geometry.computeBoundingBox();
@@ -391,7 +396,7 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
   renderer.setSize(w, h, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
-  const general = isGeneralPlan(plan), air = general ? GREY.air : "#1d2230";
+  const limbs = planPart(plan), general = isGeneralPlan(plan) || Boolean(limbs), air = general ? GREY.air : "#1d2230";
   scene.background = new THREE.Color(air);
   const span = Math.max(plan.place.width, plan.place.depth);
   scene.fog = general ? new THREE.Fog(air, 12, span * 1.5 + 150) : new THREE.Fog(air, span * 1.2 + 40, span * 3 + 160);
@@ -429,7 +434,7 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
   // (a tree, a palm or a fire in the plan was left out here in silence, so one the person asked for never appeared: the
   // planner leaves them out by himself unless they are asked for)
   for (const f of plan.features ?? []) layer(f.uid, () => buildFeature(scene, f, model, keepClear));
-  const actors = plan.actors.map((a) => layer(a.uid, () => buildActor(scene, a, plan.duration, model, general)));
+  const actors = plan.actors.map((a) => layer(a.uid, () => buildActor(scene, a, plan.duration, model, general, limbs)));
   const props = plan.props.map((p) => layer(p.uid, () => {
     const own = model(p.model);
     if (own) {
@@ -502,7 +507,7 @@ export function createPlanStage(canvas: HTMLCanvasElement, plan: VideoPlan, w: n
     dispose() {
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (!isShared(m.geometry)) m.geometry?.dispose?.();
+        if (!isShared(m.geometry) && !isSharedSkin(m.geometry)) m.geometry?.dispose?.();
         const mm = m.material as THREE.Material | THREE.Material[] | undefined;
         (Array.isArray(mm) ? mm : mm ? [mm] : []).forEach((x) => x.dispose());
       });

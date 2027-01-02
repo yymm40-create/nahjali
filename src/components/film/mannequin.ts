@@ -20,8 +20,8 @@ const mix = (a: number, b: number, u: number) => a + (b - a) * u;
 export const FIGURE_HEIGHT = 1.8;
 type V3 = [number, number, number];
 /** Each joint at rest: standing, arms down, facing +z (his left is +x). */
-const REST: Record<string, V3> = { pelvis: [0, 0.96, 0], spine: [0, 1.07, 0], chest: [0, 1.17, 0], neck: [0, 1.505, -0.012], head: [0, 1.59, 0.002] };
-const PARENT: Record<string, string> = { spine: "pelvis", chest: "spine", neck: "chest", head: "neck" };
+export const REST: Record<string, V3> = { pelvis: [0, 0.96, 0], spine: [0, 1.07, 0], chest: [0, 1.17, 0], neck: [0, 1.505, -0.012], head: [0, 1.59, 0.002] };
+export const PARENT: Record<string, string> = { spine: "pelvis", chest: "spine", neck: "chest", head: "neck" };
 const SIDES = [["L", 1], ["R", -1]] as const;
 for (const [k, s] of SIDES) {
   Object.assign(REST, {
@@ -698,8 +698,8 @@ export class Puppet {
 // ─────────────── the body parts (drawn once, shared by every person) ───────────────
 
 /** An ellipsoid [centre, radii] or a tapered bar [from, to, radii], in the figure's rest place; `k` = how softly it joins. */
-type Shape = { c: V3; r: V3; k?: number } | { a: V3; b: V3; r1: number; r2: number; k?: number };
-const dist = (s: Shape, x: number, y: number, z: number) => {
+export type Shape = { c: V3; r: V3; k?: number } | { a: V3; b: V3; r1: number; r2: number; k?: number };
+export const shapeDistance = (s: Shape, x: number, y: number, z: number) => {
   if ("c" in s) {
     const X = x - s.c[0], Y = y - s.c[1], Z = z - s.c[2], [a, b, c] = s.r;
     const k0 = Math.hypot(X / a, Y / b, Z / c), k1 = Math.hypot(X / a / a, Y / b / b, Z / c / c);
@@ -711,7 +711,7 @@ const dist = (s: Shape, x: number, y: number, z: number) => {
 };
 const field = (list: Shape[]) => (x: number, y: number, z: number) => {
   let d = 1e3;
-  for (const s of list) { const e = dist(s, x, y, z), k = s.k ?? 0.03, h = Math.max(k - Math.abs(d - e), 0) / k; d = Math.min(d, e) - h * h * k * 0.25; }
+  for (const s of list) { const e = shapeDistance(s, x, y, z), k = s.k ?? 0.03, h = Math.max(k - Math.abs(d - e), 0) / k; d = Math.min(d, e) - h * h * k * 0.25; }
   return d;
 };
 /** The smooth surface round a group of shapes (surface nets), its joint at the origin. */
@@ -759,7 +759,7 @@ function skin(list: Shape[], joint: V3, h: number): THREE.BufferGeometry {
 }
 
 /** The limbs and trunk, each its own piece: between them the ball joints show. */
-function bodyShapes(): Record<string, { list: Shape[]; h: number }> {
+export function bodyShapes(): Record<string, { list: Shape[]; h: number }> {
   const out: Record<string, { list: Shape[]; h: number }> = {
     pelvis: { h: 0.012, list: [{ c: [0, 0.965, 0], r: [0.15, 0.07, 0.1] }, { c: [0.072, 0.925, -0.035], r: [0.08, 0.075, 0.085], k: 0.05 }, { c: [-0.072, 0.925, -0.035], r: [0.08, 0.075, 0.085], k: 0.05 }] },
     chest: {
