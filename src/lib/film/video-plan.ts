@@ -17,6 +17,8 @@ import type { DirectorVersion } from "./director";
 
 const db = () => createAdminClient();
 const ESTIMATE_USD = 0.6;
+/** What a new plan is held at before it is written (for a price said before it). */
+export const NEW_PLAN_USD = ESTIMATE_USD;
 /** The place's and objects' sheets shown to the planner and the model maker, at most. */
 /** Models built in one request (several requests run side by side). */
 const MODELS_AT_ONCE = 5;

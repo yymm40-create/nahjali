@@ -16,9 +16,10 @@ import { filmSkillsNote, pickFilmSkills } from "./skill-picker";
 import { FILM_SECRETS_DIRECTOR } from "@config/film-secrets";
 import { forTask } from "./claude-model";
 import { SCREENWRITER_PROMPT } from "@config/film-prompts/screenwriter";
+import { IMAGE_ESTIMATE_USD } from "./images";
 import { startImage } from "./sheets";
 import { finalizeKlingDraft, klingDraftOpen, MAX_VIDEOS_AT_ONCE, submitVideo, VIDEO_OP } from "./director";
-import { confirmPlanVideo, dropPlan, makePlan, ownPlan, planJobs, planOf, planSettled, queuePlan, type PlanAsk, type PlanJob, planUploadUrl, planVideoOf, savePlan, scenePlansOf, templatePlan, type TemplateChoice } from "./video-plan";
+import { confirmPlanVideo, dropPlan, makePlan, NEW_PLAN_USD, ownPlan, planJobs, planOf, planSettled, queuePlan, type PlanAsk, type PlanJob, planUploadUrl, planVideoOf, savePlan, scenePlansOf, templatePlan, type TemplateChoice } from "./video-plan";
 import { aspectOf, PLAN_GENERAL_NOTE_SHORT, planDigest, withPlanNote, type VideoPlan } from "@config/film-plan";
 import { addStyleRefs, styleRefsOf, styleRefsView } from "./style-refs";
 import { confirmTrack, dropTrack, ownTracks, trackUploadUrl, hasTrack, uploadedVoiceTrack, voiceFiles, VOICE_TRACK_SHORT, voiceTrackNote } from "./voice-track";
@@ -32,7 +33,7 @@ import { passFit, unlimitedTicket } from "@/lib/jawad/server/unlimited";
 import { atCostFor, loadPricing, priceOf } from "@/lib/coins";
 import { generatorOfFilmModel } from "./studio-models";
 import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./types";
-import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoCostUsd, type VideoResolution } from "@config/film";
+import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoCostUsd, type VideoModel, type VideoResolution } from "@config/film";
 import { findStyle } from "@config/film-styles";
 import { ANIME_STYLE_IDS, isAnimeStyle } from "@config/film-anime";
 import { isReadyId, ownHeroPrompt } from "@config/film-anime-ready";
@@ -364,11 +365,13 @@ export type AnimeAction =
   | { action: "episode_model"; episode: string; model: string }
   | { action: "director_stop"; episode: string }
   | { action: "assemble"; episode: string }
-  | { action: "gift_pay"; on: boolean };
+  | { action: "gift_pay"; on: boolean }
+  // what another action would take now, with nothing written, made or changed (the connector says it before it asks for a yes)
+  | { action: "price"; of: AnimeAction };
 /** What is paid when it is not free: a page that still says «مجاني» from an ended trial is told before any of it. */
 const PAID_ACTIONS: ReadonlySet<AnimeAction["action"]> = new Set(["script_write", "extract", "element_draw", "element_version", "element_photo", "element_face", "element_research", "scene_write", "scene_generate", "director_run"]);
 
-export async function animeAction(project: FilmProject, user: User, input: AnimeAction): Promise<{ ok: true; warning?: string; editorId?: string; upload?: { path: string; token: string }; plan?: VideoPlan }> {
+export async function animeAction(project: FilmProject, user: User, input: AnimeAction): Promise<{ ok: true; warning?: string; editorId?: string; upload?: { path: string; token: string }; plan?: VideoPlan; price?: StepPrice }> {
   const state = animeState(project);
   if (PAID_ACTIONS.has(input.action)) await trialShown(project, (input as { /** «تجربة الدورة» runs on the page */ trial?: unknown }).trial);
   switch (input.action) {
@@ -580,14 +583,7 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       // الذكي» (the owner, 28 December 2026: «ارسى على بر»): the director plans by himself when there is no plan, and the
       // person may watch, change and approve one first. A plan made since the prompt was written asks for a new prompt.
       // (a prompt that was there with no plan stays: it may be the person's own words)
-      // (the free film goes without plans; the 24-hour trial has the ready templates, written on and never sent as a video)
-      const kept = held === "film" ? null : await planOf(project.id, s.id);
-      if (kept?.meta?.plan && kept.status !== "approved" && s.promptPlan !== planSig(kept)) forget(s);
-      // «الأصوات قبل التوليد»: a voice made since that its shot cannot hold: the director times the scene on it
-      const spoken = await checkVoices(project, state, s, undefined, await lineVoices(project.id, state));
-      if (outgrown(s.prompt, s.promptVoices, spoken)) forget(s);
-      // (the person's own words are never written over: they are told what to shorten)
-      if (s.promptVoices && (await crowded(project, state, s, undefined, await assetsOf(project.id)))) forget(s);
+      await dropStale(project, state, s, held);
       if (promptFate(s) === "write") {
         await writePrompts(project, user, state, [s]);
         await saveState(project, state);
@@ -698,6 +694,8 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       await saveState(project, state);
       return { ok: true };
     }
+    case "price":
+      return { ok: true, price: await stepPrice(project, user, state, input.of) };
     case "gift_pay":
       await setGiftPay(project, input.on === true);
       return { ok: true };
@@ -749,6 +747,9 @@ Read my story or idea and deliver the descriptive screenplay (Stage 5) at once, 
 … until the story's end. Keep my events, meaning and ending; where a small detail is missing, choose what serves my story best without changing it.
 The spoken dialogue is Modern Standard Arabic (فصحى) only. Return JSON: {"script": "<the screenplay in Arabic Markdown>"}.`;
 
+/** What each Claude work of the studio is held at before it starts. */
+const WRITING_USD = { script: 0.4, extract: 0.6, photos: 0.06, prompt: 0.15 } as const;
+
 /** One Claude work of the studio as a paid job — free inside «هدية ستوديو الأنمي». */
 async function startWriting(project: FilmProject, user: User, what: string, estimateUsd: number) {
   const ask = { kind: "writing" as const, usd: estimateUsd };
@@ -766,7 +767,7 @@ async function writeScript(project: FilmProject, user: User, state: AnimeState, 
     `الستايل (للعلم فقط، لا تكتب فيه): ${style?.name ?? state.builder.style}`,
     `## قصتي / فكرتي\n${story.slice(0, 60000)}`,
   ].join("\n\n");
-  const { job } = await startWriting(project, user, "anime-script", 0.4);
+  const { job } = await startWriting(project, user, "anime-script", WRITING_USD.script);
   let script: string;
   try {
     const r = await forTask("script.screenplay", () => callClaudeJson<{ script: string }>({ system: `${SCREENWRITER_PROMPT}\n\n${DIRECT_SCRIPT}`, turns: [{ role: "user", content: [{ type: "text", text }] }], schema: SCRIPT_SCHEMA, maxTokens: 32000, effort: "medium" }));
@@ -806,7 +807,7 @@ async function extract(project: FilmProject, user: User, state: AnimeState) {
     },
   ];
   if (pdf) content.push({ type: "doc", url: pdf.url, name: pdf.name });
-  const { job } = await startWriting(project, user, "anime-extract", 0.6);
+  const { job } = await startWriting(project, user, "anime-extract", WRITING_USD.extract);
   let r: { data: Extracted; usage: Parameters<typeof claudeCost>[0] };
   try {
     r = await forTask("script.handoff", () => callClaudeJson<Extracted>({ system: ANIME_EXTRACT_RULES, turns: [{ role: "user", content }], schema: EXTRACT_SCHEMA, maxTokens: 32000, effort: "medium" }));
@@ -1031,6 +1032,17 @@ async function addPhoto(project: FilmProject, userId: string, state: AnimeState,
   if (error) throw error;
 }
 
+/** What an element's own pictures are for, and the mark they are read under (`own`: its own features are kept from them). */
+function pictureUse(e: AnimeElement, all: FilmAsset[], real: boolean) {
+  const keep = all.filter((a) => purposeOf(a) === "keep");
+  const ideas = all.filter((a) => purposeOf(a) === "idea");
+  const people = peopleOf(e);
+  // (a group has no face of its own to draw first: the people of the pictures stand among the others)
+  const own = keep.length > 0 && e.kind === "character" && !e.faceLight && !people;
+  const sig = createHash("sha1").update(JSON.stringify([keep.map((a) => a.id), ideas.map((a) => a.id), !!e.faceLight, ...(people ? [people] : [])])).digest("hex");
+  return { keep, ideas, refs: [...keep, ...ideas], face: own && e.photoLook !== "same" && !real, own, people, sig };
+}
+
 /**
  * The element's pictures, read by Claude once for this set of them (its look, and a character's features word for word);
  * null when it has none. `face`: its own face has to be drawn in the style first, and the sheet from that face (in a
@@ -1045,13 +1057,8 @@ async function ownPictures(project: FilmProject, user: User, e: AnimeElement, re
     }
     return null;
   }
-  const keep = all.filter((a) => purposeOf(a) === "keep");
-  const ideas = all.filter((a) => purposeOf(a) === "idea");
-  const people = peopleOf(e);
-  // (a group has no face of its own to draw first: the people of the pictures stand among the others)
-  const own = keep.length > 0 && e.kind === "character" && !e.faceLight && !people;
-  const out = { keep, ideas, refs: [...keep, ...ideas], face: own && e.photoLook !== "same" && !real };
-  const sig = createHash("sha1").update(JSON.stringify([keep.map((a) => a.id), ideas.map((a) => a.id), !!e.faceLight, ...(people ? [people] : [])])).digest("hex");
+  const { own, people, sig, ...out } = pictureUse(e, all, real);
+  const { keep, ideas } = out;
   if (e.seen?.sig === sig) return out;
 
   const signed = (await storage.from(FILM_BUCKET).createSignedUrls(out.refs.map((a) => a.storage_path!), 3600)).data ?? [];
@@ -1068,7 +1075,7 @@ async function ownPictures(project: FilmProject, user: User, e: AnimeElement, re
     },
     ...out.refs.flatMap((_, i): ClaudePart[] => (signed[i]?.signedUrl ? [{ type: "image", url: signed[i].signedUrl }] : [])),
   ];
-  const { job } = await startWriting(project, user, "anime-photos", 0.06);
+  const { job } = await startWriting(project, user, "anime-photos", WRITING_USD.photos);
   let d: Omit<ElementSeen, "sig"> & { about?: string };
   try {
     const r = await forTask("script.handoff", () => callClaudeJson<Omit<ElementSeen, "sig"> & { about?: string }>({ system: photoReadRules(e.kind, keep.length, own, e.faceLight, people), turns: [{ role: "user", content }], schema: photoReadSchema(own), maxTokens: 6000, effort: "low" }));
@@ -1318,9 +1325,15 @@ async function writeScenePlan(project: FilmProject, user: User, state: AnimeStat
   await queuePlan(project, user, source, people, place, asked, sheets, then);
 }
 
+/** The plan a prompt would be written on: one the director made by himself for other words or voices no longer stands. */
+async function standingPlan(projectId: string, home: string, plannedFor: string) {
+  const kept = await planOf(projectId, home);
+  return kept?.meta?.auto && kept.meta.auto !== plannedFor && kept.status !== "approved" ? null : kept;
+}
+
 async function writePrompts(project: FilmProject, user: User, state: AnimeState, scenes: AnimeScene[], runs?: Map<string, AnimeScene[]>) {
   const assets = await assetsOf(project.id);
-  const { job } = await startWriting(project, user, "anime-prompt", 0.15 * scenes.length);
+  const { job } = await startWriting(project, user, "anime-prompt", WRITING_USD.prompt * scenes.length);
   let cost = 0;
   let tokens = 0;
   const held = await giftHeld(project);
@@ -1336,8 +1349,7 @@ async function writePrompts(project: FilmProject, user: User, state: AnimeState,
         const voiced = voicesTold(state, s, run, voices);
         const plannedFor = planFor(run ?? [s], voiced.sig);
         if (!held) await planSettled(project.id, home);
-        let kept = await planOf(project.id, home);
-        if (kept?.meta?.auto && kept.meta.auto !== plannedFor && kept.status !== "approved") kept = null;
+        let kept = await standingPlan(project.id, home, plannedFor);
         let planned = kept?.meta?.plan as VideoPlan | undefined;
         // (a ready plan video the person put up has no plan to read: it stays as it is)
         if (!kept && !held) {
@@ -1445,24 +1457,142 @@ const courseBuyer = async (project: FilmProject, user: User) => !project.series_
  * generations take now is held to it before the director writes a word for them, and `check` holds the wallet to it as each one
  * is paid. `each`: every generation's own part of it, for those that wait their turn.
  */
-async function agreedPrice(project: FilmProject, user: User, state: AnimeState, gens: { s: AnimeScene; run?: AnimeScene[]; wanted: VideoResolution }[], shown: unknown, takes = 1): Promise<{ each: number[]; check: (need: number) => void } | null> {
+async function agreedPrice(project: FilmProject, user: User, state: AnimeState, gens: PricedGen[], shown: unknown, takes = 1): Promise<{ each: number[]; check: (need: number) => void } | null> {
   const check = shownPrice(shown);
   if (!check) return null;
+  const { prices, now } = await videosPrice(project, user, state, gens, takes);
+  if (now > Number(shown)) throw new UserError(COURSE_PRICE_SAYS.higher(now), 409);
+  return { each: prices.map((p) => Math.min(p, Number(shown))), check };
+}
+
+interface PricedGen { s: AnimeScene; run?: AnimeScene[]; wanted: VideoResolution }
+/** What these generations take now: each one's own price, and what leaves the wallet for them (`now`: without what is free). */
+async function videosPrice(project: FilmProject, user: User, state: AnimeState, gens: PricedGen[], takes = 1): Promise<{ prices: number[]; now: number }> {
   const payer = await payerOf(project.id, user);
   const [course, atCost, assets] = await Promise.all([courseBuyer(project, user), atCostFor(payer.id, payer.email), assetsOf(project.id), loadPricing()]);
   const drawn = (key: string) => !!pictureOf(assets, key);
   let now = 0;
-  const each: number[] = [];
+  const prices: number[] = [];
   for (const { s, run, wanted } of gens) {
     const plan = await planSecondsOf(project.id, planHome(s, run), s);
     const ref = plan + (await castVideos(project, state, s, assets, plan)).seconds;
     const price = takes * (course ? courseHalalas(courseSentUsd(s, wanted, drawn, ref)) : priceOf(sentUsd(s, wanted, drawn, ref), "video", atCost));
-    each.push(Math.min(price, Number(shown)));
+    prices.push(price);
     // (what the free film or the course's trial covers takes nothing)
     if (!(await giftCovers(project, videoAsk(state, s, sentAs(s, wanted, drawn).resolution, takes, ref > 0)).catch(() => null))) now += price;
   }
-  if (now > Number(shown)) throw new UserError(COURSE_PRICE_SAYS.higher(now), 409);
-  return { each, check };
+  return { prices, now };
+}
+
+// ───────────── the price of a step, said before it ─────────────
+
+/** What a paid step would take from the wallet now, in halalas. */
+export interface StepPrice {
+  total: number;
+  /** its videos: never more than this is taken when it goes back as the action's `shown` */
+  video: number;
+  /** each generation it starts: its scenes, and what is asked for */
+  made: { scenes: string[]; generator: VideoModel; resolution: VideoResolution; seconds: number }[];
+  /** Claude's reading and writing for it, at what is held before it starts (settled to its real use after) */
+  writing: number;
+  pictures: number;
+}
+
+/** Nothing is written, made or saved here: the step's own rules are read on a copy of the work. */
+async function stepPrice(project: FilmProject, user: User, live: AnimeState, of: AnimeAction): Promise<StepPrice> {
+  const state = structuredClone(live);
+  const payer = await payerOf(project.id, user);
+  const [atCost, held] = await Promise.all([atCostFor(payer.id, payer.email), giftHeld(project), loadPricing()]);
+  const out: StepPrice = { total: 0, video: 0, made: [], writing: 0, pictures: 0 };
+  const write = async (usd: number, plan = false) => void (out.writing += !plan && (await giftCovers(project, { kind: "writing", usd })) ? 0 : priceOf(usd, "claude", atCost));
+  const draw = async (usd: number, characters: number) => void (out.pictures += (await giftCovers(project, { kind: "picture", characters })) ? 0 : priceOf(usd, "image", atCost));
+  const voices = await lineVoices(project.id, state);
+  /** the prompts the director would write, each with the plan it has none of (`fresh`: a group that was never here) */
+  const prompts = async (gens: { s: AnimeScene; run?: AnimeScene[]; fresh?: boolean }[]) => {
+    if (!gens.length) return;
+    await write(WRITING_USD.prompt * gens.length);
+    if (held) return;
+    for (const { s, run, fresh } of gens) if (fresh || !(await standingPlan(project.id, planHome(s, run), planFor(run ?? [s], voicesTold(state, s, run, voices).sig)))) await write(NEW_PLAN_USD, true);
+  };
+  const film = async (gens: PricedGen[], takes = 1) => {
+    out.video = (await videosPrice(project, user, state, gens, takes)).now;
+    const drawn = ((assets) => (key: string) => !!pictureOf(assets, key))(await assetsOf(project.id));
+    out.made = gens.flatMap(({ s, run, wanted }) => Array.from({ length: takes }, () => ((sent) => ({ scenes: (run ?? [s]).map((x) => x.id), generator: s.model, resolution: sent.resolution, seconds: sent.durationSec }))(sentAs(s, wanted, drawn))));
+  };
+  switch (of.action) {
+    case "script_write":
+      await write(WRITING_USD.script);
+      break;
+    case "extract":
+      await write(WRITING_USD.extract);
+      break;
+    case "element_draw":
+    case "element_version": {
+      const k = of.action === "element_draw" ? parseKey(String(of.key)) : { id: String(of.id), v: 2 };
+      const e = elementOf(state, k?.id);
+      const characters = e.kind === "character" ? characterCount(state) : 0;
+      const photos = k!.v === 1 ? (await photosOf(project.id)).filter((a) => a.ref_key === e.id) : [];
+      if (k!.v === 1 && !photos.length && !e.look.trim() && !e.about.trim() && !peopleOf(e)) throw new UserError("اكتب وصف العنصر أول، أو ارفع له صورة.", 400);
+      if (photos.length) {
+        const use = pictureUse(e, photos, isRealStyle(state.builder.style));
+        const read = e.seen?.sig === use.sig;
+        if (!read) await write(WRITING_USD.photos);
+        if (use.face && !(read && faceOf(await assetsOf(project.id), e)?.storage_path)) await draw(IMAGE_ESTIMATE_USD.portrait, characters);
+      }
+      await draw(IMAGE_ESTIMATE_USD.sheet, characters);
+      break;
+    }
+    case "scene_generate": {
+      const s = sceneOf(state, of.id);
+      if (state.scenes.length > 1 && held === "film") throw giftError("scenes");
+      const wanted = openResolution(of.resolution);
+      const takes = takesOf(of.takes);
+      await giftCovers(project, videoAsk(state, s, wanted, takes, !!(await planVideoOf(project.id, s.id))));
+      await film([{ s, wanted }], takes);
+      await dropStale(project, state, s, held);
+      if (promptFate(s) === "write") await prompts([{ s }]);
+      break;
+    }
+    case "director_run": {
+      const ep = state.episodes.find((e) => e.id === of.episode);
+      const scenes = state.scenes.filter((s) => s.episode === of.episode);
+      if (!ep || !scenes.length) throw new UserError("ما فيه مشاهد في هذي الحلقة.", 409);
+      if (of.by === "scenes") ep.by = "scenes";
+      else if (of.by) delete ep.by;
+      const assets = await assetsOf(project.id);
+      if (ep.by === "scenes") {
+        const todo = toMake(scenes, new Set([...doneScenes(assets), ...busyScenes(assets)]));
+        await checkGiftRun(project, state, todo, todo.length);
+        await film(todo.map((s) => ({ s, wanted: DEFAULT_VIDEO_RESOLUTION })));
+        await dropOutgrown(project, state, todo, assets);
+        await prompts(todo.filter((s) => promptFate(s) === "write").map((s) => ({ s })));
+        break;
+      }
+      const only = Array.isArray(of.scenes) ? of.scenes.map(String) : undefined;
+      const runs = nextRuns(state, ep, assets, await approvedPlans(project.id, scenes), only);
+      if (!runs.length) throw new UserError("مشاهد هذا التوليد انحذفت من الحلقة.", 409);
+      await checkGiftRun(project, state, runs.flatMap((x) => x.run), runs.length, openResolution(of.resolution));
+      const made = groupGens(runs, openResolution(of.resolution));
+      await film(made.map((m) => ({ s: m.scene, run: m.run, wanted: m.wanted })));
+      await dropStaleGroups(project, state, made, assets);
+      await prompts(made.filter((m) => !m.scene.prompt).map((m) => ({ s: m.scene, run: m.run, fresh: !m.kept && m.run.length > 1 })));
+      break;
+    }
+    case "video_final": {
+      if (held) throw giftError("model", held);
+      const a = (await assetsOf(project.id)).find((x) => x.id === of.assetId);
+      if (!a || !klingDraftOpen(a)) throw new UserError("هذا الفيديو مو مسودة Kling 4.5 بدقة 480p، أو انتهت مدتها (١٤ يوم).", 409);
+      const seconds = Math.max(3, Math.min(45, Math.round(Number(a.meta?.durationSec ?? 5))));
+      const usd = videoCostUsd("kling-4.5", "1080p", seconds);
+      out.video = (await courseBuyer(project, user)) ? courseHalalas(usd) : priceOf(usd, "video", atCost);
+      out.made = [{ scenes: Array.isArray(a.meta?.scenes) ? a.meta.scenes.map(String) : [a.ref_key], generator: "kling-4.5", resolution: "1080p", seconds }];
+      break;
+    }
+    default:
+      throw new UserError("هذي الخطوة ما لها سعر.", 400);
+  }
+  out.total = out.video + out.writing + out.pictures;
+  return out;
 }
 
 /** `check`: given what each take is about to take from the wallet, when the page showed a price (agreedPrice). */
@@ -1583,6 +1713,20 @@ const forget = (s: AnimeScene) => {
   delete s.prompt;
 };
 
+/** A scene's prompt that no longer stands leaves the box before its video: a plan was made since, or voices its shot cannot hold. */
+async function dropStale(project: FilmProject, state: AnimeState, s: AnimeScene, held: Awaited<ReturnType<typeof giftHeld>>) {
+  // (the free film goes without plans; the 24-hour trial has the ready templates, written on and never sent as a video)
+  const kept = held === "film" ? null : await planOf(project.id, s.id);
+  if (kept?.meta?.plan && kept.status !== "approved" && s.promptPlan !== planSig(kept)) forget(s);
+  await dropOutgrown(project, state, [s], await assetsOf(project.id));
+}
+/** «الأصوات قبل التوليد»: a voice made since that a shot cannot hold: the director times the scene on it.
+ *  (The person's own words are never written over: they are told what to shorten.) */
+async function dropOutgrown(project: FilmProject, state: AnimeState, scenes: AnimeScene[], assets: FilmAsset[]) {
+  const voices = await lineVoices(project.id, state);
+  for (const s of scenes) if (outgrown(s.prompt, s.promptVoices, await checkVoices(project, state, s, undefined, voices)) || (s.promptVoices && (await crowded(project, state, s, undefined, assets)))) forget(s);
+}
+
 /**
  * «حط صورتك مكان البطل» in a ready project (lib/film/anime-ready): its hero has another picture now, so the prompt the shot
  * came with tells him by that picture, no more by the first hero's hair and age. The first words stay beside the box.
@@ -1620,8 +1764,7 @@ async function directorRun(project: FilmProject, user: User, state: AnimeState, 
   const todo = toMake(scenes, new Set([...done, ...busy]));
   await checkGiftRun(project, state, todo, todo.length);
   const price = await agreedPrice(project, user, state, todo.map((s) => ({ s, wanted: DEFAULT_VIDEO_RESOLUTION })), shown);
-  const voices = await lineVoices(project.id, state);
-  for (const s of todo) if (outgrown(s.prompt, s.promptVoices, await checkVoices(project, state, s, undefined, voices)) || (s.promptVoices && (await crowded(project, state, s, undefined, assets)))) forget(s);
+  await dropOutgrown(project, state, todo, assets);
   const missing = todo.filter((s) => promptFate(s) === "write");
   if (missing.length) await writePrompts(project, user, state, missing);
   await ownHero(project, state, todo, assets);
@@ -1698,6 +1841,25 @@ async function settleRuns(project: FilmProject, state: AnimeState, ep: AnimeEpis
   return runs;
 }
 
+/** The groups as the scenes they are generated as, with the quality each is made at. */
+const groupGens = (runs: NextRun[], resolution: VideoResolution) =>
+  runs.map(({ g, run, kept }) => {
+    const scene: AnimeScene = { ...groupScene(g.id, run), ...(run.length > 1 && g.voices === false ? { voices: false as const } : {}), prompt: g.prompt, promptModel: g.prompt ? g.model : undefined, promptPlan: g.plan };
+    return { g, run, kept, scene, wanted: scene.model === "kling-4.5" ? DEFAULT_VIDEO_RESOLUTION : resolution };
+  });
+/** A group's prompt that no longer stands is dropped from what is about to be made (the director writes it again). */
+async function dropStaleGroups(project: FilmProject, state: AnimeState, made: ReturnType<typeof groupGens>, assets: FilmAsset[]) {
+  // (as for a scene: a plan made since the prompt was written, and not approved to go as a video, asks for a new prompt)
+  const planned = await scenePlansOf(project.id, made.filter((m) => m.run.length > 1 && m.scene.prompt).map((m) => m.g.id));
+  for (const m of made) {
+    const kept = planned.get(m.g.id);
+    if (kept?.meta?.plan && kept.status !== "approved" && m.g.plan !== planSig(kept)) delete m.scene.prompt;
+  }
+  // (a group's prompt is always the director's: one written before the voices came knew of none)
+  const voices = await lineVoices(project.id, state);
+  for (const m of made) if (outgrown(m.scene.prompt, m.g.voiced ?? "none", await checkVoices(project, state, m.scene, m.run, voices)) || (await crowded(project, state, m.scene, m.run, assets))) delete m.scene.prompt;
+}
+
 /**
  * «🎬 ولّد الحلقة» on the one-generation path (the default): the episode's scenes without a take go in as few
  * generations as the generator allows (episodeGroups), each with one prompt the director writes for all its scenes.
@@ -1714,18 +1876,9 @@ async function directorRunOne(project: FilmProject, user: User, state: AnimeStat
   if (!todo.length) throw new UserError("مشاهد هذا التوليد انحذفت من الحلقة.", 409);
   // (the free film goes without plans, and none of its scenes has one)
   await checkGiftRun(project, state, todo, episodeGroups(todo).length, resolution);
-  const made = (await settleRuns(project, state, ep, assets, only)).map(({ g, run }) => ({ g, run, scene: { ...groupScene(g.id, run), ...(run.length > 1 && g.voices === false ? { voices: false as const } : {}), prompt: g.prompt, promptModel: g.prompt ? g.model : undefined, promptPlan: g.plan } }));
-  const wanted = (s: AnimeScene) => (s.model === "kling-4.5" ? DEFAULT_VIDEO_RESOLUTION : resolution);
-  const price = await agreedPrice(project, user, state, made.map((m) => ({ s: m.scene, run: m.run, wanted: wanted(m.scene) })), shown);
-  // (as for a scene: a plan made since the prompt was written, and not approved to go as a video, asks for a new prompt)
-  const planned = await scenePlansOf(project.id, made.filter((m) => m.run.length > 1 && m.scene.prompt).map((m) => m.g.id));
-  for (const m of made) {
-    const kept = planned.get(m.g.id);
-    if (kept?.meta?.plan && kept.status !== "approved" && m.g.plan !== planSig(kept)) delete m.scene.prompt;
-  }
-  // (a group's prompt is always the director's: one written before the voices came knew of none)
-  const voices = await lineVoices(project.id, state);
-  for (const m of made) if (outgrown(m.scene.prompt, m.g.voiced ?? "none", await checkVoices(project, state, m.scene, m.run, voices)) || (await crowded(project, state, m.scene, m.run, assets))) delete m.scene.prompt;
+  const made = groupGens(await settleRuns(project, state, ep, assets, only), resolution);
+  const price = await agreedPrice(project, user, state, made.map((m) => ({ s: m.scene, run: m.run, wanted: m.wanted })), shown);
+  await dropStaleGroups(project, state, made, assets);
   const missing = made.filter((m) => !m.scene.prompt);
   if (missing.length) {
     await writePrompts(project, user, state, missing.map((m) => m.scene), new Map(missing.map((m) => [m.scene.id, m.run])));
@@ -1740,7 +1893,7 @@ async function directorRunOne(project: FilmProject, user: User, state: AnimeStat
   let warning: string | undefined;
   for (const m of made) {
     try {
-      warning = (await startSceneVideo(project, user, state, m.scene, wanted(m.scene), 1, m.run, price?.check)) ?? warning;
+      warning = (await startSceneVideo(project, user, state, m.scene, m.wanted, 1, m.run, price?.check)) ?? warning;
     } catch (e) {
       warning = `${m.g.id} (${m.run.map((x) => x.id).join("، ")}): ${e instanceof Error ? e.message : "تعذّر"}`;
       break;
