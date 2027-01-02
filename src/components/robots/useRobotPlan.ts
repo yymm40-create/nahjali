@@ -37,7 +37,8 @@ export function useRobotPlan(scope?: string, again?: unknown): RobotPlan | null 
             ? {
                 models: [...new Set(mine.flatMap((s) => s.robots?.models ?? []))],
                 repliesLeft: mine.reduce((n, s) => n + (s.robots?.repliesLeft ?? 0), 0),
-                slowLeft: mine.reduce((n, s) => n + (s.robots?.slowLeft ?? 0), 0),
+                // the film maker's replies have no free lane after the share: they are paid as usual (FILM_TERMS)
+                slowLeft: scope === "film" ? 0 : mine.reduce((n, s) => n + (s.robots?.slowLeft ?? 0), 0),
               }
             : null,
         );

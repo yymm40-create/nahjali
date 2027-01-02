@@ -25,6 +25,8 @@ interface Sub {
   images?: Lane;
   video?: Lane;
   robots?: { repliesLeft: number; replies: number; slowLeft: number };
+  /** works only in this part of the site */
+  only?: string;
   /** the film maker's trial by code: one share for its whole time, never renewed */
   once?: boolean;
 }
@@ -55,6 +57,9 @@ export default function SubsBar() {
   const soon = running.find((s) => s.endsSoon);
   // only the free trial (code ali14): its share is for its whole 24 hours, it is not renewed and has no free wait after it
   const trialOnly = running.every((s) => s.once);
+  // the film maker's replies have no free wait after their share (its pictures and videos do)
+  const paidReplies = replies === 0 && running.every((s) => !s.robots || s.only === "film");
+  const freeAfter = images === 0 || video === 0 || (replies === 0 && !paidReplies);
   const parts = [images != null ? `${images} صورة` : "", video != null ? secondsText(video) : "", replies != null ? `حوالي ${replies} رد` : ""].filter(Boolean);
   return (
     <Link href={trialOnly ? `${SUBSCRIPTIONS.path}#g-film` : SUBSCRIPTIONS.path} className="ul-bar" dir="rtl">
@@ -63,7 +68,8 @@ export default function SubsBar() {
       <span className="ul-bar-txt">
         {trialOnly ? "باقي في تجربتك" : "باقي لك اليوم"}: <b>{parts.join(" · ")}</b>
       </span>
-      {!trialOnly && (images === 0 || video === 0 || replies === 0) && <span className="ul-bar-txt">وبعدها تكمل مجانًا بانتظار</span>}
+      {!trialOnly && freeAfter && <span className="ul-bar-txt">{paidReplies ? "الصور والفيديو تكمل مجانًا بانتظار" : "وبعدها تكمل مجانًا بانتظار"}</span>}
+      {!trialOnly && paidReplies && <span className="ul-bar-txt">الردود الحين بالسعر العادي من رصيدك</span>}
       {soon && (soon.once ? <span className="ul-bar-go">تنتهي تجربتك بعد {soon.daysLeft} يوم · شوف باقات الأفلام ←</span> : <span className="ul-bar-go">ينتهي «{soon.name}» بعد {soon.daysLeft} يوم · جدد ←</span>)}
     </Link>
   );

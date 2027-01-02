@@ -62,7 +62,7 @@ export default function ActionBar({
       {mode && send && (
         <div className="space-y-2">
           {warning && <p className="rounded-2xl border-s-4 border-gold bg-gold/10 p-3 text-sm font-bold">⚠️ {warning}</p>}
-          {journey ? <p className="text-xs font-bold text-muted">{journey.icon} يكتبه عقل «{journey.name}» (تغيّرها من أعلى الصفحة).</p> : <ClaudeModelPicker />}
+          {journey ? <p className="text-xs font-bold text-muted">{journey.icon} يكتبه عقل «{journey.name}» (تغيّرها من أعلى الصفحة).</p> : <ClaudeModelPicker scope="film" />}
           <MicButton onText={(t) => setText((v) => (v.trim() ? `${v.trim()} ${t}` : t).slice(0, 4000))} className="w-full" />
           <textarea
             className="field min-h-24"

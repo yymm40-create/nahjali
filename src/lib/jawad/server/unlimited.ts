@@ -200,6 +200,14 @@ export async function takeUnlimited(userId: string, generatorId: string, setting
   }
 }
 
+/** What a use kept outside the jobs really took, once it is known (a robot's reply is counted at its estimate while it runs). */
+export async function settleUnlimitedExtra(userId: string, ref: string, units: number) {
+  const key = ref.slice(0, 120);
+  const extras = await readExtras(userId);
+  if (!extras.some((x) => x.ref === key && x.units !== units)) return;
+  await writeBought(userId, await readBought(userId), extras.map((x) => (x.ref === key ? { ...x, units } : x)));
+}
+
 /** The same for what cannot wait at all (pictures): free under a running pass, fast or slow. */
 export const takeUnlimitedFast = async (userId: string, generatorId: string, settings: Record<string, unknown>, ref: string, now = Date.now()) =>
   (await takeUnlimited(userId, generatorId, settings, ref, "free", now)).free;

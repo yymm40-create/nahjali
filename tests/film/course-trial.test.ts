@@ -92,7 +92,7 @@ vi.mock("@/lib/supabase/admin", () => {
 vi.mock("next/server", async (real) => ({ ...(await real<object>()), after: (f: () => unknown) => void h.background.push(f) }));
 vi.mock("@/lib/access", () => ({ unlimitedFor: async () => false, fullAccessOf: async () => null }));
 vi.mock("@/lib/jawad/server/unlimited", () => ({ takeUnlimited: async () => ({ free: false, holdMs: 0 }), giveBackUnlimitedFast: async () => {}, passFit: async () => null, unlimitedTicket: async () => null }));
-vi.mock("@/lib/jawad/server/subscriptions", () => ({ robotSub: async () => null, recordRobotUse: async () => {}, filmTrialRunning: async () => false }));
+vi.mock("@/lib/jawad/server/subscriptions", () => ({ robotSub: async () => null, recordRobotUse: async () => {}, settleRobotUse: async () => {}, filmTrialRunning: async () => false }));
 vi.mock("@/lib/prompt-refund", () => ({ refundPromptOfFilmJob: async () => {}, failureText: String }));
 vi.mock("@/lib/feature-use", () => ({ countUse: async () => {} }));
 vi.mock("@/lib/film/team", () => ({ teamPayment: async () => null, giveAttempt: async () => {}, teamSeriesOf: async () => null }));

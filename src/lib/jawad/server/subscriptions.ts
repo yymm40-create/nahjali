@@ -9,7 +9,7 @@ import { UserError } from "@/lib/api";
 import { moyasarEnabled, type Payment } from "@/lib/credits/moyasar";
 import { checkoutUrl, formEnabled, formPaymentPaid } from "@/lib/credits/checkout";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { addUnlimitedExtra, readUnlimitedExtras } from "./unlimited";
+import { addUnlimitedExtra, readUnlimitedExtras, settleUnlimitedExtra } from "./unlimited";
 import { holdFor, passCovers, type UnlimitedPass } from "@config/jawad/unlimited";
 import { FILM_TRIAL_MAX_MS, FILM_TRIAL_PLAN, filmTrialCode, isSubPeriod, nextDayAt, subOfferEnd, subOfferOn, subOfferPaidOk, subPrice, SUB_OFFER, PERIOD_DAYS, PERIOD_LABEL, robotDailyUsd, SUBSCRIPTIONS, subDay, subPass, subPlan, subUnits, type SubPeriod, type SubPlan } from "@config/jawad/subscriptions";
 import type { ClaudeModelKey } from "@config/claude-models";
@@ -187,9 +187,21 @@ export async function robotSub(userId: string, model: ClaudeModelKey, now = Date
   return null;
 }
 
+/** A reply's usage in the share's units: millionths of a dollar. */
+const robotUnits = (usd: number) => Math.max(1, Math.round(usd * 1e6));
+
 /** Counts a robot's reply made under a plan (its real usage on the fast side; one reply on the slow side). */
 export async function recordRobotUse(userId: string, s: RobotSub, usd: number, ref: string) {
-  await addUnlimitedExtra(userId, { paid: s.paid, cycle: s.day, units: s.mode === "fast" ? Math.max(1, Math.round(usd * 1e6)) : 1, fast: s.mode === "fast", at: new Date().toISOString(), ref, lane: "robot" }).catch((e) => console.error("sub robot use", userId, e));
+  await addUnlimitedExtra(userId, { paid: s.paid, cycle: s.day, units: s.mode === "fast" ? robotUnits(usd) : 1, fast: s.mode === "fast", at: new Date().toISOString(), ref, lane: "robot" }).catch((e) => console.error("sub robot use", userId, e));
+}
+
+/**
+ * The film maker counts a reply at its estimate when it starts (the most it may cost: the director's is a whole dollar), so
+ * when it is done its REAL usage takes that place — else a day's «about 20 replies» ends after three. Nothing to do when
+ * the reply was not under a plan.
+ */
+export async function settleRobotUse(userId: string, usd: number, ref: string) {
+  await settleUnlimitedExtra(userId, ref, robotUnits(usd)).catch((e) => console.error("sub robot settle", userId, e));
 }
 
 // ───────── what the person has now ─────────
