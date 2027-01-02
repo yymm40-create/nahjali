@@ -14,7 +14,7 @@ export interface RobotPlan {
   /** about how many replies of today's share are left */
   repliesLeft: number;
   /** the replies are counted by number (the film plans): said without «حوالي» */
-  exact: boolean;
+  exact?: boolean;
   /** free replies left with «الخفيف» after the share */
   slowLeft: number;
 }
