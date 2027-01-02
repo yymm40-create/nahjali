@@ -1,5 +1,6 @@
 /** What a linked Claude / ChatGPT can do, as the consent page and /jawad-ai/connect say it. */
 export const MCP_TOOLS_SUMMARY = [
+  "يمشي على أوامر جاهزة: أنمي، كاروسيل، إعلان منتج، وغيرها",
   "يشوف رصيدك",
   "يضيف ملفاتك (صور، فيديو، صوت، PDF) ويستخدمها في كل الأقسام",
   "يولّد من الاستوديو الإبداعي: صور وفيديو وأصوات وموسيقى وكل المولدات",

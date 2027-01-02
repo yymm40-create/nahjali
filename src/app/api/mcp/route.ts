@@ -2,6 +2,7 @@ import { actAs } from "@/lib/mcp/acting";
 import { RouteError } from "@/lib/mcp/call-route";
 import { CORS, json, originOf, preflight } from "@/lib/mcp/meta";
 import { verify, type TokenNote } from "@/lib/mcp/tokens";
+import { findRecipe, RECIPES, recipeText } from "@/lib/mcp/recipes";
 import { TOOLS } from "@/lib/mcp/tools";
 import { tokenUser } from "@/lib/mcp/user";
 
@@ -16,7 +17,7 @@ export const maxDuration = 800;
  */
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS =
-  "JAWAD AI (الجواد الذكي) is an Arabic creative platform. Answer the person in their language (usually Gulf Arabic). Everything that costs money is charged to the person's own JAWAD wallet at the site's prices: for studio_generate always get the price first and the person's approval before confirming. For anime (scenes, characters, an episode's video) use the anime_ tools: anime_price first, then anime_confirm only after the person agrees to that price. Where a tool returns open_on_site, the work continues on the site in the browser: give the person that link.";
+  "JAWAD AI (الجواد الذكي) is an Arabic creative platform. Answer the person in their language (usually Gulf Arabic). Everything that costs money is charged to the person's own JAWAD wallet at the site's prices: for studio_generate always get the price first and the person's approval before confirming. When the person names a ready command or wants a whole job from start to end, call jawad_command first and follow its steps. For anime (scenes, characters, an episode's video) use the anime_ tools: anime_price first, then anime_confirm only after the person agrees to that price. Where a tool returns open_on_site, the work continues on the site in the browser: give the person that link.";
 
 interface Rpc {
   jsonrpc?: string;
@@ -51,7 +52,7 @@ export const POST = async (req: Request) => {
         const asked = String(m.params?.protocolVersion ?? "");
         return ok({
           protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
-          capabilities: { tools: { listChanged: false } },
+          capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
           serverInfo: { name: "jawad-ai", title: "الجواد الذكي · JAWAD AI", version: "1.0.0", websiteUrl: `${origin}/jawad-ai` },
           instructions: INSTRUCTIONS,
         });
@@ -60,6 +61,15 @@ export const POST = async (req: Request) => {
         return ok({});
       case "tools/list":
         return ok({ tools: TOOLS.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, ...(t.annotations ? { annotations: t.annotations } : {}), ...(t._meta ? { _meta: t._meta } : {}) })) });
+      // the ready commands, for a client that shows them by name (any other reads them with jawad_command)
+      case "prompts/list":
+        return ok({ prompts: RECIPES.map((r) => ({ name: r.id, title: r.name, description: r.about, arguments: [{ name: "request", description: "وش تبي بالضبط؟", required: false }] })) });
+      case "prompts/get": {
+        const r = findRecipe(m.params?.name);
+        if (!r) return fail(-32602, `Unknown prompt: ${String(m.params?.name)}`);
+        const request = (m.params?.arguments as { request?: unknown } | undefined)?.request;
+        return ok({ description: r.about, messages: [{ role: "user", content: { type: "text", text: recipeText(r, typeof request === "string" ? request.trim().slice(0, 4000) : "") } }] });
+      }
       case "tools/call": {
         const tool = TOOLS.find((t) => t.name === m.params?.name);
         if (!tool) return fail(-32602, `Unknown tool: ${String(m.params?.name)}`);
