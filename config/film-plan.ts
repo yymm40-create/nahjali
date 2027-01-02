@@ -534,7 +534,7 @@ export const planPart = (plan: Pick<VideoPlan, "look">): PlanPart | undefined =>
  * The note a generation's prompt gets when its 3D plan goes with it as reference video 1 (<<<video_1>>>): the camera, cuts,
  * places, actions and real speed, nothing of its look (the wording of the approved football tests, 30 December 2026: the
  * figures came out as real players who really ran). `drawn`: an anime or cartoon work, whose hits have smears and impact
- * frames. The general look has its own note below.
+ * frames. The grey looks have their own note below (planPartNote).
  */
 export const planMotionNote = (drawn = false) =>
   `\n\n<<<video_1>>> = a 3D MOTION PLAN. Take from it the camera path, the framing, the cut times, the set's layout, where every figure is and goes, what he does, and his REAL SPEED. Take NOTHING of its look: no mannequins, no joints, no plastic, no flat colours. Draw every figure as a complete person of this film, with a face, hair and clothes from the pictures and this text, moving with full weight, bent knees, a turning torso and follow-through of cloth and hair${drawn ? ", with smears and impact frames on the hits" : ""}. Whoever runs in it runs just as fast here: nobody strolls, stands or slides without stepping.`;
@@ -542,30 +542,34 @@ export const planMotionNote = (drawn = false) =>
 export const PLAN_VIDEO_NOTE =
   "\n\n<<<video_1>>> = 3D MOTION PLAN: take its camera path, framing, cuts, timing, layout, positions, actions and real running speed. Nothing of its look: no mannequins, joints or plastic; draw real people with faces.";
 
-/** The general look's note (`drawn`: an anime or cartoon work, whose hits have smears and impact frames). */
+/** The note of the person's own recording, which may show anything (`drawn`: an anime or cartoon work, whose hits have smears and impact frames). */
 export const planGeneralNote = (drawn = false) =>
   `\n\n<<<video_1>>> = a ROUGH GREY PLAN. Take ONLY its camera path, framing, cut times, and where people and objects are and travel. Its grey figures and blocks are placeholders: never copy their shape, stiffness, grey, blur or simple 3D look. Create every person, place and movement new from the pictures and this text, with full acting: anticipation, bent knees, twisting torso, weight, cloth and hair follow-through${drawn ? ", smears, impact frames" : ""}.`;
 /** The same rule for a prompt with little room (PixVerse V7). */
 export const PLAN_GENERAL_NOTE_SHORT =
   "\n\n<<<video_1>>> = ROUGH GREY PLAN: take ONLY camera path, framing, cut times and paths of people and objects; never its shapes, stiffness, grey or 3D look. Create all acting new.";
 
-/** What the figures of a plan without one pair of limbs show, and the one thing their other pair is there for. */
-const PART_SAYS: Record<PlanPart, { off: string; on: string; marks: string; held: string }> = {
-  noarms: { off: "no arms, no hands and no face", on: "legs", marks: "which foot lands, where and at which second, how deep the knees sink, when the body leaves the ground and comes down", held: " What a hand holds is left out of it: in the film it is in the hand as this text says." },
-  nolegs: { off: "no legs, no feet and no face, and they only glide", on: "arms", marks: "which hand reaches, strikes, catches or holds, where and at which second", held: "" },
+/** The looks whose plan is a track: without one pair of limbs, or without both (the general look). */
+export type PlanTrack = PlanPart | "general";
+export const planTrack = (plan: Pick<VideoPlan, "look">): PlanTrack | undefined => (isGeneralPlan(plan) ? "general" : planPart(plan));
+/** What their figures show, and the one thing the limbs that show are there for. */
+const PART_SAYS: Record<PlanTrack, { off: string; on?: string; marks?: string; held: string; short: string }> = {
+  general: { off: "no arms, no legs, no hands, no face and no pose, and they only glide", held: " A thing that floats beside one is held in his hand.", short: "figures have no limbs and only glide" },
+  noarms: { off: "no arms, no hands and no face", on: "legs", marks: "which foot lands, where and at which second, how deep the knees sink, when the body leaves the ground and comes down", held: " What a hand holds is left out of it: in the film it is in the hand as this text says.", short: "legs mark only footfalls and jumps" },
+  nolegs: { off: "no legs, no feet and no face, and they only glide", on: "arms", marks: "which hand reaches, strikes, catches or holds, where and at which second", held: "", short: "arms mark only hand contacts" },
 };
 /**
  * Their note: the method of the approved HappyWan volleyball (the owner, 2 January 2027: «ياخذ حركة الكاميرا والسرعة ويطورها، ما
  * يقلد نفس الشكل الموجود», «بس لاينسى هندسة المكان ثري دي»): the camera, the speed and the place are taken and developed; the
- * limbs that show say only where and when.
+ * limbs that show say only where and when. The general look says the same since 2 January 2027 (his «حدّثه»).
  */
-export const planPartNote = (part: PlanPart, drawn = false) => {
+export const planPartNote = (part: PlanTrack, drawn = false) => {
   const s = PART_SAYS[part];
-  return `\n\n<<<video_1>>> = A CAMERA, SPEED AND PLACE TRACK, NOT A PICTURE OF THE FILM. Take three things from it. 1. THE CAMERA: its path, height, angle, lens, framing and the second of every cut; then develop it: deeper perspective, a harder rush into every hit, things passing close to the lens. 2. THE SPEED: how fast each one crosses the place, every burst, sudden stop, held pause and slow motion; then develop it: stiller before, more violent in the release. 3. THE PLACE IN THREE DIMENSIONS: where each wall, step and object stands, its size and distance, the same place in every shot; then build it for real from the pictures. NOT ITS SHAPES, grey or blur. Its placeholders show ${s.off}. Their ${s.on} mark one thing only: ${s.marks}. Take these marks, never the way the ${s.on} look or bend.${s.held} In the film each one is the complete living person of the pictures, with a face, two arms, two legs and hands, moved by his own legs and weight; invent every stance, step, reach and fall new and richer${drawn ? ", with smears and impact frames on the hits" : ""}.`;
+  return `\n\n<<<video_1>>> = A CAMERA, SPEED AND PLACE TRACK, NOT A PICTURE OF THE FILM. Take three things from it. 1. THE CAMERA: its path, height, angle, lens, framing and the second of every cut; then develop it: deeper perspective, a harder rush into every hit, things passing close to the lens. 2. THE SPEED: how fast each one crosses the place, every burst, sudden stop, held pause and slow motion; then develop it: stiller before, more violent in the release. 3. THE PLACE IN THREE DIMENSIONS: where each wall, step and object stands, its size and distance, the same place in every shot; then build it for real from the pictures. NOT ITS SHAPES, grey or blur. Its placeholders show ${s.off}.${s.on ? ` Their ${s.on} mark one thing only: ${s.marks}. Take these marks, never the way the ${s.on} look or bend.` : ""}${s.held} In the film each one is the complete living person of the pictures, with a face, two arms, two legs and hands, moved by his own legs and weight; invent every stance, step, reach and fall new and richer${drawn ? ", with smears and impact frames on the hits" : ""}.`;
 };
 /** The same rule for a prompt with little room (PixVerse V7). */
-export const planPartNoteShort = (part: PlanPart) =>
-  `\n\n<<<video_1>>> = CAMERA, SPEED, PLACE TRACK: take its camera, cuts, speed, layout; its ${part === "noarms" ? "legs mark only footfalls and jumps" : "arms mark only hand contacts"}. Never its shapes; draw whole living people.`;
+export const planPartNoteShort = (part: PlanTrack) =>
+  `\n\n<<<video_1>>> = CAMERA, SPEED, PLACE TRACK: take its camera, cuts, speed, layout; its ${PART_SAYS[part].short}. Never its shapes; draw whole living people.`;
 
 // ─────────────── what the frame shows (pure: said to the generator and to the person in words) ───────────────
 
@@ -658,8 +662,8 @@ export function withPlanNote(prompt: string, o: { plan?: VideoPlan | null; legen
     return t + ((o.written ? [planCutTimes(o.plan)] : [planCutList(o.plan, o.aspect), planCutTimes(o.plan)]).find((x) => x && fits(t + x)) ?? "");
   };
   // a 3D plan: its figures are copied for what they do and how fast; the person's own recording has no numbers: only its paths are taken
-  const limbs = o.plan ? planPart(o.plan) : undefined;
-  if (o.plan && !isGeneralPlan(o.plan) && !limbs) {
+  const track = o.plan ? planTrack(o.plan) : undefined;
+  if (o.plan && !track) {
     const full = prompt + planMotionNote(o.drawn);
     let out = o.written && /video[_ ]?1/i.test(prompt) ? prompt : fits(full) ? full : prompt + PLAN_VIDEO_NOTE;
     if (!fits(out)) return { prompt: out, over: o.size(out) - o.room };
@@ -668,11 +672,12 @@ export function withPlanNote(prompt: string, o: { plan?: VideoPlan | null; legen
     if (legend) out += legend;
     return { prompt: withCuts(out), over: 0 };
   }
-  const full = prompt + (limbs ? planPartNote(limbs, o.drawn) : planGeneralNote(o.drawn));
-  let out = fits(full) ? full : prompt + (limbs ? planPartNoteShort(limbs) : PLAN_GENERAL_NOTE_SHORT);
+  const full = prompt + (track ? planPartNote(track, o.drawn) : planGeneralNote(o.drawn));
+  const who = o.plan ? planWhoNote(o.plan, o.aspect, o.label) : "";
+  // (the long rule never pushes out who is who and the seconds of the cuts)
+  let out = fits(full + (o.plan ? who + planCutTimes(o.plan) : "")) ? full : prompt + (track ? planPartNoteShort(track) : PLAN_GENERAL_NOTE_SHORT);
   const over = Math.max(0, o.size(out) - o.room);
   if (over || !o.plan) return { prompt: out, over };
-  const who = planWhoNote(o.plan, o.aspect, o.label);
   if (who && fits(out + who)) out += who;
   return { prompt: withCuts(out), over: 0 };
 }

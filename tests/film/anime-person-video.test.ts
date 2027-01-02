@@ -129,7 +129,7 @@ describe("a generation with it", () => {
     await act({ action: "scene_generate", id: "EP1-SC01" });
     const v = h.sent[0] as unknown as Sent;
     expect([v.refVideo, v.refVideoKind, v.castVideos, v.refVideoSec]).toEqual(["plan.mp4", "plan", ["person-1.mp4", "person-2.mp4"], 19]);
-    expect(v.prompt).toMatch(/<<<video_1>>> = a ROUGH GREY PLAN[\s\S]*<<<video_2>>> is a phone video of the real person @سالم[\s\S]*<<<video_3>>> is a phone video of the real person @راشد/);
+    expect(v.prompt).toMatch(/<<<video_1>>> = A CAMERA, SPEED AND PLACE TRACK[\s\S]*<<<video_2>>> is a phone video of the real person @سالم[\s\S]*<<<video_3>>> is a phone video of the real person @راشد/);
   });
 
   it("in a real style («البلوكبستر») he is filmed, and the note never says he is drawn", async () => {

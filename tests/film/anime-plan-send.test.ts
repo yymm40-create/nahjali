@@ -64,7 +64,7 @@ describe("a scene's video in the anime studio", () => {
     expect([v.refVideo, v.refVideoSec, v.voiceTrack]).toEqual(["EP1-SC01.mp4", 10, "shout.mp3"]);
     expect(v.prompt).toContain("<<<image_3>>> leaps at <<<image_4>>>.");
     expect(v.prompt).toMatch(/<<<image_1>>> = real finished frames/);
-    expect(v.prompt).toContain("ROUGH GREY PLAN");
+    expect(v.prompt).toContain("CAMERA, SPEED AND PLACE TRACK");
     expect(v.prompt).toMatch(/left to right in the frame: 0-10 s <<<image_3>>>, <<<image_4>>>/);
     expect(v.prompt).toContain("CUT LIST");
     expect(v.prompt).toMatch(/reference audio is the complete, final spoken dialogue/);
@@ -99,7 +99,7 @@ describe("an episode made in one generation", () => {
     await act({ action: "director_run", episode: "EP1" });
     expect(h.sent).toHaveLength(1);
     expect(h.sent[0]).toMatchObject({ refVideo: "EP1-G1.mp4", scenes: ["EP1-SC01", "EP1-SC02"], sceneSec: [5, 5] });
-    expect(String(h.sent[0].prompt)).toContain("ROUGH GREY PLAN");
+    expect(String(h.sent[0].prompt)).toContain("CAMERA, SPEED AND PLACE TRACK");
   });
 
   it("is made in the quality the person chose, 480p when none", async () => {

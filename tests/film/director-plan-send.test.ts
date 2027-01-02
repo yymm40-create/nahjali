@@ -59,7 +59,7 @@ describe("a generation's video in the film maker", () => {
     expect([sent.videoUrls, sent.audioUrls, sent.videoKind]).toEqual([["plan.mp4"], ["shout.mp3"], "plan"]);
     expect(sent.prompt).toContain("<<<image_3>>> leaps at <<<image_4>>>.");
     expect(sent.prompt).toMatch(/<<<image_2>>> = the emotion master/);
-    expect(sent.prompt).toContain("ROUGH GREY PLAN");
+    expect(sent.prompt).toContain("CAMERA, SPEED AND PLACE TRACK");
     expect(sent.prompt).toMatch(/left to right in the frame: 0-10 s <<<image_3>>>, <<<image_4>>>/);
     expect(sent.prompt).toContain("CUT LIST");
     expect(warning).toBeUndefined();
@@ -70,7 +70,7 @@ describe("a generation's video in the film maker", () => {
     const { sent, warning } = await generate("pixverse-v7");
     expect(sent.imageUrls).toEqual(["frame.png", "sheet-1.png", "sheet-2.png"]);
     expect(Buffer.byteLength(sent.prompt, "utf8")).toBeLessThanOrEqual(2048);
-    expect(sent.prompt).toMatch(/GREY PLAN/);
+    expect(sent.prompt).toMatch(/CAMERA, SPEED,? (AND )?PLACE TRACK/);
     expect(warning).toContain("1 من 2");
   });
 
