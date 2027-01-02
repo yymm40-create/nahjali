@@ -105,6 +105,10 @@
 .cr-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .cr-btn { padding: 12px 22px; border-radius: 999px; font-weight: 700; color: #111; background: #fff; text-decoration: none; }
 .cr-btn.ghost { color: #fff; background: transparent; border: 1px solid rgba(255, 255, 255, 0.4); }
+/* a step's whole project, opened ready */
+.cr-open { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 16px; border-radius: 18px; background: rgba(139, 92, 246, 0.16); border: 1px solid rgba(139, 92, 246, 0.45); }
+.cr-open .cr-btn { flex: none; }
+.cr-open p { flex: 1 1 220px; margin: 0; font-size: 15px; }
 
 @media (max-width: 860px) {
   .cr-top { grid-template-columns: 1fr; }

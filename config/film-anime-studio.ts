@@ -205,6 +205,8 @@ export interface AnimeState {
   /** the builder's defaults for a new scene */
   builder: SceneBuilder;
   deliverables: AnimeDeliverable[];
+  /** opened from a ready shot of «ملف التعليم» (config/film-anime-ready.ts): which one, and the element the person may take the place of */
+  ready?: { id: string; hero: string };
 }
 
 // ───────────── Anime Builder («أداة الأنمي») ─────────────
@@ -788,6 +790,7 @@ export function readAnimeState(intake: unknown): AnimeState | null {
   const script = (r.script && typeof r.script === "object" ? r.script : {}) as Record<string, unknown>;
   const pdf = script.pdf && typeof script.pdf === "object" ? (script.pdf as Record<string, unknown>) : null;
   const builder = normalizeBuilder(r.builder);
+  const ready = (r.ready && typeof r.ready === "object" ? r.ready : null) as Record<string, unknown> | null;
   return {
     on: true,
     v: 2,
@@ -799,6 +802,7 @@ export function readAnimeState(intake: unknown): AnimeState | null {
     elements: (Array.isArray(r.elements) ? r.elements : []).map(normalizeElement).filter((e): e is AnimeElement => !!e),
     builder,
     deliverables: (Array.isArray(r.deliverables) ? r.deliverables : []).flatMap((d) => (d && typeof d === "object" && typeof (d as AnimeDeliverable).editorId === "string" ? [{ episode: str((d as AnimeDeliverable).episode, 20), editorId: (d as AnimeDeliverable).editorId, at: str((d as AnimeDeliverable).at, 40) }] : [])),
+    ...(ready && typeof ready.id === "string" && /^CHR-\d{2}$/.test(String(ready.hero)) ? { ready: { id: ready.id.slice(0, 40), hero: String(ready.hero) } } : {}),
   };
 }
 

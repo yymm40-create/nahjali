@@ -23,6 +23,8 @@ export type CreativeStep = {
   table?: { head: string[]; rows: string[][] };
   prompts?: CreativePrompt[];
   tip?: string;
+  /** the step's whole project, opened ready in the visitor's own account */
+  open?: { href: string; label: string; text: string };
 };
 
 export type CreativeMethod = {

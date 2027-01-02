@@ -6,12 +6,13 @@ export function filmDb(h: { tables: Record<string, Row[]>; n: number }) {
   const from = (table: string) => {
     const rows = () => (h.tables[table] ??= []);
     const tests: ((r: Row) => boolean)[] = [];
-    let op = "select", payload: Row = {}, back = false;
+    let op = "select", payload: Row | Row[] = {}, back = false;
     const run = () => {
       if (op === "insert") {
-        const row = { id: `${table}-${++h.n}`, created_at: new Date(1e12 + h.n * 1000).toISOString(), ...structuredClone(payload) };
-        rows().push(row);
-        return { data: row, count: 1, error: null };
+        // (one row, or a list of them)
+        const made = [payload].flat().map((v): Row => ({ id: `${table}-${++h.n}`, created_at: new Date(1e12 + h.n * 1000).toISOString(), ...structuredClone(v) }));
+        rows().push(...made);
+        return { data: Array.isArray(payload) ? made : made[0], count: made.length, error: null };
       }
       const hit = rows().filter((r) => tests.every((t) => t(r)));
       if (op === "update") for (const r of hit) Object.assign(r, structuredClone(payload));
@@ -22,7 +23,7 @@ export function filmDb(h: { tables: Record<string, Row[]>; n: number }) {
     const q: Record<string, unknown> = {
       select: () => q, limit: () => q,
       order: (_k: string, o?: { ascending?: boolean }) => ((back = o?.ascending === false), q),
-      insert: (v: Row) => ((op = "insert"), (payload = v), q),
+      insert: (v: Row | Row[]) => ((op = "insert"), (payload = v), q),
       // (kept as one more row: the readers take the last one)
       upsert: (v: Row) => ((op = "insert"), (payload = v), q),
       update: (v: Row) => ((op = "update"), (payload = v), q),

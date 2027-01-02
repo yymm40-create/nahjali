@@ -35,6 +35,7 @@ import { FILM_BUCKET, projectDir, type FilmAsset, type FilmProject } from "./typ
 import { DEFAULT_VIDEO_RESOLUTION, VIDEO_MODELS, VIDEO_OPEN_RESOLUTIONS, videoCostUsd, type VideoResolution } from "@config/film";
 import { findStyle } from "@config/film-styles";
 import { ANIME_STYLE_IDS, isAnimeStyle } from "@config/film-anime";
+import { isReadyId, ownHeroPrompt } from "@config/film-anime-ready";
 import {
   ANIME_EXTRACT_RULES,
   ANIME_PROMPT_RULES,
@@ -590,7 +591,7 @@ export async function animeAction(project: FilmProject, user: User, input: Anime
       if (promptFate(s) === "write") {
         await writePrompts(project, user, state, [s]);
         await saveState(project, state);
-      }
+      } else if (await ownHero(project, state, [s])) await saveState(project, state);
       const warning = await startSceneVideo(project, user, state, s, resolution, takes, undefined, price?.check);
       return { ok: true, warning };
     }
@@ -1582,6 +1583,26 @@ const forget = (s: AnimeScene) => {
   delete s.prompt;
 };
 
+/**
+ * «حط صورتك مكان البطل» in a ready project (lib/film/anime-ready): its hero has another picture now, so the prompt the shot
+ * came with tells him by that picture, no more by the first hero's hair and age. The first words stay beside the box.
+ */
+async function ownHero(project: FilmProject, state: AnimeState, scenes: AnimeScene[], assets?: FilmAsset[]): Promise<boolean> {
+  const { ready } = state;
+  if (!ready || !isReadyId(ready.id)) return false;
+  const now = pictureOf(assets ?? (await assetsOf(project.id)), ready.hero);
+  if (!now || now.meta?.ready === true) return false;
+  let changed = false;
+  for (const s of scenes) {
+    const own = ownHeroPrompt(ready.id, s.prompt);
+    if (!own) continue;
+    keepPast(s);
+    s.prompt = own;
+    changed = true;
+  }
+  return changed;
+}
+
 /** No longer waiting its turn. */
 const unqueue = (s: AnimeScene) => {
   delete s.queued;
@@ -1603,6 +1624,7 @@ async function directorRun(project: FilmProject, user: User, state: AnimeState, 
   for (const s of todo) if (outgrown(s.prompt, s.promptVoices, await checkVoices(project, state, s, undefined, voices)) || (s.promptVoices && (await crowded(project, state, s, undefined, assets)))) forget(s);
   const missing = todo.filter((s) => promptFate(s) === "write");
   if (missing.length) await writePrompts(project, user, state, missing);
+  await ownHero(project, state, todo, assets);
   todo.forEach((s, i) => {
     unqueue(s);
     s.queued = true;

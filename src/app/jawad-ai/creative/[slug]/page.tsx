@@ -72,6 +72,12 @@ export default async function CreativeMethodPage({ params }: { params: Promise<{
                 </div>
               ) : null}
               {s.body.map((t) => <p key={t}>{rich(t)}</p>)}
+              {s.open && (
+                <div className="cr-open">
+                  <Link href={s.open.href} prefetch={false} className="cr-btn">{s.open.label}</Link>
+                  <p>{rich(s.open.text)}</p>
+                </div>
+              )}
               {s.table && (
                 <div className="cr-table">
                   <table>

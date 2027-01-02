@@ -185,6 +185,7 @@ export default function AnimeWorkspace({ projectId, title, initial, styles, auto
 
       <CourseTrial gift={view.gift ?? null} trial={view.trial ?? null} price={view.price ?? null} onDone={reload} onPay={(on) => void act({ action: "gift_pay", on })} disabled={!!busy} />
       {view.gift?.kind === "film" && <GiftBanner gift={view.gift} drawn={s.elements.length > 0 && s.elements.every((e) => (view.pictures[e.id] ?? []).some((p) => p.url))} ready={s.extracted} go={setTab} act={act} disabled={!!busy} />}
+      {s.ready && <ReadyBanner view={view} hero={s.ready.hero} go={setTab} act={act} disabled={!!busy} />}
       {busy && <p className="fs-glass rounded-xl p-3 text-sm font-bold">{busy}</p>}
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700"><Coined text={error} /></p>}
       {payFor && (
@@ -236,6 +237,43 @@ function GiftBanner({ gift, drawn, ready, go, act, disabled }: { gift: GiftView;
       <div className="an-row">
         {gift.open && !gift.videoUsed && ready && <button type="button" className="an-chip on" onClick={() => go(drawn ? "director" : "assets")}>{drawn ? "🎬 الخطوة الجاية: ولّد من «المخرج الذكي»" : "🎨 الخطوة الجاية: ارسم العناصر"}</button>}
         <button type="button" className="an-chip" disabled={disabled} onClick={() => void act({ action: "gift_pay", on: !gift.pay })}>{gift.pay ? "رجّعني للمجاني بس" : "أبي أزيد من رصيدي"}</button>
+      </div>
+    </div>
+  );
+}
+
+// ───────────── «افتح المشروع جاهز» ─────────────
+
+/** A shot of «ملف التعليم», opened whole (config/film-anime-ready.ts): generated as it is, or with the person's picture in its hero's place. */
+function ReadyBanner({ view, hero, go, act, disabled }: { view: View; hero: string; go: (t: Tab) => void; act: Act; disabled: boolean }) {
+  const e = view.state.elements.find((x) => x.id === hero);
+  if (!e) return null;
+  const pics = view.pictures[hero] ?? [];
+  const drawing = [...pics, ...(view.faces?.[hero] ?? [])].some((p) => p.status === "generating");
+  const photo = (view.photos?.[hero] ?? []).some((p) => p.use === "keep");
+  // (the shot came with one picture of him)
+  const own = pics.filter((p) => p.url).length > 1;
+  const made = Object.values(view.videos).some((v) => v.length > 0);
+  if (made && own) return null;
+  const says = drawing
+    ? `⏳ نرسمك مكان «${e.name}»… (دقيقة أو دقيقتين)`
+    : own
+      ? "صورتك صارت البطل. ولّد اللقطة."
+      : photo
+        ? `صورتك وصلت. نرسمك بستايل اللقطة وبلبس «${e.name}»: وجهك أول وبعده الشيت (صورتين${view.gift ? "" : " من رصيدك"}).`
+        : made
+          ? `تبي نفس اللقطة عليك؟ حط صورتك مكان «${e.name}».`
+          : `كل شي فيه: الصور والإعدادات والبرومبت. ولّده مثل ما هو، أو حط صورتك مكان «${e.name}».`;
+  return (
+    <div className="an-gift" role="note">
+      <b>🎬 المشروع جاهز</b>
+      <p>{says}</p>
+      <div className="an-row">
+        {photo && !own && !drawing && (
+          <button type="button" className="an-chip on" disabled={disabled} onClick={async () => { if (await act({ action: "element_draw", key: hero }, "🎨 نرسمك مكان البطل…")) go("assets"); }}>🎨 ارسمني مكانه</button>
+        )}
+        {!made && !drawing && <button type="button" className={`an-chip ${photo && !own ? "" : "on"}`} onClick={() => go("builder")}>{own ? "🎬 ولّد اللقطة" : "🎬 ولّده مثل ما هو"}</button>}
+        {!photo && !own && !drawing && <UploadPicture className="an-chip" label="📷 حط صورتك مكانه" title="صورة واضحة لوجهك: نرسمك بستايل اللقطة" onUpload={(fileId) => act({ action: "element_photo", id: hero, fileId, use: "keep" }, "🖼️ أحفظ صورتك…")} disabled={disabled} />}
       </div>
     </div>
   );
