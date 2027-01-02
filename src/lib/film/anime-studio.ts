@@ -754,7 +754,7 @@ const WRITING_USD = { script: 0.4, extract: 0.6, photos: 0.06, prompt: 0.15 } as
 async function startWriting(project: FilmProject, user: User, what: string, estimateUsd: number) {
   const ask = { kind: "writing" as const, usd: estimateUsd };
   const free = await giftCovers(project, ask);
-  return startJob({ projectId: project.id, user, service: "anthropic", operation: OP, idempotencyKey: `${what}:${crypto.randomUUID()}`, estimateUsd, units: 0, unit: "tokens", ...(free ? { gift: free } : {}) });
+  return startJob({ projectId: project.id, user, service: "anthropic", operation: OP, idempotencyKey: `${what}:${crypto.randomUUID()}`, estimateUsd, units: 0, unit: "tokens", side: what === "anime-photos", ...(free ? { gift: free } : {}) });
 }
 
 async function writeScript(project: FilmProject, user: User, state: AnimeState, given?: string) {

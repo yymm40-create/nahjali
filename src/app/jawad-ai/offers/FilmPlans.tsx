@@ -38,7 +38,7 @@ export default function FilmPlans({ now }: { now: number }) {
                   <li>كل فيديو لين ١٠ ثواني (480p)</li>
                   <li>{ar(f.picturesDay)} صورة يوميًا للشيتات والستايل ({ar(f.picturesMonth)} بالشهر)</li>
                   <li>
-                    حوالي {ar(f.replies)} رد يوميًا مع {MIND[p.robots?.per ?? ""] ?? ""}: السيناريست وصانع الشيت والمخرج
+                    {ar(f.replies)} رد يوميًا مع {MIND[p.robots?.per ?? ""] ?? ""}: السيناريست وصانع الشيت والمخرج
                   </li>
                 </ul>
                 <div className="of-prices">

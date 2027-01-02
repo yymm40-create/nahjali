@@ -1585,7 +1585,7 @@ async function convertStart(project: FilmProject, user: { id: string; email?: st
   for (const up of ups) {
     const { job } = await startJob({
       projectId: project.id, user, service: "anthropic", operation: LIKENESS_OP, idempotencyKey: `likeness:${up.id}:${Date.now()}`,
-      estimateUsd: LIKENESS_USD, units: 0, unit: "tokens", assetId: up.id,
+      estimateUsd: LIKENESS_USD, units: 0, unit: "tokens", assetId: up.id, side: true,
     });
     await setUploadMeta(up.id, { likeness_state: "running", likeness_error: null });
     after(keepClaude(() => describeAndDraw(project, user, up, job.id, style)));
@@ -1687,7 +1687,7 @@ const UNDERSTAND_SCHEMA = { type: "object", additionalProperties: false, require
  * sheet's current prompt — nothing written to the conversation, nothing drawn. Charged as a small reply.
  */
 async function understandEdit(project: FilmProject, user: { id: string; email?: string | null }, o: { id: string; name: string; prompt: string; text: string }) {
-  const { job } = await startJob({ projectId: project.id, user, service: "anthropic", operation: STAGE, idempotencyKey: `understand:${crypto.randomUUID()}`, estimateUsd: 0.05, units: 0, unit: "tokens" });
+  const { job } = await startJob({ projectId: project.id, user, service: "anthropic", operation: STAGE, idempotencyKey: `understand:${crypto.randomUUID()}`, estimateUsd: 0.05, units: 0, unit: "tokens", side: true });
   try {
     const r = await forTask("sheets.understand_edit", () => callClaudeJson<{ understanding: string }>({
       system: "You are the sheet maker of an Arabic film studio. The person wants to change one character or environment sheet. Restate in Gulf Arabic, in 2–3 short lines, exactly what you understood will change in the picture and what stays the same. Do not write a prompt, do not ask anything else, do not judge.",

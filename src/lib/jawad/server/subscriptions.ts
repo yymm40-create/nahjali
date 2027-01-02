@@ -78,6 +78,7 @@ interface Use {
   lane: SubLane;
   fast: boolean;
   units: number;
+  side?: boolean;
 }
 
 /** Today's uses of one purchase (a plan with ONE share, `once`: all its uses): its jobs (not failed or cancelled) and its uses outside the jobs. */
@@ -91,11 +92,18 @@ async function usesToday(userId: string, b: SubBought, day: number, once = false
   const outside = extras.filter((x) => x.paid === paid);
   return [...jobs, ...outside]
     .filter((u) => (once || u.cycle === day) && (u.lane === "image" || u.lane === "video" || u.lane === "robot"))
-    .map((u) => ({ lane: u.lane as SubLane, fast: !!u.fast, units: Number(u.units) || 0 }));
+    .map((u) => ({ lane: u.lane as SubLane, fast: !!u.fast, units: Number(u.units) || 0, side: "side" in u && !!u.side }));
 }
 
 const sum = (uses: Use[], lane: SubLane, fast: boolean) => uses.filter((u) => u.lane === lane && u.fast === fast).reduce((n, u) => n + u.units, 0);
 const count = (uses: Use[], lane: SubLane, fast: boolean) => uses.filter((u) => u.lane === lane && u.fast === fast).length;
+
+/** What is left of a plan's replies today, as a part of its share (1 = all of it): by number for an `exact` plan, else by real usage. */
+function repliesPart(r: NonNullable<SubPlan["robots"]>, uses: Use[]): number {
+  // (real usage is kept in millionths of a dollar)
+  const [all, used] = r.exact ? [r.replies, uses.filter((u) => u.lane === "robot" && u.fast && !u.side).length] : [robotDailyUsd(r) * 1e6, sum(uses, "robot", true)];
+  return Math.max(0, all - used) / all;
+}
 
 /** What a plan does with a generator: its lane, and whether it is on the fast and the slow side. */
 function laneOf(plan: SubPlan, generatorId: string): { lane: "image" | "video"; fast: boolean; slow: boolean } | null {
@@ -166,7 +174,7 @@ export interface RobotSub {
 }
 
 /**
- * A robot's reply under a plan: fast while today's share (real usage) lasts, on the plan's minds; after it, the free slow lane
+ * A robot's reply under a plan: fast while today's share (real usage, or the number of replies) lasts, on the plan's minds; after it, the free slow lane
  * with «الخفيف» (SUBSCRIPTIONS.robotSlowReplies a day) — the caller then answers with «الخفيف». A mind the plan does not take
  * («الأصيل» on a «الرشيق» plan) is paid as usual. Null when no plan covers it.
  */
@@ -175,10 +183,9 @@ export async function robotSub(userId: string, model: ClaudeModelKey, now = Date
   if (!subs.length) return null;
   const day = subDay(now);
   const withUses = await Promise.all(subs.map(async (s) => ({ ...s, uses: await usesToday(userId, s.b, day, s.plan.once) })));
-  // the share is counted in millionths of a dollar
   for (const s of withUses) {
     const r = s.plan.robots!;
-    if (r.models.includes(model) && sum(s.uses, "robot", true) < robotDailyUsd(r) * 1e6) return { mode: "fast", paid: paidOf(s.b), day };
+    if (r.models.includes(model) && repliesPart(r, s.uses) > 0) return { mode: "fast", paid: paidOf(s.b), day };
   }
   for (const s of withUses) {
     const r = s.plan.robots!;
@@ -190,9 +197,9 @@ export async function robotSub(userId: string, model: ClaudeModelKey, now = Date
 /** A reply's usage in the share's units: millionths of a dollar. */
 const robotUnits = (usd: number) => Math.max(1, Math.round(usd * 1e6));
 
-/** Counts a robot's reply made under a plan (its real usage on the fast side; one reply on the slow side). */
-export async function recordRobotUse(userId: string, s: RobotSub, usd: number, ref: string) {
-  await addUnlimitedExtra(userId, { paid: s.paid, cycle: s.day, units: s.mode === "fast" ? robotUnits(usd) : 1, fast: s.mode === "fast", at: new Date().toISOString(), ref, lane: "robot" }).catch((e) => console.error("sub robot use", userId, e));
+/** Counts a robot's reply made under a plan (its real usage on the fast side; one reply on the slow side). `side`: a small step around a reply, not one of an `exact` plan's replies. */
+export async function recordRobotUse(userId: string, s: RobotSub, usd: number, ref: string, side = false) {
+  await addUnlimitedExtra(userId, { paid: s.paid, cycle: s.day, units: s.mode === "fast" ? robotUnits(usd) : 1, fast: s.mode === "fast", at: new Date().toISOString(), ref, lane: "robot", ...(side ? { side } : {}) }).catch((e) => console.error("sub robot use", userId, e));
 }
 
 /**
@@ -220,7 +227,7 @@ export interface SubToday {
   endsSoon: boolean;
   images?: { fastLeft: number; daily: number; slowLeft: number };
   video?: { fastLeft: number; daily: number; slowLeft: number };
-  robots?: { repliesLeft: number; replies: number; slowLeft: number; per: ClaudeModelKey; /** the minds its replies are free on (and «الخفيف» for free after the share) */ models: ClaudeModelKey[] };
+  robots?: { repliesLeft: number; replies: number; /** the replies are counted by number: said without «حوالي» */ exact?: boolean; slowLeft: number; per: ClaudeModelKey; /** the minds its replies are free on (and «الخفيف» for free after the share) */ models: ClaudeModelKey[] };
   /** works only in this part of the site (the carousel plan: «صانع المحتوى») */
   only?: SubPlan["only"];
   /** a one-time plan given, not sold (the film maker's trial by code): one share for its whole time, no renewal, no slow lane */
@@ -245,7 +252,6 @@ export async function subsToday(userId: string, now = Date.now()): Promise<SubTo
       return { fastLeft: Math.max(0, daily - sum(uses, l, true)), daily, slowLeft: plan.once ? 0 : Math.max(0, daily - sum(uses, l, false)) };
     };
     const r = plan.robots;
-    const shareLeft = r ? Math.max(0, robotDailyUsd(r) * 1e6 - sum(uses, "robot", true)) : 0;
     out.push({
       plan: plan.key,
       name: plan.name,
@@ -257,7 +263,7 @@ export async function subsToday(userId: string, now = Date.now()): Promise<SubTo
       endsSoon: live && Date.parse(b.end) - now < SUBSCRIPTIONS.remindMs && !later,
       ...(plan.images ? { images: lane("image") } : {}),
       ...(plan.video ? { video: lane("video") } : {}),
-      ...(r ? { robots: { repliesLeft: Math.floor((shareLeft / (robotDailyUsd(r) * 1e6)) * r.replies), replies: r.replies, slowLeft: plan.once ? 0 : Math.max(0, SUBSCRIPTIONS.robotSlowReplies - count(uses, "robot", false)), per: r.per, models: r.models } } : {}),
+      ...(r ? { robots: { repliesLeft: r.exact ? Math.round(repliesPart(r, uses) * r.replies) : Math.floor(repliesPart(r, uses) * r.replies), replies: r.replies, ...(r.exact ? { exact: true } : {}), slowLeft: plan.once ? 0 : Math.max(0, SUBSCRIPTIONS.robotSlowReplies - count(uses, "robot", false)), per: r.per, models: r.models } } : {}),
       ...(plan.only ? { only: plan.only } : {}),
       ...(plan.once ? { once: true } : {}),
       refill: new Date(nextDayAt(now)).toISOString(),

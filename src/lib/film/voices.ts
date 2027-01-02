@@ -315,7 +315,7 @@ export async function prepareLines(project: FilmProject, user: { id: string; ema
   const chars = asked.reduce((n, l) => n + l.line.length, 0);
   // the same as each line's own check would have held (the call costs less than that, and is settled at its real usage)
   const estimateUsd = asked.reduce((n, l) => n + Math.max(1, Math.ceil(l.line.length / 1000)) * DICTION_USD_PER_K, 0);
-  const { job, created } = await startJob({ projectId: project.id, user, service: "anthropic", operation: "voice_diction", idempotencyKey: `voice-diction:${project.id}:${k}`, estimateUsd, units: chars, unit: "character" });
+  const { job, created } = await startJob({ projectId: project.id, user, service: "anthropic", operation: "voice_diction", idempotencyKey: `voice-diction:${project.id}:${k}`, estimateUsd, units: chars, unit: "character", side: true });
   if (!created) return { prepared: {} };
   try {
     // the scenes these lines are in, once for all: Claude tells from them who is addressed (أنتَ or أنتِ)

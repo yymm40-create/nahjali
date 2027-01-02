@@ -79,6 +79,8 @@ export interface ExtraUse {
   ref: string;
   /** a weekly / monthly plan's use (lib/jawad/server/subscriptions): its pictures, video seconds, or a robot's reply */
   lane?: "image" | "video" | "robot";
+  /** a small step the platform does around a robot's reply: never one of a plan's counted replies */
+  side?: boolean;
 }
 
 async function readExtras(userId: string): Promise<ExtraUse[]> {

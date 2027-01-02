@@ -147,6 +147,7 @@ describe("never a loss on someone who uses the whole daily share every day", () 
       let day = 0;
       if (p.images) day += p.images.daily * picture;
       if (p.video) day += p.video.daily * Math.max(...p.video.fast.map(second));
+      // (the film plans count replies by number: this is their day when the replies are typical, not a ceiling — the owner's choice)
       if (p.robots) day += robotDailyUsd(p.robots) * 3.75;
       // the plan's price covers the full share every day of the period (and a margin on the weekly one)
       expect(p.price[period], `${p.key} ${period}: ${(day * days).toFixed(1)}`).toBeGreaterThan(day * days * (period === "week" ? 1.1 : 1));

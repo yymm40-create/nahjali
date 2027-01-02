@@ -17,8 +17,8 @@ function gives(p: SubPlan, period: SubPeriod): { day: string[]; all: string[]; s
   if (p.group === "film") {
     const f = filmPlanGives(p);
     return {
-      day: [`حتى ${f.videosDay} فيديو (${secondsText(f.secondsDay)})`, `${f.picturesDay} صورة`, `حوالي ${f.replies} رد`],
-      all: [`${f.videosDay * n} فيديو`, `${f.picturesDay * n} صورة`, `حوالي ${f.replies * n} رد`],
+      day: [`حتى ${f.videosDay} فيديو (${secondsText(f.secondsDay)})`, `${f.picturesDay} صورة`, `${f.replies} رد`],
+      all: [`${f.videosDay * n} فيديو`, `${f.picturesDay * n} صورة`, `${f.replies * n} رد`],
       slow: [`نصها فوري (${f.videosFast} فيديو و${f.picturesDay / 2} صورة)، والنص الثاني مجاني بانتظار بسيط. الردود بعد حصتها بالسعر العادي`],
     };
   }
@@ -80,7 +80,7 @@ export default function PlanPicker({ plans, mine, login, initialPeriod = "month"
                 {!later && (
                   <p className="mt-2 text-sm">
                     {s.once ? "باقي في تجربتك" : "باقي لك اليوم"}:{" "}
-                    {[s.images ? `${s.images.fastLeft} من ${s.images.daily} صورة` : "", s.video ? `${secondsText(s.video.fastLeft)} من ${secondsText(s.video.daily)} فيديو` : "", s.robots ? `حوالي ${s.robots.repliesLeft} من ${s.robots.replies} رد` : ""].filter(Boolean).join(" · ")}
+                    {[s.images ? `${s.images.fastLeft} من ${s.images.daily} صورة` : "", s.video ? `${secondsText(s.video.fastLeft)} من ${secondsText(s.video.daily)} فيديو` : "", s.robots ? `${s.robots.exact ? "" : "حوالي "}${s.robots.repliesLeft} من ${s.robots.replies} رد` : ""].filter(Boolean).join(" · ")}
                     <span className="block text-xs opacity-70">{s.once ? "محاولة لمرة وحدة وما تتجدد. بعد ما تخلص، أي شي زيادة ينخصم من محفظتك." : s.only === "film" ? "تتجدد الساعة ١٢ بالليل. بعد الحصة: الصور والفيديو تكمل مجانًا بانتظار بسيط، والردود بالسعر العادي من رصيدك." : "تتجدد الساعة ١٢ بالليل. وإذا خلصت تكمل مجانًا بانتظار بسيط."}</span>
                   </p>
                 )}
@@ -152,7 +152,7 @@ export default function PlanPicker({ plans, mine, login, initialPeriod = "month"
         <p>• الاشتراك يشمل الصور بجودة متوسطة ومقاس عادي، والفيديو 480p لين ١٠ ثواني للمقطع. غير كذا بالسعر العادي من رصيدك.</p>
         <p>• «باقة الكاروسيل» تشتغل في صانع المحتوى بس.</p>
         <p>• يشتغل في كل الأقسام (غير باقة الكاروسيل وباقات صانع الأفلام): الاستوديو، صانع المحتوى، صانع الأفلام، الطالب الذكي، حيدرة كت، وكل روبوت يطلب صور أو فيديو. والزر يكتب لك «مجاني».</p>
-        <p>• في الروبوتات: الرد الطويل ياخذ من الحصة أكثر من القصير. خيار «الأصيل» يشمل الرشيق (نص رد) والعبقري (حوالي ضعفين ونص). خيار «الرشيق» للرشيق بس. وفي صانع الأفلام، الردود بعد الحصة بالسعر العادي من رصيدك.</p>
+        <p>• في الروبوتات: الرد الطويل ياخذ من الحصة أكثر من القصير. خيار «الأصيل» يشمل الرشيق (نص رد) والعبقري (حوالي ضعفين ونص). خيار «الرشيق» للرشيق بس. أما باقات صانع الأفلام: كل رد برد واحد، طويل أو قصير. وفي صانع الأفلام، الردود بعد الحصة بالسعر العادي من رصيدك.</p>
         <p>• التوليد اللي يفشل ما ينحسب. والتجديد يدوي: ننبهك قبل النهاية بيومين.</p>
         <p>• ما فيه استرجاع بعد الشراء.</p>
         <b className="block pt-2 text-sm">شروط باقات صانع الأفلام</b>
