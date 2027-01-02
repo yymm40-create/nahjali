@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { promptUse, type CreativePrompt } from "@config/jawad/creative";
+import { promptUse, type CreativePrompt } from "@config/jawad/creative-prompt";
 import { putCreativeUse, refKindOfTag } from "@/lib/jawad/creative-use";
 
 /** One prompt as it was sent: the generator, its settings and references, and the English text with a copy button. */

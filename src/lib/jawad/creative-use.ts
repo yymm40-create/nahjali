@@ -3,7 +3,7 @@
 // ?use=1; the studio takes it once, clears the old references and names the new ones as the prompt expects.
 // Browser only.
 
-import type { PromptUse } from "@config/jawad/creative";
+import type { PromptUse } from "@config/jawad/creative-prompt";
 
 const KEY = "jawad:creative-use:v1";
 /** a hand-off older than this is stale (the person came back to the studio another day) */

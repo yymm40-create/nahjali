@@ -4,63 +4,27 @@
  * its media live in public/jawad-ai/creative/<slug>/.
  */
 
+import { ANIME_TOP5 } from "./creative-anime-top5";
+import type { CreativePrompt, PromptUse } from "./creative-prompt";
+
 export const CREATIVE_BASE = "/jawad-ai/creative";
 
-export type CreativePrompt = {
-  /** what it makes, in Arabic */
-  label: string;
-  /** the generator */
-  tool: string;
-  /** settings in short Arabic, e.g. «٨ ث · 1080p · 9:16» */
-  settings?: string;
-  /** the references attached, each with its @tag */
-  refs?: { tag: string; name: string; src?: string }[];
-  note?: string;
-  text: string;
-  /** «جرّبه في الاستوديو»: the generator and settings it was made with (inferred from `tool`/`settings` when absent; null = no button) */
-  use?: PromptUse | null;
-};
-
-/** What the Creative Studio is opened with from a method: the same generator, settings and style; the person adds their own references. */
-export type PromptUse = {
-  generatorId: string;
-  settings?: Record<string, string | number | boolean>;
-  /** a style from the studio's style map (config/film-styles) */
-  styleId?: string;
-  refStyle?: "references" | "frames" | "none";
-};
-
-const DIGITS = (t: string) => t.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
-
-/** The studio set-up of a prompt: its own `use`, else read from the generator name and the settings line. */
-export function promptUse(p: CreativePrompt): PromptUse | null {
-  if (p.use !== undefined) return p.use;
-  const tool = p.tool;
-  const set = DIGITS(p.settings ?? "");
-  const ratio = set.match(/\b(16:9|9:16|1:1|4:3|3:4|3:2|2:3)\b/)?.[1];
-  const hasRefs = Boolean(p.refs?.some((r) => r.tag.startsWith("@")));
-  if (/GPT Image 2(?!\.\d)/.test(tool)) {
-    const q = /متوسطة/.test(tool + set) ? "medium" : /عالية/.test(tool + set) ? "high" : undefined;
-    return { generatorId: "openai-gpt-image-2", settings: { ...(ratio ? { aspect: ratio } : {}), ...(q ? { quality: q } : {}) } };
-  }
-  const video = /Wan 3\.0/.test(tool) ? "wan-3-0" : /Seedance 2\.0/.test(tool) ? "byteplus-seedance-2-0" : null;
-  if (!video) return null;
-  const sec = set.match(/(\d+)\s*ث/)?.[1];
-  const res = set.match(/\b(480p|720p|1080p)\b/)?.[1];
-  return {
-    generatorId: video,
-    settings: { ...(ratio ? { ratio } : {}), ...(res ? { resolution: res } : {}), ...(sec ? { duration: Number(sec) } : {}) },
-    ...(hasRefs ? { refStyle: "references" as const } : {}),
-  };
-}
+export { promptUse, type CreativePrompt, type PromptUse } from "./creative-prompt";
 
 export type CreativeStep = {
   title: string;
+  /** shown in the step's square instead of its number (a countdown, or a step that is none of it) */
+  mark?: string;
   body: string[];
-  images?: { src: string; alt: string; wide?: boolean }[];
+  /** the clips made with this step's prompts (16:9), before everything else */
+  videos?: { src: string; poster: string; alt: string }[];
+  /** save: a picture the person needs to make it, with a download button (a file name) */
+  images?: { src: string; alt: string; wide?: boolean; save?: string }[];
   table?: { head: string[]; rows: string[][] };
   prompts?: CreativePrompt[];
   tip?: string;
+  /** the step's whole project, opened ready in the visitor's own account */
+  open?: { href: string; label: string; text: string };
 };
 
 export type CreativeMethod = {
@@ -75,6 +39,8 @@ export type CreativeMethod = {
   steps: CreativeStep[];
   fixes: { problem: string; fix: string }[];
   faq: { q: string; a: string }[];
+  /** the page's last call, for a method made somewhere other than the Creative Studio */
+  cta?: { title: string; text: string; href: string; label: string };
 };
 
 const M = `${CREATIVE_BASE}/golden-badge`;
@@ -951,6 +917,6 @@ const TASBIH_FILM: CreativeMethod = {
   ],
 };
 
-export const CREATIVE_METHODS: CreativeMethod[] = [TASBIH_FILM, CLAUDE_CARPET, GOLDEN_BADGE_2, GOLDEN_BADGE];
+export const CREATIVE_METHODS: CreativeMethod[] = [TASBIH_FILM, ANIME_TOP5, CLAUDE_CARPET, GOLDEN_BADGE_2, GOLDEN_BADGE];
 
 export const creativeMethod = (slug: string) => CREATIVE_METHODS.find((m) => m.slug === slug) ?? null;
