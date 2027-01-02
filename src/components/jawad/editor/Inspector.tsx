@@ -1,5 +1,6 @@
 "use client";
 
+import { FX_TEXT } from "@config/jawad/haidara-effects";
 import LabPiece from "./LabPiece";
 import MotionPanel from "./MotionPanel";
 import CropPanel from "./CropPanel";
@@ -125,6 +126,9 @@ export default function Inspector({
   projectView = false,
   thumbs,
   onSeparate,
+  onEffects,
+  fxBusy,
+  fxFailed,
   projectId,
   onSceneCut,
   onUpscale,
@@ -154,6 +158,11 @@ export default function Inspector({
   thumbs?: Record<string, string | null>;
   /** splits a clip's sound into talking / music / effects tracks */
   onSeparate?: (clipId: string) => Promise<void>;
+  /** «مؤثرات حيدرة» on this clip, on the ones that failed (`again`), or this effect made again */
+  onEffects?: (clipId: string, again?: boolean) => void;
+  /** what it is doing now */
+  fxBusy?: string | null;
+  fxFailed?: Record<string, { failed: number[] }>;
   /** the project (for «ماسك ذكي») */
   projectId?: string;
   /** «التقطيع الذكي»: cuts a video clip where its shot changes; resolves with how many cuts were made */
@@ -389,6 +398,21 @@ export default function Inspector({
             </div>
   );
 
+  // «مؤثرات حيدرة»: a button on a video clip; on one of its sounds, that sound made again
+  const effectButtons = onEffects && a && ((a.kind === "video" && !onSound) || a.fx) && (
+    <div className="space-y-1.5">
+      <button type="button" className="jw-btn jw-3d w-full text-xs" disabled={locked || !!fxBusy} onClick={() => onEffects(clip.id)}>
+        {fxBusy ? <span className="jw-spinner" /> : "💥"} {fxBusy ?? (a.fx ? FX_TEXT.redo : FX_TEXT.button)}
+      </button>
+      {!a.fx && !!fxFailed?.[clip.id]?.failed.length && (
+        <button type="button" className="jw-btn !min-h-9 w-full text-xs" disabled={locked || !!fxBusy} onClick={() => onEffects(clip.id, true)}>
+          {FX_TEXT.retry} ({fxFailed[clip.id].failed.length})
+        </button>
+      )}
+      <p className="text-[11px] text-jw-muted">{a.fx ? FX_TEXT.redoHint : FX_TEXT.hint}</p>
+    </div>
+  );
+
   const beats = async () => {
     if (!a) return;
     trackUse("editor.beat");
@@ -566,6 +590,7 @@ export default function Inspector({
             </div>
           )}
           {sound && soundButtons}
+          {effectButtons}
           {!text && a?.kind !== "audio" && !onSound && (
             <div className="jw-seg" role="radiogroup" aria-label="الملاءمة">
               <button type="button" role="radio" aria-checked={clip.fit === "cover"} disabled={locked} onClick={() => set({ fit: "cover" }, "fit")}>

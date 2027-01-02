@@ -8,7 +8,7 @@
 type Json = Record<string, unknown>;
 
 /** A new address whenever the page changes: clients keep a page by its address. */
-export const VIEW_URI = "ui://jawad/result-1.html";
+export const VIEW_URI = "ui://jawad/result-2.html";
 export const VIEW_MIME = "text/html;profile=mcp-app";
 /** Where a tool's answer keeps what the approve button sends (read by the page; clients do not give it to the model). */
 export const APPROVE_META = "jawad/approve";
@@ -94,7 +94,8 @@ export const READ_ANSWER = `function readAnswer(a){
   var open=jobs.filter(function(j){return ["succeeded","failed","cancelled"].indexOf(j.status)<0});
   if(jobs.length&&open.length)follow={tool:"studio_job_status",arguments:{job_ids:jobs.map(function(j){return j.job_id})}};
   else if(work&&!a.needs_confirmation&&(a.state==="working"||(a.last_step&&a.last_step.state==="working")||(w&&w.still_making)||(a.started&&!w)||(a.already&&a.state!=="failed"&&a.state!=="stale")))follow={tool:"anime_works",arguments:{work_id:work}};
-  var again=jobs.length?{tool:"studio_job_status",arguments:{job_ids:jobs.map(function(j){return j.job_id})}}:work?{tool:"anime_works",arguments:{work_id:work}}:null;
+  if(a.effects_of&&a.state==="working")follow={tool:"haidara_video_effects",arguments:{upload_id:a.effects_of}};
+  var again=a.effects_of?{tool:"haidara_video_effects",arguments:{upload_id:a.effects_of}}:jobs.length?{tool:"studio_job_status",arguments:{job_ids:jobs.map(function(j){return j.job_id})}}:work?{tool:"anime_works",arguments:{work_id:work}}:null;
   var error=a.error||(a.last_step&&a.last_step.error)||"";
   return {cards:cards,follow:follow,again:again,error:error,warning:a.warning||"",topup:a.top_up&&a.error?a.top_up:"",site:a.open_on_site||(w&&w.open_on_site)||""};
 }`;

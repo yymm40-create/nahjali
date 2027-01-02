@@ -2,6 +2,7 @@
 // browser gets short-lived links to its own files only. Uploads go straight to storage with a one-time URL (Vercel
 // limits request bodies) and are checked here from their first bytes, without loading whole files into memory.
 
+import type { FxMark } from "./effects-lay";
 import { randomUUID } from "crypto";
 import { UserError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -90,6 +91,8 @@ export interface AssetView {
   url: string | null;
   /** made in «مختبر الموشن»: its scene (plan, program, editable texts and colours) is kept with it, to edit again */
   lab?: boolean;
+  /** «مؤثرات حيدرة»: the clip it was made for, and where its sound begins and lands */
+  fx?: FxMark;
   /** «قوالب الموشن» (Remotion): the template and its settings it was rendered from, to edit again in place */
   rmt?: { id: string; props: Record<string, unknown>; seconds: number } | null;
 }
@@ -220,6 +223,7 @@ const view = (r: AssetRow, signed: string | null): AssetView => {
   status: url || r.status !== "ready" ? r.status : "missing",
   url,
   ...(r.meta?.lab ? { lab: true } : {}),
+  ...(r.meta?.fx && typeof r.meta.fx === "object" ? { fx: r.meta.fx as FxMark } : {}),
   ...(r.meta?.rmt && typeof r.meta.rmt === "object" ? { rmt: r.meta.rmt as AssetView["rmt"] } : {}),
   };
 };

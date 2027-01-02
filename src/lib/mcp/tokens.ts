@@ -28,8 +28,8 @@ export function redirectAllowed(uri: string): boolean {
   return u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]");
 }
 
-type Kind = "client" | "req" | "code" | "access" | "refresh";
-const PREFIX: Record<Kind, string> = { client: "jmc_", req: "jmq_", code: "jmk_", access: "jma_", refresh: "jmr_" };
+type Kind = "client" | "req" | "code" | "access" | "refresh" | "fx";
+const PREFIX: Record<Kind, string> = { client: "jmc_", req: "jmq_", code: "jmk_", access: "jma_", refresh: "jmr_", fx: "jmf_" };
 
 let cachedKey: Buffer | null = null;
 function key(): Buffer {

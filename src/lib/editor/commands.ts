@@ -2,6 +2,8 @@
 // and plugins all send the same JSON, so whatever one can do, the others can too, and each is checked the same way.
 // Pure: `apply` never changes the timeline it gets.
 
+import { FX_TEXT, FX_TRACK_NAME } from "@config/jawad/haidara-effects";
+import { layEffects, swapEffect, type FxMark, type MadeEffect } from "./effects-lay";
 import { isMotionKind, motionLabel, MOTION_KINDS, MOTION_MS, newMotion, readMotion, type MotionEl, type MotionKind } from "./motion-elements";
 import { applyLook, LOOKS, MAX_LAYERS, NEUTRAL_GRADE, readGrade, readGrades, type Grade } from "./grade";
 import { cutTimed, isFlat, rampArea, rampName, readRamp, type Ramp, type RampPresetId } from "./ramp";
@@ -211,6 +213,10 @@ export type Command =
   | { type: "place_fixed"; clipId: string; assetId: string; offset: number }
   /** «رفع الدقة»: every clip of a file now plays its upscaled copy (same length, same moments) */
   | { type: "swap_asset"; from: string; to: string }
+  /** «مؤثرات حيدرة»: the sounds made for a video clip, each on its moment (`replace`: the files laid for it before) */
+  | { type: "lay_effects"; clipId: string; assetId: string | null; made: MadeEffect[]; replace: string[] }
+  /** one of them made again: the new take in the old one's place */
+  | { type: "swap_effect"; old: { assetId: string; mark: FxMark }; now: { assetId: string; mark: FxMark; lengthMs: number } }
   /** «التعديل الذكي»: a copy of a clip on the yellow track (continuity reference for the red piece next to it) */
   | { type: "copy_cont"; clipId: string }
   /**
@@ -1365,6 +1371,18 @@ export function apply(timeline: Timeline, cmd: Command, assets: Map<string, Asse
       yellow.clips = [...yellow.clips, copy].sort((x, y) => x.start - y.start);
       if (countClips(t) > LIMITS.clips) fail("وصلت لأكثر عدد من المقاطع في مشروع واحد.");
       return { timeline: t, label: "نسخت للمسار الأصفر (استمرارية)", select: [copy.id] };
+    }
+
+    case "lay_effects": {
+      const r = layEffects(t, cmd.clipId, cmd.assetId, cmd.made, new Set(cmd.replace));
+      if (!r.laid) fail(FX_TEXT.gone);
+      return { timeline: r.timeline, label: `${FX_TRACK_NAME} (${r.laid})` };
+    }
+
+    case "swap_effect": {
+      const r = swapEffect(t, cmd.old, cmd.now);
+      if (!r.swapped) fail(FX_TEXT.gone);
+      return { timeline: r.timeline, label: FX_TEXT.redo };
     }
 
     case "swap_asset": {

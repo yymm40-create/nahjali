@@ -4,6 +4,7 @@
 // back arrow that brings the main row back), and a clip tapped on the timeline brings that clip's tools instead.
 
 import { useState } from "react";
+import { FX_TEXT } from "@config/jawad/haidara-effects";
 import Icon from "../Icon";
 import type { InspectorTab } from "./Inspector";
 
@@ -23,6 +24,7 @@ export type PhoneAction =
   | { kind: "ask"; text: string }
   | { kind: "extract" }
   | { kind: "separate" }
+  | { kind: "haidaraFx" }
   | { kind: "sceneCut" }
   | { kind: "tab"; tab: InspectorTab }
   | { kind: "project" }
@@ -60,6 +62,7 @@ function clipChips(kind: ClipKindOf, hasAudio: boolean): Chip[] {
     ...(visual ? [{ id: "opacity", label: "شفافية", icon: "layers", go: { kind: "tab", tab: "opacity" } } as Chip] : []),
     ...(visual && media ? [{ id: "backdrop", label: "الخلفية", icon: "user", go: { kind: "tab", tab: "backdrop" } } as Chip] : []),
     ...(kind === "video" ? [{ id: "scene", label: "تقطيع ذكي", icon: "sparkles", go: { kind: "sceneCut" }, accent: true } as Chip] : []),
+    ...(kind === "video" ? [{ id: "hfx", label: FX_TEXT.button, icon: "burst", go: { kind: "haidaraFx" }, accent: true } as Chip] : []),
     ...(hasAudio ? [{ id: "extract", label: "استخراج الصوت", icon: "music", go: { kind: "extract" } } as Chip] : []),
     ...(hasAudio || kind === "audio" ? [{ id: "separate", label: "فصل الصوت", icon: "layers", go: { kind: "separate" } } as Chip] : []),
     { id: "dup", label: "تكرار", icon: "copy", go: { kind: "duplicate" } },

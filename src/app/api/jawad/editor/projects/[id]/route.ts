@@ -44,6 +44,7 @@ import { align, keptSpeech, signSpeechUpload, transcribe, voiceIn, voiceOut } fr
 import { voiceprint } from "@/lib/editor/voiceprint";
 import { makeHook, makeMusic, makeSfx, separate } from "@/lib/editor/generate";
 import { assist, gradeCheck } from "@/lib/editor/assistant";
+import { checkEffects, endEffects, listEffects, lookEffects, makeOneEffect, redoEffect, startEffects } from "@/lib/editor/haidara-effects";
 import { diagnose } from "@/lib/editor/diagnose";
 import { changeHistory, pointTimeline, readRules, saveRules } from "@/lib/editor/changes";
 import { pageActor } from "@/lib/editor/changes-core";
@@ -78,7 +79,7 @@ export const PUT = handle(async (req: Request, ctx: Ctx) => {
   return NextResponse.json(await saveTimeline(p, { ...b, actor: pageActor(b.actor) }));
 });
 
-const AI_ACTIONS = new Set(["lab_plan", "lab_write", "lab_review", "lab_matte", "lab_chat", "lab_search", "lab_cover_write", "lab_cover_review", "lab_picture", "upscale", "transcribe", "align", "translate_captions", "shorts", "voice_in", "voice_out", "voiceprint", "make_hook", "make_sfx", "make_music", "separate", "make_start", "extend_plan", "smart_mask", "diagnose", "grade_check", "assistant", "handoff"]);
+const AI_ACTIONS = new Set(["lab_plan", "lab_write", "lab_review", "lab_matte", "lab_chat", "lab_search", "lab_cover_write", "lab_cover_review", "lab_picture", "upscale", "transcribe", "align", "translate_captions", "shorts", "voice_in", "voice_out", "voiceprint", "make_hook", "make_sfx", "effects_start", "effects_look", "effects_check", "effects_list", "effects_make", "effects_redo", "effects_end", "make_music", "separate", "make_start", "extend_plan", "smart_mask", "diagnose", "grade_check", "assistant", "handoff"]);
 
 /** `{ action, … }`: upload (sign/confirm), add_local / relink_local (the desktop program's files), delete_asset, import, export_sign, exported, commands, history, snapshot, rules. */
 export const POST = handle(async (req: Request, ctx: Ctx) => {
@@ -153,6 +154,21 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
       return NextResponse.json({ asset: await makeHook(p, who, b) });
     case "make_sfx":
       return NextResponse.json({ asset: await makeSfx(p, who, b) });
+    // «مؤثرات حيدرة»: free — the clip taken, looked at window by window, each moment's sound made on its own
+    case "effects_start":
+      return NextResponse.json(await startEffects(p, b));
+    case "effects_look":
+      return NextResponse.json(await lookEffects(p, b));
+    case "effects_check":
+      return NextResponse.json(await checkEffects(p, b));
+    case "effects_list":
+      return NextResponse.json(await listEffects(p, b));
+    case "effects_make":
+      return NextResponse.json(await makeOneEffect(p, b));
+    case "effects_redo":
+      return NextResponse.json(await redoEffect(p, b));
+    case "effects_end":
+      return NextResponse.json(await endEffects(p, b));
     case "make_music":
       return NextResponse.json({ asset: await makeMusic(p, who, b) });
     case "separate":
