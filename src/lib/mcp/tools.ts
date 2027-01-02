@@ -29,6 +29,7 @@ import { isAdmin } from "@config/site";
 import type { User } from "@supabase/supabase-js";
 import { ANIME_TOOLS } from "./anime";
 import { callRoute, RouteError } from "./call-route";
+import { findRecipe, RECIPES, recipeText } from "./recipes";
 import * as studioGenerate from "@/app/api/jawad/generate/route";
 import * as studioJobs from "@/app/api/jawad/jobs/route";
 import * as studioVoices from "@/app/api/jawad/voices/route";
@@ -658,7 +659,24 @@ const sheikhAsk: ToolDef = {
   },
 };
 
+// ───────────────────────────── the ready commands ─────────────────────────────
+
+const command: ToolDef = {
+  name: "jawad_command",
+  title: "أوامر الجواد الجاهزة",
+  description: `JAWAD AI's ready commands: the steps to follow with these tools for a whole job. Call it when the person names one (${RECIPES.map((r) => `${r.id} «${r.name}»`).join(", ")}) or asks for such a job from start to end, then follow the steps it returns. Without a command: the list. Free.`,
+  inputSchema: obj({ command: { type: "string", enum: RECIPES.map((r) => r.id) }, request: { type: "string", description: "What the person asked for, in their words." } }),
+  annotations: { readOnlyHint: true },
+  run: async (a) => {
+    if (!a.command) return { commands: RECIPES.map((r) => ({ command: r.id, name: r.name, about: r.about })), next: "Tell the person the names and what each does; when they pick one, call jawad_command with it." };
+    const r = findRecipe(a.command);
+    if (!r) throw new Error("ما لقينا هذا الأمر. استخدم jawad_command بدون command وشوف القائمة.");
+    return { command: r.id, name: r.name, instructions: recipeText(r, str(a.request)) };
+  },
+};
+
 export const TOOLS: ToolDef[] = [
+  command,
   balance,
   addFile,
   uploadPage,

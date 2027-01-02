@@ -1,3 +1,4 @@
+import { RECIPES } from "@/lib/mcp/recipes";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -108,6 +109,24 @@ export default async function ConnectPage() {
         </section>
 
         <section className="cn-card cn-glass cn-rise" style={{ ["--d" as string]: 9 }}>
+          <h2>أوامر جاهزة</h2>
+          <p className="cn-note" style={{ marginTop: 0, marginBottom: 12 }}>
+            اكتب اسم الأمر في محادثتك، مثل «سو لي إعلان منتج من الجواد»، ويمشي معك خطوة خطوة ويعطيك السعر قبل كل خصم.
+          </p>
+          <div className="cn-grid">
+            {RECIPES.map((r) => (
+              <div key={r.id} className="cn-tile">
+                <span aria-hidden>{r.icon}</span>
+                <div>
+                  {r.name}
+                  <small className="block font-bold opacity-70">{r.about}</small>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="cn-card cn-glass cn-rise" style={{ ["--d" as string]: 10 }}>
           <h2>فصل الربط</h2>
           {user ? (
             <>
