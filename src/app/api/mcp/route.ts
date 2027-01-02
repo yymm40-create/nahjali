@@ -5,7 +5,7 @@ import { verify, type TokenNote } from "@/lib/mcp/tokens";
 import { findRecipe, RECIPES, recipeText } from "@/lib/mcp/recipes";
 import { TOOLS } from "@/lib/mcp/tools";
 import { tokenUser } from "@/lib/mcp/user";
-import { approval, APPROVE_META, VIEW_MIME, VIEW_URI, viewResource } from "@/lib/mcp/view";
+import { approval, APPROVE_META, isViewUri, VIEW_MIME, VIEW_URI, viewResource } from "@/lib/mcp/view";
 
 export const dynamic = "force-dynamic";
 // a robot's turn or a few slides drawn take up to a few minutes, as on the site; an anime step goes on after its answer
@@ -77,7 +77,7 @@ export const POST = async (req: Request) => {
       case "resources/templates/list":
         return ok({ resourceTemplates: [] });
       case "resources/read":
-        return m.params?.uri === VIEW_URI ? ok({ contents: [viewResource(origin)] }) : fail(-32002, `Resource not found: ${String(m.params?.uri)}`);
+        return isViewUri(m.params?.uri) ? ok({ contents: [viewResource(origin, m.params.uri)] }) : fail(-32002, `Resource not found: ${String(m.params?.uri)}`);
       case "tools/call": {
         const tool = TOOLS.find((t) => t.name === m.params?.name);
         if (!tool) return fail(-32602, `Unknown tool: ${String(m.params?.name)}`);
