@@ -18,7 +18,7 @@ import type { FilmProject } from "@/lib/film/types";
 import * as animeNewRoute from "@/app/api/film/anime/route";
 import * as animeRoute from "@/app/api/film/projects/[id]/anime/route";
 import { callRoute, RouteError } from "./call-route";
-import type { ToolCtx, ToolDef } from "./tools";
+import { VIEW_META } from "./view";import type { ToolCtx, ToolDef } from "./tools";
 
 type Json = Record<string, unknown>;
 const db = () => createAdminClient();
@@ -209,6 +209,7 @@ const animeWorks: ToolDef = {
     "Without work_id: the person's anime works, newest first. With work_id: that work's script, episodes, scenes, characters / places / objects with their pictures, and its videos with their state and links (links last an hour; call again for fresh ones). Also how to follow a step: call it again every minute or so until still_making is false and last_step is done or failed.",
   inputSchema: obj({ work_id: WORK_ID }),
   annotations: { readOnlyHint: true },
+  _meta: VIEW_META,
   run: async (a, c) => {
     if (!a.work_id) {
       const { data, error } = await db().from("film_projects").select("id,title,updated_at,series_id,intake").eq("user_id", c.user.id).order("updated_at", { ascending: false }).limit(200);
@@ -322,6 +323,7 @@ const animePrice: ToolDef = {
     ["work_id", "step"],
   ),
   annotations: { readOnlyHint: true },
+  _meta: VIEW_META,
   run: async (a, c) => {
     const p = await ownWork(a.work_id, c);
     const resolution = RESOLUTIONS.find((r) => r === a.resolution) ?? "480p";
@@ -380,6 +382,7 @@ const animeConfirm: ToolDef = {
     "Starts exactly the step that anime_price priced, charged to the person's JAWAD wallet. Call it ONLY after the person agreed to that price. If the price changed since, nothing starts and the new price comes back to ask about. A quote starts once: calling again with the same quote_id only tells its state. Videos take minutes: follow them with anime_works.",
   inputSchema: obj({ work_id: WORK_ID, quote_id: { type: "string" }, confirm_price_halalas: { type: "integer", description: "The price the person agreed to, in halalas (price_halalas of anime_price)." } }, ["work_id", "quote_id", "confirm_price_halalas"]),
   annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  _meta: VIEW_META,
   run: async (a, c) => {
     const p = await ownWork(a.work_id, c);
     const id = str(a.quote_id, 40);
