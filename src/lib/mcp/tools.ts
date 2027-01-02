@@ -318,6 +318,7 @@ const generate: ToolDef = {
           ...(confirm !== null ? { price_changed: true, old_price: sar(confirm) } : {}),
           quote_id: quoteId,
           approve_with: "studio_generate",
+          generator: (await loadRuntime()).generators.find((g) => g.id === id)?.name,
           lines: d.lines,
           next: `Nothing was charged. Ask the person to approve ${sar(Number(d.coins))}; if they agree, call studio_generate again with the same arguments, quote_id=${quoteId} and confirm_price_halalas=${d.coins}.`,
         };

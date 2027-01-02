@@ -51,6 +51,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
       ...CDN_HEADERS,
+      // the fonts of the card shown inside a Claude or ChatGPT conversation (src/lib/mcp/view.ts): its page has no origin of its own
+      { source: "/jawad-ai/card/:file*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }, { key: "Cross-Origin-Resource-Policy", value: "cross-origin" }, { key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/", headers: [SITE_CSP] },
       { source: "/:path((?!api/games/play/|api/kharq/code).*)", headers: [SITE_CSP] },
     ];

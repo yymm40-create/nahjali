@@ -35,12 +35,16 @@ describe("the result inside the conversation", () => {
     const page = (await rpc("resources/read", { uri: VIEW_URI })).result.contents[0];
     expect(page).toMatchObject({ uri: VIEW_URI, mimeType: VIEW_MIME, text: expect.stringContaining("<!doctype html>") });
     expect(page._meta.ui.csp.resourceDomains).toContain("https://site.test");
+    // the site's own fonts, and a conversation from before this design still opens
+    expect(page.text).toContain("https://site.test/jawad-ai/card/readex-ar.woff2");
+    expect(page.text).not.toContain("site.invalid");
+    expect((await rpc("resources/read", { uri: "ui://jawad/result-3.html" })).result.contents[0]).toMatchObject({ uri: "ui://jawad/result-3.html", text: page.text });
     expect((await rpc("resources/read", { uri: "ui://other" })).error).toBeTruthy();
   });
 
   it("the approve button sends the very request and price on the card, and a second press is the same job", async () => {
     const asked = await call("studio_generate", { generator_id: "img", prompt: "قمر" });
-    expect(asked.structuredContent).toMatchObject({ needs_confirmation: true, price_halalas: 500 });
+    expect(asked.structuredContent).toMatchObject({ needs_confirmation: true, price_halalas: 500, generator: "مولد" });
     expect(JSON.parse(asked.content[0].text)).toEqual(asked.structuredContent);
     const yes = asked._meta[APPROVE_META];
     expect(yes).toEqual({ tool: "studio_generate", arguments: { generator_id: "img", prompt: "قمر", quote_id: asked.structuredContent.quote_id, confirm_price_halalas: 500 } });
@@ -79,6 +83,11 @@ describe("the result inside the conversation", () => {
     expect(read({ ...work, still_making: true }).follow?.tool).toBe("anime_works");
     expect(read({ ...work, still_making: false })).toMatchObject({ cards: [{ kind: "video" }, { kind: "image" }], follow: null });
     expect(read({ needs_confirmation: true, work_id: "w" }).follow).toBeNull();
+    // a long work: only what the last step made, and never more than a few before any step
+    const long = { work_id: "w", elements: [], videos: Array.from({ length: 102 }, (_, i) => ({ video_id: `v${i}`, url: `https://x/${i}.mp4`, status: "ready" })), still_making: true };
+    expect(read(long).cards).toHaveLength(6);
+    const step = read({ ...long, step_results: { videos: ["v7"], elements: [], still_making: false }, last_step: { state: "done" } });
+    expect(step).toMatchObject({ cards: [{ url: "https://x/7.mp4" }], more: 101, follow: null });
     expect(read({ slides: [{ n: 1, url: "https://x/1.png" }] }).cards).toHaveLength(1);
   });
 

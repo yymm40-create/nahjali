@@ -18,7 +18,8 @@ import type { FilmProject } from "@/lib/film/types";
 import * as animeNewRoute from "@/app/api/film/anime/route";
 import * as animeRoute from "@/app/api/film/projects/[id]/anime/route";
 import { callRoute, RouteError } from "./call-route";
-import { VIEW_META } from "./view";import type { ToolCtx, ToolDef } from "./tools";
+import { VIEW_META } from "./view";
+import type { ToolCtx, ToolDef } from "./tools";
 
 type Json = Record<string, unknown>;
 const db = () => createAdminClient();
@@ -126,6 +127,33 @@ async function quotesOf(work: string) {
   const { data } = await db().from("jawad_settings").select("key,value").like("key", `mcp-anime:${work}:%`);
   return ((data ?? []) as { key: string; value: Quote }[]).sort((a, b) => a.value.at.localeCompare(b.value.at));
 }
+/**
+ * What a step itself made: a long work holds hundreds of pictures and videos, and the page in the conversation shows (and
+ * loads) only these.
+ */
+function stepResults(q: Quote, v: AnimeView) {
+  const s = v.state;
+  const since = new Date(q.at).getTime() - 5_000;
+  const elements = new Set<string>();
+  const scenes = new Set<string>();
+  const finals = new Set<string>();
+  for (const { of } of q.steps) {
+    if (of.action === "element_draw") elements.add(parseKey(of.key)?.id ?? of.key);
+    if (of.action === "scene_generate") scenes.add(of.id);
+    if (of.action === "director_run") for (const x of s.scenes) if (of.scenes?.length ? of.scenes.includes(x.id) : x.episode === of.episode) scenes.add(x.id);
+    if (of.action === "video_final") finals.add(of.assetId);
+  }
+  const videos = Object.entries(v.videos).flatMap(([key, list]) => list.filter((x) => (x.finalOf && finals.has(x.finalOf)) || (new Date(x.createdAt).getTime() >= since && (x.scenes ?? [key]).some((id) => scenes.has(id)))));
+  const making = videos.some((x) => MAKING.has(x.status)) || s.scenes.some((x) => x.queued && scenes.has(x.id)) || [...elements].some((id) => (v.pictures[elementKey(id, 1)] ?? []).some((x) => MAKING.has(x.status)));
+  return { videos: videos.map((x) => x.id), elements: [...elements], still_making: making };
+}
+/** The work with nothing but what a step made (to follow it without reading a whole season again each time). */
+function onlyStep(c: ToolCtx, p: Pick<FilmProject, "id" | "title">, q: Quote, v: AnimeView) {
+  const w = workOut(c, p, v);
+  const made = stepResults(q, v);
+  return { work_id: w.work_id, title: w.title, elements: w.elements.filter((e) => made.elements.includes(e.element_id)), videos: w.videos.filter((x) => made.videos.includes(x.video_id)), step_results: made, still_making: made.still_making, open_on_site: w.open_on_site };
+}
+
 /** The step this connector started on the work and is still at. */
 const workingNow = (all: { value: Quote }[]) => all.find((q) => q.value.state === "working" && ago(q.value) < LOST_MS);
 const note = async (key: string, value: Quote) => {
@@ -206,8 +234,8 @@ const animeWorks: ToolDef = {
   name: "anime_works",
   title: "أعمالي في ستوديو الأنمي",
   description:
-    "Without work_id: the person's anime works, newest first. With work_id: that work's script, episodes, scenes, characters / places / objects with their pictures, and its videos with their state and links (links last an hour; call again for fresh ones). Also how to follow a step: call it again every minute or so until still_making is false and last_step is done or failed.",
-  inputSchema: obj({ work_id: WORK_ID }),
+    "Without work_id: the person's anime works, newest first. With work_id: that work's script, episodes, scenes, characters / places / objects with their pictures, and its videos with their state and links (links last an hour; call again for fresh ones). Also how to follow a step: call it again with last_step_only every minute or so until still_making is false and last_step is done or failed.",
+  inputSchema: obj({ work_id: WORK_ID, last_step_only: { type: "boolean", description: "With work_id: only what the last paid step made, with its state. Use it to follow a step: a long work is a very long answer." } }),
   annotations: { readOnlyHint: true },
   _meta: VIEW_META,
   run: async (a, c) => {
@@ -225,7 +253,7 @@ const animeWorks: ToolDef = {
     const last = (await quotesOf(p.id)).filter((q) => q.value.state !== "quoted" && q.value.state !== "stale").at(-1)?.value;
     const lost = last?.state === "working" && ago(last) >= LOST_MS;
     return {
-      ...workOut(c, p, r.view),
+      ...(last && a.last_step_only === true ? onlyStep(c, p, last, r.view) : { ...workOut(c, p, r.view), ...(last ? { step_results: stepResults(last, r.view) } : {}) }),
       ...(last ? { last_step: { step: LABEL[last.steps[0]?.of.action], state: lost ? "failed" : last.state, ...(last.error ? { error: last.error } : lost ? { error: "الخطوة انقطعت؛ احسب سعرها من جديد." } : {}), ...(last.warning ? { warning: last.warning } : {}) } } : {}),
       ...(r.warning ? { warning: said(r.warning) } : {}),
     };
@@ -388,7 +416,7 @@ const animeConfirm: ToolDef = {
     const id = str(a.quote_id, 40);
     const all = await quotesOf(p.id);
     const row = all.find((q) => q.key === quoteKey(p.id, id) && q.value.user === c.user.id);
-    const follow = { work_id: p.id, next: "Call anime_works with this work_id to follow it.", open_on_site: link(c, p.id) };
+    const follow = { work_id: p.id, next: "Call anime_works with this work_id and last_step_only to follow it.", open_on_site: link(c, p.id) };
     if (!row) throw new Error("هذا السعر ما انلقى؛ احسبه من جديد (anime_price).");
     const again = (q: Quote) => ({ started: false, already: true, state: q.state, ...(q.error ? { error: q.error } : {}), ...(q.warning ? { warning: q.warning } : {}), ...follow });
     if (row.value.state !== "quoted") return again(row.value);
@@ -418,7 +446,7 @@ const animeConfirm: ToolDef = {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const r = await Promise.race([run, new Promise<null>((ok) => (timer = setTimeout(() => ok(null), WAIT_MS)))]).finally(() => clearTimeout(timer));
     if (!r) return { started: true, state: "working", ...follow };
-    return { started: true, state: "done", ...(r.warning ? { warning: r.warning } : {}), ...follow, ...(r.view ? { work: workOut(c, p, r.view) } : {}) };
+    return { started: true, state: "done", ...(r.warning ? { warning: r.warning } : {}), ...follow, ...(r.view ? { work: onlyStep(c, p, q, r.view) } : {}) };
   },
 };
 

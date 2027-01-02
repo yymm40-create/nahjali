@@ -281,6 +281,21 @@ describe("following a work", () => {
     expect((await tool("anime_works", {})).works).toMatchObject([{ work_id: id, title: "الفارس", scenes: 2 }]);
   });
 
+  it("a step is followed by what it made alone, not by everything the work holds", async () => {
+    const id = await work();
+    await confirm(id, await tool("anime_price", { work_id: id, step: "scene_video", scene_id: "EP1-SC02" }));
+    Object.assign(table("film_assets").find((a) => a.kind === "video")!, { status: "generated", storage_path: "old.mp4", created_at: "2026-01-01T00:00:00Z" });
+    await confirm(id, await tool("anime_price", { work_id: id, ...sceneStep }));
+    const all = (await tool("anime_works", { work_id: id })) as Out & { videos: Row[]; step_results: { videos: string[] } };
+    expect(all.videos).toHaveLength(2);
+    expect(all.step_results).toMatchObject({ elements: [], still_making: true });
+    const step = (await tool("anime_works", { work_id: id, last_step_only: true })) as typeof all;
+    expect(step.videos).toMatchObject([{ scenes: ["EP1-SC01"], status: "generating" }]);
+    expect(step.videos.map((x) => x.video_id)).toEqual(all.step_results.videos);
+    expect(step).toMatchObject({ still_making: true, elements: [], last_step: { state: "done" } });
+    expect(step).not.toHaveProperty("episodes");
+  });
+
   it("a long step answers «working», goes on by itself, and holds back changes until it ends", async () => {
     const { work_id: id } = await tool("anime_new", { text: "فارس يحمي قريته" });
     h.says = { script: "مشهد ١: الفارس يوصل القرية." };
