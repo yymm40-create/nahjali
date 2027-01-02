@@ -29,6 +29,7 @@ import { isAdmin } from "@config/site";
 import type { User } from "@supabase/supabase-js";
 import { ANIME_TOOLS } from "./anime";
 import { callRoute, RouteError } from "./call-route";
+import { AT_ONCE, BATCH_MAX, batchId, goOn, notStarted, openBatch, priceAll, readBatch, requireTotal, waitingOf, type Batch } from "./batch";
 import { findRecipe, RECIPES, recipeText } from "./recipes";
 import { sign } from "./tokens";
 import { VIEW_META } from "./view";
@@ -233,6 +234,47 @@ const jobOut = (j: JobView, origin: string) => ({
   outputs: j.outputs.map((o) => ({ kind: o.kind, ...(o.name ? { name: o.name } : {}), url: o.url, download: o.downloadUrl?.startsWith("/") ? `${origin}${o.downloadUrl}` : o.downloadUrl })),
 });
 
+/** One generation, as the person's robot describes it. */
+const GENERATION_ARGS: Json = {
+  generator_id: { type: "string" },
+  prompt: { type: "string", description: "What to make. Arabic is fine where the generator says so." },
+  instructions: { type: "string", description: "Only for generators that take a second text (e.g. how a voice performs)." },
+  settings: { type: "object", description: "Setting key → value, from studio_generators. Missing keys take the default.", additionalProperties: { type: ["string", "number", "boolean"] } },
+  style_id: { type: "string", description: "Optional style from studio_styles (images and videos)." },
+  files: {
+    type: "array",
+    description: "Reference files (upload_ids from jawad_add_file / jawad_my_files). With use=frames, give each a role: first_frame or last_frame. A name lets the prompt mention it as @name.",
+    maxItems: 20,
+    items: { type: "object", properties: { upload_id: { type: "string" }, role: { type: "string", enum: ["first_frame", "last_frame", "reference"] }, name: { type: "string" } }, required: ["upload_id"], additionalProperties: false },
+  },
+  use: { type: "string", enum: ["references", "frames"], description: "How the files are used (the mode's `use` in studio_generators). Default: references." },
+};
+/** The same as the studio's own request (without its price and key). */
+async function generationOf(a: Json) {
+  const id = str(a.generator_id, 120);
+  const rt = await loadRuntime();
+  const g = rt.generators.find((x) => x.id === id);
+  if (!g) throw new Error("ما لقينا هذا المولد. استخدم studio_generators.");
+  const settings = a.settings && typeof a.settings === "object" ? a.settings : {};
+  const refs = (Array.isArray(a.files) ? a.files : [])
+    .map((f) => (f && typeof f === "object" ? (f as Json) : {}))
+    .filter((f) => uuid(f.upload_id))
+    .slice(0, 20)
+    .map((f) => ({ uploadId: f.upload_id, role: f.role === "first_frame" || f.role === "last_frame" ? f.role : "reference", ...(str(f.name, 40) ? { name: str(f.name, 40) } : {}) }));
+  return {
+    sectionId: g.sectionId,
+    generatorId: id,
+    prompt: str(a.prompt, 40_000),
+    instructions: str(a.instructions, 5_000),
+    settings,
+    ...(str(a.style_id, 120) ? { styleId: str(a.style_id, 120) } : {}),
+    refStyle: refs.length ? (a.use === "frames" ? "frames" : "references") : "none",
+    refs,
+    // «لامحدود»: a pass's generator is put on its quality so it is free
+    fitPass: true,
+  };
+}
+
 const generate: ToolDef = {
   name: "studio_generate",
   title: "توليد من الاستوديو",
@@ -240,18 +282,7 @@ const generate: ToolDef = {
     "Starts one generation in the creative studio (charged to the person's wallet at the site's price). ALWAYS call it first WITHOUT confirm_price_halalas: nothing is charged, and it returns the exact price. Tell the person the price, and only after they agree call it again with the same arguments plus quote_id and confirm_price_halalas set to that price (in a client that shows the price with an approve button, the person may press it instead: then only follow it). Then poll studio_job_status until the job is done (videos take minutes). Settings keys and values come from studio_generators.",
   inputSchema: obj(
     {
-      generator_id: { type: "string" },
-      prompt: { type: "string", description: "What to make. Arabic is fine where the generator says so." },
-      instructions: { type: "string", description: "Only for generators that take a second text (e.g. how a voice performs)." },
-      settings: { type: "object", description: "Setting key → value, from studio_generators. Missing keys take the default.", additionalProperties: { type: ["string", "number", "boolean"] } },
-      style_id: { type: "string", description: "Optional style from studio_styles (images and videos)." },
-      files: {
-        type: "array",
-        description: "Reference files (upload_ids from jawad_add_file / jawad_my_files). With use=frames, give each a role: first_frame or last_frame. A name lets the prompt mention it as @name.",
-        maxItems: 20,
-        items: { type: "object", properties: { upload_id: { type: "string" }, role: { type: "string", enum: ["first_frame", "last_frame", "reference"] }, name: { type: "string" } }, required: ["upload_id"], additionalProperties: false },
-      },
-      use: { type: "string", enum: ["references", "frames"], description: "How the files are used (the mode's `use` in studio_generators). Default: references." },
+      ...GENERATION_ARGS,
       confirm_price_halalas: { type: "integer", description: "The price the person agreed to, in halalas (from the first call)." },
       quote_id: { type: "string", description: "With confirm_price_halalas: the quote_id of the first call. One quote makes one generation, however many times it is sent." },
     },
@@ -260,29 +291,14 @@ const generate: ToolDef = {
   annotations: { openWorldHint: true },
   _meta: VIEW_META,
   run: async (a, c) => {
-    const id = str(a.generator_id, 120);
-    const rt = await loadRuntime();
-    const g = rt.generators.find((x) => x.id === id);
-    if (!g) throw new Error("ما لقينا هذا المولد. استخدم studio_generators.");
+    const { refs, settings, ...request } = await generationOf(a);
+    const id = request.generatorId;
     const confirm = typeof a.confirm_price_halalas === "number" ? Math.round(a.confirm_price_halalas) : null;
-    const settings = a.settings && typeof a.settings === "object" ? a.settings : {};
-    const refs = (Array.isArray(a.files) ? a.files : [])
-      .map((f) => (f && typeof f === "object" ? (f as Json) : {}))
-      .filter((f) => uuid(f.upload_id))
-      .slice(0, 20)
-      .map((f) => ({ uploadId: f.upload_id, role: f.role === "first_frame" || f.role === "last_frame" ? f.role : "reference", ...(str(f.name, 40) ? { name: str(f.name, 40) } : {}) }));
     const body = {
-      sectionId: g.sectionId,
-      generatorId: id,
-      prompt: str(a.prompt, 40_000),
-      instructions: str(a.instructions, 5_000),
+      ...request,
       settings,
-      ...(str(a.style_id, 120) ? { styleId: str(a.style_id, 120) } : {}),
-      refStyle: refs.length ? (a.use === "frames" ? "frames" : "references") : "none",
       refs,
       expectedCoins: confirm ?? -1,
-      // «لامحدود»: a pass's generator is put on its quality so it is free
-      fitPass: true,
       // one quote is one job, whoever sends it and whenever (the approve button, a client's retry); without a quote, the
       // same request repeated within ten minutes is the same job
       idempotencyKey: `mcp-${createHash("sha256").update(JSON.stringify([c.user.id, id, a.prompt, a.instructions, settings, a.style_id, refs, a.use, confirm, str(a.quote_id, 40) || Math.floor(Date.now() / 600_000)])).digest("base64url").slice(0, 40)}`,
@@ -322,6 +338,93 @@ const jobStatus: ToolDef = {
     const ids = (Array.isArray(a.job_ids) ? a.job_ids : []).map(uuid).filter((x): x is string => !!x);
     const r = await callRoute<{ jobs: JobView[]; balance: number | null }>(studioJobs.GET, { origin: c.origin, path: "/api/jawad/jobs", query: { ids: ids.join(",") } });
     return { jobs: r.jobs.map((j) => jobOut(j, c.origin)), balance: sar(r.balance) };
+  },
+};
+
+/** A batch as the conversation reads it: each generation's own state, what waits for a place, what did not start. */
+async function batchOut(b: Batch, c: ToolCtx): Promise<Json> {
+  const ids = b.items.flatMap((x) => (x.job ? [x.job] : []));
+  const r = ids.length ? await callRoute<{ jobs: JobView[]; balance: number | null }>(studioJobs.GET, { origin: c.origin, path: "/api/jawad/jobs", query: { ids: ids.join(",") } }) : { jobs: [], balance: null };
+  const label = new Map(b.items.map((x) => [x.job, x.label]));
+  const jobs = r.jobs.map((j) => ({ label: label.get(j.id), ...jobOut(j, c.origin) })).sort((x, y) => ids.indexOf(x.job_id) - ids.indexOf(y.job_id));
+  const waiting = waitingOf(b);
+  const making = waiting.length > 0 || jobs.some((j) => !["succeeded", "failed", "cancelled"].includes(j.status));
+  return {
+    batch_id: b.id,
+    state: making ? "working" : "done",
+    agreed: sar(b.total),
+    jobs,
+    ...(waiting.length ? { waiting } : {}),
+    not_started: notStarted(b),
+    balance: sar(r.balance),
+    next: making ? `Call studio_batch with this batch_id to follow.${waiting.length ? ` ${AT_ONCE} are made at once; those waiting start by themselves, nothing more to approve.` : ""}` : "All are over. A failed generation's money went back to the wallet by itself; one that did not start was never charged.",
+  };
+}
+
+const generateMany: ToolDef = {
+  name: "studio_generate_many",
+  title: "توليدات كثيرة بطلب واحد",
+  description:
+    `Several generations of the creative studio in one request (2 to ${BATCH_MAX}: the scenes of a story, a product from several sides, one prompt on several generators…), with ONE total price and ONE approval. Use it instead of repeating studio_generate. Call it first WITHOUT confirm_price_halalas: nothing is charged, and it returns each one's price and the total. Tell the person the total; only after they agree call it again with the same items plus quote_id and confirm_price_halalas = the total (or they press the approve button in the card: then only follow it). ${AT_ONCE} are made at once and the rest start by themselves. Follow with studio_batch. Each is charged when it starts; one that fails gets its money back by itself.`,
+  inputSchema: obj(
+    {
+      items: {
+        type: "array",
+        minItems: 2,
+        maxItems: BATCH_MAX,
+        items: obj({ label: { type: "string", description: "A short name the person knows it by («المشهد ١»)." }, ...GENERATION_ARGS }, ["generator_id"]),
+      },
+      confirm_price_halalas: { type: "integer", description: "The total the person agreed to, in halalas (from the first call)." },
+      quote_id: { type: "string", description: "With confirm_price_halalas: the quote_id of the first call. One quote makes one batch, however many times it is sent." },
+    },
+    ["items"],
+  ),
+  annotations: { openWorldHint: true },
+  _meta: VIEW_META,
+  run: async (a, c) => {
+    const raw = (Array.isArray(a.items) ? a.items : []).filter((x): x is Json => !!x && typeof x === "object");
+    if (raw.length < 2) throw new Error("أرسل توليدين أو أكثر. لتوليد واحد استخدم studio_generate.");
+    if (raw.length > BATCH_MAX) throw new Error(`أكثر شي ${BATCH_MAX} توليد في الطلب الواحد.`);
+    const items = await Promise.all(raw.map(async (x, i) => ({ label: str(x.label, 60) || `توليد ${i + 1}`, body: (await generationOf(x)) as Json })));
+    const confirm = typeof a.confirm_price_halalas === "number" ? Math.round(a.confirm_price_halalas) : null;
+    const quote = str(a.quote_id, 40);
+    // the same yes again (the button pressed twice, a client's retry): the batch it already made
+    const id = confirm !== null && quote ? batchId(c.user.id, quote, items, confirm) : null;
+    const had = id ? await readBatch(id, c.user.id) : null;
+    if (had) return { started: true, new_batch: false, ...(await batchOut(await goOn(had), c)) };
+
+    const prices = await priceAll(c.origin, items);
+    const total = prices.reduce((x, y) => x + y, 0);
+    if (!id || confirm !== total) {
+      const quoteId = randomBytes(8).toString("hex");
+      return {
+        started: false,
+        needs_confirmation: true,
+        price: sar(total),
+        price_halalas: total,
+        ...(confirm !== null && confirm !== total ? { price_changed: true, old_price: sar(confirm) } : {}),
+        quote_id: quoteId,
+        approve_with: "studio_generate_many",
+        requests: items.map((x, i) => ({ label: x.label, price: sar(prices[i]) })),
+        next: `Nothing was charged. Ask the person to approve ${sar(total)} for all ${items.length}; if they agree, call studio_generate_many again with the same items, quote_id=${quoteId} and confirm_price_halalas=${total}.`,
+      };
+    }
+    await requireTotal(c.user, total);
+    const batch = await openBatch({ id, user: c.user.id, origin: c.origin, at: Date.now(), total, open: true, items: items.map((x, i) => ({ ...x, price: prices[i], state: "waiting" as const })) });
+    return { started: true, new_batch: true, ...(await batchOut(await goOn(batch), c)) };
+  },
+};
+
+const batchStatus: ToolDef = {
+  name: "studio_batch",
+  title: "حالة التوليدات الكثيرة",
+  description: "The state of a request made with studio_generate_many: each generation's own state with its links when done, those waiting for a place, and those that did not start. Links last a short time; call again for fresh ones.",
+  inputSchema: obj({ batch_id: { type: "string" } }, ["batch_id"]),
+  _meta: VIEW_META,
+  run: async (a, c) => {
+    const b = await readBatch(str(a.batch_id, 60), c.user.id);
+    if (!b) throw new Error("ما لقينا هذا الطلب.");
+    return batchOut(await goOn(b), c);
   },
 };
 
@@ -744,6 +847,8 @@ export const TOOLS: ToolDef[] = [
   styles,
   voices,
   generate,
+  generateMany,
+  batchStatus,
   jobStatus,
   carouselChat,
   carouselProduce,
