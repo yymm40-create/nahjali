@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { cleanPlan, PLAN_GENERAL_NOTE_SHORT, planGeneralNote, planMotionNote, planPart, planPartNote, planPartNoteShort, withPlanNote, type PlanActor, type VideoPlan } from "@config/film-plan";
+import { cleanPlan, PLAN_GENERAL_NOTE_SHORT, planMotionNote, planPart, planPartNote, planPartNoteShort, withPlanNote, type PlanActor, type VideoPlan } from "@config/film-plan";
 import { Puppet } from "@/components/film/mannequin";
 import { onePiece } from "@/components/film/one-skin";
 
@@ -15,23 +15,27 @@ describe("a plan with only one pair of limbs off", () => {
   it("keeps its look when it is saved, and the older looks are as they were", () => {
     expect(["noarms", "nolegs", "general", "mannequin"].map((l) => plan(l).look)).toEqual(["noarms", "nolegs", "general", "mannequin"]);
     expect([planPart({ look: "noarms" }), planPart({ look: "nolegs" }), planPart({ look: "general" }), planPart({})]).toEqual(["noarms", "nolegs", undefined, undefined]);
-    expect(withPlanNote("A.", { plan: plan("general"), room: 9000, size }).prompt).toContain(planGeneralNote().trim());
     expect(withPlanNote("A.", { plan: plan("mannequin"), room: 9000, size }).prompt).toContain(planMotionNote().trim());
   });
 
   it("tells the generator to take and develop camera, speed and place, and what the limbs that show are for", () => {
-    for (const [look, off, on] of [["noarms", "no arms", "legs"], ["nolegs", "no legs", "arms"]] as const) {
+    for (const [look, off, on] of [["noarms", "no arms", "legs"], ["nolegs", "no legs", "arms"], ["general", "no arms, no legs", ""]] as const) {
       const all = withPlanNote("A match.", { plan: plan(look), room: 9000, size, drawn: true });
       expect(all.over).toBe(0);
       expect(all.prompt).toContain(planPartNote(look, true).trim());
       expect(all.prompt).toContain(off);
-      expect(all.prompt).toContain(`never the way the ${on} look or bend`);
+      if (on) expect(all.prompt).toContain(`never the way the ${on} look or bend`);
+      else expect(all.prompt).not.toMatch(/mark one thing only|undefined/);
       for (const said of ["THE CAMERA", "THE SPEED", "THE PLACE IN THREE DIMENSIONS", "develop it", "Who the grey figures are", "CUT LIST", "impact frames"]) expect(all.prompt).toContain(said);
       expect(all.prompt).not.toMatch(/mannequin/);
       // little room: the short rule, no longer than the room the studio keeps for it
       expect(planPartNoteShort(look).length).toBeLessThanOrEqual(PLAN_GENERAL_NOTE_SHORT.length);
       expect(withPlanNote("A match.", { plan: plan(look), room: 260, size }).prompt).toContain(planPartNoteShort(look).trim());
     }
+    // a room that takes the long rule but not who is who after it: the short rule, and both of them
+    const long = "A match.".length + planPartNote("general").length, near = withPlanNote("A match.", { plan: plan("general"), room: long + 20, size }).prompt;
+    expect(near).toContain(planPartNoteShort("general").trim());
+    for (const said of ["Who the grey figures are", "CUT LIST"]) expect(near).toContain(said);
     expect(planPartNote("noarms")).toContain("What a hand holds is left out");
     expect(planPartNote("nolegs")).not.toContain("What a hand holds");
   });

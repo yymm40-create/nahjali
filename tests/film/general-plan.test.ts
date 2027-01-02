@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutsTooFast, inFrame, openingAsk, openingCuts, planCutList, planDigest, PLAN_GENERAL_NOTE_SHORT, PLAN_VIDEO_NOTE, planGeneralNote, planMotionNote, PLAN_NEW_LOOK, planWhoNote, shotCast, shotFraming, withPlanNote, type VideoPlan } from "@config/film-plan";
+import { cutsTooFast, inFrame, openingAsk, openingCuts, planCutList, planDigest, PLAN_GENERAL_NOTE_SHORT, PLAN_VIDEO_NOTE, planGeneralNote, planMotionNote, PLAN_NEW_LOOK, planPartNoteShort, planWhoNote, shotCast, shotFraming, withPlanNote, type VideoPlan } from "@config/film-plan";
 import { buildTemplate, PLAN_TEMPLATES, planCast, templateBlock } from "@config/film-plan-templates";
 import { pickStyleRefs, shiftImages, styleRefsLine, withStyleRefs } from "@config/film-style-refs";
 import { ANIME_PROMPT_RULES, OPENING_PACE, promptSize } from "@config/film-anime-studio";
@@ -20,7 +20,7 @@ const plan = (over: Partial<VideoPlan> = {}) => ({
 const chars = (t: string) => t.length;
 
 describe("what the generator is told about the grey plan", () => {
-  it("takes the camera, the cuts and the paths, and draws the acting new", () => {
+  it("takes only the camera, the cuts and the paths from the person's own recording, and draws the acting new", () => {
     for (const note of [planGeneralNote(), planGeneralNote(true), PLAN_GENERAL_NOTE_SHORT]) {
       expect(note).toContain("<<<video_1>>>");
       expect(note).toMatch(/ONLY (its )?camera path, framing, cut times/);
@@ -61,7 +61,7 @@ describe("what the generator is told about the grey plan", () => {
     expect(withPlanNote("A duel.", { ...o, plan: plan(), room: 4000, stale: true }).prompt).toContain("CUT LIST");
     // little room: the short rule still goes, and nothing passes the limit
     const tight = withPlanNote("A duel.", { ...o, room: 330 });
-    expect(tight.prompt).toContain("ROUGH GREY PLAN");
+    expect(tight.prompt).toContain(planPartNoteShort("general").trim());
     expect(tight.prompt.length).toBeLessThanOrEqual(330);
     expect(withPlanNote("x".repeat(300), { ...o, room: 310 }).over).toBeGreaterThan(0);
   });
