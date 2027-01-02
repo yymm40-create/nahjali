@@ -97,7 +97,7 @@ vi.mock("@/lib/jawad/server/unlimited", () => {
     giveBackUnlimitedFast: async () => {},
   };
 });
-vi.mock("@/lib/jawad/server/subscriptions", () => ({ robotSub: async () => null, recordRobotUse: async () => {}, filmTrialRunning: async () => false }));
+vi.mock("@/lib/jawad/server/subscriptions", () => ({ robotSub: async () => null, recordRobotUse: async () => {}, settleRobotUse: async () => {}, filmTrialRunning: async () => false }));
 vi.mock("@/lib/prompt-refund", () => ({ refundPromptOfFilmJob: async () => {}, failureText: String }));
 vi.mock("@/lib/feature-use", () => ({ countUse: async () => {} }));
 vi.mock("@/lib/film/team", () => ({ teamPayment: async () => null, giveAttempt: async () => {}, teamSeriesOf: async () => null }));

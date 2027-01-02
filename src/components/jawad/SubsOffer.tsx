@@ -55,7 +55,7 @@ export default function SubsOffer({ className = "", now }: { className?: string;
           <h2 id="so-h" className={on ? "sr-only" : "so-h"}>
             {on ? SUB_OFFER.headline : <>حصتك <span className="ld-grad">كل يوم</span>، وما توقف أبدًا</>}
           </h2>
-          <p className="so-lead">بدون نقاط وبدون عدّ رصيد: حصة تتجدد كل يوم الساعة ١٢ بالليل، وإذا خلصت تكمل مجانًا بانتظار بسيط.</p>
+          <p className="so-lead">بدون نقاط وبدون عدّ رصيد: حصة تتجدد كل يوم الساعة ١٢ بالليل، وإذا خلصت تكمل مجانًا بانتظار بسيط (ما عدا ردود صانع الأفلام).</p>
           <ul className="so-cards">
             {cards.map((c) => (
               <li key={c.key}>
@@ -120,7 +120,7 @@ export function TwoOffers({ now }: { now: number }) {
               </div>
             ))}
           </div>
-          <p className="so-lead">كل اشتراك: حصة تتجدد كل يوم الساعة ١٢ بالليل، وإذا خلصت تكمل مجانًا بانتظار بسيط.</p>
+          <p className="so-lead">كل اشتراك: حصة تتجدد كل يوم الساعة ١٢ بالليل، وإذا خلصت تكمل مجانًا بانتظار بسيط (ما عدا ردود صانع الأفلام).</p>
           <Link href={SUBSCRIPTIONS.path} className="so-more">كل الباقات بتفاصيلها ←</Link>
         </div>
       </div>

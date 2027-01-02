@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { GiftAsk } from "@config/anime-gift";
 import { confirmGift, freeJobKey } from "./anime-gift";
 import { maskPlatformFault } from "@/lib/platform-fault";
-import { recordRobotUse, robotSub } from "@/lib/jawad/server/subscriptions";
+import { recordRobotUse, robotSub, settleRobotUse } from "@/lib/jawad/server/subscriptions";
 import { currentClaude } from "./claude-model";
 import { logFree, refundCoins, reserveCoins, reserveTeamCoins, settleCoins } from "@/lib/coins";
 import { giveBackUnlimitedFast, takeUnlimited } from "@/lib/jawad/server/unlimited";
@@ -166,7 +166,8 @@ export async function startJob(input: StartJobInput): Promise<{ job: FilmJob; cr
     const pass = !team && input.unlimited ? await takeUnlimited(payer.id, input.unlimited.generatorId, input.unlimited.settings, `film:${input.idempotencyKey}`, input.unlimited.hold ? "hold" : "free", undefined, "film") : { free: false, holdMs: 0 };
     holdMs = pass.holdMs;
     // «الاشتراكات»: a robots plan makes the film's Claude work (the screenwriter, the sheets maker, the director, سجاد) free
-    // while today's share lasts (its estimate is counted; a failed job gives it back with «لامحدود»'s uses)
+    // while today's share lasts (its estimate is counted while it runs, its real cost once it is done — see succeedJob; a
+    // failed job gives it back with «لامحدود»'s uses)
     const robot = !team && !pass.free && input.service === "anthropic" ? await robotSub(payer.id, currentClaude().key, undefined, "film").catch(() => null) : null;
     if (robot?.mode === "fast") await recordRobotUse(payer.id, robot, input.estimateUsd, `film:${input.idempotencyKey}`);
     if (pass.free || robot?.mode === "fast") {
@@ -215,6 +216,11 @@ export async function succeedJob(jobId: string, actual: { costUsd: number; /** w
     console.error("coin settle failed", e);
     return 0;
   });
+  // «الاشتراكات»: a robot's reply under a plan took its estimate from the day's share; now it takes what it really cost
+  if (kind?.service === "anthropic" && kind.idempotency_key) {
+    const { data: u } = await db.from("film_usage").select("user_id").eq("job_id", jobId).limit(1).maybeSingle();
+    if (u?.user_id) await settleRobotUse(String(u.user_id), actual.costUsd, `film:${kind.idempotency_key}`);
+  }
   const now = new Date().toISOString();
   await db
     .from("film_jobs")

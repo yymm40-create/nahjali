@@ -12,7 +12,7 @@ import "@/components/jawad/landing.css";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "الاشتراكات · حصة يومية بدون نقاط",
-  description: "اشتراك أسبوعي أو شهري: حصة صور وفيديو وردود روبوتات تتجدد كل يوم، وبعدها تكمل مجانًا بانتظار. ما توقف أبدًا.",
+  description: "اشتراك أسبوعي أو شهري: حصة صور وفيديو وردود روبوتات تتجدد كل يوم، وبعدها تكمل مجانًا بانتظار (ما عدا ردود صانع الأفلام).",
 };
 
 /** «الاشتراكات» (config/jawad/subscriptions.ts): the plans, weekly or monthly, and the person's own with today's share left. */
@@ -31,7 +31,7 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
             <br />
             وما توقف أبدًا
           </h1>
-          <p className="ul-sub">بدون نقاط وبدون عدّ رصيد: حصة صور وفيديو وردود تتجدد كل يوم الساعة ١٢ بالليل، وإذا خلصت تكمل مجانًا بانتظار بسيط.</p>
+          <p className="ul-sub">بدون نقاط وبدون عدّ رصيد: حصة صور وفيديو وردود تتجدد كل يوم الساعة ١٢ بالليل، وإذا خلصت تكمل مجانًا بانتظار بسيط. ما عدا ردود روبوتات صانع الأفلام: بعد حصتها بالسعر العادي من رصيدك.</p>
         </div>
       </header>
       {subOfferOn(now) && <div className="ul-in so so-on"><div className="so-box"><OfferHead now={now} /></div></div>}

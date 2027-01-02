@@ -81,7 +81,7 @@ vi.mock("@/lib/coins", () => ({
   settleCoins: async () => 0, reserveTeamCoins: async () => {}, logFree: async (_u: string, ref: string) => void (h.tables.site_free_usage ??= []).push({ ref }),
 }));
 vi.mock("@/lib/jawad/server/unlimited", () => ({ takeUnlimited: async () => ({ free: false, holdMs: 0 }), giveBackUnlimitedFast: async () => {}, passFit: async () => null }));
-vi.mock("@/lib/jawad/server/subscriptions", () => ({ robotSub: async () => null, recordRobotUse: async () => {}, filmTrialRunning: async () => false }));
+vi.mock("@/lib/jawad/server/subscriptions", () => ({ robotSub: async () => null, recordRobotUse: async () => {}, settleRobotUse: async () => {}, filmTrialRunning: async () => false }));
 vi.mock("@/lib/prompt-refund", () => ({ refundPromptOfFilmJob: async () => {}, failureText: String }));
 vi.mock("@/lib/feature-use", () => ({ countUse: async () => {} }));
 vi.mock("@/lib/film/team", () => ({ teamPayment: async () => null, giveAttempt: async () => {}, teamSeriesOf: async () => null }));
