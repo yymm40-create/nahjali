@@ -5,6 +5,7 @@ import { verify, type TokenNote } from "@/lib/mcp/tokens";
 import { findRecipe, RECIPES, recipeText } from "@/lib/mcp/recipes";
 import { TOOLS } from "@/lib/mcp/tools";
 import { tokenUser } from "@/lib/mcp/user";
+import { approval, APPROVE_META, VIEW_MIME, VIEW_URI, viewResource } from "@/lib/mcp/view";
 
 export const dynamic = "force-dynamic";
 // a robot's turn or a few slides drawn take up to a few minutes, as on the site; an anime step goes on after its answer
@@ -52,7 +53,7 @@ export const POST = async (req: Request) => {
         const asked = String(m.params?.protocolVersion ?? "");
         return ok({
           protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
-          capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
+          capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false } },
           serverInfo: { name: "jawad-ai", title: "الجواد الذكي · JAWAD AI", version: "1.0.0", websiteUrl: `${origin}/jawad-ai` },
           instructions: INSTRUCTIONS,
         });
@@ -70,13 +71,21 @@ export const POST = async (req: Request) => {
         const request = (m.params?.arguments as { request?: unknown } | undefined)?.request;
         return ok({ description: r.about, messages: [{ role: "user", content: { type: "text", text: recipeText(r, typeof request === "string" ? request.trim().slice(0, 4000) : "") } }] });
       }
+      // the page a client draws a result with (src/lib/mcp/view.ts)
+      case "resources/list":
+        return ok({ resources: [{ uri: VIEW_URI, name: "jawad-result", title: "نتيجة الجواد", mimeType: VIEW_MIME }] });
+      case "resources/templates/list":
+        return ok({ resourceTemplates: [] });
+      case "resources/read":
+        return m.params?.uri === VIEW_URI ? ok({ contents: [viewResource(origin)] }) : fail(-32002, `Resource not found: ${String(m.params?.uri)}`);
       case "tools/call": {
         const tool = TOOLS.find((t) => t.name === m.params?.name);
         if (!tool) return fail(-32602, `Unknown tool: ${String(m.params?.name)}`);
         const args = (m.params?.arguments && typeof m.params.arguments === "object" ? m.params.arguments : {}) as Record<string, unknown>;
         try {
           const out = await actAs(user, () => tool.run(args, { user, origin, signal: req.signal }));
-          return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
+          const yes = approval(tool.name, args, out);
+          return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, ...(yes ? { _meta: { [APPROVE_META]: yes } } : {}) });
         } catch (e) {
           // the section's own Arabic message (a closed section, a short wallet with what it needs, a wrong value…)
           const data = e instanceof RouteError ? e.data : {};

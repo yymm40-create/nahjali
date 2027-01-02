@@ -7,7 +7,7 @@
 // the page goes on by itself.
 
 import { unlimitedStatus } from "@/lib/jawad/server/unlimited";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { coinStr } from "@config/coins";
 import { FILM_STYLES } from "@config/film-styles";
 import { generatorById } from "@config/jawad/generators";
@@ -30,6 +30,7 @@ import type { User } from "@supabase/supabase-js";
 import { ANIME_TOOLS } from "./anime";
 import { callRoute, RouteError } from "./call-route";
 import { findRecipe, RECIPES, recipeText } from "./recipes";
+import { VIEW_META } from "./view";
 import * as studioGenerate from "@/app/api/jawad/generate/route";
 import * as studioJobs from "@/app/api/jawad/jobs/route";
 import * as studioVoices from "@/app/api/jawad/voices/route";
@@ -233,7 +234,7 @@ const generate: ToolDef = {
   name: "studio_generate",
   title: "توليد من الاستوديو",
   description:
-    "Starts one generation in the creative studio (charged to the person's wallet at the site's price). ALWAYS call it first WITHOUT confirm_price_halalas: nothing is charged, and it returns the exact price. Tell the person the price, and only after they agree call it again with the same arguments plus confirm_price_halalas set to that price. Then poll studio_job_status until the job is done (videos take minutes). Settings keys and values come from studio_generators.",
+    "Starts one generation in the creative studio (charged to the person's wallet at the site's price). ALWAYS call it first WITHOUT confirm_price_halalas: nothing is charged, and it returns the exact price. Tell the person the price, and only after they agree call it again with the same arguments plus quote_id and confirm_price_halalas set to that price (in a client that shows the price with an approve button, the person may press it instead: then only follow it). Then poll studio_job_status until the job is done (videos take minutes). Settings keys and values come from studio_generators.",
   inputSchema: obj(
     {
       generator_id: { type: "string" },
@@ -249,10 +250,12 @@ const generate: ToolDef = {
       },
       use: { type: "string", enum: ["references", "frames"], description: "How the files are used (the mode's `use` in studio_generators). Default: references." },
       confirm_price_halalas: { type: "integer", description: "The price the person agreed to, in halalas (from the first call)." },
+      quote_id: { type: "string", description: "With confirm_price_halalas: the quote_id of the first call. One quote makes one generation, however many times it is sent." },
     },
     ["generator_id"],
   ),
   annotations: { openWorldHint: true },
+  _meta: VIEW_META,
   run: async (a, c) => {
     const id = str(a.generator_id, 120);
     const rt = await loadRuntime();
@@ -277,8 +280,9 @@ const generate: ToolDef = {
       expectedCoins: confirm ?? -1,
       // «لامحدود»: a pass's generator is put on its quality so it is free
       fitPass: true,
-      // the same request repeated within ten minutes (a client's retry) is the same job, never a second charge
-      idempotencyKey: `mcp-${createHash("sha256").update(JSON.stringify([c.user.id, id, a.prompt, a.instructions, settings, a.style_id, refs, a.use, confirm, Math.floor(Date.now() / 600_000)])).digest("base64url").slice(0, 40)}`,
+      // one quote is one job, whoever sends it and whenever (the approve button, a client's retry); without a quote, the
+      // same request repeated within ten minutes is the same job
+      idempotencyKey: `mcp-${createHash("sha256").update(JSON.stringify([c.user.id, id, a.prompt, a.instructions, settings, a.style_id, refs, a.use, confirm, str(a.quote_id, 40) || Math.floor(Date.now() / 600_000)])).digest("base64url").slice(0, 40)}`,
     };
     try {
       const r = await callRoute<{ job: JobView; created: boolean; balance: number | null }>(studioGenerate.POST, { origin: c.origin, path: "/api/jawad/generate", body, signal: c.signal });
@@ -286,13 +290,17 @@ const generate: ToolDef = {
     } catch (e) {
       const d = (e as { data?: Json }).data;
       if (d?.code === "price_changed") {
+        const quoteId = randomBytes(8).toString("hex");
         return {
           started: false,
           needs_confirmation: true,
           price: sar(Number(d.coins)),
           price_halalas: d.coins,
+          ...(confirm !== null ? { price_changed: true, old_price: sar(confirm) } : {}),
+          quote_id: quoteId,
+          approve_with: "studio_generate",
           lines: d.lines,
-          next: `Nothing was charged. Ask the person to approve ${sar(Number(d.coins))}; if they agree, call studio_generate again with the same arguments and confirm_price_halalas=${d.coins}.`,
+          next: `Nothing was charged. Ask the person to approve ${sar(Number(d.coins))}; if they agree, call studio_generate again with the same arguments, quote_id=${quoteId} and confirm_price_halalas=${d.coins}.`,
         };
       }
       throw e;
@@ -306,6 +314,7 @@ const jobStatus: ToolDef = {
   description: "The state of studio jobs (up to 30 ids): status, and when done the links to the results (images, videos, audio). Links last a short time; call again for fresh ones.",
   inputSchema: obj({ job_ids: { type: "array", items: { type: "string" }, maxItems: 30 } }, ["job_ids"]),
   annotations: { readOnlyHint: true },
+  _meta: VIEW_META,
   run: async (a, c) => {
     const ids = (Array.isArray(a.job_ids) ? a.job_ids : []).map(uuid).filter((x): x is string => !!x);
     const r = await callRoute<{ jobs: JobView[]; balance: number | null }>(studioJobs.GET, { origin: c.origin, path: "/api/jawad/jobs", query: { ids: ids.join(",") } });
@@ -358,6 +367,7 @@ const carouselProduce: ToolDef = {
     ["chat_id"],
   ),
   annotations: { openWorldHint: true },
+  _meta: VIEW_META,
   run: async (a, c) => {
     const chatId = uuid(a.chat_id);
     if (!chatId) throw new Error("chat_id غير صحيح.");
@@ -387,6 +397,7 @@ const carouselMedia: ToolDef = {
   description: "Makes the pictures and videos «محمد باقر» handed over in a conversation (charged at the site's price). Call again while `running` is true, then give the person the links.",
   inputSchema: obj({ chat_id: { type: "string" }, retry_failed: { type: "boolean" } }, ["chat_id"]),
   annotations: { openWorldHint: true },
+  _meta: VIEW_META,
   run: async (a, c) => {
     const chatId = uuid(a.chat_id);
     if (!chatId) throw new Error("chat_id غير صحيح.");
