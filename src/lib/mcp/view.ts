@@ -79,7 +79,8 @@ h1{font-size:19px;line-height:1.5;font-weight:700;overflow-wrap:anywhere}
 .pay:before,.pay:after{content:"";position:absolute;top:-11px;width:20px;height:20px;border-radius:50%;background:var(--card);border:1px solid var(--line);clip-path:inset(0 0 0 50%)}
 .pay:before{left:-11px}.pay:after{right:-11px;clip-path:inset(0 50% 0 0)}
 .sum{display:flex;align-items:center;gap:10px}.sum>span{flex:1;color:var(--soft);font-size:13px;font-weight:600}.sum s{color:var(--soft);font-size:13px}
-.sum b{font-size:36px;line-height:1.1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.sum small{font-size:14px;font-weight:600;color:var(--soft)}
+.sum b{font-size:36px;line-height:1.1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.coin{display:inline-flex;align-items:center;gap:.25em;direction:ltr;white-space:nowrap;vertical-align:bottom}s .coin{text-decoration:line-through}.coin svg{width:1em;height:1em;flex:none}
 .center{text-align:center}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 button{font:inherit;font-weight:600;font-size:13.5px;line-height:1.2;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:12px;padding:0 15px;min-height:42px;color:var(--ink);background:var(--card);box-shadow:inset 0 -2px 0 rgba(20,40,120,.1),0 0 0 1.5px var(--line);cursor:pointer;transition:transform .3s cubic-bezier(.34,1.56,.64,1),filter .15s}
@@ -158,9 +159,20 @@ ${READ_ANSWER}
   function ask(method,params){return new Promise(function(ok,no){var id=++n;waiting[id]={ok:ok,no:no};send({id:id,method:method,params:params})})}
   function call(tool,a){return !ready&&openai()&&openai().callTool?openai().callTool(tool,a):ask("tools/call",{name:tool,arguments:a})}
   function link(url){if(!/^https:\\/\\//.test(url||""))return;if(!ready&&openai()&&openai().openExternal)openai().openExternal({href:url});else ask("ui/open-link",{url:url}).catch(function(){})}
-  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=riyals(text);return e}
-  // (the site draws ¤ as its coin; here a price is said in words)
-  function riyals(t){return String(t).replace(/¤\\s?([\\d.,]+)/g,"$1 ريال")}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)say(e,String(text));return e}
+  // (a price comes as ¤ and its amount, and is drawn as the site draws one: the coin, never a currency word)
+  function coin(){
+    var ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),put=function(tag,a){var x=document.createElementNS(ns,tag);Object.keys(a).forEach(function(k){x.setAttribute(k,a[k])});s.appendChild(x)};
+    s.setAttribute("viewBox","0 0 24 24");s.setAttribute("role","img");s.setAttribute("aria-label","ريال");
+    put("rect",{x:1,y:1,width:22,height:22,rx:7,fill:"#1a9fe0",stroke:"#0369a1"});
+    ["M9.2 5.2v9.6c0 1.9 1.3 3.1 3.1 3.1h.6","M13.4 5.2v8.2","M6 12.8l10.6-2.4M6.4 16.9l10.2-2.3"].forEach(function(d){put("path",{d:d,fill:"none",stroke:"#fff7ed","stroke-width":1.9,"stroke-linecap":"round","stroke-linejoin":"round"})});
+    return s;
+  }
+  function say(e,t){
+    var re=/¤\\s?([\\d.,]*\\d)/g,at=0,m;
+    while((m=re.exec(t))){if(m.index>at)e.appendChild(document.createTextNode(t.slice(at,m.index)));var c=document.createElement("span");c.className="coin";c.appendChild(coin());c.appendChild(document.createTextNode(m[1]));e.appendChild(c);at=re.lastIndex}
+    if(at<t.length)e.appendChild(document.createTextNode(t.slice(at)));
+  }
   function button(text,cls,run){var b=el("button",cls,text);b.type="button";b.onclick=run;return b}
   function take(r){
     if(!r)return;
@@ -249,9 +261,9 @@ ${READ_ANSWER}
     var parts=many.map(function(x){return [x.label,x.price]});
     Object.keys(answer.price_parts||{}).forEach(function(k){parts.push([names[k]||k,answer.price_parts[k]])});
     if(parts.length){var l=el("div","parts");if(parts.length>7)l.tabIndex=0;parts.forEach(function(x){var r=el("div");r.appendChild(el("span","",x[0]));r.appendChild(el("u"));r.appendChild(el("b","",x[1]));l.appendChild(r)});top.appendChild(l)}
-    var pay=el("div","pay"),sum=el("div","sum"),said=riyals(answer.price||""),n=/^([\\d.,]+)\\s*(.*)$/.exec(said);
+    var pay=el("div","pay"),sum=el("div","sum"),n=el("b","",answer.price||"");
     sum.appendChild(el("span","",old?"تغيّر السعر":"المجموع"));if(old)sum.appendChild(el("s","",answer.old_price));
-    sum.appendChild(el("b","",n?n[1]:said));if(n&&n[2])sum.appendChild(el("small","",n[2]));pay.appendChild(sum);
+    sum.appendChild(n);pay.appendChild(sum);
     if(approve){var go=button(busy?"يبدأ الحين…":old?"موافق على السعر الجديد":"موافق، ابدأ","go",yes);go.disabled=busy;if(!busy)withIcon(go,"check");pay.appendChild(go)}
     pay.appendChild(el("p","soft center",approve?"ما ينخصم شي إلا إذا وافقت.":"اكتب موافقتك في المحادثة."));
     foot.appendChild(pay);
